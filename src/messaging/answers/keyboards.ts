@@ -3,6 +3,7 @@
  */
 import { actionData, optionData } from "../inbound.ts";
 import { RETRY_BUTTONS, STEP_BUTTONS } from "../watch/walk.ts";
+import type { ActionButton, KeyboardOption, WalkActionOptions } from "./keyboards.types.ts";
 
 /** The words a button may say, by the action it carries: the closed set of chairman point 5. */
 export const ACTION_LABELS = Object.freeze({
@@ -37,9 +38,9 @@ export function buttonData(optionId: string): string {
  * `act` is the act the brief names, from `parseChairmanAct`; null or absent draws no "Do it for me".
  * @param options the options the brief offers
  */
-export function requestActions(options: { id: string; label: string; }[], act: string | null = null): { label: string; data: string; }[] {
-  const names = act === null ? ["explain", "later"] : ["explain", "later", "forme"];
+export function requestActions(options: KeyboardOption[], act: string | null = null): ActionButton[] {
   if (options.length > MAX_BUTTONS - FIXED_BUTTONS - (act === null ? 0 : FORME_BUTTONS)) return [];
+  const names = act === null ? ["explain", "later"] : ["explain", "later", "forme"];
   const answers = options.length > 0
     ? options.map(({ id, label }) => ({ label: `${id}: ${label}`.slice(0, MAX_BUTTON_LABEL), data: optionData(id) }))
     : [{ label: ACTION_LABELS.approve, data: actionData("approve") }];
@@ -50,7 +51,7 @@ export function requestActions(options: { id: string; label: string; }[], act: s
  * The buttons for these words, in this order.
  * @param names the words, each an action
  */
-export function buttonsOf(names: readonly string[]): { label: string; data: string; }[] {
+export function buttonsOf(names: readonly string[]): ActionButton[] {
   return names.map((name) => ({ label: ACTION_LABELS[name], data: actionData(name) }));
 }
 
@@ -59,7 +60,7 @@ export function buttonsOf(names: readonly string[]): { label: string; data: stri
  * @param options the options the walk's keyboard takes
  * @param options.retry whether the read did not show the step
  */
-export function walkActions(options: { retry?: boolean; } = {}): { label: string; data: string; }[] {
+export function walkActions(options: WalkActionOptions = {}): ActionButton[] {
   const { retry = false } = options;
   return buttonsOf(retry ? RETRY_BUTTONS : STEP_BUTTONS);
 }

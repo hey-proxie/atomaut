@@ -1,6 +1,9 @@
 // @ts-check
-import type { CopyComparison } from "../tool-copy/tool-copy.ts";
+import type { CopyComparison } from "../tool-copy/index.types.ts";
 import { currentLink } from "../tool-copy/tool-versions.ts";
+import type { GuardOutcome, Guarded } from "./command-guard.types.ts";
+
+export type { Guarded } from "./command-guard.types.ts";
 
 /**
  * The commands the guard covers, which change the install or the services. `src/bin.ts` calls the guard once, so the three cannot drift apart.
@@ -11,7 +14,6 @@ export const OVERRIDE_FLAG = "--allow-older-copy";
 /** Whether `command` is one of the three the guard covers. */
 export const isGuarded = (command: string): boolean => (GUARDED as readonly string[]).includes(command);
 
-export type Guarded = Readonly<{ command: string; argv: readonly string[]; copyRoot: string; tool: string; binDir: string; compare: (copyRoot: string) => CopyComparison }>;
 
 /**
  * Whether `command` may run from this copy. PURE over `compare`.
@@ -26,21 +28,21 @@ export type Guarded = Readonly<{ command: string; argv: readonly string[]; copyR
  * @param guarded.compare how the copy compares with the installed tool
  * @returns `run` with the arguments the program should get (the override flag removed), or a `refusal` to print with exit 2
  */
-export function guardCopy({ command, argv, copyRoot, tool, binDir, compare }: Guarded): { run: string[] } | { refusal: string } {
+export function guardCopy({ command, argv, copyRoot, tool, binDir: binDirectory, compare }: Guarded): GuardOutcome {
   const overridden = argv.includes(OVERRIDE_FLAG);
-  const rest = argv.filter((arg) => arg !== OVERRIDE_FLAG);
+  const rest = argv.filter((argument) => argument !== OVERRIDE_FLAG);
   if (!isGuarded(command)) return { run: [...argv] };
   if (overridden) return { run: rest };
   const comparison = compare(copyRoot);
   if (comparison.kind !== "older" && comparison.kind !== "unknown") return { run: rest };
   const invocation = invocationOf(command, rest.slice(1));
   return {
-    refusal: `atomaut ${command}: refused: this ran ${whichCopy(copyRoot, comparison)}. Run \`${binDir}/atomaut ${invocation}\`, or \`node ${currentLink(tool)}/src/bin.ts ${invocation}\`; \`atomaut doctor\` shows what your \`atomaut\` runs. \`${OVERRIDE_FLAG}\` runs it from this copy anyway.`,
+    refusal: `atomaut ${command}: refused: this ran ${whichCopy(copyRoot, comparison)}. Run \`${binDirectory}/atomaut ${invocation}\`, or \`node ${currentLink(tool)}/src/bin.ts ${invocation}\`; \`atomaut doctor\` shows what your \`atomaut\` runs. \`${OVERRIDE_FLAG}\` runs it from this copy anyway.`,
   };
 }
 
-function invocationOf(command: string, args: readonly string[]): string {
-  const words = args.join(" ");
+function invocationOf(command: string, arguments_: readonly string[]): string {
+  const words = arguments_.join(" ");
   return `${command}${words === "" ? "" : ` ${words}`}`;
 }
 

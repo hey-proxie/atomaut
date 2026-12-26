@@ -5,9 +5,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hostDiskBytes } from "./host-disk.ts";
 import { liveProcSeams, parseIo, parseStat, readRunProcesses, startTimeOf } from "./run-processes.ts";
+import type { StatFields } from "./run-processes.types.ts";
 
 /**
  * A `/proc/<pid>/stat` line: the name `comm`, the parent, utime 7 and stime 3 ticks, cutime 4 and cstime 1, and the start time. Fields 4 to 52 are filled so the counting from the closing parenthesis is checked.
@@ -18,7 +19,7 @@ import { liveProcSeams, parseIo, parseStat, readRunProcesses, startTimeOf } from
  * @param process.ppid the parent's pid
  * @param process.started the start time
  */
-const statLine = ({ pid, comm, ppid, started }: Readonly<{ pid: number; comm: string; ppid: number; started: number }>): string => {
+const statLine = ({ pid, comm, ppid, started }: Readonly<StatFields>): string => {
   const fields = Array.from({ length: 49 }, () => "0");
   fields[0] = "S";
   fields[1] = String(ppid);
@@ -34,7 +35,7 @@ const ioText = (read: number, written: number): string => `rchar: 99\nwchar: 99\
 
 /** A fixture: the slice with a pane scope holding pids 10 and 11 and a child cgroup holding 12, a budget scope holding 40, and a /proc with all but pid 11 (which ended after it was listed). */
 function fixture() {
-  const root = tmpDir("run-processes-");
+  const root = temporaryDirectory("run-processes-");
   const slice = join(root, "slice");
   const procRoot = join(root, "proc");
   const put = (path: string, text: string): void => { mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, text); };
@@ -70,7 +71,7 @@ test("HEY-159: the processes of each run's scopes are read, nested cgroups inclu
   const { slice, seams } = fixture();
   const found = await readRunProcesses(seams, slice, ["agent-org-run-HEY_1-100.scope", "agent-org-run-HEY_1-cmd-1700.scope", "agent-org-run-HEY_2-200.scope"]);
   const byPid = new Map(found.map((each) => [each.pid, each]));
-  assert.deepEqual([...byPid.keys()].sort((a, b) => a - b), [10, 12, 40, 50], "pid 11 ended before it was read, and 'not-a-pid' is no pid");
+  assert.deepEqual(byPid.keys().toArray().toSorted((a, b) => a - b), [10, 12, 40, 50], "pid 11 ended before it was read, and 'not-a-pid' is no pid");
   assert.deepEqual(byPid.get(12), { pid: 12, ppid: 10, started: 5200, command: "ugrep -rli foresay .", argv: ["ugrep", "-rli", "foresay", "."], diskBytes: 1_000_500, readBytes: 1_000_000, cpuTicks: 10, reapedTicks: 5, scope: "agent-org-run-HEY_1-100.scope", unit: "agent-org-run-HEY_1", budget: false });
   assert.deepEqual(byPid.get(40), { pid: 40, ppid: 10, started: 6000, command: "dd", argv: [], diskBytes: 7, readBytes: 7, cpuTicks: 10, reapedTicks: 5, scope: "agent-org-run-HEY_1-cmd-1700.scope", unit: "agent-org-run-HEY_1", budget: true });
   assert.equal(byPid.get(50)!.command, "sleep", "with no cmdline the name stands in");

@@ -16,7 +16,10 @@ const BLOCKER: Blocker = { key: "NBF-0", state: "started", status: "In Progress"
 function fixture() {
   const clock = { at: 100 };
   const made = poolFixture({ keys: ["NBF-1", "NBF-2"], max: 3, now: () => clock.at });
-  const block = (blockers: readonly Blocker[]) => made.store.set(recordPaths(recordBlockers(made.store.get(), new Map([["NBF-1", blockers], ["NBF-2", blockers]]), clock.at), new Map([["NBF-1", []], ["NBF-2", []]])));
+  const block = (blockers: readonly Blocker[]) => {
+    const recorded = recordBlockers(made.store.get(), new Map([["NBF-1", blockers], ["NBF-2", blockers]]), clock.at);
+    made.store.set(recordPaths(recorded, new Map([["NBF-1", []], ["NBF-2", []]])));
+  };
   const heldForMs = () => made.pool.figures().runs.idleHeldForMs;
   return { clock, made, block, heldForMs };
 }

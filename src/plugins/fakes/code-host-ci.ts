@@ -1,22 +1,10 @@
 // @ts-check
-import type { BranchCiRun, CodeHost, WorkflowRunBrief, WorkflowStanding } from "../contracts/code-host.ts";
-import type { CiJob, CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { BranchCiRun } from "../contracts/code-host.ts";
+import type { CodeHost } from "../contracts/code-host.types.ts";
+import type { CiJob } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { FakeRowsWorld } from "./code-host-rows.ts";
-
-/**
- * The CI facts of the world. Its shapes are the contract's (`CiJob`), not GitHub's JSON.
- */
-export type FakeCi = {
-  /** The check runs of a head commit, and how many exist (`total`, more than `checks.length` when a page was not read). */
-  checks: Map<string, { checks: CiJob[]; total?: number } | Error>;
-  /** The runs of a workflow on `main`, by `<workflow>|<event filter>` (`ci.yml|event=push`), newest first. */
-  runs: Map<string, any[] | Error>;
-  /** The jobs of a workflow run, and its failed log, by run id. */
-  jobs: Map<string, CiJob[] | Error>;
-  logs: Map<string, string | Error>;
-  /** The state of a row (`OPEN` or `CLOSED`) by `<owner/name>#<number>`: a row neither here nor in the world does not exist. */
-  rowStates: Map<string, string | Error>;
-};
+import type { CheckRunsAnswer, FakeCi, FakeBranchCi, FakeWorkflowRuns, FakeWorkflowStandings, RepositoryHold, StateOfScope } from "./code-host-ci.types.ts";
 
 export const emptyCi = (): FakeCi => ({ checks: new Map(), runs: new Map(), jobs: new Map(), logs: new Map(), rowStates: new Map() });
 
@@ -25,7 +13,7 @@ export const emptyCi = (): FakeCi => ({ checks: new Map(), runs: new Map(), jobs
  * @param found the seeded answer, or the error a read of it is refused with
  */
 const answer = <T>(found: T | Error): T => {
-  if (found instanceof Error) throw found;
+  if (Error.isError(found)) throw found;
   return found;
 };
 
@@ -35,7 +23,7 @@ const headOfPull = (world: FakeRowsWorld, number: string | number): string => {
   return pull.headRefOid ?? `head-${pull.number}`;
 };
 
-const checkRunsOf = (ci: FakeCi, head: string): { checks: CiJob[]; total: number } => {
+const checkRunsOf = (ci: FakeCi, head: string): CheckRunsAnswer => {
   const found = ci.checks.get(head);
   if (found === undefined) return { checks: [], total: 0 };
   const { checks, total } = answer(found);
@@ -48,11 +36,11 @@ const jobsOf = (ci: FakeCi, runId: string | number): CiJob[] => {
   return [...answer(found)];
 };
 
-const stateOf = ({ world, ci }: { world: FakeRowsWorld; ci: FakeCi }, repo: string, number: string | number): string => {
-  const key = `${repo}#${number}`;
+const stateOf = ({ world, ci }: StateOfScope, repository: string, number: string | number): string => {
+  const key = `${repository}#${number}`;
   const found = ci.rowStates.get(key);
   if (found !== undefined) return String(answer(found)).toUpperCase();
-  const row = repo === world.repo ? world.rows.get(Number(number)) : world.foreignRows.get(key);
+  const row = repository === world.repo ? world.rows.get(Number(number)) : world.foreignRows.get(key);
   if (row === undefined) throw new Error(`GraphQL: Could not resolve to an issue or pull request with the number of ${number}. (repository.issue)`);
   return row.state;
 };
@@ -64,20 +52,14 @@ const stateOf = ({ world, ci }: { world: FakeRowsWorld; ci: FakeCi }, repo: stri
 export function ciOperations(world: FakeRowsWorld): Pick<CodeHostRows, "headOfChange" | "checkRunsOfHead" | "workflowRunsOf" | "jobsOfRun" | "failedLogOfRun" | "stateOfRow"> {
   const { ci } = world;
   return {
-    headOfChange: (_repo, number) => headOfPull(world, number),
-    checkRunsOfHead: (_repo, head) => checkRunsOf(ci, head),
-    workflowRunsOf: (_repo, { workflow, eventFilter }) => [...answer(ci.runs.get(`${workflow}|${eventFilter}`) ?? [])],
-    jobsOfRun: (_repo, runId) => jobsOf(ci, runId),
-    failedLogOfRun: (_repo, runId) => answer(ci.logs.get(String(runId)) ?? ""),
-    stateOfRow: (repo, number) => stateOf({ world, ci }, repo, number),
+    headOfChange: (_repository, number) => headOfPull(world, number),
+    checkRunsOfHead: (_repository, head) => checkRunsOf(ci, head),
+    workflowRunsOf: (_repository, { workflow, eventFilter }) => [...answer(ci.runs.get(`${workflow}|${eventFilter}`) ?? [])],
+    jobsOfRun: (_repository, runId) => jobsOf(ci, runId),
+    failedLogOfRun: (_repository, runId) => answer(ci.logs.get(String(runId)) ?? ""),
+    stateOfRow: (repository, number) => stateOf({ world, ci }, repository, number),
   };
 }
-
-/**
- * What the fake holds of the workflow runs on a branch (contract 1.22), and what a test sets: the runs of a branch by `<owner/name>@<branch>`, newest first. A branch the fake was given none for cannot be asked about, and is null. `asked` lists each read,
- * with the runs it was told were settled (`[id, attempt]`), in order.
- */
-export type FakeBranchCi = { runs: Map<string, readonly BranchCiRun[]>; asked: { repository: string; branch: string; settled: [number, number][] }[] };
 
 /**
  * The key a branch's runs are seeded under.
@@ -108,12 +90,6 @@ export function branchCiOf(state: FakeBranchCi, calls: string[]): Pick<CodeHost,
   };
 }
 
-/**
- * What the fake holds of a repository's newest workflow runs (contract 4.7), and what a test sets: the runs of a repository by `owner/name`, newest first. A repository the fake was given none for cannot be asked about, and is null. `asked` lists each read, with
- * the number of runs asked for and the event when one was named, in order.
- */
-export type FakeWorkflowRuns = { runs: Map<string, readonly WorkflowRunBrief[]>; asked: { repository: string; limit: number; event?: string }[] };
-
 /** The read of a repository's newest workflow runs over what a test seeded in `state`, each read recorded in `calls`: at most `limit` of them, newest first, only those of `event` when one is named. */
 export function workflowRunsOf(state: FakeWorkflowRuns, calls: string[]): Pick<CodeHost, "recentWorkflowRuns"> {
   return {
@@ -125,14 +101,8 @@ export function workflowRunsOf(state: FakeWorkflowRuns, calls: string[]): Pick<C
   };
 }
 
-/**
- * What the fake holds of how workflows stand on default branches (contract 4.16), and what a test sets: by repository (`owner/name`), then by workflow file, null for one that cannot be asked about. A workflow it was not given, of a repository it
- * holds, is `none`; any other repository cannot be asked about, and is null.
- */
-export type FakeWorkflowStandings = { standings: Map<string, Map<string, WorkflowStanding | null>> };
-
 /** The read of a workflow's standing over what a test seeded in `state`, each read recorded in `calls`; `holds` says whether the fake holds a repository it was seeded no standing for. */
-export function workflowStandingsOf(state: FakeWorkflowStandings, holds: (repository: string) => boolean, calls: string[]): Pick<CodeHost, "readWorkflowStanding"> {
+export function workflowStandingsOf(state: FakeWorkflowStandings, holds: RepositoryHold, calls: string[]): Pick<CodeHost, "readWorkflowStanding"> {
   return {
     async readWorkflowStanding(repository, workflow) {
       calls.push(`readWorkflowStanding ${repository} ${workflow}`);

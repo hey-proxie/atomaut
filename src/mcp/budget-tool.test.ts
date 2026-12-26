@@ -3,7 +3,7 @@
 /** HEY-143: the `budget` tool answers what the host has free, why, and who holds the rest; `detail: true` the whole record */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { BudgetView } from "../ticket-mode/board-routes/budget-route.ts";
+import type { BudgetView } from "../ticket-mode/board-routes/budget-route.types.ts";
 import { budgetTools } from "./budget-tool.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 
@@ -17,10 +17,10 @@ const VIEW: BudgetView = {
   ],
 };
 
-async function call(args: Record<string, unknown>, view: BudgetView = VIEW) {
+async function call(toolArguments: Record<string, unknown>, view: BudgetView = VIEW) {
   const board = fakeBoard({ "GET /api/budget": view });
   const [tool] = budgetTools({ board });
-  return { ...(await tool!.call(args)), calls: board.calls };
+  return { ...(await tool!.call(toolArguments)), calls: board.calls };
 }
 
 test("HEY-143: the concise answer is the budget, why, and each lease", async () => {
@@ -40,13 +40,14 @@ test("HEY-143: no leases is said, and a host that cannot be read is unread", asy
 });
 
 test("HEY-143: detail: true answers the record as JSON", async () => {
-  assert.deepEqual(JSON.parse((await call({ detail: true })).text), VIEW);
+  const { text } = await call({ detail: true });
+  assert.deepEqual(JSON.parse(text), VIEW);
 });
 
 test("HEY-291: a lease that holds far less than it could says how long it was held and what it could hold", async () => {
   const lease = { id: "c", unit: "agent-org-run-A11_869", name: "replay", jobs: 3, memoryBytes: 2.1 * GB, at: 0, heldMinutes: 46, couldHold: 9 };
   const { text } = await call({}, { ...VIEW, leases: [lease] });
-  assert.equal(text.split("\n")[2], "replay (agent-org-run-A11_869): 3 jobs, 2.1 GB; held 46 min, could hold 9");
+  assert.equal(text.split("\n", 3)[2], "replay (agent-org-run-A11_869): 3 jobs, 2.1 GB; held 46 min, could hold 9");
 });
 
 test("HEY-306: the asks that wait are listed after the leases, or after `no leases`, and detail: true has their record", async () => {
@@ -61,7 +62,10 @@ test("HEY-306: the asks that wait are listed after the leases, or after `no leas
     "waiting: build (x.service) asked for what is free 0 min ago: waits while the host is under pressure (io)",
   ];
   const view = { ...VIEW, leases: [], waiting };
-  assert.deepEqual((await call({}, view)).text.split("\n").slice(2), ["no leases", ...lines]);
-  assert.deepEqual((await call({}, { ...VIEW, waiting })).text.split("\n").slice(4), lines);
-  assert.deepEqual(JSON.parse((await call({ detail: true }, view)).text).waiting, waiting);
+  const concise = await call({}, view);
+  assert.deepEqual(concise.text.split("\n").slice(2), ["no leases", ...lines]);
+  const withLeases = await call({}, { ...VIEW, waiting });
+  assert.deepEqual(withLeases.text.split("\n").slice(4), lines);
+  const detail = await call({ detail: true }, view);
+  assert.deepEqual(JSON.parse(detail.text).waiting, waiting);
 });

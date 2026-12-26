@@ -6,27 +6,32 @@
 import type { Reporter, TestCaseInfo, TestFileInfo, TestFileResult, TestResult } from "@rstest/core";
 import { descendantsOf } from "../../../src/suite-slots/suite-slot-record.ts";
 import { RunProgress, spanOf } from "./run-progress.ts";
+import type { Environment } from "./run-limit.types.ts";
 
 /** About three times what the step takes on `main` (a median of 183 s), and far enough under the `ui` job's own limit that the summary is in the log after a slow setup too (`src/ci-job-limits.test.ts`). */
 const CI_LIMIT_MS = 600_000;
 
-type Env = Readonly<Record<string, string | undefined>>;
-
-/** The limit's reporter, when `env` is CI's or sets `UI_TEST_LIMIT_MS`. A local run has none: it shares the host at low priority, and `MAX_HOLD_MS` (`src/suite-slots/suite-slots.ts`) ends it. */
-export function runLimitReporters(env: Env): Reporter[] {
-  const limitMs = limitOf(env);
+/**
+ * The limit's reporter, when `environment` is CI's or sets `UI_TEST_LIMIT_MS`. A local run has none: it shares the host at low priority, and `MAX_HOLD_MS` (`src/suite-slots/suite-slots.ts`) ends it.
+ * @param environment the environment variables the run is made with
+ */
+export function runLimitReporters(environment: Environment): Reporter[] {
+  const limitMs = limitOf(environment);
   return limitMs === null ? [] : [new RunLimitReporter(limitMs)];
 }
 
-/** The limit `env` asks for in milliseconds, or null for none. */
-export function limitOf(env: Env): number | null {
-  if (env.UI_TEST_LIMIT_MS) return positiveMs(env.UI_TEST_LIMIT_MS);
-  return env.CI && env.CI !== "false" ? CI_LIMIT_MS : null;
+/**
+ * The limit `environment` asks for in milliseconds, or null for none.
+ * @param environment the environment variables the run is made with
+ */
+export function limitOf(environment: Environment): number | null {
+  if (environment.UI_TEST_LIMIT_MS) return positiveMs(environment.UI_TEST_LIMIT_MS);
+  return environment.CI && environment.CI !== "false" ? CI_LIMIT_MS : null;
 }
 
 function positiveMs(text: string): number {
   const ms = Number(text);
-  if (!Number.isInteger(ms) || ms <= 0) throw new Error(`UI_TEST_LIMIT_MS is ${JSON.stringify(text)}, not a whole number of milliseconds above 0`);
+  if (!Number.isSafeInteger(ms) || ms <= 0) throw new Error(`UI_TEST_LIMIT_MS is ${JSON.stringify(text)}, not a whole number of milliseconds above 0`);
   return ms;
 }
 
@@ -69,7 +74,7 @@ function endRun(): void {
 function killIfAlive(pid: number): void {
   try {
     process.kill(pid, "SIGKILL");
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "ESRCH") throw cause;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
   }
 }

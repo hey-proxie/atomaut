@@ -1,15 +1,17 @@
+
 // @ts-check
 /**
  * module: a fake `claude` for the voice front's tests: it answers each stream-json message it is written, in turn, and records what it was written and how it was started
  */
+import type { Started, UserEvent } from "./fake-claude.types.ts";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import type { Child, Processes } from "./seams.ts";
+import type { Child, Processes } from "./seams.types.ts";
 
 /** A `claude` that answers each message it is written with the next of its answers, as stream-json; a `null` answer is never given. */
 class FakeClaude {
   readonly written: string[] = [];
-  readonly started: { file: string; args: readonly string[] }[] = [];
+  readonly started: Started[] = [];
   readonly #answers: (string | null)[];
   #killed = 0;
 
@@ -24,11 +26,11 @@ class FakeClaude {
 
   /** What the front is given to start its program with. */
   get processes(): Processes {
-    return { spawn: (file, args) => this.#spawn(file, args), isAlive: () => true, signal: () => {} };
+    return { spawn: (file, commandArguments) => this.#spawn(file, commandArguments), isAlive: () => true, signal: () => {} };
   }
 
-  #spawn(file: string, args: readonly string[]): Child {
-    this.started.push({ file, args });
+  #spawn(file: string, commandArguments: readonly string[]): Child {
+    this.started.push({ file, args: commandArguments });
     const [stdin, stdout, events] = [new PassThrough(), new PassThrough(), new EventEmitter()];
     stdin.on("data", (chunk: Buffer) => this.#answer(String(chunk), stdout));
     const kill = () => {
@@ -40,7 +42,7 @@ class FakeClaude {
 
   /** Records the message in `chunk`, and writes the next answer to `stdout`, unless it is one never given. */
   #answer(chunk: string, stdout: PassThrough): void {
-    this.written.push((JSON.parse(chunk) as { message: { content: string } }).message.content);
+    this.written.push((JSON.parse(chunk) as UserEvent).message.content);
     const answer = this.#answers.shift();
     if (answer === null || answer === undefined) return;
     stdout.write(`${JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: answer }] } })}\n${JSON.stringify({ type: "result" })}\n`);

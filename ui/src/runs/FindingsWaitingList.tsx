@@ -1,5 +1,6 @@
 import { ExtraGroup, GroupHeading } from "./ExtraGroup.tsx";
-import { type FilingRow, metaOf, sectionsOf } from "./filings-model.ts";
+import { metaOf, sectionsOf } from "./filings-model.ts";
+import type { HeldFilingGroupProps, HeldFilingRowProps, HeldFilingSectionProps } from "./FindingsWaitingList.types.ts";
 import { useFilings } from "./use-filings.ts";
 
 /**
@@ -7,7 +8,7 @@ import { useFilings } from "./use-filings.ts";
  * @param props what the row is given
  * @param props.row the held filings that say one thing
  */
-const Row = ({ row }: Readonly<{ row: FilingRow }>) => (
+const Row = ({ row }: HeldFilingRowProps) => (
   <div className="runs-extra-row">
     <div className="run-title">{row.title}</div>
     <div className="run-meta">{metaOf(row)}</div>
@@ -20,7 +21,7 @@ const Row = ({ row }: Readonly<{ row: FilingRow }>) => (
  * @param props.label the section's heading
  * @param props.rows the section's rows
  */
-const Section = ({ label, rows }: Readonly<{ label: string; rows: readonly FilingRow[] }>) =>
+const Section = ({ label, rows }: HeldFilingSectionProps) =>
   rows.length === 0 ? null : (
     <>
       <GroupHeading label={label} />
@@ -49,7 +50,7 @@ export function FindingsWaitingList() {
  * @param props.needsYou the rows held for an escalation item
  * @param props.waiting the rows that wait
  */
-const Held = ({ needsYou, waiting }: Readonly<{ needsYou: readonly FilingRow[]; waiting: readonly FilingRow[] }>) => (
+const Held = ({ needsYou, waiting }: HeldFilingGroupProps) => (
   <ExtraGroup label="Held filings" count={needsYou.length + waiting.length}>
     <Section label="Needs you" rows={needsYou} />
     <Section label="Findings waiting" rows={waiting} />

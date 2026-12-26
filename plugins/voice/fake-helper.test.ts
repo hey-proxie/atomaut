@@ -4,9 +4,9 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { helperWorld, shortDirectory } from "./fake-helper.ts";
-import type { FakeHelper } from "./fake-helper.ts";
+import type { MadeFakes } from "./fake-helper.types.ts";
 
-const made: { directories: string[]; helper: FakeHelper | null } = { directories: [], helper: null };
+const made: MadeFakes = { directories: [], helper: null };
 
 test("a helper world and a short directory exist while their test runs", () => {
   const world = helperWorld();

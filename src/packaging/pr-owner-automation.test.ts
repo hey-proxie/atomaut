@@ -30,7 +30,8 @@ const pr5283 = (over: Record<string, unknown> = {}) => ({
   number: 5283, headRefOid: "5283cafe1234abcd", isDraft: false, statusCheckRollup: RED, headRefName: "automation/docs-pin-write",
   author: { login: WRITER }, labels: [], closingIssuesReferences: [], ...over,
 });
-const owned = (pr: Record<string, unknown>, rows: unknown[] = OPEN, io: typeof LIVE = LIVE) => withPrOwners([pr], rows as never, { stampOf: () => null, io })[0];
+const owned = (pr: Record<string, unknown>) => withPrOwners([pr], OPEN as never, { stampOf: () => null, io: LIVE })[0];
+const writerLogin = (login: string) => owned(pr5283({ author: { login } }));
 
 test("a re-pin writer pull request on an automation/ branch with no label is named ceo by the automation-writer rung, and is not recorded", () => {
   const pr = owned(pr5283());
@@ -40,12 +41,13 @@ test("a re-pin writer pull request on an automation/ branch with no label is nam
 
 test("every spelling of the writer's login is one author, and a lookalike is not", () => {
   for (const login of [WRITER, `app/${WRITER}`, `${WRITER}[bot]`]) {
-    assert.equal(isAutomationWriterPr(owned(pr5283({ author: { login } }))), true, login);
+    assert.equal(isAutomationWriterPr(writerLogin(login)), true, login);
   }
   for (const login of [`${WRITER}-fan`, `not-${WRITER}`, "someone-else", ""]) {
-    assert.equal(isAutomationWriterPr(owned(pr5283({ author: { login } }))), false, login);
+    assert.equal(isAutomationWriterPr(writerLogin(login)), false, login);
   }
-  assert.equal(isAutomationWriterPr(owned(pr5283({ author: undefined }))), false, "a pull request with no author is not the writer's");
+  const noAuthor = owned(pr5283({ author: undefined }));
+  assert.equal(isAutomationWriterPr(noAuthor), false, "a pull request with no author is not the writer's");
 });
 
 test("CONTROL: a writer pull request carrying a live session label still names that session", () => {

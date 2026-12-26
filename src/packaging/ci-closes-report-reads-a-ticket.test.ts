@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { CI_BODY_REPORTS, ciClosesReport, closesDeclarationReport, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { DEFAULT_KEYWORDS } from "../plugins/contracts/tracker.ts";
 import { ticketClosesReport } from "../ticket-mode/ticket-source/ticket-references.ts";
+import type { RecordVerdict } from "../acceptance-commands/acceptance-report-and-closure/mutation-measured-and-first-flow-records.types.ts";
 
 test("A11-127: `Closes A11-127` passes, and the line says the closing keyword completes the ticket", () => {
   assert.deepEqual(ciClosesReport("Closes A11-127\n"), { ok: true, line: "CLOSES: A11-127 -- `Closes` completes it when the pull request merges" });
@@ -51,12 +52,12 @@ test("A11-127: a row beside a ticket still passes as the row it is, and a null b
   assert.equal(ciClosesReport(undefined).ok, false);
 });
 
-function ciVerdictOf(body: string): { ok: boolean, line: string } {
+function ciVerdictOf(body: string): RecordVerdict {
   const ci = ciClosesReport(body);
   return { ok: ci.ok, line: ci.line };
 }
 
-function ticketVerdictOf(body: string): { ok: boolean, line: string } {
+function ticketVerdictOf(body: string): RecordVerdict {
   const ticket = ticketClosesReport(body, "A11-127", DEFAULT_KEYWORDS);
   return { ok: ticket.ok, line: ticket.lines.join(" ") };
 }
@@ -98,10 +99,15 @@ test("A11-127: `extractClosesDeclaration` is NOT changed -- the readers of GitHu
   assert.equal(closesDeclarationReport("Closes A11-127").ok, false, "and so does the row report");
 });
 
+/**
+ * A pull request body, as the report of CI's `closes` entry is given it, from a worker's pull request.
+ * @param body the body of the pull request
+ */
+const input = (body: string) => ({ body, run: () => 0, diff: { ok: false as const, why: "not read" }, author: "worker" });
+
 test("A11-127: the `closes` entry CI's acceptance job runs is this report", () => {
   const closes = CI_BODY_REPORTS.find((report) => report.name === "closes");
   assert.ok(closes, "CI_BODY_REPORTS has a closes report");
-  const input = (body: string) => ({ body, run: () => 0, diff: { ok: false as const, why: "not read" }, author: "worker" });
   assert.equal(closes.report(input("Closes A11-127")).ok, true);
   assert.equal(closes.report(input("Refs A11-127")).ok, false);
   assert.equal(closes.report(input("Closes #471")).ok, true);

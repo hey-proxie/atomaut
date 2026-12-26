@@ -2,6 +2,7 @@
 // no-token: gh -- the queue's view, in memory; nothing is read or spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { criticalPathNote, criticalPaths } from "./critical-path.ts";
 import { stackedOn, waitsOn } from "./pull-status-and-notes.ts";
 import { stackWaitNote } from "./stack-wait.ts";
@@ -32,7 +33,7 @@ test("A11-442: tickets with no blocker among them have no critical path", () => 
 
 test("A11-442: in a set joined by blockers, only the longest chain is the path: a short branch off it is not", () => {
   const entries = [entry("A-1"), entry("A-2", after("A-1")), entry("A-3", after("A-2")), entry("A-4", after("A-1"))];
-  assert.deepEqual(Object.keys(paths(entries)).sort(), ["A-1", "A-2", "A-3"]);
+  assert.deepEqual(Object.keys(paths(entries)).toSorted(compareCodeUnits), ["A-1", "A-2", "A-3"]);
 });
 
 test("A11-442: two chains that tie are both on the path, and each run names the chain through it", () => {
@@ -47,7 +48,7 @@ test("A11-442: a run that waits on two chains is on the longer one", () => {
 
 test("A11-442: two separate sets each have their own path", () => {
   const entries = [entry("A-1"), entry("A-2", after("A-1")), entry("B-1"), entry("B-2", after("B-1")), entry("B-3", after("B-2"))];
-  assert.deepEqual(Object.keys(paths(entries)).sort(), ["A-1", "A-2", "B-1", "B-2", "B-3"]);
+  assert.deepEqual(Object.keys(paths(entries)).toSorted(compareCodeUnits), ["A-1", "A-2", "B-1", "B-2", "B-3"]);
 });
 
 test("A11-442: a Completed run is off the path, so the path is what is left to finish", () => {
@@ -57,13 +58,15 @@ test("A11-442: a Completed run is off the path, so the path is what is left to f
 });
 
 test("A11-442: a blocker the board holds no run for joins nothing", () => {
-  assert.deepEqual(paths([entry("A-1", after("Z-9"))]), {});
+  const dangling = [entry("A-1", after("Z-9"))];
+  assert.deepEqual(paths(dangling), {});
 });
 
 test("A11-442: a run on a cycle of blockers is on no path, nor is a run whose only chain leads into the cycle (the cycle's own note reports it, `wait-cycles.ts`)", () => {
   const entries = [entry("A-1", after("A-2")), entry("A-2", after("A-1")), entry("A-3", after("A-2"))];
   assert.deepEqual(paths(entries), {});
-  assert.deepEqual(paths([entry("A-2", after("A-1")), entry("A-1", after("A-2")), entry("A-3", after("A-2"))]), {}, "whichever run the walk starts from");
+  const reversed = [entry("A-2", after("A-1")), entry("A-1", after("A-2")), entry("A-3", after("A-2"))];
+  assert.deepEqual(paths(reversed), {}, "whichever run the walk starts from");
 });
 
 function assertGoneBlockerIsOnNoPath(state: string) {
@@ -121,5 +124,6 @@ test("A11-442: only a ticket's newest run is marked: the row of an older run of 
 
 test("A11-442: a Checked run found nothing to change, so it is off the path", () => {
   const checked = entry("A-1", { phase: "finished", outcome: { kind: "checked", reason: "nothing to change" } });
-  assert.deepEqual(paths([checked, entry("A-2", after("A-1"))]), {});
+  const waiting = [checked, entry("A-2", after("A-1"))];
+  assert.deepEqual(paths(waiting), {});
 });

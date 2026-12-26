@@ -18,6 +18,7 @@ import { after, describe, test } from "node:test";
 
 import { runUnderSlot, SLOT_ENV } from "../suite-slots/suite-slots.ts";
 import { isLockFree } from "./slot-lock.test.support.ts";
+import type { Condition } from "./suite-slot-hold.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "suite-slots-e2e-"));
 after(() => {
@@ -27,17 +28,19 @@ after(() => {
 const WAIT_POLL = 300;
 /** The poll of the case that asserts a waiter speaks once, so that it polls more than once while that case looks. */
 const ONCE_POLL = 150;
-let counter = 0;
-const fresh = (name: string): string => { counter += 1; const dir = join(scratch, `${name}-${counter}`); mkdirSync(dir, { recursive: true }); return dir; };
+const fresh = (() => {
+  let counter = 0;
+  return (name: string): string => { counter += 1; const directory = join(scratch, `${name}-${counter}`); mkdirSync(directory, { recursive: true }); return directory; };
+})();
 const quick = { pollMs: WAIT_POLL, write: () => {}, output: "ignore" as const };
 /**
  * The environment of a run on this host: no `CI`, and not already inside a slot (the suite entry sets `SLOT_ENV` for the tests it runs).
  * @param extra the variables set over the host's, where a value of undefined removes one
  */
-const env = (extra: Record<string, string | undefined> = {}) => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: undefined, ...extra });
-const until = async (what: string, test: () => boolean, ms = 5000): Promise<void> => {
-  const stop = Date.now() + ms;
-  while (!test()) {
+const environment = (extra: Record<string, string | undefined> = {}) => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: undefined, ...extra });
+const until = async (what: string, isHeld: Condition): Promise<void> => {
+  const stop = Date.now() + 5000;
+  while (!isHeld()) {
     assert.ok(Date.now() < stop, `timed out waiting for ${what}`);
     await new Promise((done) => setTimeout(done, 10));
   }
@@ -47,24 +50,24 @@ const until = async (what: string, test: () => boolean, ms = 5000): Promise<void
 const holdsUntil = (release: string, started: string) => ({ command: "sh", args: ["-c", 'touch "$1"; until [ -e "$0" ]; do sleep 0.02; done', release, started] });
 
 /**
- * Holds one slot of `dir` through the module itself, and resolves once it is held.
- * @param dir the slot directory the holder takes a slot in
+ * Holds one slot of `directory` through the module itself, and resolves once it is held.
+ * @param directory the slot directory the holder takes a slot in
  * @param name the label of the holder, and the prefix of its release and started files
  */
-async function hold(dir: string, name: string) {
-  const release = join(dir, `${name}.release`);
-  const started = join(dir, `${name}.started`);
-  const done = runUnderSlot({ ...holdsUntil(release, started), dir, env: env(), ...quick, label: name });
+async function hold(directory: string, name: string) {
+  const release = join(directory, `${name}.release`);
+  const started = join(directory, `${name}.started`);
+  const done = runUnderSlot({ ...holdsUntil(release, started), dir: directory, env: environment(), ...quick, label: name });
   await until(`${name} to hold a slot`, () => existsSync(started));
   return { done, release: () => writeFileSync(release, ""), name };
 }
 
 describe("done-when 4: the third contender waits for a slot (2 slots, the control first)", () => {
   test("CONTROL: with ONE of the two slots held, a third suite starts at once and waits for nothing", async () => {
-    const dir = fresh("control");
-    const first = await hold(dir, "first");
+    const directory = fresh("control");
+    const first = await hold(directory, "first");
     const messages: string[] = [];
-    const status = await runUnderSlot({ command: "true", dir, env: env(), ...quick, write: (text) => messages.push(text) });
+    const status = await runUnderSlot({ command: "true", dir: directory, env: environment(), ...quick, write: (text) => { messages.push(text); } });
     assert.equal(status, 0);
     assert.deepEqual(messages, [], "a free slot is taken without a word");
     first.release();
@@ -72,11 +75,11 @@ describe("done-when 4: the third contender waits for a slot (2 slots, the contro
   });
 
   test("with BOTH slots held the third does NOT start until one releases, says why, and then runs and returns its own exit code", async () => {
-    const dir = fresh("queue");
-    const [holderA, holderB] = [await hold(dir, "a"), await hold(dir, "b")];
-    const started = join(dir, "third.started");
+    const directory = fresh("queue");
+    const [holderA, holderB] = [await hold(directory, "a"), await hold(directory, "b")];
+    const started = join(directory, "third.started");
     const messages: string[] = [];
-    const third = runUnderSlot({ command: "sh", args: ["-c", 'touch "$0"; exit 7', started], dir, env: env(), ...quick, pollMs: ONCE_POLL, write: (text) => messages.push(text) });
+    const third = runUnderSlot({ command: "sh", args: ["-c", 'touch "$0"; exit 7', started], dir: directory, env: environment(), ...quick, pollMs: ONCE_POLL, write: (text) => { messages.push(text); } });
     await until("the first waiting message", () => messages.length > 0);
     await new Promise((done) => setTimeout(done, 350));
     assert.equal(existsSync(started), false, "the third suite has not started while both slots are held");
@@ -92,11 +95,11 @@ describe("done-when 4: the third contender waits for a slot (2 slots, the contro
   });
 
   test("a holder KILLED mid-run (SIGKILL, no clean-up) frees its slot for the waiter", async () => {
-    const dir = fresh("killed");
-    const [holderA, holderB] = [await hold(dir, "a"), await hold(dir, "b")];
-    const [pid, , label] = readFileSync(join(dir, "slot-0.lock"), "utf8").trim().split("\t");
+    const directory = fresh("killed");
+    const [holderA, holderB] = [await hold(directory, "a"), await hold(directory, "b")];
+    const [pid, , label] = readFileSync(join(directory, "slot-0.lock"), "utf8").trim().split("\t", 3);
     const [killed, kept] = label === "no ticket · a" ? [holderA, holderB] : [holderB, holderA];
-    const third = runUnderSlot({ command: "true", dir, env: env(), ...quick });
+    const third = runUnderSlot({ command: "true", dir: directory, env: environment(), ...quick });
     await new Promise((done) => setTimeout(done, 150));
     process.kill(Number(pid), "SIGKILL");
     assert.equal(await third, 0, "the waiter got the slot the killed holder never released by hand");
@@ -106,13 +109,13 @@ describe("done-when 4: the third contender waits for a slot (2 slots, the contro
   });
 
   test("the lock is the KERNEL's: two plain `flock -n` holders on the slot files hold the limit with no record of their own", async () => {
-    const dir = fresh("kernel");
-    const held = (index: number) => join(dir, `slot-${index}.held`);
-    const holders = [0, 1].map((index) => spawn("sh", ["-c", 'exec 9>>"$0"; flock -n 9 && { touch "$1"; exec sleep 30; }', join(dir, `slot-${index}.lock`), held(index)], { stdio: "ignore" }));
+    const directory = fresh("kernel");
+    const held = (index: number) => join(directory, `slot-${index}.held`);
+    const holders = [0, 1].map((index) => spawn("sh", ["-c", 'exec 9>>"$0"; flock -n 9 && { touch "$1"; exec sleep 30; }', join(directory, `slot-${index}.lock`), held(index)], { stdio: "ignore" }));
     await until("both plain holders to hold", () => [0, 1].every((index) => existsSync(held(index))));
-    for (const index of [0, 1]) assert.equal(isLockFree(join(dir, `slot-${index}.lock`)), false, `slot ${index} is held by the plain holder`);
+    for (const index of [0, 1]) assert.equal(isLockFree(join(directory, `slot-${index}.lock`)), false, `slot ${index} is held by the plain holder`);
     const messages: string[] = [];
-    const third = runUnderSlot({ command: "true", dir, env: env(), ...quick, write: (text) => messages.push(text) });
+    const third = runUnderSlot({ command: "true", dir: directory, env: environment(), ...quick, write: (text) => { messages.push(text); } });
     await until("the waiting message", () => messages.length > 0);
     assert.match(messages[0], /slot 0: held \(no live record of by whom\)/);
     holders[1].kill("SIGKILL");
@@ -123,10 +126,10 @@ describe("done-when 4: the third contender waits for a slot (2 slots, the contro
 
 describe("done-when 3: a runner (CI set) takes no slot and is not reniced", () => {
   test("with both slots held, a run with CI set starts at once and never touches the slot directory", async () => {
-    const dir = fresh("ci");
-    const [holderA, holderB] = [await hold(dir, "a"), await hold(dir, "b")];
-    const out = join(dir, "ci.out");
-    const status = await runUnderSlot({ command: "sh", args: ["-c", `echo "slot=\${${SLOT_ENV}-none}" > "$0"`, out], dir, env: env({ CI: "true" }), ...quick });
+    const directory = fresh("ci");
+    const [holderA, holderB] = [await hold(directory, "a"), await hold(directory, "b")];
+    const out = join(directory, "ci.out");
+    const status = await runUnderSlot({ command: "sh", args: ["-c", `echo "slot=\${${SLOT_ENV}-none}" > "$0"`, out], dir: directory, env: environment({ CI: "true" }), ...quick });
     assert.equal(status, 0);
     assert.equal(readFileSync(out, "utf8").trim(), "slot=none");
     holderA.release();

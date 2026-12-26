@@ -6,9 +6,10 @@ import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot-scope.ts"
 import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
 import { boardFiledRow } from "../ticket-port/board-filed-row.ts";
 import { rows } from "../plugins/rows.ts";
-import type { SharedFailureRowRead } from "../plugins/contracts/code-host-rows-classes.ts";
 import { attempt } from "../lib/attempt.ts";
-import { notedAs, readSignature, type RedPr, type Run, type SharedGroup, type Standing } from "./shared-failure-groups.ts";
+import { notedAs, readSignature } from "./shared-failure-groups.ts";
+import type { Run, SharedGroup, Standing } from "./shared-failure-groups.types.ts";
+import type { ClosedPrReadInput, ParsedRef, IncidentRow, LateVictimsOptions, LogWriter, RecordIncidentOptions, RefreshFixedOptions, RefreshFixedResult, RefreshScope, StampInput, StandingInput } from "./shared-failure-rows.types.ts";
 
 export const SHARED_FAILURE_LABEL = "ci-shared-failure";
 /** A fix this young is still the notified PRs' to refresh; the detector waits this long before it takes a PR nobody noted. */
@@ -24,8 +25,6 @@ const FAILED_LINE = /^Refresh-failed: (.*)$/m;
 const REFRESHED_LINE = /^Refreshed-at: /m;
 const CHECK_LINE = /^Check: (.*)$/m;
 const listOf = (body: string, line: RegExp): string[] => (line.exec(body)?.[1] ?? "").split(",").map((s) => s.trim()).filter((s) => s !== "");
-
-export type IncidentRow = SharedFailureRowRead;
 
 const hashOf = (key: string): string => {
   let hash = 0;
@@ -52,7 +51,7 @@ const bodyOf = (group: SharedGroup, prs: readonly string[]): string => [
   "When the pull request that closes this row MERGES, the gate updates each PR above from main so CI runs against the fix. Close this row with the fix's `Closes`.", markerOf(group.key),
 ].join("\n");
 
-const parseRef = (ref: string): { repo: string; number: number } | null => {
+const parseRef = (ref: string): ParsedRef | null => {
   const match = /^([^/\s]+\/[^#\s]+)#(\d+)$/.exec(ref);
   return match === null ? null : { repo: match[1], number: Number(match[2]) };
 };
@@ -65,7 +64,7 @@ const mergedFixAt = (row: IncidentRow, run: Run): number | null => {
   return null;
 };
 
-const mergedAtOfClosedPr = ({ pr, run }: { pr: { number: number; repo?: string }; run: Run }): number | null => {
+const mergedAtOfClosedPr = ({ pr, run }: ClosedPrReadInput): number | null => {
   const read = attempt(() => rows().pullMergedAtOf({ repo: String(pr.repo), number: pr.number, run }));
   return read.ok && read.value !== null ? Date.parse(read.value) : null;
 };
@@ -75,24 +74,21 @@ export const refusedOf = (incidents: readonly IncidentRow[]): string[] => incide
 /**
  * THE FIX REFRESHES ITS VICTIMS. Each closed incident row not yet `Refreshed-at` whose closing pull request
  * merged is handled once: its noted PRs, still open and behind, are updated; a refusal is written as `Refresh-failed:`; then the row is stamped. Returns what was refreshed and what refused.
- * @param args the gh reader, the log, the clock and the open red pull requests
- * @param args.run the gh reader
- * @param args.log the line writer
- * @param args.nowMs the instant now, in milliseconds
- * @param args.open the open red pull requests
+ * @param options the gh reader, the log, the clock and the open red pull requests
+ * @param options.run the gh reader
+ * @param options.log the line writer
+ * @param options.nowMs the instant now, in milliseconds
+ * @param options.open the open red pull requests
  */
-export function refreshFixed({ run, log, nowMs = Date.now(), open = [] }: {
-  run: Run; log: (line: string) => void; nowMs?: number; open?: readonly RedPr[];
-}): { refreshed: string[]; refused: string[] } {
+export function refreshFixed({ run, log, nowMs = Date.now(), open = [] }: RefreshFixedOptions): RefreshFixedResult {
   const refreshed: string[] = [];
   const refused: string[] = [];
-  for (const row of readRows(run, "closed").filter((r) => !REFRESHED_LINE.test(String(r.body)))) {
+  const unrefreshed = readRows(run, "closed").filter((r) => !REFRESHED_LINE.test(String(r.body)));
+  for (const row of unrefreshed) {
     refreshRow(row, { open, run, log, nowMs, refreshed, refused });
   }
   return { refreshed, refused };
 }
-
-type RefreshScope = { open: readonly RedPr[]; run: Run; log: (line: string) => void; nowMs: number; refreshed: string[]; refused: string[] };
 
 function refreshRow(row: IncidentRow, scope: RefreshScope): void {
   const mergedAt = mergedFixAt(row, scope.run);
@@ -106,22 +102,21 @@ function refreshRow(row: IncidentRow, scope: RefreshScope): void {
 
 function refreshVictims(victims: readonly string[], scope: RefreshScope): string[] {
   const failed: string[] = [];
-  victims.forEach((ref) => {
+  for (const ref of victims) {
     const outcome = refreshVictim(ref, scope.run);
     if (outcome === "refreshed") scope.refreshed.push(ref);
-    if (outcome === "failed") failed.push(ref);
-  });
+    else if (outcome === "failed") failed.push(ref);
+  }
   return failed;
 }
 
 function refreshVictim(ref: string, run: Run): "refreshed" | "failed" | "skipped" {
   const parsed = parseRef(ref);
-  if (parsed === null) return "skipped";
-  if (!stillOpenAndBehind(parsed.repo, parsed.number, run)) return "skipped";
-  return updateBranch(parsed.repo, parsed.number, run) ? "refreshed" : "failed";
+  if ((parsed === null) || !isStillOpenAndBehind(parsed.repo, parsed.number, run)) return "skipped";
+  return isBranchUpdated(parsed.repo, parsed.number, run) ? "refreshed" : "failed";
 }
 
-function stamp(row: IncidentRow, { late, failed, run, log, nowMs }: { late: string[]; failed: string[]; run: Run; log: (line: string) => void; nowMs: number }): void {
+function stamp(row: IncidentRow, { late, failed, run, log, nowMs }: StampInput): void {
   const prior = listOf(row.body, FAILED_LINE);
   const lines = [
     ...(late.length > 0 ? [`Late-victims: ${late.join(", ")}`] : []),
@@ -129,18 +124,18 @@ function stamp(row: IncidentRow, { late, failed, run, log, nowMs }: { late: stri
     `Refreshed-at: ${new Date(nowMs).toISOString()}`,
   ];
   const stamped = attempt(() => rows().setRowBody({ number: row.number, body: `${row.body}\n\n${lines.join("\n")}`, run }));
-  if (!stamped.ok) log(`ci-shared-failure: refreshed but could not stamp #${row.number} (${String((stamped.error as Error).message).split("\n")[0]}); the next tick tries again\n`);
+  if (!stamped.ok) log(`ci-shared-failure: refreshed but could not stamp #${row.number} (${String((stamped.error as Error).message).split("\n", 1)[0]}); the next tick tries again\n`);
 }
 
 /**
  * Open PRs red on the incident's check since BEFORE the fix merged, whose failure matches the incident's: the ones nobody noted.
  * @param row the incident row
- * @param args the open red pull requests, the fix's merge instant and the gh reader
- * @param args.open the open red pull requests
- * @param args.mergedAt the instant the fix merged, in milliseconds
- * @param args.run the gh reader
+ * @param options the open red pull requests, the fix's merge instant and the gh reader
+ * @param options.open the open red pull requests
+ * @param options.mergedAt the instant the fix merged, in milliseconds
+ * @param options.run the gh reader
  */
-function lateVictims(row: IncidentRow, { open, mergedAt, run }: { open: readonly RedPr[]; mergedAt: number; run: Run }): string[] {
+function lateVictims(row: IncidentRow, { open, mergedAt, run }: LateVictimsOptions): string[] {
   const check = CHECK_LINE.exec(row.body)?.[1]?.trim();
   const wanted = /^First error line: (.*)$/m.exec(row.body)?.[1]?.trim();
   if (check === undefined || wanted === undefined) return [];
@@ -149,47 +144,47 @@ function lateVictims(row: IncidentRow, { open, mergedAt, run }: { open: readonly
 
 /**
  * Whether the pull request is still open and behind main. A pull request whose state cannot be read is not touched.
- * @param repo the pull request's repository
+ * @param repository the pull request's repository
  * @param number the pull request's number
  * @param run the gh reader
  */
-function stillOpenAndBehind(repo: string, number: number, run: Run): boolean {
-  const read = attempt(() => rows().openPullBehindBy({ repo, number, run }) ?? 0);
+function isStillOpenAndBehind(repository: string, number: number, run: Run): boolean {
+  const read = attempt(() => rows().openPullBehindBy({ repo: repository, number, run }) ?? 0);
   return read.ok && read.value > 0;
 }
 
 /**
  * `PUT update-branch` for one pull request, `true` when GitHub accepted it, `false` when it refused (a conflict) -- never throws.
- * @param repo the pull request's repository
+ * @param repository the pull request's repository
  * @param number the pull request's number
  * @param run the gh reader
  */
-function updateBranch(repo: string, number: number, run: Run): boolean {
-  return attempt(() => rows().updatePullBranch({ repo, number, run })).ok;
+function isBranchUpdated(repository: string, number: number, run: Run): boolean {
+  return attempt(() => rows().updatePullBranch({ repo: repository, number, run })).ok;
 }
 
 /**
  * File the incident row for `group`, or add its PRs to the open one. Returns the row number, or `null` when `gh` refused (the next tick retries).
  * A row whose board was refused is not reported filed, so the next tick joins it and boards it.
  * @param group the shared failure and the pull requests it holds
- * @param args the gh reader and the log
- * @param args.run the gh reader
- * @param args.log the line writer
+ * @param options the gh reader and the log
+ * @param options.run the gh reader
+ * @param options.log the line writer
  */
-export function recordIncident(group: SharedGroup, { run, log }: { run: Run; log: (line: string) => void }): number | null {
+export function recordIncident(group: SharedGroup, { run, log }: RecordIncidentOptions): number | null {
   const filed = attempt(() => joinOrFile(group, run, log));
   if (filed.ok) return filed.value;
-  log(`ci-shared-failure: could not file or join the incident for ${group.key} (${String((filed.error as Error).message).split("\n")[0]}); the next tick retries\n`);
+  log(`ci-shared-failure: could not file or join the incident for ${group.key} (${String((filed.error as Error).message).split("\n", 1)[0]}); the next tick retries\n`);
   return null;
 }
 
-function joinOrFile(group: SharedGroup, run: Run, log: (line: string) => void): number | null {
+function joinOrFile(group: SharedGroup, run: Run, log: LogWriter): number | null {
   const found = readRows(run, "open").find((row) => String(row.body).includes(markerOf(group.key)));
   if (found === undefined) return fileIncident(group, run);
   const noted = listOf(found.body, PRS_LINE);
   const merged = [...new Set([...noted, ...group.noted])];
   if (merged.length !== noted.length) rows().setRowBody({ number: found.number, body: bodyOf(group, merged), run });
-  if (!healBoard(found, run, log)) return null;
+  if (!isBoardHealed(found, run, log)) return null;
   return found.number;
 }
 
@@ -199,11 +194,11 @@ function joinOrFile(group: SharedGroup, run: Run, log: (line: string) => void): 
  * @param run the gh reader
  * @param log the line writer
  */
-function healBoard(row: IncidentRow, run: Run, log: (line: string) => void): boolean {
+function isBoardHealed(row: IncidentRow, run: Run, log: LogWriter): boolean {
   if (row.labels?.includes(OUT_OF_RELEASE_LABEL)) return true;
   const boarded = attempt(() => boardIncident(row.number, run));
   if (boarded.ok) return true;
-  log(`ci-shared-failure: could not board #${row.number} (${String((boarded.error as Error).message).split("\n")[0]}); the next tick retries\n`);
+  log(`ci-shared-failure: could not board #${row.number} (${String((boarded.error as Error).message).split("\n", 1)[0]}); the next tick retries\n`);
   return false;
 }
 
@@ -236,12 +231,12 @@ function fileIncident(group: SharedGroup, run: Run): number | null {
  * unclaimed row released every held worker at 15 minutes, which is the wake-up this file exists to stop). A row CLOSED within {@link QUIET_AFTER_CLOSE_MS} releases at once, unless a PR
  * it never named has joined.
  * @param group the shared failure and the pull requests it holds
- * @param args the open and closed incident rows and the clock
- * @param args.open the open incident rows
- * @param args.closed the closed incident rows
- * @param args.nowMs the instant now, in milliseconds
+ * @param input the open and closed incident rows and the clock
+ * @param input.open the open incident rows
+ * @param input.closed the closed incident rows
+ * @param input.nowMs the instant now, in milliseconds
  */
-export function standingOf(group: SharedGroup, { open, closed, nowMs }: { open: readonly IncidentRow[]; closed: readonly IncidentRow[]; nowMs: number }): Standing {
+export function standingOf(group: SharedGroup, { open, closed, nowMs }: StandingInput): Standing {
   const marker = markerOf(group.key);
   if (open.some((r) => r.body.includes(marker))) return { hold: true };
   const quiet = closed.find((r) => r.body.includes(marker) && nowMs - Date.parse(String(r.closedAt)) < QUIET_AFTER_CLOSE_MS

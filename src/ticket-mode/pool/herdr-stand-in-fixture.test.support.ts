@@ -2,20 +2,21 @@
 import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { createPool } from "./pool.ts";
 import { type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { PaneScreen, StandIn } from "./herdr-stand-in-fixture.test.support.types.ts";
 
 /**
  * A pool over `queue` whose herdr takes the person's Stop for `key` while a start is in flight, so the Stop lands during the start.
  * @param queue the queue the pool starts its runs from
  * @param key the ticket whose Stop is pressed
- * @param deps the pool's dependencies, without the herdr functions this helper supplies
+ * @param dependencies the pool's dependencies, without the herdr functions this helper supplies
  */
-export function stopDuringStart(queue: Queue, key: string, deps: Omit<Parameters<typeof createPool>[1], "herdr" | "herdrAsync">) {
+export function stopDuringStart(queue: Queue, key: string, dependencies: Omit<Parameters<typeof createPool>[1], "herdr" | "herdrAsync">) {
   let current = queue;
   const store = { get: () => current, set: (next: Queue) => { current = next; } };
   const fakeHerdr = herdr(new Map());
   let pool: ReturnType<typeof createPool>;
-  const herdrAsync = async (args: string[]) => { if (args[2] === "agent" && args[3] === "start") pool.stop(key); return fakeHerdr.run(args); };
-  pool = createSettledPool(store, { ...deps, herdr: fakeHerdr.run, herdrAsync });
+  const herdrAsync = async (commandArguments: string[]) => { if (commandArguments[2] === "agent" && commandArguments[3] === "start") pool.stop(key); return fakeHerdr.run(commandArguments); };
+  pool = createSettledPool(store, { ...dependencies, herdr: fakeHerdr.run, herdrAsync });
   return { pool, store, fakeHerdr };
 }
 
@@ -27,47 +28,33 @@ export function stopDuringStart(queue: Queue, key: string, deps: Omit<Parameters
  * @param screen the pane the herdr reads return from
  * @param screen.text the text the pane shows
  */
-export function herdr(status: Map<string, string>, screen: { text: string } = { text: "" }) {
+export function herdr(status: Map<string, string>, screen?: PaneScreen) {
   let opened = 0;
-  const stand: StandIn = { status, screen, calls: [], refused: new Set(), reasons: new Map(), refusals: [], extra: [], nextWorkspace: () => (opened += 1) };
+  const stand: StandIn = { status, screen: screen ?? { text: "" }, calls: [], refused: new Set(), reasons: new Map(), refusals: [], extra: [], nextWorkspace: () => (opened += 1) };
   const { calls, refused, reasons, refusals, extra } = stand;
-  return { run: (args: string[]): string => answerCall(stand, args), calls, refused, reasons, refusals, extra };
+  return { run: (commandArguments: string[]): string => answerCall(stand, commandArguments), calls, refused, reasons, refusals, extra };
 }
 
-/** An agent or a workspace a test adds beside the runs' own. */
-type ExtraAgent = { workspace_id: string; label: string; name: string | null; session: string | null; status: string };
-
-type StandIn = {
-  readonly status: Map<string, string>;
-  readonly screen: { text: string };
-  readonly calls: string[][];
-  readonly refused: Set<string>;
-  readonly reasons: Map<string, string>;
-  readonly refusals: string[];
-  readonly extra: ExtraAgent[];
-  readonly nextWorkspace: () => number;
-};
-
-function answerCall(stand: StandIn, args: string[]): string {
-  stand.calls.push(args);
-  refuseStart(stand, args);
-  refuseVerb(stand, args);
-  if (args.includes("read")) return stand.screen.text;
-  if (args.includes("create")) return openWorkspace(stand);
-  if (args.includes("agent") && args.includes("list")) return listAgents(stand);
-  if (args.includes("workspace") && args.includes("close")) return closeWorkspace(stand, args[args.indexOf("close") + 1]);
-  return args.includes("list") ? listWorkspaces(stand) : OK;
+function answerCall(stand: StandIn, commandArguments: string[]): string {
+  stand.calls.push(commandArguments);
+  refuseStart(stand, commandArguments);
+  refuseVerb(stand, commandArguments);
+  if (commandArguments.includes("read")) return stand.screen.text;
+  if (commandArguments.includes("create")) return openWorkspace(stand);
+  if (commandArguments.includes("agent") && commandArguments.includes("list")) return listAgents(stand);
+  if (commandArguments.includes("workspace") && commandArguments.includes("close")) return closeWorkspace(stand, commandArguments[commandArguments.indexOf("close") + 1]);
+  return commandArguments.includes("list") ? listWorkspaces(stand) : OK;
 }
 
 const OK = JSON.stringify({ type: "ok" });
 
-function refuseStart({ refusals }: StandIn, args: string[]): void {
-  if (!args.includes("agent") || !args.includes("start") || refusals.length === 0) return;
+function refuseStart({ refusals }: StandIn, commandArguments: string[]): void {
+  if (!commandArguments.includes("agent") || !commandArguments.includes("start") || refusals.length === 0) return;
   throw Object.assign(new Error("herdr exited 1"), { stderr: JSON.stringify({ error: { code: refusals.shift(), message: "agent target pane is not an available shell" } }) });
 }
 
-function refuseVerb({ refused, reasons }: StandIn, args: string[]): void {
-  const refusing = args.find((arg) => refused.has(arg));
+function refuseVerb({ refused, reasons }: StandIn, commandArguments: string[]): void {
+  const refusing = commandArguments.find((argument) => refused.has(argument));
   if (refusing !== undefined) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: reasons.get(refusing) ?? "workspace_not_found" } }) });
 }
 
@@ -77,7 +64,7 @@ function openWorkspace({ nextWorkspace }: StandIn): string {
 }
 
 function listAgents({ status, extra }: StandIn): string {
-  const own = [...status].map(([label, s]) => ({ name: null, workspace_id: `w${label.replace(/\D/g, "")}`, agent_session: { value: `session-${label}` }, agent_status: s }));
+  const own = [...status].map(([label, s]) => ({ name: null, workspace_id: `w${label.replaceAll(/\D/g, "")}`, agent_session: { value: `session-${label}` }, agent_status: s }));
   return JSON.stringify({ result: { agents: [...own, ...extra.map((x) => ({ name: x.name, workspace_id: x.workspace_id, agent_session: x.session === null ? undefined : { value: x.session }, agent_status: x.status }))] } });
 }
 

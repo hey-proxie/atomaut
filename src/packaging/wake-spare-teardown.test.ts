@@ -26,22 +26,24 @@ import { readSpareCycles, sparePathsFrom } from "../wake/session-endings.ts";
 import { registerSpawn } from "../wake/fyi-delivery-and-limits.ts";
 import { startedPanes } from "./started-pane.ts";
 import { hostConfigPath } from "../host/host-config.ts";
+import type { CommandOptions, TemporaryDirectoryBody } from "./index.types.ts";
+import type { HerdrWorkspace, TeardownHerdrOptions, WorktreeReading } from "./wake-spare-teardown.test.types.ts";
 
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
-const deliver = (...[orders, { agents: present, roster }, deps]: Parameters<typeof settlingDeliver>) => settlingDeliver(orders, { agents: present, roster }, { ...deps, sleep: noSettle });
+const deliver = (...[orders, { agents: present, roster }, dependencies]: Parameters<typeof settlingDeliver>) => settlingDeliver(orders, { agents: present, roster }, { ...dependencies, sleep: noSettle });
 /**
  * Runs `body` in a new temporary folder, which is removed after it, even when `body` throws.
  * @param prefix the start of the folder's name
  * @param body what runs in the folder
- * @param body.dir the folder's path
+ * @param body.directory the folder's path
  */
-function inTempDir(prefix: string, body: (dir: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+function inTemporaryDirectory(prefix: string, body: TemporaryDirectoryBody): void {
+  const directory = mkdtempSync(join(tmpdir(), prefix));
   try {
-    body(dir);
+    body(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -59,11 +61,11 @@ const ROSTER = ["worker-capture", "worker-judge", "worker-tooling"];
 function recordingHerdr() {
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    const answered = pane(args);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    const answered = pane(arguments_);
     if (answered !== null) return answered;
-    if (args.join(" ").includes("workspace create")) {
+    if (arguments_.join(" ").includes("workspace create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
     return "{}";
@@ -99,13 +101,13 @@ function finishedSpare(over: Record<string, unknown> = {}) {
   const cycles: unknown[] = [];
   const warned: string[] = [];
   const listed = agents({ "worker-4": status, "worker-tooling": "idle" });
-  const deps = {
+  const dependencies = {
     spares: spareInstances(listed), registry: { "worker-4": { spawnedAt: T0 - 5 * HOUR, rows: [2323] } },
     now: T0, run: herdr.run, heldRows: () => [] as number[] | null, rowState: () => "CLOSED" as string | null,
-    worktrees: () => [] as { path: string; clean: boolean | "unknown"; merge: "merged" | "not-merged" | "unknown" }[],
-    record: (c: unknown) => cycles.push(c), warn: (line: string) => warned.push(line), ...over,
+    worktrees: () => [] as WorktreeReading[],
+    record: (c: unknown) => { cycles.push(c); }, warn: (line: string) => { warned.push(line); }, ...over,
   };
-  return { got: endFinishedSpares(listed, deps as never), herdr, cycles, warned };
+  return { got: endFinishedSpares(listed, dependencies as never), herdr, cycles, warned };
 }
 
 /**
@@ -114,11 +116,11 @@ function finishedSpare(over: Record<string, unknown> = {}) {
  * @param options how herdr answers a close
  * @param options.refuseClose whether closing a workspace throws
  */
-function teardownHerdr(workspaces: { label: string; workspace_id: string; agent_status: string }[],
-  { refuseClose = false }: { refuseClose?: boolean } = {}) {
+function teardownHerdr(workspaces: HerdrWorkspace[],
+  { refuseClose = false }: TeardownHerdrOptions = {}) {
   const calls: string[] = [];
-  const run = (args: string[]) => {
-    const said = args.join(" ");
+  const run = (arguments_: string[]) => {
+    const said = arguments_.join(" ");
     calls.push(said);
     if (said.endsWith("workspace list")) return JSON.stringify({ result: { workspaces } });
     if (refuseClose && said.includes("workspace close")) throw new Error("herdr: refused\nstack");
@@ -132,8 +134,8 @@ test("#2323 (1): the marks are READ from sessions.json -- every worker-<n> from 
   const present = agents({ "worker-tooling": "idle", "worker-4": "idle", "worker-11": "idle", "worker-3": "idle" });
   assert.deepEqual(spareInstances(present), ["worker-4", "worker-11"],
     "a family member is a candidate, whatever its number; the standing three and a number below `from` never are");
-  inTempDir("wake-spare-", (dir) => {
-    const path = join(dir, "sessions.json");
+  inTemporaryDirectory("wake-spare-", (directory) => {
+    const path = join(directory, "sessions.json");
     writeFileSync(path, JSON.stringify({ live: [
       { name: "zed", role: "engineer", spare: true }, { name: "worker-4", role: "engineer" },
       { name: "boss", role: "ceo", spare: true }, { name: "alpha", role: "engineer", spare: true },
@@ -248,12 +250,12 @@ function panelessSeat({ paneless = true, held = [] as number[] | null, rowState 
   const herdr = teardownHerdr([{ label: "worker-5470", workspace_id: "w4N1", agent_status: "unknown" }]);
   const cycles: unknown[] = [];
   const listed = [{ label: "worker-5470", status: "unknown", ...(paneless ? { paneless: true } : {}) }];
-  const deps = {
+  const dependencies = {
     spares: spareInstances(listed), registry: { "worker-5470": { spawnedAt: T0 - 5 * HOUR, rows: [5470] } },
     now: T0, run: herdr.run, heldRows: () => held, rowState: () => rowState,
-    worktrees: () => [], record: (c: unknown) => cycles.push(c), warn: () => {},
+    worktrees: () => [], record: (c: unknown) => { cycles.push(c); }, warn: () => {},
   };
-  return { got: endFinishedSpares(listed, deps as never), herdr, cycles };
+  return { got: endFinishedSpares(listed, dependencies as never), herdr, cycles };
 }
 
 test("#1519 (1): a paneless seat whose only row is closed is ENDED -- its workspace closed, one line written", () => {
@@ -282,8 +284,10 @@ test("#1519 (4): a paneless seat whose row GitHub could not read is not ended --
   assert.ok(got.registry["worker-5470"]);
 });
 
+/** `n` clean cycle lines, each for one row, as `consecutiveClean` reads them. */
+const clean = (n: number) => Array.from({ length: n }, () => ({ clean: true, rows: [1] }));
+
 test("#2323 (3): consecutiveClean -- empty says EMPTY, 20 clean is 20, and a failure resets the run", () => {
-  const clean = (n: number) => Array.from({ length: n }, () => ({ clean: true, rows: [1] }));
   const failed = { clean: false, rows: [1] };
   assert.deepEqual(consecutiveClean([]), { run: 0, empty: true },
     "no line is not `0 of 20 clean`: nothing has been measured");
@@ -320,16 +324,16 @@ test("#2323 (4): the spawn's workspace carries GH_CONFIG_DIR=/home/agent/workers
 
 test("#2323: deliver tells `registerSpawn` about a process it STARTED, and about no other", () => {
   const told: string[] = [];
-  deliver([ROW_ORDER], { agents: NOBODY, roster: ROSTER }, { run: recordingHerdr().run, registerSpawn: (r) => told.push(r) });
+  deliver([ROW_ORDER], { agents: NOBODY, roster: ROSTER }, { run: recordingHerdr().run, registerSpawn: (r) => { told.push(r); } });
   assert.deepEqual(told, ["worker-capture"]);
   const standing: string[] = [];
-  deliver([ROW_ORDER], { agents: agents({ "worker-judge": "idle" }), roster: ROSTER }, { run: recordingHerdr().run, registerSpawn: (r) => standing.push(r) });
+  deliver([ROW_ORDER], { agents: agents({ "worker-judge": "idle" }), roster: ROSTER }, { run: recordingHerdr().run, registerSpawn: (r) => { standing.push(r); } });
   assert.deepEqual(standing, [], "a prompt to a standing session starts nothing");
 });
 
 test("#2323: registering a spawn over a live entry writes the FAILED cycle the missing teardown left", () => {
-  inTempDir("wake-register-", (dir) => {
-    const paths = sparePathsFrom(join(dir, "wake-ledger"));
+  inTemporaryDirectory("wake-register-", (directory) => {
+    const paths = sparePathsFrom(join(directory, "wake-ledger"));
     registerSpawn(paths, "worker-4", T0);
     assert.deepEqual(readSpareCycles(paths.cycles), [], "a first spawn leaves nothing behind it");
     registerSpawn(paths, "worker-4", T0 + HOUR);
@@ -355,18 +359,18 @@ test("a spare whose workspace is gone is settled only when EVERY row it held is 
 });
 
 test("a spare's worktrees are the ones ITS role stamped, never another role's tree for the same row", () => {
-  inTempDir("spare-trees-", (dir) => {
+  inTemporaryDirectory("spare-trees-", (directory) => {
     const memory = memoryClaimGit();
-    const checkout = join(dir, "checkout");
+    const checkout = join(directory, "checkout");
     memory.clone(checkout, { "f.txt": "one\n" });
     const stampedTree = (name: string, role: string) => {
-      memory.git(checkout, "worktree", "add", "-b", `agent/${name}-5`, join(dir, name), "origin/main");
-      stampWorktree(join(dir, name), role);
-      return join(dir, name);
+      memory.git(checkout, "worktree", "add", "-b", `agent/${name}-5`, join(directory, name), "origin/main");
+      stampWorktree(join(directory, name), role);
+      return join(directory, name);
     };
     const mine = stampedTree("mine", "worker-4");
     stampedTree("theirs", "worker-5");
-    const trees = spareWorktrees({ role: "worker-4", rows: [5], repoRoot: checkout, run: (_cmd, args, opts) => memory.git((opts as { cwd?: string })?.cwd ?? checkout, ...args) });
+    const trees = spareWorktrees({ role: "worker-4", rows: [5], repoRoot: checkout, run: (_command, arguments_, options) => memory.git((options as CommandOptions | undefined)?.cwd ?? checkout, ...arguments_) });
     assert.deepEqual(trees.map((tree) => tree.path), [mine]);
   });
 });

@@ -5,42 +5,43 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { commitMergeStatus, defaultRun, detachedMergeStatus, ignoredByAuthority, mergeStatus, parseRegistrations, parseWorktreeList, statusEntries } from "../lib/worktree-git.ts";
-import type { LineChanges, PinnedRef, RepositoryReads, TreeActs, TreeReads, WorktreeGit } from "./worktree-git.ts";
+import type { LineChanges, PinnedRef, RepositoryReads, TreeReads, TreeActs, WorktreeGit } from "./index.types.ts";
+import type { Run, IndexCommitRequest } from "./worktree-git-cli.types.ts";
+import type { Ask } from "./worktree-git-cli.types.ts";
 
-type Run = typeof defaultRun;
 
 /** A salvage commit is authored by the tool, so a host with no git identity configured can still make one and the author names its origin. */
 const SALVAGE_IDENTITY = ["-c", "user.name=prune-worktrees", "-c", "user.email=prune-worktrees@localhost"];
 
 /**
- * The answers of git about the repository at `repoRoot`.
+ * The answers of git about the repository at `repositoryRoot`.
  *
- * @param repoRoot the repository whose worktrees, refs and `origin/main` are asked about
+ * @param repositoryRoot the repository whose worktrees, refs and `origin/main` are asked about
  * @param run runs one command
  */
-export function cliWorktreeGit(repoRoot: string, run: Run = defaultRun): WorktreeGit {
+export function cliWorktreeGit(repositoryRoot: string, run: Run = defaultRun): WorktreeGit {
   return {
-    ...listingReads(repoRoot, run), ...historyReads(repoRoot, run), ...statusReads(run), ...headReads(run),
-    ...commitActs(repoRoot, run), ...salvageActs(repoRoot, run), ...treeActs(repoRoot, run), ...registerActs(repoRoot, run), indexCommit: (path, head) => indexCommit({ repoRoot, path, head }, run),
+    ...listingReads(repositoryRoot, run), ...historyReads(repositoryRoot, run), ...statusReads(run), ...headReads(run),
+    ...commitActs(repositoryRoot, run), ...salvageActs(repositoryRoot, run), ...treeActs(repositoryRoot, run), ...registerActs(repositoryRoot, run), indexCommit: (path, head) => indexCommit({ repositoryRoot, path, head }, run),
   };
 }
 
-function listingReads(repoRoot: string, run: Run): Pick<RepositoryReads, "worktrees" | "registrations" | "mainLine" | "isIgnoredBy"> {
-  const listed = () => run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot });
+function listingReads(repositoryRoot: string, run: Run): Pick<RepositoryReads, "worktrees" | "registrations" | "mainLine" | "isIgnoredBy"> {
+  const listed = () => run("git", ["worktree", "list", "--porcelain"], { cwd: repositoryRoot });
   return {
     worktrees: () => parseWorktreeList(listed()),
     registrations: () => parseRegistrations(listed()),
-    mainLine: () => answered(() => commitSet(run("git", ["rev-list", "--first-parent", "origin/main"], { cwd: repoRoot })), null),
+    mainLine: () => answered(() => commitSet(run("git", ["rev-list", "--first-parent", "origin/main"], { cwd: repositoryRoot })), null),
     isIgnoredBy: (authority, path) => ignoredByAuthority(authority, path, { run }),
   };
 }
 
-function historyReads(repoRoot: string, run: Run): Pick<RepositoryReads, "branchMergeStatus" | "commitMergeStatus" | "equivalentOnMain" | "commitsAhead"> {
+function historyReads(repositoryRoot: string, run: Run): Pick<RepositoryReads, "branchMergeStatus" | "commitMergeStatus" | "equivalentOnMain" | "commitsAhead"> {
   return {
-    commitMergeStatus: (commit) => commitMergeStatus(repoRoot, commit, { run }),
-    branchMergeStatus: (branch) => mergeStatus(repoRoot, branch, { run }),
-    equivalentOnMain: (branch) => answered(() => cherryLines(run("git", ["cherry", "origin/main", branch], { cwd: repoRoot })), "unknown"),
-    commitsAhead: (branch) => answered(() => countIn(run("git", ["rev-list", "--count", `origin/main..${branch}`], { cwd: repoRoot })), "unknown"),
+    commitMergeStatus: (commit) => commitMergeStatus(repositoryRoot, commit, { run }),
+    branchMergeStatus: (branch) => mergeStatus(repositoryRoot, branch, { run }),
+    equivalentOnMain: (branch) => answered(() => cherryLines(run("git", ["cherry", "origin/main", branch], { cwd: repositoryRoot })), "unknown"),
+    commitsAhead: (branch) => answered(() => countIn(run("git", ["rev-list", "--count", `origin/main..${branch}`], { cwd: repositoryRoot })), "unknown"),
   };
 }
 
@@ -53,7 +54,7 @@ function statusReads(run: Run): Pick<TreeReads, "statusOf" | "changedFileCount" 
 }
 
 function headReads(run: Run): Pick<TreeReads, "headMergeStatus" | "gitDirOf" | "hasBranch" | "headSha"> {
-  const revParse = (tree: string, args: string[]) => answered(() => run("git", ["rev-parse", ...args], { cwd: tree }).trim(), "");
+  const revParse = (tree: string, arguments_: string[]) => answered(() => run("git", ["rev-parse", ...arguments_], { cwd: tree }).trim(), "");
   return {
     headMergeStatus: (tree) => detachedMergeStatus(tree, { run }),
     gitDirOf: (tree) => revParse(tree, ["--absolute-git-dir"]) || "unknown",
@@ -62,61 +63,61 @@ function headReads(run: Run): Pick<TreeReads, "headMergeStatus" | "gitDirOf" | "
   };
 }
 
-function commitActs(repoRoot: string, run: Run): Pick<TreeActs, "commitOfHead" | "commitOfRef" | "treeOf"> {
+function commitActs(repositoryRoot: string, run: Run): Pick<TreeActs, "commitOfHead" | "commitOfRef" | "treeOf"> {
   const commitAt = (cwd: string, rev: string) => run("git", ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], { cwd }).trim();
   return {
     commitOfHead: (tree) => commitAt(tree, "HEAD"),
-    commitOfRef: (rev) => commitAt(repoRoot, rev),
-    treeOf: (commit) => run("git", ["rev-parse", "--verify", `${commit}^{tree}`], { cwd: repoRoot }).trim(),
+    commitOfRef: (rev) => commitAt(repositoryRoot, rev),
+    treeOf: (commit) => run("git", ["rev-parse", "--verify", `${commit}^{tree}`], { cwd: repositoryRoot }).trim(),
   };
 }
 
-function salvageActs(repoRoot: string, run: Run): Pick<TreeActs, "refsMatching" | "stashCreate" | "createRef" | "equalsCommit"> {
+function salvageActs(repositoryRoot: string, run: Run): Pick<TreeActs, "refsMatching" | "stashCreate" | "createRef" | "equalsCommit"> {
   return {
-    refsMatching: (pattern) => pinnedRefs(run("git", ["for-each-ref", "--format=%(refname) %(objectname) %(tree) %(parent)", pattern], { cwd: repoRoot })),
+    refsMatching: (pattern) => pinnedRefs(run("git", ["for-each-ref", "--format=%(refname) %(objectname) %(tree) %(parent)", pattern], { cwd: repositoryRoot })),
     stashCreate: (tree) => run("git", [...SALVAGE_IDENTITY, "stash", "create"], { cwd: tree }).trim(),
     createRef: (ref, commit) => {
-      run("git", ["check-ref-format", ref], { cwd: repoRoot });
-      run("git", ["update-ref", ref, commit, ""], { cwd: repoRoot });
+      run("git", ["check-ref-format", ref], { cwd: repositoryRoot });
+      run("git", ["update-ref", ref, commit, ""], { cwd: repositoryRoot });
     },
     equalsCommit: (tree, commit) => answered(() => { run("git", ["diff", "--quiet", commit], { cwd: tree }); return true; }, false),
   };
 }
 
-function treeActs(repoRoot: string, run: Run): Pick<TreeActs, "resetToHead" | "cleanPaths" | "removeTree"> {
+function treeActs(repositoryRoot: string, run: Run): Pick<TreeActs, "resetToHead" | "cleanPaths" | "removeTree"> {
   return {
     resetToHead: (tree) => { run("git", ["reset", "--hard", "--quiet", "HEAD"], { cwd: tree }); },
     cleanPaths: (tree, paths) => { run("git", ["clean", "-fdx", "--", ...paths], { cwd: tree }); },
-    removeTree: (path) => { run("git", ["worktree", "remove", path], { cwd: repoRoot }); },
+    removeTree: (path) => { run("git", ["worktree", "remove", path], { cwd: repositoryRoot }); },
   };
 }
 
-function registerActs(repoRoot: string, run: Run): Pick<TreeActs, "pruneRegistrations" | "lockTree" | "unlockTree"> {
+function registerActs(repositoryRoot: string, run: Run): Pick<TreeActs, "pruneRegistrations" | "lockTree" | "unlockTree"> {
   return {
-    pruneRegistrations: () => { run("git", ["worktree", "prune"], { cwd: repoRoot }); },
-    lockTree: (path, reason) => { run("git", ["worktree", "lock", "--reason", reason, path], { cwd: repoRoot }); },
-    unlockTree: (path) => { run("git", ["worktree", "unlock", path], { cwd: repoRoot }); },
+    pruneRegistrations: () => { run("git", ["worktree", "prune"], { cwd: repositoryRoot }); },
+    lockTree: (path, reason) => { run("git", ["worktree", "lock", "--reason", reason, path], { cwd: repositoryRoot }); },
+    unlockTree: (path) => { run("git", ["worktree", "unlock", path], { cwd: repositoryRoot }); },
   };
 }
 
-/** `indexCommit` of the port, for the tree at `path` of the repository at `repoRoot`, on `head`, asked with `run`: the index is read through the registration's own git directory, so the folder is never asked. */
-function indexCommit({ repoRoot, path, head }: { repoRoot: string; path: string; head: string; }, run: Run): string {
-  const own = `--git-dir=${registrationDir(repoRoot, path, run)}`;
-  const tree = run("git", [own, "write-tree"], { cwd: repoRoot }).trim();
-  if (tree === run("git", ["rev-parse", "--verify", `${head}^{tree}`], { cwd: repoRoot }).trim()) return "";
-  return run("git", [...SALVAGE_IDENTITY, "commit-tree", tree, "-p", head, "-m", "staged in a worktree whose folder is gone"], { cwd: repoRoot }).trim();
+/** `indexCommit` of the port, for the tree at `path` of the repository at `repositoryRoot`, on `head`, asked with `run`: the index is read through the registration's own git directory, so the folder is never asked. */
+function indexCommit({ repositoryRoot, path, head }: IndexCommitRequest, run: Run): string {
+  const own = `--git-dir=${registrationDirectory(repositoryRoot, path, run)}`;
+  const tree = run("git", [own, "write-tree"], { cwd: repositoryRoot }).trim();
+  if (tree === run("git", ["rev-parse", "--verify", `${head}^{tree}`], { cwd: repositoryRoot }).trim()) return "";
+  return run("git", [...SALVAGE_IDENTITY, "commit-tree", tree, "-p", head, "-m", "staged in a worktree whose folder is gone"], { cwd: repositoryRoot }).trim();
 }
 
-/** The directory under `.git/worktrees/` of the repository at `repoRoot`, found with `run`, whose `gitdir` file names the worktree at `path`; THROWS when none does. */
-function registrationDir(repoRoot: string, path: string, run: Run): string {
-  const all = join(run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: repoRoot }).trim(), "worktrees");
-  const found = readdirSync(all).map((name) => join(all, name)).find((dir) => resolve(dir, readFileSync(join(dir, "gitdir"), "utf8").trim()) === join(path, ".git"));
+/** The directory under `.git/worktrees/` of the repository at `repositoryRoot`, found with `run`, whose `gitdir` file names the worktree at `path`; THROWS when none does. */
+function registrationDirectory(repositoryRoot: string, path: string, run: Run): string {
+  const all = join(run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: repositoryRoot }).trim(), "worktrees");
+  const found = readdirSync(all).map((name) => join(all, name)).find((directory) => resolve(directory, readFileSync(join(directory, "gitdir"), "utf8").trim()) === join(path, ".git"));
   if (found === undefined) throw new Error(`no registration under ${all} names ${path}`);
   return found;
 }
 
 /** What `ask` returns, or `failed` when git could not be asked. */
-function answered<T, F>(ask: () => T, failed: F): T | F {
+function answered<T, F>(ask: Ask<T>, failed: F): T | F {
   try {
     return ask();
   } catch {
@@ -133,7 +134,7 @@ const cherryLines = (out: string): boolean[] => nonBlankLines(out).map((line) =>
 
 function countIn(out: string): number | "unknown" {
   const count = Number(out.trim());
-  return Number.isInteger(count) ? count : "unknown";
+  return Number.isSafeInteger(count) ? count : "unknown";
 }
 
 const trackedLines = (out: string): number => nonBlankLines(out).filter((line) => !line.startsWith("??")).length;
@@ -147,7 +148,7 @@ const branchNamed = (name: string): boolean | "unknown" => (name === "" ? "unkno
 
 function pinnedRefs(out: string): PinnedRef[] {
   return nonBlankLines(out).map((line) => {
-    const [ref, commit, tree, parent] = line.split(" ");
+    const [ref, commit, tree, parent] = line.split(" ", 4);
     return { ref, commit, tree, parent };
   });
 }

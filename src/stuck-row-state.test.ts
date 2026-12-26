@@ -7,6 +7,8 @@ import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import assert from "node:assert/strict";
 import { escalateStuck, ESCALATION_LABEL } from "./wake/merge-queue-wait.ts";
 import { MAX_DELIVERIES } from "./wake/fyi-delivery-and-limits.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { OpenRow } from "./stuck-row-state.types.ts";
 
 const SHA = "0123abcd";
 const KEY = `worker-4727/trunk-red/pr-agent-org#56/${SHA}`;
@@ -14,9 +16,9 @@ const FILED = 4800;
 afterEach(() => forgetActivation());
 /**
  * The `run` the tick is handed: the rows are the fake's, so nothing may reach it.
- * @param args the command words the tick asks to run, which always throws
+ * @param arguments_ the command words the tick asks to run, which always throws
  */
-const noRun = (args: string[]): string => { throw new Error(`the fake code host answers every read; nothing may run ${args.join(" ")}`); };
+const noRun = (arguments_: string[]): string => { throw new Error(`the fake code host answers every read; nothing may run ${arguments_.join(" ")}`); };
 const BOARD = { owner: "a11ign", number: 1 };
 const declared = (key: string): string | null => (key === "agent-org" ? "a11ign/agent-org" : null);
 
@@ -27,7 +29,7 @@ const declared = (key: string): string | null => (key === "agent-org" ? "a11ign/
  * @param given.board the board the row is put on, or null for none
  * @param given.fail the name of an operation the fake refuses, or null
  */
-function escalate({ open = [] as { number: number; title: string; }[], board = BOARD as typeof BOARD | null, fail = null as string | null } = {}) {
+function escalate({ open = [] as OpenRow[], board = BOARD as typeof BOARD | null, fail = null as string | null } = {}) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   world.nextNumber = FILED;
@@ -35,16 +37,16 @@ function escalate({ open = [] as { number: number; title: string; }[], board = B
   if (fail !== null) world.failures.set(fail, new Error("GraphQL: Could not resolve to a ProjectV2"));
   substituteCodeHost(host);
   const log: string[] = [];
-  const labelled = escalateStuck([`${KEY}: delivered ${MAX_DELIVERIES} times`], noRun, { log: (line: string) => log.push(line), repoOf: declared, boardOf: () => board });
+  const labelled = escalateStuck([`${KEY}: delivered ${MAX_DELIVERIES} times`], { run: noRun, log: (line: string) => { log.push(line); }, repoOf: declared, boardOf: () => board });
   const held = new Set(open.map((row) => row.number));
-  const filed = [...world.rows.values()].filter((row) => !held.has(row.number));
+  const filed = world.rows.values().filter((row) => !held.has(row.number)).toArray();
   return { world, filed, labelled, log: log.join("") };
 }
 
 test("a filed stuck-cause row is created with its wait, its one state and its release declaration", () => {
   const { filed, labelled } = escalate();
   assert.equal(filed.length, 1);
-  assert.deepEqual([...filed[0].labels].sort(), [ESCALATION_LABEL, "out-of-release", "parked"].sort());
+  assert.deepEqual([...filed[0].labels].toSorted(compareCodeUnits), [ESCALATION_LABEL, "out-of-release", "parked"].toSorted(compareCodeUnits));
   assert.equal(filed[0].labels[0], ESCALATION_LABEL, "the wait stays the first label: removing it is still the answer");
   assert.deepEqual(labelled, [FILED]);
 });

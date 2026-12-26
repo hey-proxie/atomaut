@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
-import { ticketDir, ticketFolder } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory, ticketFolder } from "../../ticket-source/ticket-paths.ts";
 import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
 import { repositoriesOfTicket, sameCheckouts, splitOpened } from "./pool-opened-repos.ts";
+import type { LoggedBody } from "./index.types.ts";
 import { OPENED_FILE } from "../../worker-files/worker-files.ts";
 
 const NAME = herdrName("NBF-1");
@@ -19,6 +20,8 @@ const CLONE_OF: Readonly<Record<string, string>> = { "a11ign/agent-org": "agent-
 const cloneOf = (repository: string) => CLONE_OF[repository];
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 const line = (pull: object) => `${JSON.stringify(pull)}\n`;
+
+const dotGithubClone = (repository: string) => (repository === "a11ign/.github" ? ".github" : undefined);
 
 test("A11-550: an address in no clone of this host is refused, one outside the ticket's repositories is refused, and one inside them is kept", () => {
   const split = splitOpened([FIXTURE, REAL, TOOLCHAIN], ["agent-org"], cloneOf);
@@ -36,30 +39,39 @@ test("A11-550: a ticket with no repositories yet is held to the clones of this h
   assert.deepEqual(repositoriesOfTicket({ repos: ["agent-org"], plannedRepo: "agent-org", projectRepo: "agent-org" }), ["agent-org"]);
 });
 
-/** A running run of NBF-1 over the clones `agent-org` and `toolchain`, planned for `plannedRepo`, and what the board logs while it watches. */
-async function runningRun(plannedRepo: string | null) {
+/** A running run of NBF-1 over the clones `agent-org` and `toolchain`, planned for `plannedRepository`, and what the board logs while it watches. */
+async function runningRun(plannedRepository: string | null) {
   await loadReviewerGate();
   const made = poolFixture({ clones: CLONES });
   const pool = made.restart({ codeHost: createFakeCodeHost() });
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  if (plannedRepo !== null) made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, plannedRepo })) });
-  const dir = ticketDir(made.settings, "NBF-1");
+  if (plannedRepository !== null) made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, plannedRepo: plannedRepository })) });
+  const directory = ticketDirectory(made.settings, "NBF-1");
   const logged: string[] = [];
   const pass = async () => { logged.push(await loggedBy(async () => { await pool.tick(); await flush(); })); };
-  const record = (...pulls: object[]) => writeFileSync(join(dir, OPENED_FILE), pulls.map(line).join(""));
+  const record = (...pulls: object[]) => writeFileSync(join(directory, OPENED_FILE), pulls.map(line).join(""));
   const heldUrls = () => (made.entry("NBF-1").opened ?? []).map(({ url }) => url);
   return { made, pass, record, heldUrls, logged, worktree: (clone: string) => mkdirSync(join(ticketFolder(made.settings, "NBF-1"), clone, ".git"), { recursive: true }) };
 }
 
 /** What `body` wrote to the board's log (stderr). */
-async function loggedBy(body: () => Promise<void>): Promise<string> {
+async function loggedBy(body: LoggedBody): Promise<string> {
   const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  await body().finally(() => { process.stderr.write = write; });
+  await withWriter(((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write, body);
   return written.join("");
+}
+
+/** Runs `body` with the standard error writer replaced by `write`, and restores the writer however `body` ends. */
+async function withWriter(write: typeof process.stderr.write, body: LoggedBody): Promise<void> {
+  const original = process.stderr.write;
+  try {
+    process.stderr.write = write;
+    await body();
+  } finally {
+    process.stderr.write = original;
+  }
 }
 
 test("A11-550: recording https://github.com/x/nbl-ui-netbox/pull/1 for a ticket whose repositories are [agent-org] is refused and logged once, and the real pull request is kept", async () => {
@@ -100,7 +112,6 @@ test("A11-550: two keys of the host's clones that name one folder are one reposi
   assert.deepEqual(sameCheckouts(clones, ["toolchain"]), ["toolchain"]);
   assert.deepEqual(sameCheckouts(clones, ["gone"]), ["gone"], "a key the host does not list is kept as it is");
   const dotGithub = { repo: "a11ign/.github", url: "https://github.com/a11ign/.github/pull/9" };
-  const mapped = (repository: string) => (repository === "a11ign/.github" ? ".github" : undefined);
-  assert.deepEqual(splitOpened([dotGithub], ["github"], mapped).refused.map(({ pull }) => pull), [dotGithub], "by key alone it is refused");
-  assert.deepEqual(splitOpened([dotGithub], sameCheckouts(clones, ["github"]), mapped).kept, [dotGithub], "by checkout it is kept");
+  assert.deepEqual(splitOpened([dotGithub], ["github"], dotGithubClone).refused.map(({ pull }) => pull), [dotGithub], "by key alone it is refused");
+  assert.deepEqual(splitOpened([dotGithub], sameCheckouts(clones, ["github"]), dotGithubClone).kept, [dotGithub], "by checkout it is kept");
 });

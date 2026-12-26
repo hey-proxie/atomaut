@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { decisionRoute } from "../decisions/decision-route.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
@@ -16,6 +16,7 @@ import { logOf } from "../queue/run-log.ts";
 import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "./standoff/pool-standoff-fixture.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, reviewVerdict, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { sessionAnswersPath } from "../session-asks/session-answers.ts";
+import type { BriefWithDecisions, PullReviews, SessionFixture, SessionAnswer, PoolSweeps } from "./pool-decision-verdict.types.ts";
 
 const PLAN = "# Plan\n\n## Decisions made without a person\n\n- Technical: no new fleet capture is needed; the round-1 fleet records already hold the speech.\n";
 
@@ -110,7 +111,7 @@ async function askedRun() {
   return { ...run, tracker };
 }
 
-const decidedLines = (brief: { rereview?: { decisions?: readonly { text: string }[] } } | undefined): string => (brief?.rereview?.decisions ?? []).map(({ text }) => text).join("\n");
+const decidedLines = (brief: BriefWithDecisions | undefined): string => (brief?.rereview?.decisions ?? []).map(({ text }) => text).join("\n");
 
 for (const [which, briefed] of [["the board also starts a round that meets it", true], ["no round is due", false]] as const) {
   test(`HEY-82: a Decision added with add_decision clears the card and has the head reviewed again with it, when ${which}`, async () => {
@@ -156,7 +157,7 @@ async function refusedAfterRebase(minutes = 0) {
   pull.head = "h2";
   await pool.reviewNewHeads();
   assert.equal(reviewer.started.length, 2, "the new head gets a reviewer");
-  const file = join(tmpDir("asks-verdict-"), "refused-verdict.md");
+  const file = join(temporaryDirectory("asks-verdict-"), "refused-verdict.md");
   writeFileSync(file, NEEDS_DECISION.body.replace(`\`${HEAD}\``, "`h2`"));
   clock.ms += minutes * MINUTE;
   Object.assign(reviewer, { repostVerdict: async () => ({ refusal: "a second review at an equal patch", final: true }) });
@@ -271,7 +272,7 @@ for (const [who, asked] of [["the board's own round", false], ["the deciding age
 }
 
 /** The reviewer's approval of the head, made at `at`, added to the reviews of `pull` as the code host lists them and its feedback read says them. */
-const approveAt = (pull: { reviews: unknown; view?: unknown }, at: number): void => {
+const approveAt = (pull: PullReviews, at: number): void => {
   const approval = { author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at, body: "**Review of #1: convinced (CI run 42)**\n\nThe question is answered.\n" };
   Object.assign(pull, { reviews: [...(pull.reviews as readonly unknown[]), approval] });
 };
@@ -360,7 +361,7 @@ const ASK = "Decide on NBF-1's plan decision: may the speech be scored from a fr
 const RESULT = "The owner decided: take the fresh capture.";
 
 /** The answers file of `fixture`'s board as its answer route writes it: one answer for each of `answers`, given `minute` minutes on the test's clock. */
-function answerSession(fixture: { settings: { stateDir: string } }, ...answers: readonly Readonly<{ minute: number; key?: string }>[]): void {
+function answerSession(fixture: SessionFixture, ...answers: readonly SessionAnswer[]): void {
   const file = sessionAnswersPath(fixture.settings.stateDir);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify({ answers: answers.map(({ minute, key = "NBF-1" }) => ({ key, ask: ASK, at: 0, result: RESULT, answeredAt: minute * MINUTE })) }));
@@ -369,7 +370,7 @@ function answerSession(fixture: { settings: { stateDir: string } }, ...answers: 
 const SESSION_REPLY = { author: "the person's session", url: "", text: `Asked: ${ASK}\nAnswered: ${RESULT}` };
 
 /** A sweep of the board `pool`, ten minutes later. */
-async function sweepLater(pool: { reviewNewHeads: () => Promise<unknown>; watchFeedback: () => Promise<unknown> }): Promise<void> {
+async function sweepLater(pool: PoolSweeps): Promise<void> {
   clock.ms += 10 * MINUTE;
   await pool.reviewNewHeads();
   await pool.watchFeedback();
@@ -377,10 +378,10 @@ async function sweepLater(pool: { reviewNewHeads: () => Promise<unknown>; watchF
 }
 
 /** A block at `HEAD` that the worker answered, whose re-review is refused by the door as `needs a decision` `minutes` after it started, with the card up. */
-async function refusedOverBlock(minutes = 5) {
+async function refusedOverBlock() {
   const run = await standoffRun({ plan: PLAN, tickets: PLANNER, descriptions: { "NBF-1": DESCRIPTION }, tracker: trackerWith(DESCRIPTION) });
   await run.startRereview("The records were lost, so I took a fresh capture; the README documents it.");
-  clock.ms += minutes * MINUTE;
+  clock.ms += 5 * MINUTE;
   await run.refuseRereview(refusedFile("needs a decision", READINGS));
   await run.pool.watchFeedback();
   await settled();

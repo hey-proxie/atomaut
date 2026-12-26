@@ -1,9 +1,10 @@
 /**
  * The approval of a pull request at an equal patch (contract 4.3), as a test seeded the reviews, patch ids and verdicts of the fake's pull requests.
  */
-import type { CodeHost } from "../contracts/code-host.ts";
-import type { EqualPatchApproval } from "../contracts/equal-patch.ts";
-import type { FakePull, Pulls } from "./code-host-fake-state.ts";
+import type { CodeHost } from "../contracts/code-host.types.ts";
+import type { EqualPatchApproval } from "../contracts/equal-patch.types.ts";
+import type { FakePull, Pulls } from "./code-host-fake-state.types.ts";
+import type { EqualPatchQuery } from "./code-host-fake-equal-patch.types.ts";
 
 /**
  * The read of an approval at an equal patch (contract 4.3) over what a test seeded.
@@ -29,9 +30,9 @@ export function equalPatchesOf(pulls: Pulls, calls: string[]): Pick<CodeHost, "r
  * @param asked.head the commit whose approval is asked about
  * @param asked.reviewer the reviewer's login
  */
-export function equalPatchApprovalOf(pull: FakePull | undefined, { url, head, reviewer }: { url: string; head: string; reviewer: string }): EqualPatchApproval | "none" | null {
+export function equalPatchApprovalOf(pull: FakePull | undefined, { url, head, reviewer }: EqualPatchQuery): EqualPatchApproval | "none" | null {
   if (pull?.patchIds === undefined) return null;
-  const own = pull.reviews.filter((review) => review.author === reviewer && review.state !== "COMMENTED").sort((a, b) => b.at - a.at);
+  const own = pull.reviews.filter((review) => review.author === reviewer && review.state !== "COMMENTED").toSorted((a, b) => b.at - a.at);
   if (own[0]?.state === "DISMISSED") return "none";
   const headId = pull.patchIds[head];
   if (headId === undefined) return null;

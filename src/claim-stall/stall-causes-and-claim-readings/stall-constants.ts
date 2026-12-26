@@ -122,7 +122,7 @@ export const THRASH_TEXT = "Autocompact is thrashing:";
  * a turn the process itself ended normally, unlike an interrupted (killed) pane's, which has nothing after its last
  * line because the process never got to print one. A thrash ends the turn the same way an ordinary completion does
  * (Claude Code's own query loop `yield`s the message, logs it, then returns -- the same shape as any other in-band
- * error), so THIS is what actually sits last above the box, not the message itself; `paneThrashed` must look past it.
+ * error), so THIS is what actually sits last above the box, not the message itself; `isPaneThrashed` must look past it.
  * The stable part is `done H:MM`, observed live in this same session multiple times -- not the verb, which varies.
  */
 export const DONE_FOOTER = /\bdone \d{1,2}:\d{2}\b/;

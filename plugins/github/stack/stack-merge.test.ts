@@ -2,43 +2,34 @@
 // no-token: none -- `gh` is a stub that answers from a table of pull requests and records each call: no network, and no pull request is touched
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GhFailure, type Gh } from "../gh.ts";
+import { GhFailure } from "../gh.ts";
+import type { Gh } from "../index.types.ts";
+import type { StackMergeWorld } from "./stack-merge.types.ts";
 import { refusalOf, requestStackMerge, stackMergeFactsOf, STACK_API_VERSION } from "./stack-merge.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1872";
 const HEAD = "a".repeat(40);
 const MOVED = "b".repeat(40);
 
-type World = {
-  /** The REST answer for the pull request, merged over a stacked, open one based on `main` at HEAD. Null: GitHub answers 404. */
-  pull?: Record<string, unknown> | null;
-  /** The armed query's pull request node. Null: GitHub has none. */
-  node?: Record<string, unknown> | null;
-  /** The bodies of the issue comments, oldest first. */
-  comments?: string[];
-  /** Calls that fail, matched on their text. */
-  failing?: RegExp;
-};
-
-const marker = (head: string, reason: string, number = 1872) => `<!-- agent-org:stack-merge head=${head} -->\nGitHub refused the stack merge of #${number}: ${reason}`;
+const marker = (head: string, reason: string) => `<!-- agent-org:stack-merge head=${head} -->\nGitHub refused the stack merge of #1872: ${reason}`;
 
 /** A `gh` that answers from `world` and records each call, as the three reads of the stack merge and the dispatch make them. */
-function fakeGh(world: World = {}) {
+function fakeGh(world: StackMergeWorld = {}) {
   const calls: string[][] = [];
-  const gh: Gh = (args) => {
-    calls.push(args);
-    const text = args.join(" ");
-    if (world.failing?.test(text)) throw new GhFailure(args, { status: 1, stdout: "", stderr: "gh: Resource not accessible by integration (HTTP 403)\n" });
-    if (args[0] === "api" && args[1] === "graphql") return JSON.stringify(world.node === undefined ? { merged: false, autoMergeRequest: null, mergeQueueEntry: null } : world.node);
-    if (args[0] === "api" && args.includes("--paginate")) {
+  const gh: Gh = (arguments_) => {
+    calls.push(arguments_);
+    const text = arguments_.join(" ");
+    if (world.failing?.test(text)) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Resource not accessible by integration (HTTP 403)\n" });
+    if (arguments_[0] === "api" && arguments_[1] === "graphql") return JSON.stringify(world.node === undefined ? { merged: false, autoMergeRequest: null, mergeQueueEntry: null } : world.node);
+    if (arguments_[0] === "api" && arguments_.includes("--paginate")) {
       const marked = (world.comments ?? []).filter((body) => body.startsWith("<!-- agent-org:stack-merge "));
       return marked.map((body) => JSON.stringify(body)).join("\n") + (marked.length > 0 ? "\n" : "");
     }
-    if (args[0] === "api") {
-      if (world.pull === null) throw new GhFailure(args, { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" });
+    if (arguments_[0] === "api") {
+      if (world.pull === null) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" });
       return JSON.stringify({ stack: { number: 1874 }, merged: false, base: { ref: "main", repo: { default_branch: "main" } }, head: { sha: HEAD }, ...world.pull });
     }
-    if (args[0] === "workflow") return "";
+    if (arguments_[0] === "workflow") return "";
     throw new Error(`unexpected gh ${text}`);
   };
   return { gh, calls };

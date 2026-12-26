@@ -8,25 +8,15 @@ import { schemaOf } from "../../plugins/schema.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { KEYS as MONITORING_KEYS } from "./monitoring-settings.ts";
+import type { GrowingTree, KnownHostFile, KnownPlace, KnownTree } from "./unknown-settings.types.ts";
 
 /** A block read straight from the file (`liaison/seat.ts`, `liaison/seat-memory.ts`), with no schema row, since each row is one of the Settings page's. It is known as a whole. */
 const UNDESCRIBED_BLOCKS = ["tickets.liaison"];
-
-/**
- * The described keys as a tree of their segments. A node with no segment under it is a whole value: nothing inside it is judged. `*` stands for any one name (`<name>`, `<role>`),
- * and `[]` for a list item.
- */
-export type KnownTree = ReadonlyMap<string, KnownTree>;
-
-type Grown = Map<string, Grown>;
 
 const ANY = "*";
 const ITEM = "[]";
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** The host file without the settings this version does not know, and their dotted names. */
-export type KnownHostFile = Readonly<{ host: unknown; unknown: readonly string[] }>;
 
 /**
  * The parsed host file without the settings under `tickets` this version does not know. A file that has none is answered as it is. A name that starts with `_` is prose, and stays.
@@ -37,7 +27,7 @@ export function knownHostFile(host: unknown, catalog: Catalog = defaultCatalog()
   if (!isObject(host) || !isObject(host.tickets)) return { host, unknown: [] };
   const unknown: string[] = [];
   const tickets = knownValue(host.tickets, { node: hostTreeOf(catalog).get("tickets") as KnownTree, at: "tickets", unknown });
-  return unknown.length === 0 ? { host, unknown } : { host: { ...host, tickets }, unknown };
+  return { host: unknown.length === 0 ? host : { ...host, tickets }, unknown };
 }
 
 const memo = new WeakMap<Catalog, KnownTree>();
@@ -49,8 +39,8 @@ const memo = new WeakMap<Catalog, KnownTree>();
 export function hostTreeOf(catalog: Catalog = defaultCatalog()): KnownTree {
   const held = memo.get(catalog);
   if (held !== undefined) return held;
-  const rows = schemaOf(catalog).filter(({ file }) => file === "host.json").flatMap(({ key, also }) => [key, ...(also ?? [])]);
-  const tree = knownTreeOf([...rows, ...UNDESCRIBED_BLOCKS, ...MONITORING_KEYS.map((key) => `tickets.monitoring.${key}`)]);
+  const rows = schemaOf(catalog).filter(({ file }) => file === "host.json").flatMap(({ key, also = [] }) => [key, ...also]);
+  const tree = knownTreeOf([...rows, ...UNDESCRIBED_BLOCKS, ...[...MONITORING_KEYS].map((key) => `tickets.monitoring.${key}`)]);
   memo.set(catalog, tree);
   return tree;
 }
@@ -60,13 +50,13 @@ export function hostTreeOf(catalog: Catalog = defaultCatalog()): KnownTree {
  * @param keys the described keys
  */
 export function knownTreeOf(keys: Iterable<string>): KnownTree {
-  const root: Grown = new Map();
+  const root: GrowingTree = new Map();
   for (const key of keys) grow(root, segmentsOf(key));
   return root;
 }
 
 /** Adds the path `segments` to `node`. */
-function grow(node: Grown, segments: readonly string[]): void {
+function grow(node: GrowingTree, segments: readonly string[]): void {
   const [segment, ...rest] = segments;
   if (segment === undefined) return;
   const name = segment.startsWith("<") ? ANY : segment;
@@ -77,7 +67,7 @@ function grow(node: Grown, segments: readonly string[]): void {
 
 /** The segments of a key or of a setting's dotted name `dotted`: a list item is a segment of its own. */
 function segmentsOf(dotted: string): string[] {
-  return dotted.replace(/\[\d*\]/g, `.${ITEM}`).split(".");
+  return dotted.replaceAll(/\[\d*\]/g, () => `.${ITEM}`).split(".");
 }
 
 /**
@@ -101,10 +91,8 @@ function walks(node: KnownTree, segments: readonly string[]): boolean {
   return next !== undefined && walks(next, rest);
 }
 
-type Place = Readonly<{ node: KnownTree; at: string; unknown: string[] }>;
-
 /** `value` without what `place` does not describe. A value of another shape than the described one is left for its reader to refuse. */
-function knownValue(value: unknown, place: Place): unknown {
+function knownValue(value: unknown, place: KnownPlace): unknown {
   const { node, at, unknown } = place;
   if (node.size === 0) return value;
   const item = node.get(ITEM);
@@ -112,12 +100,12 @@ function knownValue(value: unknown, place: Place): unknown {
   return isObject(value) ? knownBlock(value, place) : value;
 }
 
-function knownBlock(block: Readonly<Record<string, unknown>>, place: Place): Record<string, unknown> {
+function knownBlock(block: Readonly<Record<string, unknown>>, place: KnownPlace): Record<string, unknown> {
   return Object.fromEntries(Object.entries(block).flatMap((entry) => knownEntry(entry, place)));
 }
 
 /** The `entry` without what `place` does not describe, or nothing when it does not describe the name. */
-function knownEntry(entry: readonly [string, unknown], place: Place): [string, unknown][] {
+function knownEntry(entry: readonly [string, unknown], place: KnownPlace): [string, unknown][] {
   const [[name, value], { node, at, unknown }] = [entry, place];
   if (name.startsWith("_")) return [[name, value]];
   const next = childOf(node, name);

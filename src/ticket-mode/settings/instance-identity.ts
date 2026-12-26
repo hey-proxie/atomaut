@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
-import type { TicketSettings } from "./settings-types.ts";
+import type { TicketSettings } from "./index.types.ts";
 
 /**
  * The name a claim on a head names its instance by: `tickets.instance`, then the install id, so two installs that share a name are two claimants and a claim
@@ -18,10 +18,10 @@ export function claimantOf(settings: Pick<TicketSettings, "instance" | "stateDir
 /**
  * This install's id, eight hex characters kept in its state directory, made the first time it is asked for. Two installs that share a host name
  * have different ids, so their claims name different claimants.
- * @param stateDir the install's state directory
+ * @param stateDirectory the install's state directory
  */
-export function instanceIdOf(stateDir: string): string {
-  const path = join(stateDir, "tickets", "instance-id");
+export function instanceIdOf(stateDirectory: string): string {
+  const path = join(stateDirectory, "tickets", "instance-id");
   const stored = storedInstanceIdAt(path);
   if (stored !== null) return stored;
   const id = randomBytes(4).toString("hex");
@@ -60,5 +60,5 @@ export function instanceOf(value: unknown, machine: string): string {
  * @param machine the machine's host name
  */
 export function defaultInstance(machine: string = hostname()): string {
-  return machine.replace(/[^A-Za-z0-9._-]/g, "-").slice(0, INSTANCE_NAME_LIMIT) || "machine";
+  return machine.replaceAll(/[^A-Za-z0-9._-]/g, "-").slice(0, INSTANCE_NAME_LIMIT) || "machine";
 }

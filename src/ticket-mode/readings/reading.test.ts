@@ -40,7 +40,7 @@ test("A11-548: a period is a real UTC calendar date, and a cadence a whole numbe
 });
 
 test("A11-548: the text is non-empty plain text of at most 3,500 characters with no markdown table", () => {
-  for (const text of ["", "   ", undefined, 5]) assert.match(reasonOf({ ...GOOD, text }), /text must be non-empty/);
+  for (const text of ["", " ".repeat(3), undefined, 5]) assert.match(reasonOf({ ...GOOD, text }), /text must be non-empty/);
   assert.match(reasonOf({ ...GOOD, text: "x".repeat(MAX_TEXT + 1) }), /at most 3500/);
   assert.equal(parseReading({ ...GOOD, text: "x".repeat(MAX_TEXT) }).ok, true);
   assert.match(reasonOf({ ...GOOD, text: "| a | b |\n|---|---|\n| 1 | 2 |" }), /no markdown table/);

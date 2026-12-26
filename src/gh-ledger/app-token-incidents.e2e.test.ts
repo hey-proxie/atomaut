@@ -3,7 +3,7 @@
  */
 
 import { join } from "node:path";
-import { tmpDirForFile, tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile, temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { writeFileSync, mkdirSync, existsSync, readFileSync } from "node:fs";
 import { WRAPPER_TEXT } from "./wrapper-host-fixture.ts";
 import { spawnSync } from "node:child_process";
@@ -12,9 +12,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const APP_WRAPPER = (() => {
-  const rendered = join(tmpDirForFile("gh-ledger-4777-render-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("gh-ledger-4777-render-"), "gh");
   const declared = `case "$1" in managers) app_id=1; app_key=/nonexistent/managers.pem; app_inst=2; app_slug=a11ign-managers ;; *) return 1 ;; esac`;
-  writeFileSync(rendered, WRAPPER_TEXT.replace(/@@([A-Za-z0-9]+)@@/g, (_, name: string) => (name === "appDeclared" ? declared : `/nonexistent/${name}`)), { mode: 0o755 });
+  writeFileSync(rendered, WRAPPER_TEXT.replaceAll(/@@([A-Za-z0-9]+)@@/g, (_, name: string) => (name === "appDeclared" ? declared : `/nonexistent/${name}`)), { mode: 0o755 });
   return rendered;
 })();
 
@@ -22,7 +22,7 @@ const APP_WRAPPER = (() => {
  * A manager's list is read from the gate's snapshot unless it names a short --limit and light --json, so the call is that form.
  */
 function appCall(minter: string) {
-  const root = tmpDir("gh-ledger-4777-");
+  const root = temporaryDirectory("gh-ledger-4777-");
   mkdirSync(join(root, "cfg"));
   writeFileSync(join(root, "cfg", "hosts.yml"), "github.com:\n    user: a11ign-ai-leads\n    oauth_token: not-a-token\n");
   const stub = join(root, "gh-real");
@@ -35,7 +35,7 @@ function appCall(minter: string) {
     A11Y_APP_ROLES: "managers", A11Y_APP_TOKEN_DIR: join(root, "tokens"), A11Y_APP_NODE: "sh", A11Y_APP_TOKEN_SCRIPT: script,
     A11Y_GH_READ_CACHE: "off", A11Y_GH_LEDGER: ledger,
   } });
-  const incidents = existsSync(ledger) ? parseLedger(readFileSync(ledger, "utf8")).filter((e) => e.resource === "incident") : [];
+  const incidents = existsSync(ledger) ? parseLedger(readFileSync(ledger, "utf8")).filter((entry) => entry.resource === "incident") : [];
   return { stdout: spawned.stdout, incidents };
 }
 
@@ -55,7 +55,7 @@ test("a11ign#4777: a mint that exits with nothing on stderr is an incident that 
 });
 
 test("a11ign#4777: the reason is the first stderr line that says anything, with a token-shaped word blanked, and the exit status follows it", () => {
-  const call = appCall("printf '\\nminter: POST answered 401 for ghs_secret.word-1\\n' >&2; exit 1");
+  const call = appCall(String.raw`printf '\nminter: POST answered 401 for ghs_secret.word-1\n' >&2; exit 1`);
   assert.equal(call.incidents.length, 1, "one incident");
   const caller = call.incidents[0]?.caller ?? "";
   assert.match(caller, /fell back to the account: minter: POST answered 401 for <token> \(exit 1\)$/, "the blank first line is skipped and the exit status is named");

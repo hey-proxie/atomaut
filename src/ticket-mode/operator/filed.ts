@@ -10,29 +10,18 @@
  * "OPEN" IS THE TRACKER'S SEARCH, WHICH READS OPEN TICKETS ONLY (`GET /api/search`), by the ticket's key. A key the search does not find, or finds held by another instance, is not offered, and is not searched for again for {@link RECHECK_MS}, so
  * the 70 or so tickets a week the filer may file are not searched for at every sweep turn.
  */
-import { type FilingLedger, loadLedger, WINDOW_MS, WRITER_REQUEST_PREFIX } from "../board-filing/ledger.ts";
+import { loadLedger, WINDOW_MS, WRITER_REQUEST_PREFIX } from "../board-filing/ledger.ts";
+import type { FilingLedger } from "../board-filing/ledger.types.ts";
 import { readSearch } from "../../mcp/board-reads.ts";
-import type { BoardClient } from "../../mcp/board-client.ts";
+import type { BoardClient } from "../../mcp/board-client.types.ts";
 import { firstLine } from "../decisions/decision-route.ts";
-import type { OperatorItem } from "./items.ts";
+import type { Checked, Filed, FiledReads, Filing, FilingWindow, OpenTicketRead, OpenTitle, RecentFilings } from "./filed.types.ts";
 
 /** How long a key the search did not find open is left alone. */
 export const RECHECK_MS = 60 * 60 * 1000;
 
 /** Tickets of the tracker's own ending states, which the search leaves out already; named here so a search that includes them is still read right. */
 const ENDED: ReadonlySet<string> = new Set(["completed", "canceled", "duplicate"]);
-
-/** What `filedUnqueued` reads: the board, the state directory the filing ledger is in, the keys already on the board, the clock and the memory of the keys it did not find open. */
-export type FiledReads = Readonly<{ board: BoardClient; stateDir: string; onBoard: ReadonlySet<string>; now: number; notOpen: Map<string, number> }>;
-
-/** A ticket the filing ledger records as filed. */
-type Filing = Readonly<{ key: string; filedAt: number }>;
-
-/** What `filedUnqueued` found: the items, and, for each read that failed, one sentence saying so: a failed read is never read as "none filed". */
-export type Filed = Readonly<{ items: OperatorItem[]; failures: string[] }>;
-
-/** What checking one filing came to: its item, or why it could not be checked. Neither when the tracker does not find it open. */
-type Checked = Readonly<{ item?: OperatorItem; failure?: string }>;
 
 /**
  * The `filed-unqueued` items: each ticket the filing ledger records as filed in the last 7 days, not on the board, that the tracker's search finds open and not held by another instance, oldest filing first. A ledger that cannot be
@@ -60,27 +49,33 @@ async function itemOf(reads: FiledReads, filing: Filing): Promise<Checked> {
 const isTicketFiling = (id: string): boolean => !id.startsWith(WRITER_REQUEST_PREFIX);
 
 /** The tickets the filing ledger in `stateDir` records within 7 days of `now` that are not in `onBoard`, oldest first, each once; or why the ledger could not be read. */
-function recentFilings({ stateDir, now, onBoard }: FiledReads): Readonly<{ filings: Filing[] }> | Readonly<{ failure: string }> {
+function recentFilings({ stateDir, now, onBoard }: FiledReads): RecentFilings {
   try {
     const entries = queueable(loadLedger(stateDir), { now, onBoard });
-    return { filings: [...new Map(entries.sort((a, b) => a.filedAt - b.filedAt).map((entry) => [entry.key, entry])).values()] };
+    return { filings: new Map(entries.toSorted((a, b) => a.filedAt - b.filedAt).map((entry) => [entry.key, entry])).values().toArray() };
   } catch (error) {
     return { failure: `the filing ledger could not be read: ${firstLine(error)}` };
   }
 }
 
+
 /** The ticket `key` names when the tracker's search, asked through `board`, finds it open and free for this board (`open` is null when it does not), or why the search failed. */
-async function openTicket(board: BoardClient, key: string): Promise<Readonly<{ open: { title: string } | null }> | Readonly<{ failure: string }>> {
+async function openTicket(board: BoardClient, key: string): Promise<OpenTicketRead> {
   try {
-    const found = (await readSearch(board, key)).find((each) => each.key === key);
-    return { open: found === undefined || found.taken !== undefined || ENDED.has(found.statusType ?? "") ? null : { title: found.title } };
+    return { open: openIn(await readSearch(board, key), key) };
   } catch (error) {
     return { failure: `the tracker's search failed: ${firstLine(error)}` };
   }
 }
 
+/** The open ticket of `key` among the search's `results`, or null when it is not open or is taken. PURE. */
+function openIn(results: Awaited<ReturnType<typeof readSearch>>, key: string): OpenTitle | null {
+  const found = results.find((each) => each.key === key);
+  return found === undefined || found.taken !== undefined || ENDED.has(found.statusType ?? "") ? null : { title: found.title };
+}
+
 /** The filings of `ledger` within 7 days of `now` that are not in `onBoard` and were not parked. PURE. */
-function queueable(ledger: FilingLedger, { now, onBoard }: Readonly<{ now: number; onBoard: ReadonlySet<string> }>): Filing[] {
+function queueable(ledger: FilingLedger, { now, onBoard }: FilingWindow): Filing[] {
   const { filed, descent = {} } = ledger;
   const isOpenToQueue = ([id, { key, filedAt }]: [string, Filing]): boolean => isTicketFiling(id) && now - filedAt < WINDOW_MS && !onBoard.has(key) && descent[key]?.parked !== true;
   return Object.entries(filed).filter(isOpenToQueue).map(([, entry]) => entry);

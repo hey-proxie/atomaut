@@ -3,13 +3,14 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { DiffShape } from "./stale-head-fixture.types.ts";
 
 /** #3623's shape: the head a reviewer read, the head after the author pushed more work, and a head that is the first plus a merge of `main`. */
 export const REVIEWED = "61389c15aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 export const MOVED_ON = "0af5fe4abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 export const REVIEWED_PLUS_MAIN = "9c2e77d1cccccccccccccccccccccccccccccccc";
 
-const diffOf = ({ hunkStart, index, added }: { hunkStart: number; index: string; added: string[] }): string =>
+const diffOf = ({ hunkStart, index, added }: DiffShape): string =>
   [
     "diff --git a/src/x.mjs b/src/x.mjs", `index ${index} 100644`, "--- a/src/x.mjs", "+++ b/src/x.mjs",
     `@@ -${hunkStart},3 +${hunkStart},${3 + added.length} @@`,

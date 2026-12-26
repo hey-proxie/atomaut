@@ -4,8 +4,8 @@ export { primaryMilestoneTitles, primaryMilestoneRefusal, withAcceptanceLane } f
 export { moveTrackerStatus, ensureLabelsOn } from "./roadmap-and-milestone-checks/board-writes.ts";
 export { boardAndVerify } from "./roadmap-and-milestone-checks/board-and-verify.ts";
 export { PROMOTE_FLAG, promoteRow, promoteFromArgv, promoteArgvRefusal, unverifiedPromotionFields, promotionLabelsSettled, labelSetForPromotion } from "./roadmap-and-milestone-checks/promotion-write.ts";
-export { readSpecLintFlag, recordSpecLintRefusals, promoteRefusalReason, specLintDeps } from "./roadmap-and-milestone-checks/promotion-gate.ts";
-export type { SpecLintAtPromotion } from "./roadmap-and-milestone-checks/promotion-gate.ts";
+export { readSpecLintFlag, recordSpecLintRefusals, promoteRefusalReason, specLintDependencies } from "./roadmap-and-milestone-checks/promotion-gate.ts";
+export type { SpecLintAtPromotion } from "./roadmap-and-milestone-checks/promotion-gate.types.ts";
 export { promoteAndReviewRow, reviewPromotedSpec } from "./roadmap-and-milestone-checks/spec-review.ts";
-export type { SpecReviewDeps } from "./roadmap-and-milestone-checks/spec-review.ts";
+export type { SpecReviewDependencies } from "./roadmap-and-milestone-checks/spec-review.types.ts";
 export { BOARD_FLAG, boardArgvRefusal, boardExisting, boardFromArgv } from "./roadmap-and-milestone-checks/board-existing.ts";

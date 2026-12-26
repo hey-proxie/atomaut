@@ -110,13 +110,13 @@ test("#2493 lookupBlockersOf reads GitHub's `blockedBy` edge for one row, and a 
   world.rows.set(2399, fakeRow(world, 2399));
   world.rows.set(7, fakeRow(world, 7, { state: "CLOSED" }));
   world.rows.set(2360, fakeRow(world, 2360));
-  const deps = { run: unreached, repo: world.repo };
-  assert.deepEqual(lookupBlockersOf(deps)(2359), [2399, 7]);
+  const dependencies = { run: unreached, repo: world.repo };
+  assert.deepEqual(lookupBlockersOf(dependencies)(2359), [2399, 7]);
   assert.deepEqual(world.calls, [`blockedByOf ${world.repo}#2359`]);
   world.failures.set("blockedByOf", new Error("boom"));
-  assert.equal(lookupBlockersOf(deps)(2359), null);
+  assert.equal(lookupBlockersOf(dependencies)(2359), null);
   world.failures.clear();
-  assert.deepEqual(lookupBlockersOf(deps)(2360), []);
+  assert.deepEqual(lookupBlockersOf(dependencies)(2360), []);
 });
 
 test("#2493 END TO END through the claim's own lookup: a held PR waiting on the row is excluded with NO `blockersOf` " +

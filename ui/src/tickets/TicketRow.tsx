@@ -1,39 +1,14 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef } from "react";
+import type { CSSProperties } from "react";
 import { NEEDS_DECISION, GRILL, GRILL_TITLE, safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import { QUEUE_CHILDREN, QUEUE_CHILDREN_TITLE, childrenNote, isParentTicket, missingPlan, parentTick, projectOf, selectable, ticketCount, type TicketNode } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import { QUEUE_CHILDREN, QUEUE_CHILDREN_TITLE, childrenNote, isParentTicket, missingPlan, parentTick, projectOf, isSelectable, ticketCount } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { TicketNode } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import { ownerName } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { groupTags } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
-import type { ReadinessView } from "../../../src/ticket-mode/readiness/readiness.ts";
 import type { QueueView, TicketView } from "../api/types.ts";
 import { FoldChevron, NoPlanMark, PriorityMark } from "./icons.tsx";
 import { IMPROVE, IMPROVE_TITLE, readinessLabel, readinessTitle } from "./readiness-model.ts";
-import type { ReadinessScores } from "./use-readiness.ts";
-
-/** What a row needs of the page: the queue, the selection, which parents are open, whether rows name their owner, and what the row's buttons do. */
-export type RowContext = Readonly<{
-  queue: QueueView | null;
-  selected: ReadonlySet<string>;
-  openParents: ReadonlySet<string>;
-  showsOwner: boolean;
-  /** Why Grill is disabled on this machine, or null when it is not. */
-  grillReason: string | null;
-  /** The pattern a plan's name matches (`tickets.plan`), or null when the board looks for none, and every ticket the board knows, parents included: what the no-plan mark reads. */
-  plan: RegExp | null;
-  planUniverse: readonly TicketView[];
-  /** True while the instance cannot be reached: the rows are the last known ones, and nothing on them can be picked, queued or grilled. */
-  paused: boolean;
-  /** The list is the tab's kept copy: the buttons that write wait for the instance's own answer, and the rows are drawn as they are. */
-  held: boolean;
-  /** Each listed ticket's readiness score, empty while the feature is off; and why "Improve with the writer" is disabled on this machine, or null when it is not. */
-  readiness: ReadinessScores;
-  improveReason: string | null;
-  pick: (keys: readonly string[]) => void;
-  unpick: (keys: readonly string[]) => void;
-  toggleParent: (key: string) => void;
-  queueChildren: (ticket: TicketView) => void;
-  grill: (ticket: TicketView) => void;
-  improve: (ticket: TicketView, view: Extract<ReadinessView, { state: "scored" }>) => void;
-}>;
+import type { LowReadinessProps, ParentLineProps, ParentNodeProps, TicketContextProps, TicketProps, TicketRowProps, TreeNodeProps } from "./TicketRow.types.ts";
 
 /**
  * The indent of a row under a parent: how many steps in it is, which the stylesheet turns into space.
@@ -61,7 +36,7 @@ const underIt = (node: TicketNode<TicketView>): string => {
  * @param props.depth how many steps the ticket is indented under its parent
  * @param props.context what the row needs of the page
  */
-export function TicketTree({ node, depth, context }: Readonly<{ node: TicketNode<TicketView>; depth: number; context: RowContext }>) {
+export function TicketTree({ node, depth, context }: TreeNodeProps) {
   if (node.children.length === 0) return <LeafRow ticket={node.ticket} depth={depth} context={context} />;
   return (
     <>
@@ -78,7 +53,7 @@ export function TicketTree({ node, depth, context }: Readonly<{ node: TicketNode
  * @param props.depth how many steps the parent is indented under its own parent
  * @param props.context what the row needs of the page
  */
-function ParentRow({ node, depth, context }: Readonly<{ node: TicketNode<TicketView>; depth: number; context: RowContext }>) {
+function ParentRow({ node, depth, context }: TreeNodeProps) {
   return (
     <div className="row row-parent" style={indent(depth)} data-key={node.ticket.key}>
       <ParentFold node={node} context={context} />
@@ -89,7 +64,7 @@ function ParentRow({ node, depth, context }: Readonly<{ node: TicketNode<TicketV
   );
 }
 
-function ParentFold({ node, context }: Readonly<{ node: TicketNode<TicketView>; context: RowContext }>) {
+function ParentFold({ node, context }: ParentNodeProps) {
   const open = context.openParents.has(node.ticket.key);
   return (
     <button type="button" className="fold-button" aria-label={`${open ? "Collapse" : "Expand"} ${node.ticket.key}`} aria-expanded={open} onClick={() => context.toggleParent(node.ticket.key)}>
@@ -98,7 +73,7 @@ function ParentFold({ node, context }: Readonly<{ node: TicketNode<TicketView>; 
   );
 }
 
-function ParentCheck({ node, context }: Readonly<{ node: TicketNode<TicketView>; context: RowContext }>) {
+function ParentCheck({ node, context }: ParentNodeProps) {
   const tick = parentTick(node, context.selected, context.queue?.entries ?? []);
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -111,7 +86,7 @@ function ParentCheck({ node, context }: Readonly<{ node: TicketNode<TicketView>;
   );
 }
 
-function ParentLine({ node }: Readonly<{ node: TicketNode<TicketView> }>) {
+function ParentLine({ node }: ParentLineProps) {
   const { ticket } = node;
   return (
     <>
@@ -131,7 +106,7 @@ function ParentLine({ node }: Readonly<{ node: TicketNode<TicketView> }>) {
  * @param props.depth how many steps the row is indented under its parent
  * @param props.context what the row needs of the page
  */
-function RowTail({ ticket, depth, context }: Readonly<{ ticket: TicketView; depth: number; context: RowContext }>) {
+function RowTail({ ticket, depth, context }: TicketRowProps) {
   return (
     <>
       <ChildrenOf ticket={ticket} context={context} />
@@ -142,7 +117,7 @@ function RowTail({ ticket, depth, context }: Readonly<{ ticket: TicketView; dept
   );
 }
 
-function RowStatus({ ticket, depth, context }: Readonly<{ ticket: TicketView; depth: number; context: RowContext }>) {
+function RowStatus({ ticket, depth, context }: TicketRowProps) {
   const note = standingOf(ticket, context.queue);
   return (
     <>
@@ -171,7 +146,7 @@ function standingOf(ticket: TicketView, queue: QueueView | null): string | null 
  * @param props.ticket the ticket the row is for
  * @param props.context what the row needs of the page
  */
-function ChildrenOf({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
+function ChildrenOf({ ticket, context }: TicketContextProps) {
   if (!isParentTicket(ticket)) return null;
   return (
     <>
@@ -187,7 +162,7 @@ function ChildrenOf({ ticket, context }: Readonly<{ ticket: TicketView; context:
  * @param props.ticket the ticket the row is for
  * @param props.context what the row needs of the page
  */
-function Decision({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
+function Decision({ ticket, context }: TicketContextProps) {
   if (ticket.needsDecision === undefined) return null;
   return (
     <>
@@ -202,7 +177,7 @@ function Decision({ ticket, context }: Readonly<{ ticket: TicketView; context: R
  * @param props the labels' settings
  * @param props.ticket the ticket whose labels are drawn
  */
-function LabelTags({ ticket }: Readonly<{ ticket: TicketView }>) {
+function LabelTags({ ticket }: TicketProps) {
   return (
     <>
       {groupTags(ticket).filter(({ group }) => group !== "Goal").map(({ name, group }) => <span key={`${group}|${name}`} className="pill-tag label-tag" title={group ?? ""}>{name}</span>)}
@@ -210,7 +185,7 @@ function LabelTags({ ticket }: Readonly<{ ticket: TicketView }>) {
   );
 }
 
-function Title({ ticket }: Readonly<{ ticket: TicketView }>) {
+function Title({ ticket }: TicketProps) {
   const href = safeHref(ticket.url);
   return href === "" ? <span className="row-title" title={ticket.title}>{ticket.title}</span> : (
     <a className="row-title" href={href} target="_blank" rel="noreferrer" title={ticket.title}>{ticket.title}</a>
@@ -224,11 +199,11 @@ function Title({ ticket }: Readonly<{ ticket: TicketView }>) {
  * @param props.depth how many steps the row is indented under its parent
  * @param props.context what the row needs of the page
  */
-function LeafRow({ ticket, depth, context }: Readonly<{ ticket: TicketView; depth: number; context: RowContext }>) {
-  const onQueue = context.queue?.entries.some((entry) => entry.ticket.key === ticket.key) === true;
+function LeafRow({ ticket, depth, context }: TicketRowProps) {
+  const isOnQueue = context.queue?.entries.some((entry) => entry.ticket.key === ticket.key) === true;
   const picked = context.selected.has(ticket.key);
   return (
-    <div className={`row${onQueue ? " row-dim" : ""}${picked ? " row-picked" : ""}`} style={indent(depth)} data-key={ticket.key}>
+    <div className={`row${isOnQueue ? " row-dim" : ""}${picked ? " row-picked" : ""}`} style={indent(depth)} data-key={ticket.key}>
       <LeafCheck ticket={ticket} context={context} />
       <LeafBody ticket={ticket} context={context} />
       <Readiness ticket={ticket} context={context} />
@@ -237,8 +212,8 @@ function LeafRow({ ticket, depth, context }: Readonly<{ ticket: TicketView; dept
   );
 }
 
-function LeafCheck({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
-  const free = selectable(ticket, context.queue?.entries ?? []);
+function LeafCheck({ ticket, context }: TicketContextProps) {
+  const free = isSelectable(ticket, context.queue?.entries ?? []);
   const picked = context.selected.has(ticket.key);
   const reason = isParentTicket(ticket) ? "A parent is not queued: queue its children" : undefined;
   return (
@@ -248,7 +223,7 @@ function LeafCheck({ ticket, context }: Readonly<{ ticket: TicketView; context: 
   );
 }
 
-function LeafBody({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
+function LeafBody({ ticket, context }: TicketContextProps) {
   return (
     <>
       <PriorityMark priority={ticket.priority} />
@@ -266,7 +241,7 @@ function LeafBody({ ticket, context }: Readonly<{ ticket: TicketView; context: R
  * @param props.ticket the ticket the mark is for
  * @param props.context what the row needs of the page
  */
-function PlanMark({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
+function PlanMark({ ticket, context }: TicketContextProps) {
   const missing = context.plan === null ? null : missingPlan(ticket, context.plan, context.planUniverse);
   if (missing === null) return null;
   return <NoPlanMark note={missing.note} covered={missing.covered} />;
@@ -279,7 +254,7 @@ function PlanMark({ ticket, context }: Readonly<{ ticket: TicketView; context: R
  * @param props.ticket the ticket the score is for
  * @param props.context what the row needs of the page
  */
-function Readiness({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
+function Readiness({ ticket, context }: TicketContextProps) {
   const view = context.readiness.get(ticket.key);
   if (view?.state !== "scored") return null;
   const title = readinessTitle(view);
@@ -287,7 +262,7 @@ function Readiness({ ticket, context }: Readonly<{ ticket: TicketView; context: 
   return <LowReadiness ticket={ticket} view={view} context={context} />;
 }
 
-function LowReadiness({ ticket, view, context }: Readonly<{ ticket: TicketView; view: Extract<ReadinessView, { state: "scored" }>; context: RowContext }>) {
+function LowReadiness({ ticket, view, context }: LowReadinessProps) {
   const title = readinessTitle(view);
   return (
     <>

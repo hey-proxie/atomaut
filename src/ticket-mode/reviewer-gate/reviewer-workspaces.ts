@@ -5,23 +5,24 @@
  */
 
 import { firstLine } from "../../agents/herdr-agents.ts";
+import type { AsyncTeardownDependencies, TeardownDependencies, AsyncHerdrRun, HerdrRun } from "./reviewer-workspaces.types.ts";
 
 /**
  * {@link closeReviewer} without holding the loop: the same listing, the same closes in the same order, the same warnings and answer, over an async runner.
  * @param session the reviewer instance's label
- * @param deps the async herdr runner and the warning writer
- * @param deps.run the async herdr runner, given its arguments and returning its output
- * @param deps.warn the writer of each warning
+ * @param dependencies the async herdr runner and the warning writer
+ * @param dependencies.run the async herdr runner, given its arguments and returning its output
+ * @param dependencies.warn the writer of each warning
  */
-export async function closeReviewerAsync(session: string, deps: { run: (args: string[]) => Promise<string>; warn: (line: string) => void; }): Promise<boolean> {
-  const ids = await workspaceIdsOfAsync(deps.run, session);
+export async function didCloseReviewerAsync(session: string, dependencies: AsyncTeardownDependencies): Promise<boolean> {
+  const ids = await workspaceIdsOfAsync(dependencies.run, session);
   if (ids.length === 0) {
-    deps.warn(noWorkspaceWarning(session));
+    dependencies.warn(noWorkspaceWarning(session));
     return false;
   }
   const failed: string[] = [];
-  for (const id of ids) if (!await closeWorkspaceAsync(session, id, deps)) failed.push(id);
-  if (ids.length > 1) deps.warn(manyWorkspacesWarning(session, ids, failed.length));
+  for (const id of ids) if (!await closeWorkspaceAsync(session, id, dependencies)) failed.push(id);
+  if (ids.length > 1) dependencies.warn(manyWorkspacesWarning(session, ids, failed.length));
   return failed.length === 0;
 }
 
@@ -29,24 +30,24 @@ const noWorkspaceWarning = (session: string) => `reviewer teardown: "${session}"
 
 const manyWorkspacesWarning = (session: string, ids: string[], failed: number) => `reviewer teardown: "${session}" held ${ids.length} workspaces (${ids.join(", ")}); ${ids.length - failed} closed.`;
 
-const closeWorkspaceArgs = (id: string) => ["--session", "org", "workspace", "close", id];
+const closeWorkspaceArguments = (id: string) => ["--session", "org", "workspace", "close", id];
 
-const notClosedWarning = (session: string, id: string, err: unknown) => `reviewer teardown: "${session}" (${id}) could not be closed (${firstLine(err)}) -- retried next tick.`;
+const notClosedWarning = (session: string, id: string, error: unknown) => `reviewer teardown: "${session}" (${id}) could not be closed (${firstLine(error)}) -- retried next tick.`;
 
 /**
  * {@link closeWorkspace} over an async runner.
  * @param session the reviewer instance's label
  * @param id the workspace to close
- * @param deps the async herdr runner and the warning writer
- * @param deps.run the async herdr runner, given its arguments and returning its output
- * @param deps.warn the writer of each warning
+ * @param dependencies the async herdr runner and the warning writer
+ * @param dependencies.run the async herdr runner, given its arguments and returning its output
+ * @param dependencies.warn the writer of each warning
  */
-async function closeWorkspaceAsync(session: string, id: string, deps: { run: (args: string[]) => Promise<string>; warn: (line: string) => void; }) {
+async function closeWorkspaceAsync(session: string, id: string, dependencies: AsyncTeardownDependencies) {
   try {
-    await deps.run(closeWorkspaceArgs(id));
+    await dependencies.run(closeWorkspaceArguments(id));
     return true;
-  } catch (err) {
-    deps.warn(notClosedWarning(session, id, err));
+  } catch (error) {
+    dependencies.warn(notClosedWarning(session, id, error));
     return false;
   }
 }
@@ -57,18 +58,18 @@ async function closeWorkspaceAsync(session: string, id: string, deps: { run: (ar
  * pull request's teardown "left running" on every tick for as long as they lived. Each close is tried even after one fails, so a
  * retry has less to do, and the instance stays registered until all are gone.
  * @param session the reviewer instance's label
- * @param deps the herdr runner and the warning writer
- * @param deps.run the herdr runner, given its arguments and returning its output
- * @param deps.warn the writer of each warning
+ * @param dependencies the herdr runner and the warning writer
+ * @param dependencies.run the herdr runner, given its arguments and returning its output
+ * @param dependencies.warn the writer of each warning
  */
-export function closeReviewer(session: string, deps: { run: (args: string[]) => string; warn: (line: string) => void; }) {
-  const ids = workspaceIdsOf(deps.run, session);
+export function closeReviewer(session: string, dependencies: TeardownDependencies) {
+  const ids = workspaceIdsOf(dependencies.run, session);
   if (ids.length === 0) {
-    deps.warn(noWorkspaceWarning(session));
+    dependencies.warn(noWorkspaceWarning(session));
     return false;
   }
-  const failed = ids.filter((id) => !closeWorkspace(session, id, deps));
-  if (ids.length > 1) deps.warn(manyWorkspacesWarning(session, ids, failed.length));
+  const failed = ids.filter((id) => !closeWorkspace(session, id, dependencies));
+  if (ids.length > 1) dependencies.warn(manyWorkspacesWarning(session, ids, failed.length));
   return failed.length === 0;
 }
 
@@ -76,16 +77,16 @@ export function closeReviewer(session: string, deps: { run: (args: string[]) => 
  * One `workspace close`; `false`, with a warning, when it would not.
  * @param session the reviewer instance's label
  * @param id the workspace to close
- * @param deps the herdr runner and the warning writer
- * @param deps.run the herdr runner, given its arguments and returning its output
- * @param deps.warn the writer of each warning
+ * @param dependencies the herdr runner and the warning writer
+ * @param dependencies.run the herdr runner, given its arguments and returning its output
+ * @param dependencies.warn the writer of each warning
  */
-function closeWorkspace(session: string, id: string, deps: { run: (args: string[]) => string; warn: (line: string) => void; }) {
+function closeWorkspace(session: string, id: string, dependencies: TeardownDependencies) {
   try {
-    deps.run(closeWorkspaceArgs(id));
+    dependencies.run(closeWorkspaceArguments(id));
     return true;
-  } catch (err) {
-    deps.warn(notClosedWarning(session, id, err));
+  } catch (error) {
+    dependencies.warn(notClosedWarning(session, id, error));
     return false;
   }
 }
@@ -96,7 +97,7 @@ function closeWorkspace(session: string, id: string, deps: { run: (args: string[
  * @param run the herdr runner, given its arguments and returning its output
  * @param label the reviewer instance's label
  */
-export function workspaceIdsOf(run: (args: string[]) => string, label: string): string[] {
+export function workspaceIdsOf(run: HerdrRun, label: string): string[] {
   try {
     return idsListedUnder(run(WORKSPACE_LIST_ARGS), label);
   } catch {
@@ -109,7 +110,7 @@ export function workspaceIdsOf(run: (args: string[]) => string, label: string): 
  * @param run the async herdr runner, given its arguments and returning its output
  * @param label the reviewer instance's label
  */
-export async function workspaceIdsOfAsync(run: (args: string[]) => Promise<string>, label: string): Promise<string[]> {
+export async function workspaceIdsOfAsync(run: AsyncHerdrRun, label: string): Promise<string[]> {
   try {
     return idsListedUnder(await run(WORKSPACE_LIST_ARGS), label);
   } catch {

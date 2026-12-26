@@ -8,10 +8,12 @@ import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tree, writeSpy } from "../../lib/spy-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
 import { main, writeHerdrMoveTranscripts } from "./herdr-move-transcript.ts";
-import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
+import type { MainRun } from "./herdr-move-transcript.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 const SUCCESS = "herdr-move-macos.txt";
@@ -34,25 +36,25 @@ function assertSpiesRecord(machine: ReturnType<typeof scratchMachine>): void {
 
 /** A scratch machine for the command's own process: a host HOME with a file in it, a TMPDIR, and a PATH whose first folder holds a spy for each machine-wide program. */
 function scratchMachine() {
-  const root = tmpDir("herdr-move-transcript-");
-  const [home, tmp, spies] = ["home", "tmp", "spies"].map((name) => join(root, name));
+  const root = temporaryDirectory("herdr-move-transcript-");
+  const [home, temporary, spies] = ["home", "tmp", "spies"].map((name) => join(root, name));
   const spyLog = join(root, "spy-calls.log");
-  for (const dir of [home, tmp, spies]) mkdirSync(dir);
+  for (const directory of [home, temporary, spies]) mkdirSync(directory);
   writeFileSync(join(home, "host-file.txt"), "the host's own file\n");
   writeFileSync(spyLog, "");
   for (const name of SPIED) writeSpy(join(spies, name), name, spyLog);
-  const env = { HOME: home, TMPDIR: tmp, PATH: `${spies}:/usr/bin:/bin`, LANG: "C", [RUN_ROOT_ENV]: process.env[RUN_ROOT_ENV] };
-  const run = (...args: string[]) => spawnSync(process.execPath, [BIN, "herdr-move:transcript", ...args], { env, encoding: "utf8", timeout: CHILD_LIMIT_MS, stdio: ["ignore", "pipe", "pipe"] });
+  const environment = { HOME: home, TMPDIR: temporary, PATH: `${spies}:/usr/bin:/bin`, LANG: "C", [RUN_ROOT_ENV]: process.env[RUN_ROOT_ENV] };
+  const run = (...arguments_: string[]) => spawnSync(process.execPath, [BIN, "herdr-move:transcript", ...arguments_], { env: environment, encoding: "utf8", timeout: CHILD_LIMIT_MS, stdio: ["ignore", "pipe", "pipe"] });
   const spyCalls = () => readFileSync(spyLog, "utf8").split("\n").filter((line) => line !== "");
-  return { root, home, tmp, spyLog, env, run, spyCalls, out: join(root, "out") };
+  return { root, home, tmp: temporary, spyLog, env: environment, run, spyCalls, out: join(root, "out") };
 }
 
 const linesOf = (path: string): string[] => readFileSync(path, "utf8").trimEnd().split("\n");
 
 /** What `main` says and returns for `argv`. */
-async function mainFor(argv: string[]): Promise<{ code: number; said: string[] }> {
+async function mainFor(argv: string[]): Promise<MainRun> {
   const said: string[] = [];
-  const code = await main(argv, { log: (line: string) => said.push(line), error: (line: string) => said.push(line) });
+  const code = await main(argv, { log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(line); } });
   return { code, said };
 }
 
@@ -63,7 +65,7 @@ test("HEY-20 scenario 1: the command, run as the tool runs it, writes the three 
   const printed = ran.stdout.trimEnd().split("\n");
   assert.deepEqual(printed, [join(machine.out, SUCCESS), join(machine.out, NEVER_ANSWERS), join(machine.out, NEVER_SETTLES)]);
   assert.ok(printed.every(isAbsolute));
-  assert.deepEqual(Object.keys(tree(machine.out)).sort(), [NEVER_ANSWERS, NEVER_SETTLES, SUCCESS]);
+  assert.deepEqual(Object.keys(tree(machine.out)).toSorted(compareCodeUnits), [NEVER_ANSWERS, NEVER_SETTLES, SUCCESS]);
 });
 
 test("HEY-20 scenario 2: the success transcript reports steps 1 to 4 in order and ends on the result line", async () => {
@@ -112,7 +114,7 @@ test("HEY-20 scenario 5: the command changes nothing on the host: no spy is call
   assert.deepEqual(machine.spyCalls(), []);
   assert.deepEqual(tree(machine.home), homeBefore);
   assert.deepEqual(readdirSync(machine.tmp), []);
-  assert.deepEqual(readdirSync(machine.root).sort(), ["home", "out", "spies", "spy-calls.log", "tmp"]);
+  assert.deepEqual(readdirSync(machine.root).toSorted(compareCodeUnits), ["home", "out", "spies", "spy-calls.log", "tmp"]);
 });
 
 test("HEY-20: a move that does not end within the bound is written, ends on a line that says so, and the other two are written whole", async () => {
@@ -160,7 +162,7 @@ test("HEY-20: no directory, a second one or an unknown flag exits 2 with the usa
   const machine = scratchMachine();
   const refused = await Promise.all([[], [machine.out, join(machine.root, "other")], ["--fast", machine.out]].map(mainFor));
   assert.deepEqual(refused, Array.from({ length: 3 }, () => ({ code: 2, said: [USAGE] })));
-  assert.deepEqual(readdirSync(machine.root).sort(), ["home", "spies", "spy-calls.log", "tmp"]);
+  assert.deepEqual(readdirSync(machine.root).toSorted(compareCodeUnits), ["home", "spies", "spy-calls.log", "tmp"]);
 });
 
 test("HEY-20: the hook lets `atomaut herdr-move:transcript <dir>` through for a worker and for a verifier run", () => {

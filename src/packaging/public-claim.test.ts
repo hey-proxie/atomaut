@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import type { UnsourcedFiguresOptions } from "./public-claim.types.ts";
 import { REPO, CLAIM_FILES, claimBlockIn, figuresIn, SKIP_FIXTURE, recordedGateOutput, readProjectFile, citedMeasurementRecords } from "./public-claim/claim-fixture.ts";
 
 /**
@@ -18,11 +19,13 @@ import { REPO, CLAIM_FILES, claimBlockIn, figuresIn, SKIP_FIXTURE, recordedGateO
  * @param options.gates the verbatim output of every recorded gate entry
  * @param options.read reads a project file by its path, or returns undefined when it is absent
  */
-function unsourcedFigures({ file, block, gates, read = readProjectFile }: { file: string; block: string; gates: string; read?: (rel: string) => string | undefined }): string[] {
+function unsourcedFigures({ file, block, gates, read = readProjectFile }: UnsourcedFiguresOptions): string[] {
   const records = citedMeasurementRecords(file, block, read).join("\n");
-  const sourced = (n: string) => [gates, records].some((src) => src.includes(n) || src.includes(n.replace(/,/g, "")));
-  return figuresIn(block).filter((n) => !sourced(n));
+  const isSourced = (n: string) => [gates, records].some((source) => source.includes(n) || source.includes(n.replaceAll(',', "")));
+  return figuresIn(block).filter((n) => !isSourced(n));
 }
+
+const sentence = (target: string, figure: string) => `took ${figure} s ([cost](${target}))`;
 
 test("every figure in the public claim is sourceable from a recorded gate result", { skip: SKIP_FIXTURE }, () => {
   const gates = recordedGateOutput();
@@ -41,8 +44,7 @@ test("a cited measurement record sources a figure only when it exists, is headed
     "docs/cost.md": "# Cost\n\nMeasured 2026-09-24 for #2271.\n\none capture took 105 s to 460 s\n",
     "docs/essay.md": "# An essay\n\nabout 105 s to 460 s, trust me\n",
   };
-  const read = (rel: string) => files[rel];
-  const sentence = (target: string, figure: string) => `took ${figure} s ([cost](${target}))`;
+  const read = (relative: string) => files[relative];
   assert.deepEqual(unsourcedFigures({ file: "README.md", block: sentence("./docs/cost.md", "105"), gates: "", read }), []);
   assert.deepEqual(unsourcedFigures({ file: "docs/try-it.md", block: sentence("./cost.md", "460"), gates: "", read }), []);
   assert.deepEqual(unsourcedFigures({ file: "README.md", block: sentence("./docs/cost.md", "999"), gates: "", read }), ["999"]);
@@ -57,7 +59,7 @@ test("the live claim cites a measurement record where the project says it did (t
 });
 
 test("every file carrying a CLAIM block is IN the list, so one cannot be added unguarded", { skip: SKIP_FIXTURE }, () => {
-  const roots = ["README.md", ...walkDocs()];
+  const roots = ["README.md", ...walkDocuments()];
   const carrying = roots.filter((file) =>
     readFileSync(path.join(REPO, file), "utf8").includes("<!-- CLAIM:BEGIN"));
   assert.ok(carrying.length >= 3,
@@ -72,13 +74,13 @@ test("every file carrying a CLAIM block is IN the list, so one cannot be added u
 
 /**
  * Every markdown file under `docs/`, which with the README is the surface a stranger is sent to.
- * @param dir the folder to walk, relative to the repository root
+ * @param directory the folder to walk, relative to the repository root
  */
-function walkDocs(dir = "docs"): string[] {
-  return readdirSync(path.join(REPO, dir), { withFileTypes: true }).flatMap((entry) => {
+function walkDocuments(directory = "docs"): string[] {
+  return readdirSync(path.join(REPO, directory), { withFileTypes: true }).flatMap((entry) => {
     if (entry.name === "node_modules") return [];
-    const rel = `${dir}/${entry.name}`;
-    if (entry.isDirectory()) return walkDocs(rel);
-    return entry.name.endsWith(".md") ? [rel] : [];
+    const relative = `${directory}/${entry.name}`;
+    if (entry.isDirectory()) return walkDocuments(relative);
+    return entry.name.endsWith(".md") ? relative : [];
   });
 }

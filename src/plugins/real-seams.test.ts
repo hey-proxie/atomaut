@@ -6,15 +6,17 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answeringPrograms, type StandIn } from "../lib/stand-in-programs.test.support.ts";
-import { RUN_ROOT_ENV } from "../test-host/private-tmp.ts";
+import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
+import { RUN_ROOT_ENV } from "../test-host/private-temporary.ts";
 import { callOutcomes } from "../ticket-mode/outside-calls/call-outcomes.ts";
 import { realExec, realExecAsync, refuseUnderTests, TAILSCALE_OPT_IN_ENV, TAILSCALE_UNDER_TESTS } from "./real-seams.ts";
+import type { StandInCheck } from "./real-seams.types.ts";
 
 type Shim = ReturnType<typeof shimmed>;
 
 /** Runs `check` with those programs standing. */
-async function withStandIn(check: (shim: Shim) => void | Promise<void>): Promise<void> {
+async function withStandIn(check: StandInCheck<Shim>): Promise<void> {
   const shim = shimmed();
   await answeringPrograms(shim.answer, () => check(shim));
 }
@@ -44,7 +46,8 @@ test("A11-279: under the test runner `tailscale` is refused before anything is s
 test("A11-279: a test that opts in on purpose runs its stand-in, and so does a process outside the test runner", async () => {
   await withStandIn(async (shim) => {
     assert.equal(realExec("tailscale", ["status"], { env: { ...shim.env, [TAILSCALE_OPT_IN_ENV]: "1" } }).status, 0);
-    assert.equal((await realExecAsync("tailscale", ["version"], { env: { ...shim.env, [TAILSCALE_OPT_IN_ENV]: "1" } })).status, 0);
+    const version = await realExecAsync("tailscale", ["version"], { env: { ...shim.env, [TAILSCALE_OPT_IN_ENV]: "1" } });
+    assert.equal(version.status, 0);
     assert.equal(realExec("tailscale", ["serve", "status"], { env: shim.env, withoutEnv: [RUN_ROOT_ENV] }).status, 0);
     assert.deepEqual(shim.calls(), ["tailscale status", "tailscale version", "tailscale serve status"]);
   });
@@ -67,9 +70,10 @@ test("A11-279: refuseUnderTests reads the program's base name, the run root and 
   assert.equal(refuseUnderTests("tailscaled", run), null);
 });
 
+const calls = () => callOutcomes.figures().github.calls;
+
 test("A11-436: a gh run counts in the board's github figure, but not a run the outside client made, which the client counts once itself", async () => {
   await withStandIn(async (shim) => {
-    const calls = () => callOutcomes.figures().github.calls;
     const before = calls();
     realExec("gh", ["api", "user"], { env: shim.env, countedByCaller: true });
     await realExecAsync("gh", ["api", "user"], { env: shim.env, countedByCaller: true });

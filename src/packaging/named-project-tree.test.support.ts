@@ -9,9 +9,10 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type ChildRun } from "../lib/canary-run-fixture.ts";
+import type { ChildRun } from "../lib/canary-run-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { PROJECT_TREE_ENV } from "../test-host/test-host-project-tree.ts";
+import type { ServedCheckout, TemplateCache, UnderRunner } from "./named-project-tree.types.ts";
 
 export const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE = join(REPO, "src", "packaging", "fixtures", "project-tree");
@@ -31,11 +32,11 @@ export const READER = `const { existsSync, writeFileSync } = await import("node:
   const { join } = await import("node:path");
   const { HOME_CHECKOUT } = await import(${JSON.stringify(join(REPO, "src/project/project-config.ts"))});
   const { homeHostConfig } = await import(${JSON.stringify(join(REPO, "src/host/host-config.ts"))});
-  const { trackedTopLevelDirs } = await import(${JSON.stringify(join(REPO, "src/specs/region-paths.ts"))});
+  const { trackedTopLevelDirectories } = await import(${JSON.stringify(join(REPO, "src/specs/region-paths.ts"))});
   const host = homeHostConfig();
   writeFileSync(process.env.HEY76_OUT, JSON.stringify({
     checkouts: [HOME_CHECKOUT, host.projects.find((project) => project.id === host.primary).checkout],
-    dirs: trackedTopLevelDirs(),
+    dirs: trackedTopLevelDirectories(),
     uncommitted: existsSync(join(HOME_CHECKOUT, "uncommitted.txt")),
   }));`;
 
@@ -48,16 +49,17 @@ export const WRITER = `const { writeFileSync } = await import("node:fs");
   writeFileSync(process.env.HEY76_OUT, JSON.stringify({ declaration }));`;
 
 /** A leak past the clone: it writes the named checkout's own declaration, by a path handed to it. */
+// eslint-disable-next-line unicorn/prefer-string-raw -- the escapes are the JavaScript source of a script the test writes out; String.raw would write two backslashes
 export const LEAK = `const { writeFileSync } = await import("node:fs");
   writeFileSync(process.env.HEY76_NAMED_DECLARATION, "{\\"written\\":\\"by a test\\"}");`;
 
 export type Shell = ReturnType<typeof shellNaming>;
 
-export const isUnder = (dir: string, path: string) => path.startsWith(`${dir}${sep}`);
+export const isUnder = (directory: string, path: string) => path.startsWith(`${directory}${sep}`);
 
 /** The run in `shell`, whose `result` this is, served a clone of the named checkout's commit under its own temp directory. */
 export function assertServedAClone(shell: Shell, result: ChildRun): void {
-  const { checkouts, dirs, uncommitted } = seenBy<{ checkouts: string[]; dirs: string[]; uncommitted: boolean }>(shell, result);
+  const { checkouts, dirs, uncommitted } = seenBy<ServedCheckout>(shell, result);
   for (const path of checkouts) assert.ok(isUnder(shell.temp, path), `${path} is not under the run's own temp directory ${shell.temp}`);
   assert.ok(dirs.includes("packages"), `the named checkout's tree is served: ${dirs.join(", ")}`);
   assert.equal(uncommitted, false, "only what is committed is served");
@@ -70,7 +72,7 @@ export function assertCaught({ named }: Shell, { status, output }: ChildRun): vo
 }
 
 /** A run `under` a runner, in the case `label`'s shell that names a folder that is no checkout, fails with the one line and runs no test. */
-export function assertRefused(label: string, under: (shell: Shell, body: string) => ChildRun): void {
+export function assertRefused(label: string, under: UnderRunner): void {
   const plain = mkdtempSync(join(scratch, "plain-"));
   const shell = shellNaming(label, plain);
   const { status, output } = under(shell, READER);
@@ -88,45 +90,45 @@ export function seenBy<Seen>(shell: Shell, { status, output }: ChildRun): Seen {
 
 /** A shell for one case, in `label`'s own directory, that names a checkout made there, or `tree` when the case gives one. */
 export function shellNaming(label: string, tree?: string) {
-  const dir = join(scratch, label);
-  const temp = join(dir, "tmp");
-  mkdirSync(temp, { recursive: true });
-  writeFileSync(join(dir, "package.json"), "{\"type\":\"module\"}");
-  const named = plantNamedCheckout(join(dir, "named"));
-  const out = join(dir, "seen.json");
-  const env = shellEnv(named, { TMPDIR: temp, A11Y_PRIVATE_TMP_BASE: join(dir, "base"), [PROJECT_TREE_ENV]: tree ?? named.dir, HEY76_OUT: out });
-  return { dir, temp, named, out, env };
+  const directory = join(scratch, label);
+  const temporary = join(directory, "tmp");
+  mkdirSync(temporary, { recursive: true });
+  writeFileSync(join(directory, "package.json"), "{\"type\":\"module\"}");
+  const named = plantNamedCheckout(join(directory, "named"));
+  const out = join(directory, "seen.json");
+  const environment = shellEnvironment(named, { TMPDIR: temporary, A11Y_PRIVATE_TMP_BASE: join(directory, "base"), [PROJECT_TREE_ENV]: tree ?? named.dir, HEY76_OUT: out });
+  return { dir: directory, temp: temporary, named, out, env: environment };
 }
 
 /** This process's environment with `own` over it and the `named` checkout's declaration, and without what would tell the child it is inside this run. */
-function shellEnv(named: ReturnType<typeof plantNamedCheckout>, own: Record<string, string>): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, RSTEST_NO_AGENT: "1", ...own, HEY76_NAMED_DECLARATION: named.declaration };
-  for (const name of ["A11Y_PRIVATE_TMP_RUN", "ATOMAUT_TEST_HOST_LAID", "NODE_TEST_CONTEXT"]) delete env[name];
-  return env;
+function shellEnvironment(named: ReturnType<typeof plantNamedCheckout>, own: Record<string, string>): NodeJS.ProcessEnv {
+  const environment: NodeJS.ProcessEnv = { ...process.env, RSTEST_NO_AGENT: "1", ...own, HEY76_NAMED_DECLARATION: named.declaration };
+  for (const name of ["A11Y_PRIVATE_TMP_RUN", "ATOMAUT_TEST_HOST_LAID", "NODE_TEST_CONTEXT"]) delete environment[name];
+  return environment;
 }
 
 /** The checkout every case names a copy of, built by the first. */
-let template: string | undefined;
+const templateCache: TemplateCache = {};
 
-/** A copy in `dir` of the planted checkout: its committed tree and its one file not committed. */
-function plantNamedCheckout(dir: string) {
-  template ??= buildCheckout(join(scratch, "template"));
-  cpSync(template, dir, { recursive: true });
-  const declaration = join(dir, ".agent-org", "project.json");
-  const read = () => [readFileSync(declaration, "utf8"), fixtureGit(dir, "status", "--porcelain")];
-  return { dir, declaration, read, planted: read() };
+/** A copy in `directory` of the planted checkout: its committed tree and its one file not committed. */
+function plantNamedCheckout(directory: string) {
+  templateCache.checkout ??= buildCheckout(join(scratch, "template"));
+  cpSync(templateCache.checkout, directory, { recursive: true });
+  const declaration = join(directory, ".agent-org", "project.json");
+  const read = () => [readFileSync(declaration, "utf8"), fixtureGit(directory, "status", "--porcelain")];
+  return { dir: directory, declaration, read, planted: read() };
 }
 
-/** A checkout in `dir` of a project that has `packages/` and a CI-health script, with one file not committed. */
-function buildCheckout(dir: string): string {
-  cpSync(FIXTURE, dir, { recursive: true });
+/** A checkout in `directory` of a project that has `packages/` and a CI-health script, with one file not committed. */
+function buildCheckout(directory: string): string {
+  cpSync(FIXTURE, directory, { recursive: true });
   for (const [path, text] of [["packages/x/README.md", "a package\n"], ["scripts/ci-health.ts", CI_HEALTH_SCRIPT]] as const) {
-    mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), text);
+    mkdirSync(dirname(join(directory, path)), { recursive: true });
+    writeFileSync(join(directory, path), text);
   }
-  fixtureGit(dir, "init", "-q");
-  fixtureGit(dir, "add", "-A");
-  fixtureGit(dir, "commit", "-q", "-m", "the named checkout");
-  writeFileSync(join(dir, "uncommitted.txt"), "not yet");
-  return dir;
+  fixtureGit(directory, "init", "-q");
+  fixtureGit(directory, "add", "-A");
+  fixtureGit(directory, "commit", "-q", "-m", "the named checkout");
+  writeFileSync(join(directory, "uncommitted.txt"), "not yet");
+  return directory;
 }

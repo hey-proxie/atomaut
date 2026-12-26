@@ -1,32 +1,39 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- git runs in a remote this file builds; the dependency installs and the services are stand-ins (`update-fixture.ts`)
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { herdrWiring, runUpdate, update, UpdateRefusal, watchdogWiring } from "../update.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { herdrWiring, runUpdate, didUpdate, UpdateRefusal, watchdogWiring } from "../update.ts";
 import { currentVersionName } from "../tool-copy/tool-install.ts";
-import type { RepairRuns } from "../../plugins/manifest.ts";
-import type { RepairableRow } from "../doctor/doctor-repair.ts";
+import type { RepairableRow } from "../doctor/doctor-repair.types.ts";
 import { stubServices, updateFixture } from "./update-fixture.ts";
 import { herdrStatusPath, readHerdrStatus } from "../herdr-upkeep.ts";
-import { unitFor, type RunResult } from "../service.ts";
-import { herdrConfigDir } from "../terminal.ts";
+import { unitFor } from "../service.ts";
+import type { RunResult } from "../service.ts";
+import { herdrConfigDirectory } from "../terminal.ts";
 import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
 import { statusText } from "../herdr-upkeep/herdr-upkeep-fixture.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { parseHistory, recordHostCheck } from "../host/host-check-history.ts";
 import { hostHistoryRows } from "../doctor/doctor-host-history.ts";
 import { installed } from "./installed-rig-fixture.ts";
+import type { RepairOptions, Work } from "./after-the-move.types.ts";
+import assert from "node:assert/strict";
 
 /** herdr's integrations and plugins are kept current at the end of every update, whatever the move did. */
 const HERDR_LINES = { newFailures: 0, said: ["reinstalled herdr's claude integration (it was outdated (v8 < v10); now current (v10))"], failed: ["the herdr plugin devswha/herdr-web-ui is at @35bf28fa and `herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y` failed: no"] };
 
+const entry = (root: string, ref: string | null) => JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: root, source: { kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(ref === null ? {} : { requested_ref: ref }), resolved_commit: "35bf28fa1234" } }]);
+const remoteTags = () => `${"a".repeat(40)}\trefs/tags/v0.4.12\n${"b".repeat(40)}\trefs/tags/v0.4.13\n`;
+
+/** Rejects the update's lock: another update is running. */
+const held = () => { throw new Error("another atomaut update is running (pid 7)"); };
+
 test("A11-184: update logs what herdr's upkeep changed as it does the plugins' and the conventions', and a failure is an error that fails nothing", () => {
   const rig = installed();
   let ran = 0;
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps({ herdr: () => { ran += 1; return HERDR_LINES; } })), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps({ herdr: () => { ran += 1; return HERDR_LINES; } })), true);
   assert.equal(ran, 1);
   assert.ok(rig.said.includes(`atomaut update: ${HERDR_LINES.said[0]}`));
   assert.deepEqual(rig.errors, [`atomaut update: ${HERDR_LINES.failed[0]}`]);
@@ -45,22 +52,22 @@ test("A11-287: an update whose herdr upkeep met a new plugin failure exits 1 aft
 
 test("A11-184: herdr's upkeep runs when nothing is newer, when the build fails, and while a breaking release drains", () => {
   const quiet = installed();
-  update({ version: undefined, channel: "release" }, quiet.deps());
+  didUpdate({ version: undefined, channel: "release" }, quiet.deps());
   let ran = 0;
   const count = () => { ran += 1; return { said: [], failed: [], newFailures: 0 }; };
-  update({ version: undefined, channel: "release" }, quiet.deps({ herdr: count }));
+  didUpdate({ version: undefined, channel: "release" }, quiet.deps({ herdr: count }));
   assert.equal(ran, 1, "nothing newer");
   const broken = installed();
   broken.state.failBuild = true;
-  assert.throws(() => update({ version: undefined, channel: "release" }, broken.deps({ herdr: count })), /building it failed/);
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, broken.deps({ herdr: count })), /building it failed/);
   assert.equal(ran, 2, "a failed build");
   const draining = updateFixture({ states: { instance: "running" }, live: 0 });
   draining.release("0.1.0");
-  update({ version: undefined, channel: "release" }, draining.deps());
+  didUpdate({ version: undefined, channel: "release" }, draining.deps());
   draining.runFromVersion("v0.1.0");
-  draining.release("0.2.0", "Breaking: the queue file moves");
+  draining.release("0.2.0", { summary: "Breaking: the queue file moves" });
   draining.state.live = 2;
-  assert.equal(update({ version: undefined, channel: "release" }, draining.deps({ herdr: count })), false, "the breaking release waits on the live runs");
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, draining.deps({ herdr: count })), false, "the breaking release waits on the live runs");
   assert.equal(ran, 3, "a drain");
 });
 
@@ -68,26 +75,24 @@ test("A11-184: the production wiring moves the web UI, rewrites the terminal's u
   const rig = updateFixture({ states: { instance: "running", ui: "running" } });
   rig.release("0.1.0");
   const stub = stubServices(rig.home);
-  const plugins = join(herdrConfigDir(stub.services.env, rig.home), "plugins.json");
-  const entry = (root: string, ref: string | null) => JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: root, source: { kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(ref === null ? {} : { requested_ref: ref }), resolved_commit: "35bf28fa1234" } }]);
+  const plugins = join(herdrConfigDirectory(stub.services.env, rig.home), "plugins.json");
   stub.files.set(plugins, entry("/h/herdr/plugins/old", null));
   stub.files.set("/opt/bin/bun", "");
   const calls: string[] = [];
-  const services = { ...stub.services, run: (file: string, args: string[]): RunResult => { calls.push([file, ...args].join(" ")); return { status: 0, stdout: args[1] === "is-active" ? "active\n" : "", stderr: "" }; } };
+  const services = { ...stub.services, run: (file: string, arguments_: string[]): RunResult => { calls.push([file, ...arguments_].join(" ")); return { status: 0, stdout: arguments_[1] === "is-active" ? "active\n" : "", stderr: "" }; } };
   const unit = unitFor("terminal", services);
   stub.files.set(unit.path, "the old unit");
   assert.match(unit.text, /\/h\/herdr\/plugins\/old/);
-  const herdr = (args: string[], env?: Record<string, string | undefined>): RunResult => {
-    calls.push(`herdr ${args.join(" ")}${env?.PATH === undefined ? "" : ` [PATH ${env.PATH}]`}`);
-    if (args[0] === "plugin") {
-      stub.files.set(plugins, entry("/h/herdr/plugins/new", args[args.indexOf("--ref") + 1]));
+  const herdr = (arguments_: string[], environment?: Record<string, string | undefined>): RunResult => {
+    calls.push(`herdr ${arguments_.join(" ")}${environment?.PATH === undefined ? "" : ` [PATH ${environment.PATH}]`}`);
+    if (arguments_[0] === "plugin") {
+      stub.files.set(plugins, entry("/h/herdr/plugins/new", arguments_[arguments_.indexOf("--ref") + 1]));
       for (const folder of ["node_modules", "dist"]) stub.files.set(`/h/herdr/plugins/new/${folder}`, "");
     }
     return { status: 0, stdout: "", stderr: "" };
   };
-  const remoteTags = () => `${"a".repeat(40)}\trefs/tags/v0.4.12\n${"b".repeat(40)}\trefs/tags/v0.4.13\n`;
   const wiring = herdrWiring({ version: "0.9.5" }, services, { herdr, remoteTags });
-  update({ version: undefined, channel: "release" }, rig.deps({ ...wiring }));
+  didUpdate({ version: undefined, channel: "release" }, rig.deps({ ...wiring }));
   assert.ok(rig.said.includes("atomaut update: moved the herdr plugin devswha/herdr-web-ui from @35bf28fa to v0.4.13"), rig.said.join("\n"));
   assert.ok(rig.said.includes("atomaut update: restarted the terminal service so it runs herdr web ui v0.4.13"));
   assert.ok(calls.includes("herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y [PATH /opt/bin:/opt/bin:/usr/bin]"), calls.join("\n"));
@@ -105,25 +110,25 @@ test("A11-184: the production wiring moves the web UI, rewrites the terminal's u
 function releasedTerminal() {
   const rig = updateFixture({ states: { terminal: "running" } });
   rig.release("0.1.0");
-  const plugin = tmpDir("update-plugin-");
+  const plugin = temporaryDirectory("update-plugin-");
   addRelease(plugin, "0.5.16-aaaa");
-  const env = { ...rig.services.env, ATOMAUT_HOME: rig.env.ATOMAUT_HOME };
+  const environment = { ...rig.services.env, ATOMAUT_HOME: rig.env.ATOMAUT_HOME };
   rig.files.set("/opt/bin/bun", "");
-  rig.files.set(join(herdrConfigDir(env, rig.home), "plugins.json"), JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: plugin, source: { owner: "devswha", repo: "herdr-web-ui", requested_ref: "v0.4.13" } }]));
+  rig.files.set(join(herdrConfigDirectory(environment, rig.home), "plugins.json"), JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: plugin, source: { owner: "devswha", repo: "herdr-web-ui", requested_ref: "v0.4.13" } }]));
   const seen = { herdr: [] as string[], actions: [] as string[], manager: [] as string[], unitWrites: [] as string[] };
   const unitPath = join(rig.home, ".config", "systemd", "user", "atomaut-terminal.service");
   const services = {
-    ...rig.services, env,
+    ...rig.services, env: environment,
     exists: (path: string) => rig.files.has(path) || existsSync(path),
     write: (path: string, text: string) => { if (path === unitPath) seen.unitWrites.push(text); rig.files.set(path, text); },
-    run: (file: string, args: string[]): RunResult => { seen.manager.push([file, ...args].join(" ")); return { status: 0, stdout: args[1] === "is-active" ? "active\n" : "", stderr: "" }; },
+    run: (file: string, arguments_: string[]): RunResult => { seen.manager.push([file, ...arguments_].join(" ")); return { status: 0, stdout: arguments_[1] === "is-active" ? "active\n" : "", stderr: "" }; },
   };
   rig.files.set(unitPath, "the unit that ran server/supervisor.ts");
-  const herdr = (args: string[]): RunResult => { seen.herdr.push(args.join(" ")); return { status: 0, stdout: statusText("current (v10)", "current (v8)"), stderr: "" }; };
-  const pluginAction = (_root: string, args: readonly string[]): RunResult => { seen.actions.push(args.join(" ")); return { status: 0, stdout: "", stderr: "" }; };
+  const herdr = (arguments_: string[]): RunResult => { seen.herdr.push(arguments_.join(" ")); return { status: 0, stdout: statusText("current (v10)", "current (v8)"), stderr: "" }; };
+  const pluginAction = (_root: string, arguments_: readonly string[]): RunResult => { seen.actions.push(arguments_.join(" ")); return { status: 0, stdout: "", stderr: "" }; };
   const wiring = herdrWiring({ version: "0.9.5" }, services, { herdr, pluginAction, remoteTags: () => `${"b".repeat(40)}\trefs/tags/v0.4.13\n` });
-  const migrate = () => migrateInstall({ oldRoot: rig.checkout, tool: rig.tool, home: rig.home, env, services, hostPath: rig.hostPath, binDir: rig.binDir, warn: (line) => { rig.errors.push(line); } });
-  const run = () => update({ version: undefined, channel: "release" }, rig.deps({ ...wiring, migrate }));
+  const migrate = () => migrateInstall({ oldRoot: rig.checkout, tool: rig.tool, home: rig.home, env: environment, services, hostPath: rig.hostPath, binDir: rig.binDir, warn: (line) => { rig.errors.push(line); } });
+  const run = () => didUpdate({ version: undefined, channel: "release" }, rig.deps({ ...wiring, migrate }));
   return { rig, run, seen, unitPath };
 }
 
@@ -163,26 +168,26 @@ test("the update registers the watchdog service on a machine that runs the insta
   const stub = stubServices(rig.home);
   const calls: string[] = [];
   stub.files.set(unitFor("instance", stub.services).path, "the instance's unit");
-  const services = { ...stub.services, run: (file: string, args: string[]): RunResult => { calls.push([file, ...args].join(" ")); return { status: 0, stdout: args[1] === "is-active" ? "active\n" : "", stderr: "" }; } };
-  update({ version: undefined, channel: "release" }, rig.deps({ ...watchdogWiring(services) }));
+  const services = { ...stub.services, run: (file: string, arguments_: string[]): RunResult => { calls.push([file, ...arguments_].join(" ")); return { status: 0, stdout: arguments_[1] === "is-active" ? "active\n" : "", stderr: "" }; } };
+  didUpdate({ version: undefined, channel: "release" }, rig.deps({ ...watchdogWiring(services) }));
   assert.ok(rig.said.includes("atomaut update: registered the watchdog service, which restarts the instance when it stalls: `atomaut stop watchdog` turns it off"), rig.said.join("\n"));
   assert.ok(stub.files.has(unitFor("watchdog", services).path), "the timer is written");
   assert.ok(calls.includes("systemctl --user enable atomaut-watchdog.timer") && calls.includes("systemctl --user restart atomaut-watchdog.timer"), calls.join("\n"));
 });
 
 test("the update leaves the watchdog alone where it is registered (a person's stop of it stays a stop), and where there is no instance service to watch", () => {
-  const registered = stubServices(tmpDir("watchdog-wiring-"));
+  const registered = stubServices(temporaryDirectory("watchdog-wiring-"));
   registered.files.set(unitFor("instance", registered.services).path, "x");
   registered.files.set(unitFor("watchdog", registered.services).path, "x");
   assert.deepEqual(watchdogWiring(registered.services).watchdog(), { said: [], failed: [] });
   assert.deepEqual(registered.calls.filter((call) => /enable|restart/.test(call)), [], "a registered watchdog is not enabled or restarted");
-  const alone = stubServices(tmpDir("watchdog-wiring-"));
+  const alone = stubServices(temporaryDirectory("watchdog-wiring-"));
   assert.deepEqual(watchdogWiring(alone.services).watchdog(), { said: [], failed: [] });
   assert.equal(alone.files.has(unitFor("watchdog", alone.services).path), false, "a machine with no instance service gets no watchdog");
 });
 
 test("a watchdog that cannot be registered is said as an error with the command that does it, and fails nothing", () => {
-  const stub = stubServices(tmpDir("watchdog-wiring-"));
+  const stub = stubServices(temporaryDirectory("watchdog-wiring-"));
   stub.files.set(unitFor("instance", stub.services).path, "x");
   const refusing = { ...stub.services, run: (): RunResult => ({ status: 1, stdout: "", stderr: "Failed to connect to bus" }) };
   const { said, failed } = watchdogWiring(refusing).watchdog();
@@ -198,7 +203,7 @@ test("a watchdog that cannot be registered is said as an error with the command 
  * @param options.fails whether the repair answers not ok
  * @param options.runs the run mode the repair declares, when it has one
  */
-const repairRow = (ran: string[], name: string, { fails = false, runs }: { fails?: boolean; runs?: RepairRuns } = {}): RepairableRow => ({
+const repairRow = (ran: string[], name: string, { fails = false, runs }: RepairOptions = {}): RepairableRow => ({
   name, ok: false,
   repair: { says: `fix ${name}`, ...(runs === undefined ? {} : { runs }), run: () => { ran.push(name); return Promise.resolve({ ok: !fails, line: fails ? `${name} broke` : `${name} done` }); } },
 });
@@ -206,12 +211,12 @@ const repairRow = (ran: string[], name: string, { fails = false, runs }: { fails
 /** An install already at the newest release, so an update moves nothing. */
 function atNewest() {
   const rig = installed();
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   rig.said.length = 0;
   return rig;
 }
 
-const reading = (rows: readonly RepairableRow[], read?: () => void) => ({ diagnose: () => { read?.(); return Promise.resolve(rows); }, runsLive: () => false });
+const reading = (rows: readonly RepairableRow[], read?: Work) => ({ diagnose: () => { read?.(); return Promise.resolve(rows); }, runsLive: () => false });
 
 test("A11-500: the update runs the doctor repairs after its keep steps, skips access and frozen rows and rows that would run the update again, and a failing repair does not fail the update", async () => {
   const rig = atNewest();
@@ -226,12 +231,12 @@ test("A11-500: the update runs the doctor repairs after its keep steps, skips ac
     repairRow(ran, "terminal answering", { runs: "start" }),
     repairRow(ran, "watchdog service"),
   ];
-  const deps = rig.deps({
+  const dependencies = rig.deps({
     watchdog: () => { order.push("watchdog"); return { said: [], failed: [] }; },
-    repair: reading(rows, () => order.push("diagnose")),
+    repair: reading(rows, () => { order.push("diagnose"); }),
   });
-  const lock = (work: () => void) => { order.push("lock"); work(); order.push("unlock"); };
-  assert.equal(await runUpdate({ version: undefined, channel: "release" }, deps, lock), 0, "a repair that fails does not fail the update");
+  const lock = (work: Work) => { order.push("lock"); work(); order.push("unlock"); };
+  assert.equal(await runUpdate({ version: undefined, channel: "release" }, dependencies, lock), 0, "a repair that fails does not fail the update");
   assert.deepEqual(order, ["lock", "watchdog", "unlock", "diagnose"], "the rows are read after the keep steps, once the lock is released");
   assert.deepEqual(ran, ["instance service", "flake log", "watchdog service"], "only the rows the update may repair run, and the one after a failure still runs");
   assert.deepEqual(rig.said.slice(-7), [
@@ -249,14 +254,16 @@ test("A11-500: the update runs the doctor repairs after its keep steps, skips ac
 test("A11-500: the repairs run after a refused update too", async () => {
   const rig = atNewest();
   const ran: string[] = [];
-  await assert.rejects(runUpdate({ version: "v9.9.9", channel: "release" }, rig.deps({ repair: reading([repairRow(ran, "instance service")]) })), /v9\.9\.9 is not a release it holds/);
+  const dependencies = rig.deps({ repair: reading([repairRow(ran, "instance service")]) });
+  await assert.rejects(runUpdate({ version: "v9.9.9", channel: "release" }, dependencies), /v9\.9\.9 is not a release it holds/);
   assert.deepEqual(ran, ["instance service"], "the move was refused, and the machine is still repaired");
 });
 
 test("A11-500: an update that moved current leaves the repairs to the next update, which runs the new release", async () => {
   const rig = installed();
   const ran: string[] = [];
-  assert.equal(await runUpdate({ version: undefined, channel: "release" }, rig.deps({ repair: reading([repairRow(ran, "ui answering")]) })), 0);
+  const dependencies = rig.deps({ repair: reading([repairRow(ran, "ui answering")]) });
+  assert.equal(await runUpdate({ version: undefined, channel: "release" }, dependencies), 0);
   assert.equal(currentVersionName(rig.tool), "v0.10.0");
   assert.deepEqual(ran, [], "the code running is v0.1.0's, whose own `start` the guard refuses, and the services it just restarted may not answer yet");
   assert.equal(rig.said.at(-1), "atomaut update: the doctor's repairs wait for the next update, which runs v0.10.0: this one runs the release it moved from");
@@ -265,8 +272,8 @@ test("A11-500: an update that moved current leaves the repairs to the next updat
 test("A11-500: an update refused its lock runs no repair, since another update is moving the tool", async () => {
   const rig = atNewest();
   const ran: string[] = [];
-  const held = () => { throw new Error("another atomaut update is running (pid 7)"); };
-  await assert.rejects(runUpdate({ version: undefined, channel: "release" }, rig.deps({ repair: reading([repairRow(ran, "instance service")]) }), held), /another atomaut update is running/);
+  const dependencies = rig.deps({ repair: reading([repairRow(ran, "instance service")]) });
+  await assert.rejects(runUpdate({ version: undefined, channel: "release" }, dependencies, held), /another atomaut update is running/);
   assert.deepEqual(ran, []);
 });
 
@@ -286,25 +293,25 @@ const HOST_CHECK_SAYS = JSON.stringify({ asked: true, findings: HOST_CHECK.map((
 function keepingHistory(stdout = HOST_CHECK_SAYS, status = 0) {
   const rig = updateFixture();
   rig.release("0.327.2");
-  update({ version: "v0.327.2", channel: "release" }, rig.deps());
+  didUpdate({ version: "v0.327.2", channel: "release" }, rig.deps());
   rig.runFromVersion("v0.327.2");
   rig.release("0.327.3");
   rig.said.length = 0;
   const path = join(rig.home, ".atomaut", "host-check-history.jsonl");
   const order: string[] = [];
   const run = () => { order.push(`host:check of ${currentVersionName(rig.tool)}`); return { status, stdout, stderr: "" }; };
-  const deps = (over: Parameters<typeof rig.deps>[0] = {}) => rig.deps({
+  const dependencies = (over: Parameters<typeof rig.deps>[0] = {}) => rig.deps({
     hostInstall: () => { order.push("host:install"); return { said: [], failed: [] }; },
     hostCheckHistory: (move) => recordHostCheck({ tool: rig.tool, path, move }, { run, now: () => rig.state.now }),
     ...over,
   });
   const history = () => (existsSync(path) ? parseHistory(readFileSync(path, "utf8")) : []);
-  return { rig, deps, history, order, path };
+  return { rig, deps: dependencies, history, order, path };
 }
 
 test("HEY-37: an update that moves the release adds one reading, taken from the new release after the host install, with every finding", () => {
   const { rig, deps, history, order, path } = keepingHistory();
-  assert.equal(update({ version: undefined, channel: "release" }, deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, deps()), true);
   assert.deepEqual(history(), [{ at: rig.state.now, from: "v0.327.2", to: "v0.327.3", reading: { ok: true, findings: HOST_CHECK } }]);
   assert.deepEqual(order, ["host:install", "host:check of v0.327.3"]);
   assert.ok(rig.said.includes(`atomaut update: host check history: kept 3 findings for v0.327.3 in ${path}`));
@@ -312,34 +319,35 @@ test("HEY-37: an update that moves the release adds one reading, taken from the 
 
 test("HEY-37: an update that finds nothing newer, a drain and a refused move add no entry", () => {
   const nothing = keepingHistory();
-  update({ version: "v0.327.2", channel: "release" }, nothing.deps());
+  didUpdate({ version: "v0.327.2", channel: "release" }, nothing.deps());
   const drained = keepingHistory();
-  drained.rig.release("0.327.4", "Breaking: a run cannot resume");
+  drained.rig.release("0.327.4", { summary: "Breaking: a run cannot resume" });
   drained.rig.state.live = 1;
-  assert.equal(update({ version: undefined, channel: "release" }, drained.deps({ state: () => "running" })), false);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, drained.deps({ state: () => "running" })), false);
   const refused = keepingHistory();
   refused.rig.state.failBuild = true;
-  assert.throws(() => update({ version: undefined, channel: "release" }, refused.deps()), UpdateRefusal);
-  for (const [label, { history, order }] of Object.entries({ nothing, drained, refused })) {
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, refused.deps()), UpdateRefusal);
+  const cases = Object.entries({ nothing, drained, refused });
+  for (const [label, { history, order }] of cases) {
     assert.deepEqual([history(), order], [[], ["host:install"]], label);
   }
 });
 
 test("HEY-37: a host:check that gives no reading after a move is an entry that says it failed", () => {
   const { deps, history } = keepingHistory("Error: no project\n", 1);
-  update({ version: undefined, channel: "release" }, deps());
+  didUpdate({ version: undefined, channel: "release" }, deps());
   assert.deepEqual(history().map(({ to, reading }) => [to, reading]), [["v0.327.3", { ok: false, why: "host:check exited 1 without a report" }]]);
 });
 
 test("HEY-37: a move whose status write then throws keeps no reading, since moveTool answered nothing, and the next move's entry shows the gap", () => {
   const { rig, deps, history, path } = keepingHistory();
-  update({ version: undefined, channel: "release" }, deps());
+  didUpdate({ version: undefined, channel: "release" }, deps());
   rig.release("0.327.4");
-  assert.throws(() => update({ version: undefined, channel: "release" }, deps({ status: { write: () => { throw new Error("EACCES: status"); } } })), /EACCES: status/);
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, deps({ status: { write: () => { throw new Error("EACCES: status"); } } })), /EACCES: status/);
   assert.equal(currentVersionName(rig.tool), "v0.327.4");
   assert.deepEqual(history().map(({ to }) => to), ["v0.327.3"]);
   rig.release("0.327.5");
-  update({ version: undefined, channel: "release" }, deps());
+  didUpdate({ version: undefined, channel: "release" }, deps());
   const [row] = hostHistoryRows(readFileSync(path, "utf8"), rig.state.now, path);
   assert.deepEqual([row?.name, row?.ok], ["host-check history", false]);
   assert.match(row?.detail ?? "", /a move from v0\.327\.3 to v0\.327\.4 left no entry/);
@@ -348,7 +356,7 @@ test("HEY-37: a move whose status write then throws keeps no reading, since move
 test("HEY-37: a history that cannot be written is one error line in the update's log, and fails nothing", () => {
   const { rig, deps, path } = keepingHistory();
   mkdirSync(path);
-  assert.equal(update({ version: undefined, channel: "release" }, deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, deps()), true);
   assert.equal(rig.errors.length, 1);
   assert.match(rig.errors[0] ?? "", /atomaut update: host check history: the reading for v0\.327\.3 was not kept/);
 });

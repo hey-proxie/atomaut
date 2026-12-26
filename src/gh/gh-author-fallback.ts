@@ -4,6 +4,8 @@
 
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import type { GithubRole } from "../host/host-config.ts";
+import type { LedgerEntry } from "../gh-ledger/index.types.ts";
+import type { AuthorLedger, AuthorLineInput } from "./gh-author-fallback.types.ts";
 
 /**
  * The switch. A `_FLAG` constant, so `flag-switch-ledger.ts` finds it and `machinery:flag` names it. The plugin's script holds the same name (`plugins/github/wrapper.test.ts` holds the two to one).
@@ -22,18 +24,12 @@ const APP_ACCOUNT = "app:";
 const NO_WORKSPACE = "-";
 
 /**
- * One ledger file as the caller read it, and the role its workspaces belong to. THE FILE IS WHAT SEPARATES THEM, as `app-role-silent.ts` says: the workers' ledger, the
- * leads' (`managers`) and the reviewer's. A call with no workspace id is the `scheduler`'s, in either file.
- */
-export type AuthorLedger = { home: GithubRole; lines: readonly string[] };
-
-/**
  * Whether the call's first two words are an authoring call: the wrapper's `"$1 $2"`, passed as its two arguments. A write is refused rather than sent as the shared account when every mint of its App token fails, since the account would author it; reads still fall back to the account.
  * @param first the call's first word
  * @param second the call's second word
  * @returns whether the two words are an authoring call
  */
-export const isAuthoringCall = (first: string | undefined, second: string | undefined): boolean => AUTHORING.test(`${first ?? ""} ${second ?? ""}`);
+export const isAuthoringCall = (first = "", second = ""): boolean => AUTHORING.test(`${first} ${second}`);
 
 /**
  * The times (epoch ms) of the authoring calls the account sent for a role the host declares `github-apps`, one per line that shows one: not an app's, not an incident's,
@@ -50,10 +46,15 @@ export function accountAuthoringTimes(ledgers: readonly AuthorLedger[], declared
   return times;
 }
 
-function noteAuthoringTime({ line, home, declaredRoles, times }: { line: string; home: GithubRole; declaredRoles: readonly GithubRole[]; times: number[]; }): void {
+/**
+ * Whether a ledger line is an authoring call the account itself sent: not an incident's, not an app's, and an authoring command.
+ * @param entry the parsed ledger line
+ */
+const isAuthoredByAccount = (entry: LedgerEntry): boolean => entry.resource !== INCIDENT_RESOURCE && !entry.account.startsWith(APP_ACCOUNT) && AUTHORING.test(entry.command);
+
+function noteAuthoringTime({ line, home, declaredRoles, times }: AuthorLineInput): void {
   const entry = parseLine(line);
-  if (entry === null || entry.resource === INCIDENT_RESOURCE || entry.account.startsWith(APP_ACCOUNT)) return;
-  if (!AUTHORING.test(entry.command)) return;
+  if (entry === null || !isAuthoredByAccount(entry)) return;
   const role: GithubRole = entry.workspace === NO_WORKSPACE ? "scheduler" : home;
   if (!declaredRoles.includes(role)) return;
   const at = Date.parse(entry.time);

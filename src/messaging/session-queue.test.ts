@@ -13,22 +13,23 @@ import { createLedger } from "./ledger/ledger.ts";
 import { formatReport, measure } from "./selftest/measure.ts";
 import { ASK_FIELDS, createSessionQueue, defaultQueuePath, EXIT, FORME_STEP, main, readAsks, statusLine } from "./session-queue.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
+import type { CommandPlace, FreshQueueOptions, PlaceOptions, ScanResult, SecretRefusalCase } from "./session-queue.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-session-queue-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextCase = 0;
+const caseCounter = { count: 0 };
 
 const START = Date.parse("2026-10-04T12:00:00Z");
 const MESSAGE = "45";
 const WORDS = "yes, go ahead and bring worker-6 back";
 const THE_ASK = { what: "re-enable worker-6's switch port", why: "worker-6 has not answered since 10:00 and the fleet runs on five", resultWanted: "the port's state, one line" };
 /** A token shape `classifyText` drops: built here so no secret-looking literal sits in the file. */
+// eslint-disable-next-line unicorn/no-useless-template-literals -- the split is the point: a whole literal would put a secret-shaped string in the file, where secret scanners flag it
 const TOKEN = `ghp_${"a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"}`;
 
-/** @param text @returns {string} */
-const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
+const WORDS_SHA256 = createHash("sha256").update(WORDS, "utf8").digest("hex");
 
-function assertSecretRefused(field: string, { queue, path, before }: Pick<ReturnType<typeof freshQueue>, "queue" | "path"> & { before: string; }) {
+function assertSecretRefused(field: string, { queue, path, before }: SecretRefusalCase) {
   const result = queue.add({ ref: MESSAGE, words: WORDS, ...THE_ASK, [field]: `use ${TOKEN} to log in` });
   assert.equal(result.outcome, "refused", field);
   assert.match(result.say, /credential/);
@@ -43,12 +44,12 @@ function assertSecretRefused(field: string, { queue, path, before }: Pick<Return
  * @param [options] `press`: the ref of a "Do it for me" press the ledger also holds
  * @param options.press `press`: the ref of a "Do it for me" press the ledger also holds
  */
-function freshQueue({ press }: { press?: string; } = {}) {
-  const home = join(scratch, `case-${nextCase += 1}`);
+function freshQueue({ press }: FreshQueueOptions = {}) {
+  const home = join(scratch, `case-${caseCounter.count += 1}`);
   let clock = START;
   const now = () => clock;
   const ledger = createLedger({ path: defaultLedgerPath(home), now });
-  ledger.append({ direction: "in", updateId: 1, verdict: "forward", reason: null, kind: "message", sha256: sha256(WORDS) });
+  ledger.append({ direction: "in", updateId: 1, verdict: "forward", reason: null, kind: "message", sha256: WORDS_SHA256 });
   ledger.append({ direction: "in", origin: "converse", updateId: 1, messageRef: MESSAGE, verdict: "queued" });
   if (press !== undefined) ledger.append({ direction: "answer", request: "request:a11ign/a11ign#3333", messageRef: press, step: FORME_STEP, via: "button" });
   let issued = 0;
@@ -158,7 +159,8 @@ describe("(5) done records the result, and --hand-fix raises the measure's count
     assert.deepEqual(ledger.read().filter((line) => line.op === "done").map((line) => [line.id, line.result, line.handFix]), [["q-1", "port re-enabled", false], ["q-2", "worker-6 is serving again: switch config fixed by hand", true]]);
     assert.equal(queue.done({ id: "q-2", result: "again", handFix: true }).outcome, "refused");
     assert.equal(handFixes(ledger.read()), before + 1, "a refused second done is not a second hand-fix");
-    assert.ok(formatReport((measure(ledger.read(), window)), window).includes("hand-fixes by the chairman's session: 1"));
+    const report = measure(ledger.read(), window);
+    assert.ok(formatReport(report, window).includes("hand-fixes by the chairman's session: 1"));
     assert.equal(queue.list()[0], "nothing is open");
   });
 
@@ -214,10 +216,15 @@ const TOUCHES_QUEUE = /chairman-session-queue|session-queue\.ts|\bQUEUE_FILE\b|\
 /** What spawns a process, or runs code the module did not contain: every way into one that Node offers. */
 const SPAWNS = /\b(?:node:)?child_process\b|\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|fork)\s*\(|\bworker_threads\b|\bprocess\.binding\b|\bnew Worker\b/;
 
-/** @param dir @returns {{touching: string[], executors: string[]}} the modules that touch the queue file, and those of them that spawn */
-function scan(dir: string): { touching: string[]; executors: string[]; } {
-  const touching = sourceFiles(dir).filter((file) => TOUCHES_QUEUE.test(withoutComments(readFileSync(join(dir, file), "utf8"))));
-  return { touching, executors: touching.filter((file) => SPAWNS.test(withoutComments(readFileSync(join(dir, file), "utf8")))) };
+/** @param directory @returns {{touching: string[], executors: string[]}} the modules that touch the queue file, and those of them that spawn */
+function scan(directory: string): ScanResult {
+  const touching = sourceFiles(directory).filter((file) => TOUCHES_QUEUE.test(sourceOf(directory, file)));
+  return { touching, executors: touching.filter((file) => SPAWNS.test(sourceOf(directory, file))) };
+}
+
+/** @param directory @param file @returns {string} the code of `file` under `directory`, with its comment lines removed */
+function sourceOf(directory: string, file: string): string {
+  return withoutComments(readFileSync(join(directory, file), "utf8"));
 }
 
 /** @param source @returns {string} the code with comment lines removed: a module is judged by what it does and not by what its header says */
@@ -225,10 +232,10 @@ function withoutComments(source: string): string {
   return source.split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
 }
 
-/** @param dir @param {string} [base] @returns {string[]} every non-test `.ts` under `dir`, relative to `base` */
-function sourceFiles(dir: string, base: string = dir): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
+/** @param directory @param {string} [base] @returns {string[]} every non-test `.ts` under `directory`, relative to `base` */
+function sourceFiles(directory: string, base: string = directory): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
     if (entry.isDirectory()) return sourceFiles(path, base);
     return entry.name.endsWith(".ts") && !entry.name.includes(".test.") ? [relative(base, path)] : [];
   });
@@ -258,51 +265,72 @@ describe("(7) no executor: nothing under src/messaging/ that touches the queue f
   });
 
   test("the module names no directory a credential lives in", () => {
-    assert.doesNotMatch(withoutComments(readFileSync(join(MESSAGING, "session-queue.ts"), "utf8")), /\.config|agent-org\/(?:secrets|credentials)|token|chairman\.json/i);
+    assert.doesNotMatch(sourceOf(MESSAGING, "session-queue.ts"), /\.config|agent-org\/(?:secrets|credentials)|token|chairman\.json/i);
   });
 });
 
+/** A home with a ledger that holds the chairman's message `MESSAGE`, and the project it is run in: messaging on unless `messaging` is off. */
+function place({ messaging = true }: PlaceOptions = {}): CommandPlace {
+  const base = mkdtempSync(join(scratch, "cli-"));
+  const [root, home] = [join(base, "root"), join(base, "home")];
+  mkdirSync(join(root, ".agent-org"), { recursive: true });
+  const key = { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" };
+  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: "a11ign/a11ign" }], ...(messaging ? { messaging: key } : {}) }));
+  const ledger = createLedger({ path: defaultLedgerPath(home), now: () => START });
+  ledger.append({ direction: "in", updateId: 1, verdict: "forward", reason: null, kind: "message", sha256: WORDS_SHA256 });
+  ledger.append({ direction: "in", origin: "converse", updateId: 1, messageRef: MESSAGE, verdict: "queued" });
+  return { home, root };
+}
+
+/**
+ * Runs the command in `place` with `argv` and `stdin`, and gives its output and exit code.
+ * @param place where the command runs
+ * @param place.home the home it runs with
+ * @param place.root the checkout it runs in
+ * @param argv the words of the command
+ * @param stdin what the command is given on stdin
+ */
+async function run({ home, root }: CommandPlace, argv: string[], stdin: string = "") {
+  const out: string[] = [];
+  const error: string[] = [];
+  const code = await main(argv, { root, home, now: () => START, stdin: async () => stdin, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
+  return { code, out, err: error };
+}
+
 describe("chairman:queue as a command", () => {
-  function place({ messaging = true }: { messaging?: boolean; } = {}): { home: string; root: string; } {
-    const base = mkdtempSync(join(scratch, "cli-"));
-    const [root, home] = [join(base, "root"), join(base, "home")];
-    mkdirSync(join(root, ".agent-org"), { recursive: true });
-    const key = { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" };
-    writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: "a11ign/a11ign" }], ...(messaging ? { messaging: key } : {}) }));
-    const ledger = createLedger({ path: defaultLedgerPath(home), now: () => START });
-    ledger.append({ direction: "in", updateId: 1, verdict: "forward", reason: null, kind: "message", sha256: sha256(WORDS) });
-    ledger.append({ direction: "in", origin: "converse", updateId: 1, messageRef: MESSAGE, verdict: "queued" });
-    return { home, root };
-  }
-
-  async function run({ home, root }: { home: string; root: string; }, argv: string[], stdin: string = "") {
-    const [out, err] = [([]), ([])];
-    const code = await main(argv, { root, home, now: () => START, stdin: async () => stdin, out: (line) => out.push(line), err: (line) => err.push(line) });
-    return { code, out, err };
-  }
-
   test("add, status, list, take, done --hand-fix, end to end, with the exit codes", async () => {
     const where = place();
     const add = ["add", `--message=${MESSAGE}`, `--what=${THE_ASK.what}`, `--why=${THE_ASK.why}`, `--result-wanted=${THE_ASK.resultWanted}`];
-    assert.equal((await run(where, add, `${WORDS}\n`)).code, EXIT.ok);
-    assert.match((await run(where, ["status"])).out[0], /^1 open; the chairman's session has never read the queue$/);
+    const added = await run(where, add, `${WORDS}\n`);
+    assert.equal(added.code, EXIT.ok);
+    const status = await run(where, ["status"]);
+    assert.match(status.out[0], /^1 open; the chairman's session has never read the queue$/);
     const listed = await run(where, ["list"]);
-    const id = listed.out[0].split("\t")[0];
+    const id = listed.out[0].split("\t", 1)[0];
     assert.match(id, /^q-[0-9a-f]{6}$/);
-    assert.equal((await run(where, ["take", id])).code, EXIT.ok);
-    assert.equal((await run(where, ["done", id, "--result=worker-6 is serving again", "--hand-fix"])).code, EXIT.ok);
-    assert.equal((await run(where, ["list"])).out[0], "nothing is open");
-    assert.equal((await run(where, ["take", "q-none"])).code, EXIT.refused);
+    const taken = await run(where, ["take", id]);
+    assert.equal(taken.code, EXIT.ok);
+    const done = await run(where, ["done", id, "--result=worker-6 is serving again", "--hand-fix"]);
+    assert.equal(done.code, EXIT.ok);
+    const afterDone = await run(where, ["list"]);
+    assert.equal(afterDone.out[0], "nothing is open");
+    const unknown = await run(where, ["take", "q-none"]);
+    assert.equal(unknown.code, EXIT.refused);
   });
 
   test("a secret, no words, an unknown verb and messaging off each exit 2 and write no ask", async () => {
     const where = place();
     const add = ["add", `--message=${MESSAGE}`, `--what=${THE_ASK.what}`, `--why=${THE_ASK.why}`, `--result-wanted=${THE_ASK.resultWanted}`];
-    assert.equal((await run(where, ["add", ...add.slice(1, 3), `--why=${TOKEN}`, add[4]], WORDS)).code, EXIT.refused);
-    assert.equal((await run(where, add, "")).code, EXIT.refused);
-    assert.equal((await run(where, ["frobnicate"])).code, EXIT.refused);
-    assert.equal((await run(place({ messaging: false }), add, WORDS)).code, EXIT.refused);
+    const secret = await run(where, ["add", ...add.slice(1, 3), `--why=${TOKEN}`, add[4]], WORDS);
+    assert.equal(secret.code, EXIT.refused);
+    const noWords = await run(where, add, "");
+    assert.equal(noWords.code, EXIT.refused);
+    const unknownVerb = await run(where, ["frobnicate"]);
+    assert.equal(unknownVerb.code, EXIT.refused);
+    const messagingOff = await run(place({ messaging: false }), add, WORDS);
+    assert.equal(messagingOff.code, EXIT.refused);
     assert.deepEqual(readAsks(defaultQueuePath(where.home)), []);
-    assert.equal((await run(where, add, WORDS)).code, EXIT.ok, "positive control: the same command with his words is queued");
+    const control = await run(where, add, WORDS);
+    assert.equal(control.code, EXIT.ok, "positive control: the same command with his words is queued");
   });
 });

@@ -5,55 +5,57 @@
  * The synchronous forms stay: row mode (`wake.ts`) still starts its reviewers through them.
  */
 
-import { closeReviewerAsync } from "./reviewer-workspaces.ts";
-import { type CheckoutDeps, reviewTreeLocation, reviewRepoRootOf, reviewRefsOf } from "./review-checkout.ts";
-import { giveRootPackages, ownStoreArgs } from "./own-packages.ts";
-import { type LinkResult, REAL_LINK_FS, type LinkFs, unlinkModules, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries, keyedPlan } from "./review-links.ts";
-import { fetchReviewHead, type ExpectedHead } from "./review-head-fetch.ts";
-import type { ExecOptions } from "../../plugins/manifest.ts";
-import { GIT_TIMEOUT_MS, TREE_INSTALL_TIMEOUT_MS, REVIEW_GIT, checkoutMismatch, OUTSIDE_CHECKOUT_NOTE, linkedCheckout, checkoutRefusal, checkoutRefusedBecause, baseNameRefusal, reviewDiffRefusal, changedPathsOf, removalLine, uncommittedPathsIn, UNCOMMITTED_STATUS, mintedRefusal, tokenIsStale, mintEnvironment, mintRefusal, tokenCacheRefusal } from "./reviewer-start-steps.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { reviewTreeLocation, reviewRefsOf, reviewRepositoryRootOf } from "./review-checkout.ts";
+import { giveRootPackages, ownStoreArguments } from "./own-packages.ts";
+import { REAL_LINK_FS, unlinkModules, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries, keyedPlan } from "./review-links.ts";
+import { fetchReviewHead } from "./review-head-fetch.ts";
+import type { ExecOptions } from "../../plugins/manifest.types.ts";
+import { GIT_TIMEOUT_MS, TREE_INSTALL_TIMEOUT_MS, REVIEW_GIT, checkoutMismatch, OUTSIDE_CHECKOUT_NOTE, linkedCheckout, checkoutRefusal, checkoutRefusedBecause, baseNameRefusal, reviewDiffRefusal, changedPathsOf, removalLine, uncommittedPathsIn, UNCOMMITTED_STATUS, mintedRefusal, mintEnvironment, mintRefusal, tokenCacheRefusal, isTokenStale } from "./reviewer-start-steps.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { programFailure, firstLine, herdrRunAsync, openPaneAsync, closedNoteAsync } from "../../agents/herdr-agents.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { claudeReviewerEnvironment, prepareClaudeReviewer } from "./claude-reviewer.ts";
-import { INSIDE, type ReviewTrust, OUTSIDE } from "../../review/review-trust.ts";
+import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
-import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, type ReviewerApp, APP_TOKEN_SCRIPT, reviewerTokenDir, APP_TOKEN_MINT_TIMEOUT_MS } from "./reviewer-environment.ts";
-import { clearedBeforeInstall, installArgs, installFailed, installFinished, type TreeInstallAsync, type TreeInstallFacts, uiSteps, uiStepFailed } from "./review-install.ts";
-import type { ReviewDiff } from "./review-diff.ts";
+import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, APP_TOKEN_SCRIPT, APP_TOKEN_MINT_TIMEOUT_MS, reviewerTokenDirectory } from "./reviewer-environment.ts";
+import { clearedBeforeInstall, installFailed, installFinished, uiSteps, uiStepFailed, installArguments } from "./review-install.ts";
 import { recordRemoval } from "../../worktree/worktree-removal-log.ts";
-import type { Depth } from "../../review/review-depth.ts";
-import { type ReviewerEntry, reviewerToStart, paneEnvironment, startInvocation, startRefusal } from "./reviewer-invocation.ts";
+import { reviewerToStart, paneEnvironment, startInvocation, startRefusal } from "./reviewer-invocation.ts";
 import type { AppIdentity } from "../../host/host-config.ts";
 import { join } from "node:path";
+import type { ReviewRefusal } from "./review-checkout.types.ts";
+import type { LinkResult } from "./index.types.ts";
+import type { CheckoutAnswer } from "./reviewer-start-steps.types.ts";
+import type { CheckoutDependenciesAsync, CheckoutRemoval, DiffAgainstBase, GitAsync, KeyedDependenciesRequest, KeyedInstallFailure, LinkNote, LoggedRemoval, PaneAgent, PaneSpawn, PlaceCheckoutRequest, PrepareCheckoutRequest, RemoveCheckoutRequest, RemovalFailure, ReviewDiffAnswer, ReviewDiffRequest, ReviewTreeLinkRequest, SpawnAnswer, SpawnOrder, SpawnReviewerOptions, TokenMintRequest, TokenOptions, TokenRefreshRequest, TokenScratchRequest, TreeCheckout, TreeLinking, TreeRemoval, TreeTokenMinter, UiToolingRequest, VerdictDoorRun, InvocationRun } from "./reviewer-start-async.types.ts";
+import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import type { ReviewerApp } from "./reviewer-environment.types.ts";
+import type { TreeInstallAsync, TreeInstallFacts } from "./review-install.types.ts";
+import type { ReviewDiff } from "./review-diff.types.ts";
 
-export { closeReviewerAsync };
 
-/** A `git` that answers a promise: the synchronous `git`'s arguments (`cwd` and `timeout` of its options are the ones read), and it rejects as the synchronous one throws. */
-export type GitAsync = (cmd: string, args: string[], opts?: { cwd?: string; timeout?: number; }) => Promise<string>;
-
-/** The checkout's dependencies as the async forms take them: a `git` that answers a promise, and a dependency step that may. The rest are the synchronous forms'. */
-export type CheckoutDepsAsync = Omit<CheckoutDeps, "git" | "link"> & { git?: GitAsync; link?: (args: { path: string; repoRoot: string; }) => LinkResult | Promise<LinkResult>; };
-
-/** The environment options that give a program exactly `env` and nothing of this process's: what a synchronous spawn given an `env` does, which `realExecAsync` (it lays `env` over this process's) does not. */
-const exactly = (env: Record<string, string>): Pick<ExecOptions, "env" | "withoutEnv"> => ({ env, withoutEnv: Object.keys(process.env).filter((name) => !(name in env)) });
 
 /**
- * The one real `git` of the async forms: 30 s, with every `GIT_*` variable of this process taken off (what `sandboxGitEnv` does), as the synchronous `defaultGit` runs it.
- *
- * @param cmd the program to run, `git`
- * @param args the arguments of the git call
- * @param opts the timeout and folder of the call, when given
+ * The environment options that give a program exactly `environment` and nothing of this process's: what a synchronous spawn given an `env` does, which `realExecAsync` (it lays `env` over this process's) does not.
+ * @param environment the only variables the program is given
  */
-export const defaultGitAsync: GitAsync = (cmd, args, opts) => runProgram(cmd, args, { timeoutMs: opts?.timeout ?? GIT_TIMEOUT_MS,
-  withoutEnv: withoutGitEnv(),
-  ...(opts?.cwd === undefined ? {} : { cwd: opts.cwd }) });
+const exactly = (environment: Record<string, string>): Pick<ExecOptions, "env" | "withoutEnv"> => ({ env: environment, withoutEnv: Object.keys(process.env).filter((name) => !Object.hasOwn(environment, name)) });
 
-/** The variables of this process that `sandboxGitEnv` removes (every `GIT_*`), as the names `realExecAsync` takes off a program's environment. */
-function withoutGitEnv(): string[] {
-  const scrubbed = sandboxGitEnv();
-  return Object.keys(process.env).filter((name) => !(name in scrubbed));
+/**
+ * The one real `git` of the async forms: 30 s, with every `GIT_*` variable of this process taken off (what `sandboxGitEnvironment` does), as the synchronous `defaultGit` runs it.
+ *
+ * @param command the program to run, `git`
+ * @param arguments_ the arguments of the git call
+ * @param options the timeout and folder of the call, when given
+ */
+export const defaultGitAsync: GitAsync = (command, arguments_, options) => runProgram(command, arguments_, { timeoutMs: options?.timeout ?? GIT_TIMEOUT_MS,
+  withoutEnv: withoutGitEnvironment(),
+  ...(options?.cwd === undefined ? {} : { cwd: options.cwd }) });
+
+/** The variables of this process that `sandboxGitEnvironment` removes (every `GIT_*`), as the names `realExecAsync` takes off a program's environment. */
+function withoutGitEnvironment(): string[] {
+  const scrubbed = sandboxGitEnvironment();
+  return Object.keys(process.env).filter((name) => !Object.hasOwn(scrubbed, name));
 }
 
 /**
@@ -61,13 +63,13 @@ function withoutGitEnv(): string[] {
  * Async, so a program does not hold the board's loop while it runs.
  *
  * @param file the program to run
- * @param args its arguments
+ * @param arguments_ its arguments
  * @param options how it runs: its timeout, folder and environment
  */
-async function runProgram(file: string, args: string[], options: ExecOptions): Promise<string> {
-  const answer = await realExecAsync(file, args, options);
+async function runProgram(file: string, arguments_: string[], options: ExecOptions): Promise<string> {
+  const answer = await realExecAsync(file, arguments_, options);
   if (answer.status === 0) return answer.stdout;
-  throw programFailure(file, args, answer);
+  throw programFailure(file, arguments_, answer);
 }
 
 /**
@@ -99,7 +101,7 @@ export const defaultInstallAsync: TreeInstallAsync = async ({ cwd, args }) => {
  * @param request.expected the head the port expects the pull request to be at, when given
  */
 export async function prepareReviewCheckoutAsync({ pr, session, trust = INSIDE, git = defaultGitAsync, exists = existsSync, root = REVIEW_CHECKOUT_ROOT, repoRoot: given, link, expected }:
-  { pr: number; session: string; trust?: ReviewTrust; expected?: ExpectedHead; } & CheckoutDepsAsync): Promise<{ path: string; head: string; note?: string; } | { refusal: string; }> {
+  PrepareCheckoutRequest & CheckoutDependenciesAsync): Promise<CheckoutAnswer> {
   const path = reviewCheckoutPath(session, root);
   const where = reviewTreeLocation(session, given);
   if ("refusal" in where) return where;
@@ -107,31 +109,30 @@ export async function prepareReviewCheckoutAsync({ pr, session, trust = INSIDE, 
   return checkoutOrRefusalAsync({ pr, path, repoRoot, ref: refOf(pr), trust, git, exists, link, expected });
 }
 
-type TreeCheckout = { pr: number; path: string; repoRoot: string; ref: string; trust: ReviewTrust; git: GitAsync; exists: (path: string) => boolean; link: CheckoutDepsAsync["link"]; expected: ExpectedHead | undefined; };
-
-async function checkoutOrRefusalAsync(request: TreeCheckout): Promise<{ path: string; head: string; note?: string; } | { refusal: string; }> {
+async function checkoutOrRefusalAsync(request: TreeCheckout): Promise<CheckoutAnswer> {
   try {
     return await checkoutTreeAsync(request);
-  } catch (err) {
-    return checkoutRefusal(request.pr, request.path, err);
+  } catch (error) {
+    return checkoutRefusal(request.pr, request.path, error);
   }
 }
 
-async function checkoutTreeAsync({ pr, path, repoRoot, ref, trust, git, exists, link, expected }: TreeCheckout): Promise<{ path: string; head: string; note?: string; } | { refusal: string; }> {
-  const unfetched = await fetchReviewHead({ run: (args) => git("git", ["-C", repoRoot, ...args]), pr, ref, expected });
+async function checkoutTreeAsync({ pr, path, repoRoot, ref, trust, git, exists, link = linkReviewTreeAsync, expected }: TreeCheckout): Promise<CheckoutAnswer> {
+  const unfetched = await fetchReviewHead({ run: (arguments_) => git("git", ["-C", repoRoot, ...arguments_]), pr, ref, expected });
   if (unfetched !== null) return checkoutRefusedBecause(pr, path, unfetched);
-  const head = (await git("git", ["-C", repoRoot, ...REVIEW_GIT.head(ref)])).trim();
+  const headOutput = await git("git", ["-C", repoRoot, ...REVIEW_GIT.head(ref)]);
+  const head = headOutput.trim();
   const moved = await placeCheckoutAsync({ pr, path, repoRoot, head, git, exists });
   if (moved !== null) return moved;
   if (trust === OUTSIDE) return { path, head, note: OUTSIDE_CHECKOUT_NOTE };
-  const linkDependencies = link ?? linkReviewTreeAsync;
-  return linkedCheckout({ pr, path, head }, await linkDependencies({ path, repoRoot }));
+  return linkedCheckout({ pr, path, head }, await link({ path, repoRoot }));
 }
 
-async function placeCheckoutAsync({ pr, path, repoRoot, head, git, exists }: Pick<TreeCheckout, "pr" | "path" | "repoRoot" | "git" | "exists"> & { head: string; }): Promise<{ refusal: string; } | null> {
+async function placeCheckoutAsync({ pr, path, repoRoot, head, git, exists }: PlaceCheckoutRequest): Promise<ReviewRefusal | null> {
   if (exists(path)) await git("git", ["-C", path, ...REVIEW_GIT.detach(head)]);
   else await git("git", ["-C", repoRoot, ...REVIEW_GIT.add(path, head)]);
-  const at = (await git("git", ["-C", path, ...REVIEW_GIT.at()])).trim();
+  const atOutput = await git("git", ["-C", path, ...REVIEW_GIT.at()]);
+  const at = atOutput.trim();
   return checkoutMismatch({ pr, path, head, at, present: () => exists(path) });
 }
 
@@ -141,7 +142,7 @@ async function placeCheckoutAsync({ pr, path, repoRoot, head, git, exists }: Pic
  * install. THE ASYNC FORM ONLY runs the `ui/` steps: the synchronous start stays off them, since `repointedForReviewer` runs it on the board's
  * thread. A `ui/` step that fails starts the tree with a note.
  */
-export async function linkReviewTreeAsync({ path, repoRoot, fs = REAL_LINK_FS, install = defaultInstallAsync }: { path: string; repoRoot: string; fs?: LinkFs; install?: TreeInstallAsync; }): Promise<LinkResult> {
+export async function linkReviewTreeAsync({ path, repoRoot, fs = REAL_LINK_FS, install = defaultInstallAsync }: ReviewTreeLinkRequest): Promise<LinkResult> {
   const linked = await linkRootAsync({ path, repoRoot, fs, install });
   return typeof linked === "string" ? linked : await withUiTooling({ path, fs, install }, linked);
 }
@@ -151,9 +152,6 @@ async function linkRootAsync({ path, repoRoot, fs, install }: TreeLinking): Prom
   unlinkModules(fs, path);
   return await giveRootPackages({ path, repoRoot, install, linkFromClone: () => linkFromCloneAsync({ path, repoRoot, fs, install }) });
 }
-
-/** A review tree, the clone it takes packages from, and what links and installs them. */
-type TreeLinking = { path: string; repoRoot: string; fs: LinkFs; install: TreeInstallAsync; };
 
 /** {@link import("../../reviewer/reviewer-gate-sync.ts").linkShapedDependencies} for `path` and `repoRoot` over `fs` and an async `install`. */
 async function linkFromCloneAsync({ path, repoRoot, fs, install }: TreeLinking): Promise<LinkResult> {
@@ -172,7 +170,7 @@ async function linkFromCloneAsync({ path, repoRoot, fs, install }: TreeLinking):
  * @param request.fs the file system the links are made over
  * @param request.install installs the packages the clone does not have; the async install by default
  */
-export async function linkKeyedDependenciesAsync({ path, repoRoot, fs, install = defaultInstallAsync }: { path: string; repoRoot: string; fs: LinkFs; install?: TreeInstallAsync; }): Promise<LinkResult> {
+export async function linkKeyedDependenciesAsync({ path, repoRoot, fs, install = defaultInstallAsync }: KeyedDependenciesRequest): Promise<LinkResult> {
   const plan = keyedPlan(fs, path, repoRoot);
   if ("answer" in plan) return plan.answer;
   if (plan.missing.length === 0) return linkCloneEntries({ fs, path, modules: plan.modules });
@@ -186,18 +184,19 @@ async function installMissingAsync(facts: TreeInstallFacts, install: TreeInstall
   return failed === null ? installFinished(facts) : failed.answer;
 }
 
-async function installKeyedAsync(facts: TreeInstallFacts, install: TreeInstallAsync): Promise<{ answer: LinkResult; } | null> {
+async function installKeyedAsync(facts: TreeInstallFacts, install: TreeInstallAsync): Promise<KeyedInstallFailure | null> {
   try {
-    await install({ cwd: facts.path, args: installArgs(facts.fs, facts.path) });
+    await install({ cwd: facts.path, args: installArguments(facts.fs, facts.path) });
     return null;
-  } catch (err) {
-    return { answer: installFailed(facts, err) };
+  } catch (error) {
+    return { answer: installFailed(facts, error) };
   }
 }
 
 /** Runs the `ui/` steps of the tree at `path` (read through `fs`) with `install`, and answers `linked` with the note of the first that failed. */
-async function withUiTooling({ path, fs, install }: { path: string; fs: LinkFs; install: TreeInstallAsync; }, linked: null | { note: string; }): Promise<LinkResult> {
-  for (const step of uiSteps(fs, path, ownStoreArgs(path))) {
+async function withUiTooling({ path, fs, install }: UiToolingRequest, linked: null | LinkNote): Promise<LinkResult> {
+  const steps = uiSteps(fs, path, ownStoreArguments(path));
+  for (const step of steps) {
     const failed = await uiStepNote(install, step);
     if (failed !== null) return linked === null ? failed : { note: `${linked.note} ${failed.note}` };
   }
@@ -205,12 +204,12 @@ async function withUiTooling({ path, fs, install }: { path: string; fs: LinkFs; 
 }
 
 /** Runs one `ui/` `step` with `install`: `null`, or the note that says it failed. */
-async function uiStepNote(install: TreeInstallAsync, step: ReturnType<typeof uiSteps>[number]): Promise<{ note: string; } | null> {
+async function uiStepNote(install: TreeInstallAsync, step: ReturnType<typeof uiSteps>[number]): Promise<LinkNote | null> {
   try {
     await install(step);
     return null;
-  } catch (err) {
-    return uiStepFailed(step, err);
+  } catch (error) {
+    return uiStepFailed(step, error);
   }
 }
 
@@ -221,27 +220,28 @@ async function uiStepNote(install: TreeInstallAsync, step: ReturnType<typeof uiS
  * NO FALLBACK: no base name, a fetch that fails or no merge base is a refusal, and never a diff against the clone's `origin/<base>`. It runs through `git` in the repository `session`'s checkout is made in,
  * or in `given` when a caller names one.
  */
-export async function reviewDiffAsync({ pr, session, base, head, git = defaultGitAsync, repoRoot: given }:
-  { pr: number; session: string; base: string; head: string; git?: GitAsync; repoRoot?: string; }): Promise<ReviewDiff | { refusal: string; }> {
+export async function reviewDiffAsync({ pr, session, base, head, git = defaultGitAsync, repoRoot: given }: ReviewDiffRequest): Promise<ReviewDiffAnswer> {
   const where = baseNameRefusal(pr, base) ?? reviewTreeLocation(session, given);
   if ("refusal" in where) return where;
   return diffOrRefusal({ git, repoRoot: where.repoRoot, ref: where.baseRef(pr), base, head }, pr);
 }
 
 /** {@link diffAgainstFetchedBase} for `where`, or the refusal for pull request `pr` naming why a git call of it threw. */
-async function diffOrRefusal(where: Parameters<typeof diffAgainstFetchedBase>[0], pr: number): Promise<ReviewDiff | { refusal: string; }> {
+async function diffOrRefusal(where: Parameters<typeof diffAgainstFetchedBase>[0], pr: number): Promise<ReviewDiffAnswer> {
   try {
     return await diffAgainstFetchedBase(where);
-  } catch (err) {
-    return reviewDiffRefusal(pr, where.base, err);
+  } catch (error) {
+    return reviewDiffRefusal(pr, where.base, error);
   }
 }
 
 /** Fetches `base` into `ref` in `repoRoot`, then answers what `head` changes since its merge base with that: every call through `git`, which rejects when one fails. */
-async function diffAgainstFetchedBase({ git, repoRoot, ref, base, head }: { git: GitAsync; repoRoot: string; ref: string; base: string; head: string; }): Promise<ReviewDiff> {
+async function diffAgainstFetchedBase({ git, repoRoot, ref, base, head }: DiffAgainstBase): Promise<ReviewDiff> {
   await git("git", ["-C", repoRoot, ...REVIEW_GIT.fetchBranch(base, ref)]);
-  const baseTip = (await git("git", ["-C", repoRoot, ...REVIEW_GIT.head(ref)])).trim();
-  const mergeBase = (await git("git", ["-C", repoRoot, ...REVIEW_GIT.mergeBase(ref, head)])).trim();
+  const baseTipOutput = await git("git", ["-C", repoRoot, ...REVIEW_GIT.head(ref)]);
+  const baseTip = baseTipOutput.trim();
+  const mergeBaseOutput = await git("git", ["-C", repoRoot, ...REVIEW_GIT.mergeBase(ref, head)]);
+  const mergeBase = mergeBaseOutput.trim();
   return { base, baseTip, mergeBase, head, files: changedPathsOf(await git("git", ["-C", repoRoot, ...REVIEW_GIT.changedPaths(mergeBase, head)])) };
 }
 
@@ -259,21 +259,19 @@ async function diffAgainstFetchedBase({ git, repoRoot, ref, base, head }: { git:
  * @param request.record writes a removal's line to the log
  */
 export async function removeReviewCheckoutAsync({ pr, session, key = "", git = defaultGitAsync, exists = existsSync, root = REVIEW_CHECKOUT_ROOT, repoRoot: given, record = recordRemoval }:
-  { pr: number; session: string; key?: string; } & CheckoutDepsAsync): Promise<string | null> {
+  RemoveCheckoutRequest & CheckoutDependenciesAsync): Promise<string | null> {
   const path = reviewCheckoutPath(session, root);
-  const where = given === undefined ? reviewRepoRootOf(session) : { repoRoot: given };
+  const where = given === undefined ? reviewRepositoryRootOf(session) : { repoRoot: given };
   if ("refusal" in where) return `could not remove ${path} (${where.refusal})`;
   const { repoRoot } = where;
   return removeOrReasonAsync({ pr, path, session, key, git, exists, repoRoot, record });
 }
 
-type TreeRemoval = { pr: number; path: string; session: string; key: string; git: GitAsync; exists: (path: string) => boolean; repoRoot: string; record: typeof recordRemoval; };
-
 async function removeOrReasonAsync(request: TreeRemoval): Promise<string | null> {
   try {
     return await removeTreeAsync(request);
-  } catch (err) {
-    return `could not remove ${request.path} (${firstLine(err)})`;
+  } catch (error) {
+    return `could not remove ${request.path} (${firstLine(error)})`;
   }
 }
 
@@ -294,7 +292,7 @@ async function removeTreeAsync({ pr, path, session, key, git, exists, repoRoot, 
  * @param request.repoRoot the clone the tree is a worktree of
  * @param request.record writes a removal's line to the log
  */
-async function removeLoggedCheckoutAsync({ path, session, git, repoRoot, record }: { path: string; session: string; git: GitAsync; repoRoot: string; record: typeof recordRemoval; }): Promise<void> {
+async function removeLoggedCheckoutAsync({ path, session, git, repoRoot, record }: LoggedRemoval): Promise<void> {
   const line = removalLine(path, session);
   record({ ...line, event: "removing" });
   const failure = await removeCheckoutOrCauseAsync({ path, git, repoRoot });
@@ -305,12 +303,12 @@ async function removeLoggedCheckoutAsync({ path, session, git, repoRoot, record 
   record({ ...line, event: "removed" });
 }
 
-async function removeCheckoutOrCauseAsync({ path, git, repoRoot }: { path: string; git: GitAsync; repoRoot: string; }): Promise<{ cause: unknown; } | null> {
+async function removeCheckoutOrCauseAsync({ path, git, repoRoot }: CheckoutRemoval): Promise<RemovalFailure | null> {
   try {
     await git("git", ["-C", repoRoot, ...REVIEW_GIT.remove(path)]);
     return null;
-  } catch (cause) {
-    return { cause };
+  } catch (error) {
+    return { cause: error };
   }
 }
 
@@ -344,11 +342,8 @@ export async function uncommittedPathsOfAsync(path: string, git: GitAsync = defa
  * @param options.token mints the reviewer's token in a tree; answers why it could not be made, or null when it is in the tree
  * @param options.claudeReady checks, for a review on Claude Code (HEY-397), that its sandbox works and trusts the tree; answers why it cannot, or null
  */
-export async function spawnReviewerAsync(order: SpawnOrder, agents: { label: string; status: string; }[],
-  { run = herdrRunAsync, env, cwd, registry, codexConfig, token, tmpBase, claudeReady = prepareClaudeReviewer }: {
-    run?: (args: string[]) => Promise<string>; env?: Record<string, string>; cwd: string; tmpBase?: string;
-    registry?: Record<string, ReviewerEntry>; codexConfig?: () => string | null; token?: (tree: string) => Promise<string | null>; claudeReady?: (tree: string) => Promise<string | null>;
-  }): Promise<{ label: string; workspace: string; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; }> {
+export async function spawnReviewerAsync(order: SpawnOrder, agents: WorkspaceAgent[],
+  { run = herdrRunAsync, env, cwd, registry, codexConfig, token, tmpBase, claudeReady = prepareClaudeReviewer }: SpawnReviewerOptions): Promise<SpawnAnswer> {
   const start = reviewerToStart(order, agents, registry);
   if ("refusal" in start) return start;
   const unready = order.engine === "claude" ? await claudeReady(cwd) : null;
@@ -356,22 +351,14 @@ export async function spawnReviewerAsync(order: SpawnOrder, agents: { label: str
   return spawnPaneAsync({ order, session: start.session, run, env, cwd, tmpBase, codexConfig, token });
 }
 
-type SpawnOrder = { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; model?: string; trust?: ReviewTrust; engine?: "claude"; hidden?: string; };
-
-type SpawnAnswer = { label: string; workspace: string; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; };
-
-type PaneSpawn = { order: SpawnOrder; session: string; run: (args: string[]) => Promise<string>; env?: Record<string, string>; cwd: string; tmpBase?: string; codexConfig?: () => string | null; token?: (tree: string) => Promise<string | null>; };
-
 async function spawnPaneAsync({ order, session, run, env, cwd, tmpBase, codexConfig, token }: PaneSpawn): Promise<SpawnAnswer> {
-  const minted = order.trust === OUTSIDE || token === undefined ? null : await token(cwd);
+  const minted = token === undefined || order.trust === OUTSIDE ? null : await token(cwd);
   if (minted !== null) return mintedRefusal(session, minted);
   const claude = order.engine === "claude" ? claudeReviewerEnvironment({ checkout: cwd, hidden: order.hidden }) : {};
   const pane = await openPaneAsync(run, session, { env: { ...paneEnvironment(session, order.trust, { env, cwd, tmpBase }), ...claude }, cwd: cwd, tmpBase });
   if ("refusal" in pane) return pane;
   return startPaneAgentAsync({ order, session, run, codexConfig, pane: pane.pane, workspace: pane.workspace });
 }
-
-type PaneAgent = { order: SpawnOrder; session: string; run: (args: string[]) => Promise<string>; codexConfig?: () => string | null; pane: string; workspace: string; };
 
 async function startPaneAgentAsync({ order, session, run, codexConfig, pane, workspace }: PaneAgent): Promise<SpawnAnswer> {
   const invocation = startInvocation(order, session, pane);
@@ -381,14 +368,12 @@ async function startPaneAgentAsync({ order, session, run, codexConfig, pane, wor
   return { label: session, workspace, profile: invocation.profile };
 }
 
-type InvocationRun = { run: (args: string[]) => Promise<string>; args: string[]; session: string; codexConfig?: () => string | null; workspace: string; };
-
-async function runInvocationAsync({ run, args, session, codexConfig, workspace }: InvocationRun): Promise<{ refusal: string; } | null> {
+async function runInvocationAsync({ run, args, session, codexConfig, workspace }: InvocationRun): Promise<ReviewRefusal | null> {
   try {
     await run(args);
     return null;
-  } catch (err) {
-    return { refusal: `${startRefusal(session, err, codexConfig)}${await closedNoteAsync(run, workspace)}` };
+  } catch (error) {
+    return { refusal: `${startRefusal(session, error, codexConfig)}${await closedNoteAsync(run, workspace)}` };
   }
 }
 
@@ -396,7 +381,7 @@ async function runInvocationAsync({ run, args, session, codexConfig, workspace }
  *
  * @param app the reviewer's app identity, or the reason it is unknown
  */
-export function reviewerTokenMinterAsync(app: ReviewerApp): (tree: string) => Promise<string | null> {
+export function reviewerTokenMinterAsync(app: ReviewerApp): TreeTokenMinter {
   return async (tree) => ("unknown" in app ? app.unknown : await ensureReviewerTokenAsync(tree, app.app));
 }
 
@@ -411,27 +396,27 @@ export function reviewerTokenMinterAsync(app: ReviewerApp): (tree: string) => Pr
  * @param options.script the script that mints the token, run with node
  * @returns `null` when the token is good (or there is no app to mint for), else the reason it is not.
  */
-export async function ensureReviewerTokenAsync(tree: string, app: AppIdentity | null, { now = Date.now(), script = APP_TOKEN_SCRIPT }: { now?: number; script?: string; } = {}): Promise<string | null> {
+export async function ensureReviewerTokenAsync(tree: string, app: AppIdentity | null, { now = Date.now(), script = APP_TOKEN_SCRIPT }: TokenOptions = {}): Promise<string | null> {
   if (app === null) return null;
-  const dir = reviewerTokenDir(tree);
-  return tokenOrRefusalAsync({ dir, app, now, script });
+  const directory = reviewerTokenDirectory(tree);
+  return tokenOrRefusalAsync({ dir: directory, app, now, script });
 }
 
-async function tokenOrRefusalAsync({ dir, app, now, script }: { dir: string; app: AppIdentity; now: number; script: string; }): Promise<string | null> {
+async function tokenOrRefusalAsync({ dir, app, now, script }: TokenRefreshRequest): Promise<string | null> {
   try {
     return await refreshTokenAsync({ dir, app, now, script });
-  } catch (cause) {
-    return tokenCacheRefusal(dir, cause);
+  } catch (error) {
+    return tokenCacheRefusal(dir, error);
   }
 }
 
-async function refreshTokenAsync({ dir, app, now, script }: { dir: string; app: AppIdentity; now: number; script: string; }): Promise<string | null> {
-  if (!tokenIsStale(dir, now)) return null;
+async function refreshTokenAsync({ dir, app, now, script }: TokenRefreshRequest): Promise<string | null> {
+  if (!isTokenStale(dir, now)) return null;
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   return await mintTokenInto({ dir, app, script });
 }
 
-async function mintTokenInto({ dir, app, script }: { dir: string; app: AppIdentity; script: string; }): Promise<string | null> {
+async function mintTokenInto({ dir, app, script }: TokenMintRequest): Promise<string | null> {
   const scratch = mkdtempSync(join(dir, "mint-"));
   try {
     return await mintIntoScratchAsync({ dir, app, script, scratch });
@@ -440,7 +425,7 @@ async function mintTokenInto({ dir, app, script }: { dir: string; app: AppIdenti
   }
 }
 
-async function mintIntoScratchAsync({ dir, app, script, scratch }: { dir: string; app: AppIdentity; script: string; scratch: string; }): Promise<string | null> {
+async function mintIntoScratchAsync({ dir, app, script, scratch }: TokenScratchRequest): Promise<string | null> {
   const minted = await realExecAsync(process.execPath, [script, "reviewer"], { timeoutMs: APP_TOKEN_MINT_TIMEOUT_MS, ...exactly(mintEnvironment(app, scratch)) });
   if (minted.status !== 0) return mintRefusal(minted.stderr);
   renameSync(join(scratch, "reviewer.token"), join(dir, "reviewer.token"));
@@ -450,9 +435,9 @@ async function mintIntoScratchAsync({ dir, app, script, scratch }: { dir: string
 /** The verdict door run through `realExecAsync`: the door is a script executed directly, with a PATH and a HOME and nothing else of this process's environment. It rejects with `status` and `stderr` on the error, as `runDoor` throws.
  *
  * @param file the verdict door's script, run directly
- * @param args its arguments
- * @param env the variables the door is given, on top of PATH and HOME
+ * @param arguments_ its arguments
+ * @param environment the variables the door is given, on top of PATH and HOME
  */
-export const runDoorAsync: (file: string, args: string[], env: Record<string, string>) => Promise<void> = async (file, args, env) => {
-  await runProgram(file, args, exactly({ PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env }));
+export const runDoorAsync: VerdictDoorRun = async (file, arguments_, environment) => {
+  await runProgram(file, arguments_, exactly({ PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...environment }));
 };

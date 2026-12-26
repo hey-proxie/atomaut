@@ -5,15 +5,17 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
-import { createBoard, type BoardDeps } from "../../ticket-mode/server.ts";
+import { createBoard, type BoardDependencies } from "../../ticket-mode/server.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { PluginsAnswer } from "../../ticket-mode/plugin-settings/plugins-api.ts";
 import { programStandIns } from "../../ticket-mode/pool/program-stand-ins.test.support.ts";
+import type { SavedPaths } from "./onboard-demo.types.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 const KEY = "lin_api_DEMOKEYDEMOKEYDEMO";
@@ -70,16 +72,16 @@ async function askPlugins(machine: ReturnType<typeof scratchMachine>): Promise<P
 async function freePort(): Promise<number> {
   const probe = createServer();
   await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
-  const port = (probe.address() as { port: number }).port;
+  const port = (probe.address() as AddressInfo).port;
   await new Promise<void>((done) => probe.close(() => done()));
   return port;
 }
 
 function scratchBoard(machine: ReturnType<typeof scratchMachine>, port: number): ReturnType<typeof createBoard> {
   const settings = parseTicketSettings({ clones: { "demo-app": join(machine.home, "repos", "demo-app") }, stateDir: join(machine.home, "state"), tickets: { port } });
-  const deps: BoardDeps = { settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: TOKEN, hostPath: machine.env.ATOMAUT_HOST,
+  const dependencies: BoardDependencies = { settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: TOKEN, hostPath: machine.env.ATOMAUT_HOST,
     queuePath: join(machine.home, "queue.json"), choicePath: join(machine.home, "choice.json"), plugins: { version: "v-demo" }, poolDeps: { ...programStandIns() } };
-  return createBoard(deps);
+  return createBoard(dependencies);
 }
 
 async function serveBoard(board: ReturnType<typeof createBoard>, port: number): Promise<ReturnType<typeof createServer>> {
@@ -89,7 +91,7 @@ async function serveBoard(board: ReturnType<typeof createBoard>, port: number): 
 }
 
 /** Points this process's environment at the scratch `machine`. @returns the PATH and HOME to put back */
-function enterMachine(machine: ReturnType<typeof scratchMachine>): { PATH: string | undefined; HOME: string | undefined } {
+function enterMachine(machine: ReturnType<typeof scratchMachine>): SavedPaths {
   const saved = { PATH: process.env.PATH, HOME: process.env.HOME };
   Object.assign(process.env, { PATH: machine.env.PATH, HOME: machine.home, ATOMAUT_HOME: machine.state, ATOMAUT_HOST: machine.env.ATOMAUT_HOST });
   return saved;
@@ -102,7 +104,8 @@ function enterMachine(machine: ReturnType<typeof scratchMachine>): { PATH: strin
  */
 async function readPlugins(board: ReturnType<typeof createBoard>, port: number): Promise<PluginsAnswer> {
   const ask = () => fetch(`http://127.0.0.1:${port}/api/plugins`, { headers: { "x-ticket-token": TOKEN } });
-  assert.equal((await ask()).status, 200);
+  const first = await ask();
+  assert.equal(first.status, 200);
   await board.plugins.check();
   const answer = await ask();
   assert.equal(answer.status, 200);
@@ -114,7 +117,7 @@ async function readPlugins(board: ReturnType<typeof createBoard>, port: number):
  * `bin.ts` starts the command as a process of its own, so the Linear stub reaches it through NODE_OPTIONS, not as an argument.
  */
 function scratchMachine() {
-  const home = tmpDir("onboard-demo-");
+  const home = temporaryDirectory("onboard-demo-");
   const bin = join(home, "stubs");
   mkdirSync(bin, { recursive: true });
   const log = join(home, "machine-wide-calls.log");
@@ -126,20 +129,20 @@ function scratchMachine() {
   }
   const state = join(home, ".agent-org");
   mkdirSync(join(state, "profiles"), { recursive: true });
-  const repo = join(home, "repos", "demo-app");
-  mkdirSync(repo, { recursive: true });
+  const repository = join(home, "repos", "demo-app");
+  mkdirSync(repository, { recursive: true });
   const keyFile = join(state, "linear.key");
   writeFileSync(keyFile, `${KEY}\n`, { mode: 0o600 });
   writeFileSync(join(state, "profiles", "laptop.json"), JSON.stringify({
     schema: 1, tracker: { provider: "linear" }, codeHost: { provider: "github" }, publish: { provider: "none" }, reviewer: { provider: "none" }, exposure: { provider: "local" },
-    repos: [{ name: "demo-app", path: repo }],
+    repos: [{ name: "demo-app", path: repository }],
   }));
   const stub = join(home, "linear-stub.mjs");
   writeFileSync(stub, LINEAR_STUB);
-  const env = { HOME: home, ATOMAUT_HOME: state, ATOMAUT_HOST: join(state, "host.json"), PATH: `${bin}:${process.env.PATH ?? ""}`, USER: "demo", LANG: "C", NODE_OPTIONS: `--import=${stub}` };
-  const run = (...args: string[]) => spawnSync(process.execPath, [BIN, ...args], { env, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
+  const environment = { HOME: home, ATOMAUT_HOME: state, ATOMAUT_HOST: join(state, "host.json"), PATH: `${bin}:${process.env.PATH ?? ""}`, USER: "demo", LANG: "C", NODE_OPTIONS: `--import=${stub}` };
+  const run = (...arguments_: string[]) => spawnSync(process.execPath, [BIN, ...arguments_], { env: environment, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
   const calls = () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "");
-  return { home, state, keyFile, env, run, calls };
+  return { home, state, keyFile, env: environment, run, calls };
 }
 
 test("A11-163 done-when: a fresh machine's onboard enables the Linear and GitHub plugins, `plugin list` reads both from their blocks, and the board's /api/plugins shows them under Tracker and Code host", async () => {
@@ -179,14 +182,16 @@ function assertNothingMachineWide(calls: readonly string[]): void {
   assert.deepEqual(reach, [], "a throwaway HOME is not a throwaway machine: onboard called a machine-wide program");
 }
 
-/** The one plain onboard of a fresh machine, which two cases read. */
-let plain: { machine: ReturnType<typeof scratchMachine>; onboard: ReturnType<ReturnType<typeof scratchMachine>["run"]> } | undefined;
+/** The one plain onboard of a fresh machine, which two cases read, held in an object so the cache is not a top-level assignment. */
+const plainOnboardCache: { plain: { machine: ReturnType<typeof scratchMachine>; onboard: ReturnType<ReturnType<typeof scratchMachine>["run"]> } | undefined } = { plain: undefined };
 
 function plainOnboard() {
-  if (plain !== undefined) return plain;
+  const cached = plainOnboardCache.plain;
+  if (cached !== undefined) return cached;
   const machine = scratchMachine();
-  plain = { machine, onboard: machine.run("onboard", "--profile", "laptop", "--linear-key-file", machine.keyFile, "--no-start", "--no-terminal", "--no-auto-update") };
-  return plain;
+  const created = { machine, onboard: machine.run("onboard", "--profile", "laptop", "--linear-key-file", machine.keyFile, "--no-start", "--no-terminal", "--no-auto-update") };
+  plainOnboardCache.plain = created;
+  return created;
 }
 
 test("A11-163: onboard in a throwaway HOME never calls a machine-wide program that changes anything: no `tailscale serve`, `systemctl`, `launchctl` or `herdr` call that is not a read or an install under HOME", async () => {

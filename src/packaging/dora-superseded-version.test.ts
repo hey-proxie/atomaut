@@ -13,8 +13,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dora, measureRepository, renderDora, waitOf } from "../readings/dora.ts";
-
-type Any = any;
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { Any } from "./index.types.ts";
 
 const NOW = Date.parse("2026-10-07T00:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -55,7 +55,7 @@ test("(1) each version is classed by version order: overtaken ones superseded, t
   const waiting = Object.keys(states).filter((id) => states[id] === "unpromoted");
   assert.ok(overtaken.length > 0, "the fixture must hold an overtaken version");
   assert.ok(waiting.length > 0, "the fixture must hold a genuinely waiting version");
-  assert.deepEqual(overtaken.sort(), [...OVERTAKEN].sort(), "1.9.0 is older than 1.10.0 in version order though it reads later as text; 1.2.1 was published after latest yet is older than it");
+  assert.deepEqual(overtaken.toSorted(compareCodeUnits), [...OVERTAKEN].toSorted(compareCodeUnits), "1.9.0 is older than 1.10.0 in version order though it reads later as text; 1.2.1 was published after latest yet is older than it");
   assert.deepEqual(waiting, ["1.11.0"]);
   assert.equal(states["1.10.0"], "promoted");
 });

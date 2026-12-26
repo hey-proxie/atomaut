@@ -1,5 +1,6 @@
 // @ts-check
-import { pullNumberOf, stepNamed, type StepBase } from "./plan-steps.ts";
+import { pullNumberOf, stepNamed } from "./plan-steps.ts";
+import type { StepBase } from "./plan-steps.types.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 /** The name a step base goes by where a stack's base is named by a key: the ticket `ticket`'s, and the step `base` finished (`A11-557-step-1`), which is no ticket on the board. PURE. */
@@ -29,18 +30,18 @@ export function stackDepthLine(entry: Pick<ViewEntry, "phase" | "partial" | "ste
  * Whether the run `entry` is paused by the step it is stacked on (A11-557): that step's pull request reads changes requested at its head, so the run starts no round and no worker until the head no longer reads so. A worker already running is not stopped: the board
  * stops no running worker for a hold, so the pause is on the start of the next one. A run whose base ended is held by nothing. PURE.
  */
-export const stepPaused = (entry: Pick<ViewEntry, "stepBase">): boolean => isStackedOnOpenStep(entry) && entry.stepBase?.changesRequested !== undefined;
+export const isStepPaused = (entry: Pick<ViewEntry, "stepBase">): boolean => isStackedOnOpenStep(entry) && entry.stepBase?.changesRequested !== undefined;
 
 /** Whether the tracker finished the ticket of `entry`: no round or worker comes for it, so nothing is paused. */
-const isSettledInTracker = (entry: Pick<ViewEntry, "trackerState">): boolean => entry.trackerState === "completed" || entry.trackerState === "canceled" || entry.trackerState === "duplicate";
+const isSettledInTracker = (entry: Pick<ViewEntry, "trackerState">): boolean => ["completed", "canceled", "duplicate"].includes(entry.trackerState ?? "");
 
 /**
- * What the card says of the run `entry` when it is paused by the step below it, `Paused: step 1 (#811) has changes requested`, or null for a run that is not (see {@link stepPaused}). Said of a queued run, which waits to start, and of a finished one, whose next round waits; a run that is
+ * What the card says of the run `entry` when it is paused by the step below it, `Paused: step 1 (#811) has changes requested`, or null for a run that is not (see {@link isStepPaused}). Said of a queued run, which waits to start, and of a finished one, whose next round waits; a run that is
  * running is not paused, so its card says nothing of it. PURE.
  */
 export function stepPausedLine(entry: Pick<ViewEntry, "phase" | "stepBase" | "trackerState">): string | null {
   const { stepBase } = entry;
   const isLive = entry.phase === "queued" || (entry.phase === "finished" && !isSettledInTracker(entry));
-  if (stepBase === undefined || !isLive || !stepPaused(entry)) return null;
+  if (stepBase === undefined || !isLive || !isStepPaused(entry)) return null;
   return `Paused: step ${stepBase.step} (${pullNumberOf(stepBase.url)}) has changes requested`;
 }

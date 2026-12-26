@@ -2,20 +2,27 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { attempt } from "../lib/attempt.ts";
-import { firstErrorLine, type FirstError } from "../lib/first-error-line.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { HOME_CHECKOUT, HOME_SETTINGS } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
 import { openIncidentsOf } from "../ticket-port/open-incidents.ts";
 import { closeIncident, closedIncidentsOf, createIncident } from "../ticket-port/release-incidents.ts";
-import { TEAM_LEVELS, type SweepRead, type TeamAccessFact, type TeamRepository } from "./board-truth-and-access-readings.ts";
-import { MAX_NAMED, MAX_REASON_CHARS, MERGED_WINDOW, MINUTES_PER_TICK, MS_PER_MINUTE, SIGNALS, ageText, clear, type Reading, unknown } from "./thresholds.ts";
-import { failedJobsText, failureStreak, firstErrorText, newestReleaseVerdict, pendingText, readReleaseFailures, readReleaseRuns, type FailedJob, type ReleaseFailureRead, type ReleaseRun, type ReleaseRuns } from "./release-run-readings.ts";
+import { TEAM_LEVELS } from "./board-truth-and-access-readings.ts";
+import type { TeamAccessFact, TeamRepository } from "./board-truth-and-access-readings.types.ts";
+import { MAX_NAMED, MAX_REASON_CHARS, MERGED_WINDOW, MINUTES_PER_TICK, MS_PER_MINUTE, SIGNALS, ageText, clear, unknown } from "./thresholds.ts";
+import type { ReadText, Reading, RunCommand } from "./index.types.ts";
+import { failedJobsText, failureStreak, firstErrorText, newestReleaseVerdict, pendingText } from "./release-run-readings.ts";
+import type { ReleaseFailureRead, ReleaseRun } from "./release-run-readings.types.ts";
+import type {
+  ClosedIncidentInput, DivergedTimesInput, FailedRelease, IncidentFiling, IncidentFilingInput, IncidentOutcome, LastMerge, LatestMerge, LateSweepRepository as LateSweepRepository,
+  NamedTeamDeclarationInput, PrimaryStandingDrift, PrimaryStandingInput, ReleaseFailedInput, ReleaseFailuresInput, ReleaseIncidentItem, ReleaseFailureLine, ReleaseRunsRead,
+  ReleasedIncidentsInput, SweepOverdueInput, TeamAccessSource, TeamDeclarationRead, TeamExceptionInput, TeamReach, UnopenedIncidentsInput,
+} from "./sweep-readings.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 export { copyDriftReading, readDeclaredCopies } from "./copy-drift-readings.ts";
-
-/** agent-org#1418: `sweepMinutes` is `GRAPHQL_SWEEP_MINUTES`, the longest a repository may go unread on a webhook tick. */
-export type SweepFact = { sweepMinutes: number, repos: SweepRead[] };
+export { firstErrorLine } from "../lib/first-error-line.ts";
+export { failureStreak, newestReleaseVerdict, readReleaseFailures, readReleaseRuns } from "./release-run-readings.ts";
 
 /**
  * SIGNAL 15 (agent-org#1418): A DECLARED REPOSITORY HAS GONE UNREAD LONGER THAN THE SWEEP PROMISES (a11ign/a11ign#5408: nine partial ticks, and three
@@ -29,10 +36,10 @@ export type SweepFact = { sweepMinutes: number, repos: SweepRead[] };
  * @param given.now the time the reading is made at, in epoch ms
  * @param given.sweeps the sweep's allowed gap and each repository's last whole read
  */
-export function sweepOverdueReading({ now, sweeps }: { now: number; sweeps: SweepFact; }): Reading {
+export function sweepOverdueReading({ now, sweeps }: SweepOverdueInput): Reading {
   const limit = (sweeps.sweepMinutes + MINUTES_PER_TICK) * MS_PER_MINUTE;
-  const late = sweeps.repos.flatMap((r) => (r.readAtMs !== undefined && now - r.readAtMs > limit
-    ? [{ name: r.name, text: `${r.name} (last whole read ${ageText(r.readAtMs, now)} ago)` }] : []));
+  const late = sweeps.repos.filter((r) => r.readAtMs !== undefined && now - r.readAtMs > limit)
+    .map((r) => ({ name: r.name, text: `${r.name} (last whole read ${ageText(r.readAtMs as number, now)} ago)` }));
   if (late.length > 0) return lateSweepReading(late);
   const unstamped = sweeps.repos.filter((r) => r.readAtMs === undefined).map((r) => r.name);
   if (unstamped.length > 0) {
@@ -41,48 +48,16 @@ export function sweepOverdueReading({ now, sweeps }: { now: number; sweeps: Swee
   return clear(SIGNALS.SWEEP_OVERDUE);
 }
 
-function lateSweepReading(late: { name: string; text: string; }[]): Reading {
-  const named = late.slice(0, MAX_NAMED).map((lateRepo) => lateRepo.text).join("; ");
+function lateSweepReading(late: LateSweepRepository[]): Reading {
+  const named = late.slice(0, MAX_NAMED).map((lateRepository) => lateRepository.text).join("; ");
   const more = late.length > MAX_NAMED ? `, and ${late.length - MAX_NAMED} more` : "";
   return { signal: SIGNALS.SWEEP_OVERDUE, status: "tripped", firstTrippedAt: null,
-    discriminator: `${SIGNALS.SWEEP_OVERDUE}@${late.map((lateRepo) => lateRepo.name).sort().join(",")}`,
+    discriminator: `${SIGNALS.SWEEP_OVERDUE}@${late.map((lateRepository) => lateRepository.name).toSorted(compareCodeUnits).join(",")}`,
     detail: `${late.length} repositor${late.length === 1 ? "y" : "ies"} unread for longer than the sweep plus one tick: ${named}${more}` };
-}
-
-function teamDeclarationOf(file: any, where: string): ReturnType<typeof readTeamDeclaration> {
-  const declared = Object.keys(file?.repositories ?? {}).filter((k) => !k.startsWith("_"));
-  const orgs = new Set(declared.map((repo) => repo.split("/")[0]));
-  const teams = Object.entries(file?.teams ?? {}).filter(([k]) => !k.startsWith("_"))
-    .map(([team, level]) => ({ team, layer: (level as any)?.layer, exceptions: (level as any)?.exceptions }));
-  if (orgs.size !== 1 || teams.some((t) => typeof t.layer !== "string")) {
-    return { unreadable: `${where}: it must declare \`repositories\` of one org and each \`teams.<slug>.layer\` as a string (CANNOT_TELL)` };
-  }
-  const refused = teams.map((t) => teamExceptionsOf(t, declared)).find((r) => typeof r === "string");
-  if (refused !== undefined) return { unreadable: `${where}: ${refused} (CANNOT_TELL)` };
-  return { org: [...orgs][0], declared, teams: teams.map((t) => ({ ...t, exceptions: t.exceptions ?? {} })) };
 }
 
 /** The levels an exception may name: `admin` is a trip anywhere (`teamDifferences`), so declaring it as the expected level would bless the thing the signal exists to catch. */
 const EXCEPTION_LEVELS = Object.freeze(["none", ...TEAM_LEVELS.filter((level) => level !== "admin")]);
-
-/**
- * @returns why the team's `exceptions` cannot be believed, or `undefined` when it is absent or sound. An exception naming a repository the declaration
- * does not list is refused rather than ignored: it would expect nothing of anything, and a mistyped name must be told on the next tick, not believed to be watching.
- * @param given the team and its exceptions, as the declaration gives them
- * @param given.team the team's slug
- * @param given.exceptions what the team keeps below its layer, by repository, when it declares any
- * @param declared the repositories the declaration lists
- */
-function teamExceptionsOf({ team, exceptions }: { team: string; exceptions?: any; }, declared: string[]): string | undefined {
-  if (exceptions === undefined) return undefined;
-  if (exceptions === null || typeof exceptions !== "object" || Array.isArray(exceptions)) return `teams.${team}.exceptions must map an owner/name to a level`;
-  const entries = Object.entries(exceptions).filter(([repo]) => !repo.startsWith("_"));
-  const strange = entries.find(([repo]) => !declared.includes(repo));
-  if (strange) return `teams.${team}.exceptions names ${strange[0]}, which \`repositories\` does not list`;
-  const level = entries.find(([, exceptionLevel]) => typeof exceptionLevel !== "string" || !EXCEPTION_LEVELS.includes(exceptionLevel));
-  if (level) return `teams.${team}.exceptions.${level[0]} must be one of ${EXCEPTION_LEVELS.join(", ")} (admin is a trip anywhere and is not an exception)`;
-  return undefined;
-}
 
 /**
  * THE FACT FOR `teamAccessReading`: the declaration, then ONE paginated REST call per declared team on the core pool (`gh api` spends core, never GraphQL, `gh-api-budget.md`).
@@ -94,7 +69,7 @@ function teamExceptionsOf({ team, exceptions }: { team: string; exceptions?: any
  * @param given.settings the settings root where `project.json` is, the checkout itself when it is not the default
  * @param given.read how a file's text is read, from disk by default
  */
-export function readTeamAccess(run: (args: string[]) => string, { root = HOME_CHECKOUT, settings = root === HOME_CHECKOUT ? HOME_SETTINGS : root, read = (path) => readFileSync(path, "utf8") }: { root?: string; settings?: string; read?: (path: string) => string; } = {}): TeamAccessFact | undefined {
+export function readTeamAccess(run: RunCommand, { root = HOME_CHECKOUT, settings = root === HOME_CHECKOUT ? HOME_SETTINGS : root, read = (path) => readFileSync(path, "utf8") }: TeamAccessSource = {}): TeamAccessFact | undefined {
   const found = readTeamDeclaration(root, settings, read);
   if ("declaration" in found) return undefined;
   if ("unreadable" in found) return found;
@@ -112,31 +87,79 @@ export function readTeamAccess(run: (args: string[]) => string, { root = HOME_CH
  * @param settings the settings root where `project.json` is read
  * @param read how a file's text is read
  */
-function readTeamDeclaration(root: string, settings: string, read: (path: string) => string): { declaration: undefined; } | { unreadable: string; } | { org: string; declared: string[]; teams: { team: string; layer: string; exceptions: Record<string, string>; }[]; } {
+function readTeamDeclaration(root: string, settings: string, read: ReadText): TeamDeclarationRead {
   const project = `${settings}/.agent-org/project.json`;
   try {
     return namedTeamDeclaration({ project, root, read });
-  } catch (err) {
-    return { unreadable: `the team declaration could not be read: ${String((err as any)?.message ?? err).split("\n")[0].slice(0, MAX_REASON_CHARS)} (CANNOT_TELL)` };
+  } catch (error) {
+    return { unreadable: `the team declaration could not be read: ${reasonOf(error)} (CANNOT_TELL)` };
   }
 }
 
-function namedTeamDeclaration({ project, root, read }: { project: string; root: string; read: (path: string) => string; }): ReturnType<typeof readTeamDeclaration> {
+function namedTeamDeclaration({ project, root, read }: NamedTeamDeclarationInput): TeamDeclarationRead {
   const key = JSON.parse(read(project)).teamAccess;
   if (key === undefined) return { declaration: undefined };
   if (typeof key?.declaration !== "string" || key.declaration === "" || resolve(root, key.declaration).startsWith(`${resolve(root)}/`) === false) {
     return { unreadable: `${project}: teamAccess.declaration must be a path inside the project (CANNOT_TELL)` };
   }
-  return teamDeclarationOf(JSON.parse(read(resolve(root, key.declaration))), key.declaration);
+  const declarationPath = resolve(root, key.declaration);
+  return teamDeclarationOf(JSON.parse(read(declarationPath)), key.declaration);
 }
 
-function readTeamRepositories(run: (args: string[]) => string, org: string, team: string): { reached: TeamRepository[] | null; why: string; } {
-  try {
-    const reached = parseTeamListing(rows().teamRepositoriesTextOf({ org, team, run }));
-    return reached === null ? { reached, why: "GitHub answered a line that is not a repository's permissions" } : { reached, why: "" };
-  } catch (err) {
-    return { reached: null, why: String((err as any)?.message ?? err).split("\n")[0].slice(0, MAX_REASON_CHARS) };
+function teamDeclarationOf(file: any, where: string): TeamDeclarationRead {
+  const declared = Object.keys(file?.repositories ?? {}).filter((k) => !k.startsWith("_"));
+  const orgs = new Set(declared.map((repository) => repository.split("/", 1)[0]));
+  const teams = Object.entries(file?.teams ?? {}).filter(([k]) => !k.startsWith("_"))
+    .map(([team, level]) => ({ team, layer: (level as any)?.layer, exceptions: (level as any)?.exceptions }));
+  if (orgs.size !== 1 || teams.some((t) => typeof t.layer !== "string")) {
+    return { unreadable: `${where}: it must declare \`repositories\` of one org and each \`teams.<slug>.layer\` as a string (CANNOT_TELL)` };
   }
+  const refused = teams.map((t) => teamExceptionsOf(t, declared)).find((r) => typeof r === "string");
+  if (refused !== undefined) return { unreadable: `${where}: ${refused} (CANNOT_TELL)` };
+  return { org: [...orgs][0], declared, teams: teams.map((t) => ({ ...t, exceptions: t.exceptions ?? {} })) };
+}
+
+/**
+ * @returns why the team's `exceptions` cannot be believed, or `undefined` when it is absent or sound. An exception naming a repository the declaration
+ * does not list is refused rather than ignored: it would expect nothing of anything, and a mistyped name must be told on the next tick, not believed to be watching.
+ * @param given the team and its exceptions, as the declaration gives them
+ * @param given.team the team's slug
+ * @param given.exceptions what the team keeps below its layer, by repository, when it declares any
+ * @param declared the repositories the declaration lists
+ */
+function teamExceptionsOf({ team, exceptions }: TeamExceptionInput, declared: string[]): string | undefined {
+  if (exceptions === undefined) return undefined;
+  if (exceptions === null || typeof exceptions !== "object" || Array.isArray(exceptions)) return `teams.${team}.exceptions must map an owner/name to a level`;
+  const entries = Object.entries(exceptions).filter(([repository]) => !repository.startsWith("_"));
+  const strange = entries.find(([repository]) => !declared.includes(repository));
+  if (strange) return `teams.${team}.exceptions names ${strange[0]}, which \`repositories\` does not list`;
+  const level = entries.find(([, exceptionLevel]) => typeof exceptionLevel !== "string" || !EXCEPTION_LEVELS.includes(exceptionLevel));
+  if (level) return `teams.${team}.exceptions.${level[0]} must be one of ${EXCEPTION_LEVELS.join(", ")} (admin is a trip anywhere and is not an exception)`;
+  return undefined;
+}
+
+function readTeamRepositories(run: RunCommand, org: string, team: string): TeamReach {
+  try {
+    return teamReachOf(rows().teamRepositoriesTextOf({ org, team, run }));
+  } catch (error) {
+    return { reached: null, why: reasonOf(error) };
+  }
+}
+
+/**
+ * @param listing the `gh` listing of what a team reaches
+ * @returns what the team reaches, or a stated reason when the listing is not a permissions listing
+ */
+function teamReachOf(listing: string): TeamReach {
+  const reached = parseTeamListing(listing);
+  return { reached, why: reached === null ? "GitHub answered a line that is not a repository's permissions" : "" };
+}
+
+/**
+ * @param error the thrown value, as a stated reason: its first line, cut to the reason length
+ */
+function reasonOf(error: unknown): string {
+  return String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, MAX_REASON_CHARS);
 }
 
 /**
@@ -149,9 +172,9 @@ export function parseTeamListing(text: string): TeamRepository[] | null {
 }
 
 function teamRepositoryOf(line: string): TeamRepository | null {
-  const [repo, ...flags] = line.split("\t");
-  if (!repo || flags.length !== TEAM_LEVELS.length) return null;
-  return { repo, level: TEAM_LEVELS.find((_, i) => flags[i] === "true") ?? "none" };
+  const [repository, ...flags] = line.split("\t");
+  if (!repository || flags.length !== TEAM_LEVELS.length) return null;
+  return { repo: repository, level: TEAM_LEVELS.find((_, i) => flags[i] === "true") ?? "none" };
 }
 
 /**
@@ -165,8 +188,8 @@ function teamRepositoryOf(line: string): TeamRepository | null {
  * @param given.run runs `git` with its arguments and answers its output
  * @param given.mtimeOf the modified time of a path in the checkout, in epoch ms
  */
-export function primaryStandingSince(drift: { behind: number; dirty: string[]; } | null, { root, run = (args) => execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
-  mtimeOf = (path) => statSync(`${root}/${path}`).mtimeMs }: { root: string; run?: (args: string[]) => string; mtimeOf?: (path: string) => number; }): number | null {
+export function primaryStandingSince(drift: PrimaryStandingDrift | null, { root, run = (commandArguments) => execFileSync("git", commandArguments, { cwd: root, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
+  mtimeOf = (path) => statSync(`${root}/${path}`).mtimeMs }: PrimaryStandingInput): number | null {
   if (drift === null) return null;
   const times = attempt(() => divergedTimes(drift, { run, mtimeOf }));
   if (!times.ok) return null;
@@ -174,7 +197,7 @@ export function primaryStandingSince(drift: { behind: number; dirty: string[]; }
   return known.length > 0 ? Math.min(...known) : null;
 }
 
-function divergedTimes(drift: { behind: number; dirty: string[]; }, { run, mtimeOf }: { run: (args: string[]) => string; mtimeOf: (path: string) => number; }): number[] {
+function divergedTimes(drift: PrimaryStandingDrift, { run, mtimeOf }: DivergedTimesInput): number[] {
   const behind = drift.behind > 0 ? [Date.parse(run(["log", "--reverse", "--max-count=1", "--format=%cI", "HEAD..refs/remotes/origin/main"]).trim())] : [];
   return [...behind, ...drift.dirty.map((path) => mtimeOf(path))];
 }
@@ -184,28 +207,28 @@ function divergedTimes(drift: { behind: number; dirty: string[]; }, { run, mtime
  * `merged_at` is the answer (merging updates the PR, so every recent merge is among them). `null` -- refused, unparseable, or no
  * merged PR in the window -- is a stated unknown, never "long ago": a refusal says nothing about when the last merge was.
  * @param run runs `gh` with its arguments and answers its output
- * @param repo the repository whose last merge is read, as `owner/name`
+ * @param repository the repository whose last merge is read, as `owner/name`
  */
-export function readLastMergedAt(run: (args: string[]) => string, repo: string): number | null {
-  return askLastMerge(run, repo)?.at ?? null;
+export function readLastMergedAt(run: RunCommand, repository: string): number | null {
+  return askLastMerge(run, repository)?.at ?? null;
 }
 
 /**
  * THE LAST MERGE OF ONE REPOSITORY: `{ at }` (`at` is `null` for a repository with no merged PR among the newest-updated), or `null` when the
  * read was refused or unparseable. The two are told apart because only the second says nothing about the repository.
  * @param run runs `gh` with its arguments and answers its output
- * @param repo the repository whose last merge is read, as `owner/name`
+ * @param repository the repository whose last merge is read, as `owner/name`
  */
-function askLastMerge(run: (args: string[]) => string, repo: string): { at: number | null; } | null {
+function askLastMerge(run: RunCommand, repository: string): LastMerge | null {
   try {
-    return lastMergeOf(rows().lastMergeTextOf({ repo, window: MERGED_WINDOW, run }));
+    return lastMergeOf(rows().lastMergeTextOf({ repo: repository, window: MERGED_WINDOW, run }));
   } catch {
     return null;
   }
 }
 
 /** `out` is what `gh --jq` prints: a string RAW (no quotes) and the word `null` for an empty list, both of which `Date.parse` reads as NaN or a time. */
-function lastMergeOf(out: string): { at: number | null; } | null {
+function lastMergeOf(out: string): LastMerge | null {
   if (out.trim() === "null") return { at: null };
   const at = Date.parse(out.trim());
   return Number.isFinite(at) ? { at } : null;
@@ -219,13 +242,13 @@ function lastMergeOf(out: string): { at: number | null; } | null {
  * @param run runs `gh` with its arguments and answers its output
  * @param repos the repositories the org releases, each read once
  */
-export function readLatestMerge(run: (args: string[]) => string, repos: readonly string[]): { at: number; repo: string; } | null {
-  const asked = repos.map((repo) => ({ repo, merge: askLastMerge(run, repo) }));
+export function readLatestMerge(run: RunCommand, repos: readonly string[]): LatestMerge | null {
+  const asked = repos.map((repository) => ({ repo: repository, merge: askLastMerge(run, repository) }));
   if (asked.some(({ merge }) => merge === null)) return null;
-  let latest: { at: number; repo: string; } | null = null;
-  for (const { repo, merge } of asked) {
+  let latest: LatestMerge | null = null;
+  for (const { repo: repository, merge } of asked) {
     const at = merge?.at ?? null;
-    latest = newerMerge(latest, at, repo);
+    latest = newerMerge(latest, at, repository);
   }
   return latest;
 }
@@ -235,12 +258,12 @@ export function readLatestMerge(run: (args: string[]) => string, repos: readonly
  * seen, the newest otherwise, so a repo with no merge leaves the newest standing.
  * @param latest the newest merge seen so far, with its repo
  * @param at the merge time just read, when there is one
- * @param repo the repository the merge time names
+ * @param repository the repository the merge time names
  * @returns the newest merge seen so far
  */
-function newerMerge(latest: { at: number; repo: string; } | null, at: number | null, repo: string): { at: number; repo: string; } | null {
-  const newer = at !== null && (latest === null || at > latest.at);
-  return newer ? { at, repo } : latest;
+function newerMerge(latest: LatestMerge | null, at: number | null, repository: string): LatestMerge | null {
+  const isNewer = at !== null && (latest === null || at > latest.at);
+  return isNewer ? { at, repo: repository } : latest;
 }
 
 /**
@@ -251,7 +274,7 @@ function newerMerge(latest: { at: number; repo: string; } | null, at: number | n
  * @param given the release runs the reading is made from
  * @param given.releaseRuns the runs of `release.yml` on `main`, with their jobs and pending changesets, `null` when the list was refused
  */
-export function releaseFailedReading({ releaseRuns }: { releaseRuns: ReleaseRuns | null; }): Reading {
+export function releaseFailedReading({ releaseRuns }: ReleaseFailedInput): Reading {
   const signal = SIGNALS.RELEASE_FAILED;
   if (releaseRuns === null) return unknown(signal, "the runs of release.yml on main could not be read, so the last release is not known to have succeeded");
   const verdict = newestReleaseVerdict(releaseRuns.runs);
@@ -266,7 +289,6 @@ export function releaseFailedReading({ releaseRuns }: { releaseRuns: ReleaseRuns
 export const RELEASE_INCIDENT_KEY = `incident:${SIGNALS.RELEASE_FAILED}`;
 /** How many failed releases in a row on one repository make the order to `ceo` (the chairman's "a second consecutive failure"). */
 export const RELEASE_FAILURES_TO_WAKE = 2;
-export { firstErrorLine, type FirstError, type FailedJob, type ReleaseFailureRead, type ReleaseRun, type ReleaseRuns, failureStreak, newestReleaseVerdict, readReleaseFailures, readReleaseRuns };
 
 /**
  * SIGNAL 18 FOR EVERY REPOSITORY THE ORG RELEASES (agent-org#887): ONE READING PER REPOSITORY, tripped while that repository's newest release verdict is a failure. The discriminator names the repository
@@ -275,41 +297,47 @@ export { firstErrorLine, type FirstError, type FailedJob, type ReleaseFailureRea
  * @param given the repositories' release reads
  * @param given.failures each repository's read, `null` when the repositories could not be listed
  */
-export function releaseFailureReadings({ failures }: { failures: ReleaseFailureRead[] | null; }): Reading[] {
+export function releaseFailureReadings({ failures }: ReleaseFailuresInput): Reading[] {
   const signal = SIGNALS.RELEASE_FAILED;
   if (failures === null) return [unknown(signal, "the repositories the org releases could not be listed, so no release is known to have succeeded")];
   const outcomes = failures.map(releaseOutcomeOf);
   const tripped = outcomes.filter((outcome) => outcome !== null && typeof outcome !== "string");
   const unread = outcomes.filter((outcome) => typeof outcome === "string");
   const gap = unread.length === 0 ? [] : [unknown(signal, `${unread.join("; ")}, so those repositories are not known to have released`)];
-  if (tripped.length === 0 && gap.length === 0) return [{ ...clear(signal), detail: `${failures.map(({ repo }) => repo).join(", ")}: the newest release run of each succeeded` }];
+  if (tripped.length === 0 && gap.length === 0) return [{ ...clear(signal), detail: `${failures.map(({ repo: repository }) => repository).join(", ")}: the newest release run of each succeeded` }];
   return [...tripped, ...gap];
 }
 
-/** One repository's release read (`repo`, `runs`, `firstError`): a tripped reading, why it is unread, or `null` when its newest verdict is a success. */
-function releaseOutcomeOf({ repo, runs, firstError }: ReleaseFailureRead): Reading | string | null {
-  if (runs === null) return `${repo}: the runs of release.yml on main could not be read`;
+/**
+ * One repository's release read: a tripped reading, why it is unread, or `null` when its newest verdict is a success.
+ * @param given the repository's release read
+ * @param given.repo the repository the release runs are of
+ * @param given.runs its runs, `null` when they were refused
+ * @param given.firstError the failed job's first error line, when it was read
+ */
+function releaseOutcomeOf({ repo: repository, runs, firstError }: ReleaseFailureRead): Reading | string | null {
+  if (runs === null) return `${repository}: the runs of release.yml on main could not be read`;
   const verdict = newestReleaseVerdict(runs.runs);
-  if (verdict === undefined) return `${repo}: none of the newest ${runs.runs.length} release.yml run(s) on main concluded success or failure`;
+  if (verdict === undefined) return `${repository}: none of the newest ${runs.runs.length} release.yml run(s) on main concluded success or failure`;
   if (verdict.conclusion === "success") return null;
-  return failedReleaseReading({ repo, runs, firstError }, verdict);
+  return failedReleaseReading({ repo: repository, runs, firstError }, verdict);
 }
 
-function failedReleaseReading({ repo, runs, firstError }: ReleaseFailureRead & { runs: ReleaseRuns }, verdict: ReleaseRun): Reading {
+function failedReleaseReading({ repo: repository, runs, firstError }: ReleaseRunsRead, verdict: ReleaseRun): Reading {
   const signal = SIGNALS.RELEASE_FAILED;
   const { failures: streak, ended } = failureStreak(runs.runs);
-  const first = streak[streak.length - 1];
+  const first = streak.at(-1) as ReleaseRun;
   const startedAt = Date.parse(first.updatedAt);
   const times = streak.length;
   const running = times >= RELEASE_FAILURES_TO_WAKE ? ` ${times}${ended ? "" : " or more"} times running (since run ${first.id})` : "";
-  return { signal, status: "tripped", firstTrippedAt: Number.isFinite(startedAt) ? startedAt : null, discriminator: `${signal}@${repo}@${first.id}`,
+  return { signal, status: "tripped", firstTrippedAt: Number.isFinite(startedAt) ? startedAt : null, discriminator: `${signal}@${repository}@${first.id}`,
     ...(times < RELEASE_FAILURES_TO_WAKE && { incidentOnly: true as const }),
-    detail: `release.yml on ${repo}'s main FAILED${running} and no later run succeeded: run ${verdict.id} (${verdict.event}) at ${verdict.sha.slice(0, 9)}, ${failedJobsText(runs.jobs)}; ${firstErrorText(firstError)}; ${pendingText(runs.pending)}; ${verdict.url}` };
+    detail: `release.yml on ${repository}'s main FAILED${running} and no later run succeeded: run ${verdict.id} (${verdict.event}) at ${verdict.sha.slice(0, 9)}, ${failedJobsText(runs.jobs)}; ${firstErrorText(firstError)}; ${pendingText(runs.pending)}; ${verdict.url}` };
 }
 
 /** The line of an incident item that names the failure it was raised for: `Release-failure: <repo>@<first failed run of the streak>`. */
 const RELEASE_FAILURE_LINE = /^Release-failure:[ \t]*(\S+)@(\d+)[ \t]*$/m;
-const releaseFailureOf = (body: string): { repo: string; episode: number } | null => {
+const releaseFailureOf = (body: string): ReleaseFailureLine | null => {
   const found = RELEASE_FAILURE_LINE.exec(body);
   return found === null ? null : { repo: found[1], episode: Number(found[2]) };
 };
@@ -326,18 +354,12 @@ const releaseFailureOf = (body: string): { repo: string; episode: number } | nul
  * @param given.say writes a line of the tick's log
  * @returns the titles filed and the numbers closed, for the caller's log
  */
-export function fileReleaseIncidents(failures: ReleaseFailureRead[], { run, tracker, say = (line: string) => { process.stderr.write(line); } }:
-  { run: (args: string[]) => string; tracker: string; say?: (line: string) => void; }): { filed: string[]; closed: number[] } {
-  const out = { filed: [] as string[], closed: [] as number[] };
+export function fileReleaseIncidents(failures: ReleaseFailureRead[], { run, tracker, say = (line: string) => { process.stderr.write(line); } }: IncidentFilingInput): IncidentOutcome {
+  const out: IncidentOutcome = { filed: [], closed: [] };
   const synced = attempt(() => syncReleaseIncidents(failures, { run, tracker, say, out }));
-  if (!synced.ok) say(`org-health: ${SIGNALS.RELEASE_FAILED} could not file its incident (${String((synced.error as any)?.message ?? synced.error).split("\n")[0].slice(0, MAX_REASON_CHARS)}).\n`);
+  if (!synced.ok) say(`org-health: ${SIGNALS.RELEASE_FAILED} could not file its incident (${reasonOf(synced.error)}).\n`);
   return out;
 }
-
-/** What filing incidents reads and writes through; `out` collects what was done, so a failure part-way keeps it. */
-type IncidentFiling = { run: (args: string[]) => string; tracker: string; say: (line: string) => void; out: { filed: string[]; closed: number[] }; };
-type OpenIncidents = NonNullable<ReturnType<typeof openIncidentsOf>>;
-type FailedRelease = { repo: string; episode: number; title: string; body: string };
 
 function syncReleaseIncidents(failures: ReleaseFailureRead[], filing: IncidentFiling): void {
   const failed = failedReleasesOf(failures);
@@ -353,41 +375,43 @@ function syncReleaseIncidents(failures: ReleaseFailureRead[], filing: IncidentFi
 }
 
 function releasedReposOf(failures: ReleaseFailureRead[]): Set<string> {
-  return new Set(failures.flatMap(({ repo, runs }) => (runs !== null && newestReleaseVerdict(runs.runs)?.conclusion === "success" ? [repo] : [])));
+  return new Set(failures.filter(({ runs }) => runs !== null && newestReleaseVerdict(runs.runs)?.conclusion === "success").map(({ repo: repository }) => repository));
 }
 
 function failedReleasesOf(failures: ReleaseFailureRead[]): FailedRelease[] {
-  return failures.flatMap((failure) => {
+  const failed: FailedRelease[] = [];
+  for (const failure of failures) {
     const incident = failure.runs === null ? null : releaseIncidentOf({ ...failure, runs: failure.runs });
-    return incident === null ? [] : [{ repo: failure.repo, ...incident }];
-  });
+    if (incident !== null) failed.push({ repo: failure.repo, ...incident });
+  }
+  return failed;
 }
 
-function closeReleasedIncidents({ open, released }: { open: OpenIncidents; released: Set<string> }, filing: IncidentFiling): void {
+function closeReleasedIncidents({ open, released }: ReleasedIncidentsInput, filing: IncidentFiling): void {
   for (const item of open) {
     const named = releaseFailureOf(item.body);
     if (named !== null && released.has(named.repo)) closeReleasedIncident({ number: item.number, repo: named.repo }, filing);
   }
 }
 
-function closeReleasedIncident({ number, repo }: { number: number; repo: string }, { tracker, run, out }: IncidentFiling): void {
-  closeIncident(tracker, { number, comment: `release.yml on ${repo}'s main succeeded again, so the failure this was raised for is over.` }, run);
+function closeReleasedIncident({ number, repo: repository }: ClosedIncidentInput, { tracker, run, out }: IncidentFiling): void {
+  closeIncident(tracker, { number, comment: `release.yml on ${repository}'s main succeeded again, so the failure this was raised for is over.` }, run);
   out.closed.push(number);
 }
 
-function fileUnopenedIncidents({ open, failed }: { open: OpenIncidents; failed: FailedRelease[] }, filing: IncidentFiling): void {
+function fileUnopenedIncidents({ open, failed }: UnopenedIncidentsInput, filing: IncidentFiling): void {
   for (const release of failed) {
-    if (!open.some((item) => releaseFailureOf(item.body)?.repo === release.repo)) fileUnlessClosed(release, filing);
+    if (open.every((item) => releaseFailureOf(item.body)?.repo !== release.repo)) fileUnlessClosed(release, filing);
   }
 }
 
-function fileUnlessClosed({ repo, episode, title, body }: FailedRelease, { tracker, run, say, out }: IncidentFiling): void {
+function fileUnlessClosed({ repo: repository, episode, title, body }: FailedRelease, { tracker, run, say, out }: IncidentFiling): void {
   const closed = closedIncidentsOf(tracker, run);
   if (closed === null) {
-    say(`org-health: ${SIGNALS.RELEASE_FAILED} could not read the closed incidents of ${tracker}, so the incident of ${repo} is not filed this tick.\n`);
+    say(`org-health: ${SIGNALS.RELEASE_FAILED} could not read the closed incidents of ${tracker}, so the incident of ${repository} is not filed this tick.\n`);
     return;
   }
-  if (closed.some((item) => { const named = releaseFailureOf(String(item?.body ?? "")); return named?.repo === repo && named.episode === episode; })) return;
+  if (closed.some((item) => { const named = releaseFailureOf(String(item?.body ?? "")); return named?.repo === repository && named.episode === episode; })) return;
   createIncident(tracker, { title, body }, run);
   out.filed.push(title);
 }
@@ -400,15 +424,15 @@ function fileUnlessClosed({ repo, episode, title, body }: FailedRelease, { track
  * @param given.runs the runs of `release.yml` on `main`
  * @param given.firstError the failed job's first error line, when it was read
  */
-function releaseIncidentOf({ repo, runs, firstError }: ReleaseFailureRead & { runs: ReleaseRuns }): { title: string; body: string; episode: number } | null {
+function releaseIncidentOf({ repo: repository, runs, firstError }: ReleaseRunsRead): ReleaseIncidentItem | null {
   const verdict = newestReleaseVerdict(runs.runs);
   if (verdict?.conclusion !== "failure") return null;
   const { failures: streak } = failureStreak(runs.runs);
-  const episode = streak[streak.length - 1].id;
+  const episode = (streak.at(-1) as ReleaseRun).id;
   const quoted = firstError !== undefined && "line" in firstError ? `: ${firstError.line.slice(0, 100)}` : "";
-  return { episode, title: `Release failed on ${repo}${quoted}`,
-    body: [`release.yml on ${repo}'s main FAILED: run ${verdict.id} (${verdict.event}) at ${verdict.sha.slice(0, 9)}, ${failedJobsText(runs.jobs)}.`,
+  return { episode, title: `Release failed on ${repository}${quoted}`,
+    body: [`release.yml on ${repository}'s main FAILED: run ${verdict.id} (${verdict.event}) at ${verdict.sha.slice(0, 9)}, ${failedJobsText(runs.jobs)}.`,
       `The run's ${firstErrorText(firstError)}.`, `Failed releases in a row: ${streak.length}. ${pendingText(runs.pending)}.`, verdict.url, "",
-      `Incident: ${RELEASE_INCIDENT_KEY}`, `Release-failure: ${repo}@${episode}`, "",
-      `Raised by the gate's \`${SIGNALS.RELEASE_FAILED}\` reading (agent-org#887). A second consecutive failure on ${repo} also wakes \`ceo\`. The gate closes this item when a later release.yml run on ${repo} succeeds.`].join("\n") };
+      `Incident: ${RELEASE_INCIDENT_KEY}`, `Release-failure: ${repository}@${episode}`, "",
+      `Raised by the gate's \`${SIGNALS.RELEASE_FAILED}\` reading (agent-org#887). A second consecutive failure on ${repository} also wakes \`ceo\`. The gate closes this item when a later release.yml run on ${repository} succeeds.`].join("\n") };
 }

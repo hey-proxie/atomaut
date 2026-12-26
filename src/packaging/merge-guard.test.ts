@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { mergeReadiness, mergeSafetyVerdict } from "../pulls/merge-guard.ts";
 import { reasonKind } from "../merge-guard/reason-kind.ts";
 import { LIVE_SHAPE } from "./check-run-fixtures.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 const REQUIRED = ["changed", "ts", "python", "ansible", "docs", "changeset"];
 const MAIN_TIP = "2026-09-07T00:41:07Z";
@@ -196,7 +197,7 @@ test("MUTATION target: mergeSafetyVerdict is CANNOT_ASK, never READY, when branc
 test("mergeSafetyVerdict: THE #182 REGRESSION -- a PR far behind main is still READY, ancestry is CLI advice, never a CI refusal", () => {
   const verdict = mergeSafetyVerdict({ pr: pr(), branchTip: HEAD });
   assert.equal(verdict.code, 0);
-  assert.deepEqual(Object.keys(verdict).sort(), ["code", "reasons"].sort());
+  assert.deepEqual(Object.keys(verdict).toSorted(compareCodeUnits), ["code", "reasons"].toSorted(compareCodeUnits));
 });
 
 test("mergeSafetyVerdict: THE #262 REGRESSION -- closing a row THIS PR's own author claimed is still READY", () => {
@@ -223,8 +224,8 @@ test("no file in the merge-guard tree reads mergeStateStatus, not even to cross-
 });
 
 function assertNeverReadsMergeStateStatus(file: string) {
-  const src = readFileSync(new URL(file, import.meta.url), "utf8");
-  const code = src.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
+  const source = readFileSync(new URL(file, import.meta.url), "utf8");
+  const code = source.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
   assert.doesNotMatch(code, /--json[^\n]*mergeStateStatus/,
     `${file}: requesting the field at all invites the next reader to use it`);
   assert.doesNotMatch(code, /\.mergeStateStatus\b/,
@@ -242,10 +243,10 @@ test("both real behindBy fetches are oriented main...head, never the reverse (#1
 });
 
 function assertBehindByAsksForThisHead(file: string) {
-  const src = readFileSync(new URL(file, import.meta.url), "utf8");
-  assert.match(src, /behindByOf\(\{ repo: REPO, head: pr\.headRefOid/,
+  const source = readFileSync(new URL(file, import.meta.url), "utf8");
+  assert.match(source, /behindByOf\(\{ repo: REPO, head: pr\.headRefOid/,
     `${file}: must ask the code host how far main is ahead of THIS head, not of anything else`);
-  const code = src.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
+  const code = source.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
   assert.doesNotMatch(code, /compare\//, `${file}: the comparison is the code host's, not written here`);
 }
 

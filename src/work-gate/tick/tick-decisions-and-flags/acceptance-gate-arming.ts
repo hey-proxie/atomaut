@@ -7,17 +7,22 @@ import { readJsonObject } from "../../../claim-stall/stall-causes-and-claim-read
 import { writeJsonObject } from "../../../claims/claim-stall.ts";
 import { acceptanceGateOf, firstRefusalOf, treeWideGuardVerdict } from "../../pr-orders/pr-gate-readings.ts";
 import { allSlotsHeld } from "../../../suite-slots/suite-slot-hold.ts";
-import { treeWideGuardFilesIn, runTreeWideGuards, outsideGuardsOn, shadowGuardsVerdict, guardSweepJobOf, namedJobOf } from "../../../lib/tree-wide-guard-org-side.ts";
-import { outsideOwnedPathsOn, ownedPathsVerdict, ownedPathsJobOf, shadowOwnedPathsVerdict } from "../../../ownership/owned-path-signoff.ts";
+import { treeWideGuardFilesIn, runTreeWideGuards, shadowGuardsVerdict, guardSweepJobOf, namedJobOf } from "../../../lib/tree-wide-guard-org-side.ts";
+import { isOutsideGuardsOn as outsideGuardsOn } from "../../../lib/tree-wide-guard-org-side.ts";
+import { ownedPathsVerdict, ownedPathsJobOf, shadowOwnedPathsVerdict } from "../../../ownership/owned-path-signoff.ts";
+import { isOutsideOwnedPathsOn as outsideOwnedPathsOn } from "../../../ownership/owned-path-signoff.ts";
 import { readFileSync } from "node:fs";
 import { newestPerName } from "../../../ci/newest-check-run.ts";
 import { decisionSwitchesPath, readSwitches } from "../../../decisions/decision-provider.ts";
 import { HOME_SETTINGS } from "../../../project/project-config.ts";
 import { printDiagnostic, processState } from "../../../routes/triage-provider.ts";
-import { checkoutPullRequestMerge, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, installPullRequestCheckout, releasePullRequestCheckout, outsideAcceptanceOn, shadowAcceptanceVerdict, type OrgSideVerdict } from "../../../specs/acceptance-commands.ts";
-import { INSIDE, declaredIdentities, reviewTrustOf, type DeclaredIdentities } from "../../../review/review-trust.ts";
+import { checkoutPullRequestMerge, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, installPullRequestCheckout, releasePullRequestCheckout, shadowAcceptanceVerdict } from "../../../specs/acceptance-commands.ts";
+import { isOutsideAcceptanceOn as outsideAcceptanceOn } from "../../../specs/acceptance-commands.ts";
+import { INSIDE, declaredIdentities, reviewTrustOf } from "../../../review/review-trust.ts";
 import { REVIEWER_STATE_DIR } from "../../vocabulary.ts";
 import { attempt } from "../../../lib/attempt.ts";
+import type { OrgSideVerdict } from "../../../specs/acceptance-commands.types.ts";
+import type { CheckRollupEntry, FamilyReadings, FamilyOfInput, FamilyState, FamilyStateInput, GateContext, GateContextInput, GateResult, GateSeams, Families, OutsideSwitchesReader, RunFamilyInput, VerdictFamiliesInput, VerdictStoreInput } from "./acceptance-gate-arming.types.ts";
 
 /** agent-org#1580: the switches of the project this tool serves; absent or unusable is `{}`, which is every flag off. */
 const outsideSwitchesOfHome = () => readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: printDiagnostic, state: processState, read: readFileSync });
@@ -33,7 +38,7 @@ export const MAX_ACCEPTANCE_RUNS_PER_TICK = 2;
  * The a11ign `acceptance` job's verdict on a head (see `namedJobOf`). `null` is read by the shadow as not-compared, never as agreement.
  * @param rollup the head's status checks
  */
-export const acceptanceJobOf = (rollup: { name?: string; conclusion?: string | null; }[] | null | undefined): "pass" | "fail" | null => namedJobOf(rollup, "acceptance");
+export const acceptanceJobOf = (rollup: CheckRollupEntry[] | null | undefined): "pass" | "fail" | null => namedJobOf(rollup, "acceptance");
 
 /**
  * agent-org#1502 (ADR 0045 cut c): THE ORG-SIDE VERDICTS GATE ARMING. Of the unarmed candidates, the same-repository `agent/*` ones by a declared
@@ -60,60 +65,45 @@ export const acceptanceJobOf = (rollup: { name?: string; conclusion?: string | n
  * @param seams.outsideSwitches the project's `decisions.json` switches, read only when something could use them; `outside.guards` on records a shadow guard verdict and arms nothing
  * @returns `armable` for `settleUnarmedPrs`, `withheld` for the order
  */
-export function gateUnarmedOnAcceptance(unarmed: number[], { openPrs, scope, env = process.env, declared = declaredIdentities(), verdictOf, guardsOf, stateDir = REVIEWER_STATE_DIR, log = (line: string) => process.stderr.write(line), outsideSwitches = outsideSwitchesOfHome }: GateSeams): GateResult {
+export function gateUnarmedOnAcceptance(unarmed: number[], { openPrs, scope, env: environment = process.env, declared = declaredIdentities(), verdictOf, guardsOf, stateDir: stateDirectory = REVIEWER_STATE_DIR, log = (line: string) => process.stderr.write(line), outsideSwitches = outsideSwitchesOfHome }: GateSeams): GateResult {
   if (unarmed.length === 0) return { armable: unarmed, withheld: [] };
-  const families = familiesOf(env, outsideSwitches);
-  if (everyFamilyOff(families)) return { armable: unarmed, withheld: [] };
-  const ctx = gateContextOf({ scope, env, declared, stateDir, log, verdictOf, guardsOf, families });
+  const families = familiesOf(environment, outsideSwitches);
+  if (isEveryFamilyOff(families)) return { armable: unarmed, withheld: [] };
+  const context = gateContextOf({ scope, env: environment, declared, stateDir: stateDirectory, log, verdictOf, guardsOf, families });
   const gated = acceptanceGateOf(unarmed, {
     prOf: (number) => openPrs.find((pr) => Number(pr.number) === number),
-    gateOf: (pr) => gateOfPr(pr, families, ctx),
+    gateOf: (pr) => gateOfPr(pr, families, context),
   });
   for (const { number, why } of gated.withheld) log(`acceptance-gate: #${number} is NOT armed -- ${why}.\n`);
   return gated;
 }
 
-type GateSeams = {
-  openPrs: any[]; scope: string; env?: Record<string, string | undefined>; declared?: DeclaredIdentities; verdictOf?: (pr: any) => OrgSideVerdict;
-  outsideSwitches?: () => Readonly<Record<string, unknown>>;
-  guardsOf?: (pr: any) => OrgSideVerdict; stateDir?: string; log?: (line: string) => void;
-};
 
-type GateResult = { armable: number[]; withheld: { number: number; why: string; }[]; };
 
-type Families = { acceptanceOn: boolean; guardsOn: boolean; shadowGuards: boolean; shadowAcceptance: boolean; shadowOwned: boolean; switches: Readonly<Record<string, unknown>>; };
 
-type FamilyState = {
-  scope: string; env: Record<string, string | undefined>;
-  known: (key: string) => OrgSideVerdict | undefined;
-  remember: (key: string, verdict: OrgSideVerdict, number: number) => void;
-  runsSpent: () => boolean;
-  countRun: () => void;
-};
 
-function familiesOf(env: Record<string, string | undefined>, outsideSwitches: () => Readonly<Record<string, unknown>>): Families {
-  const acceptanceOn = env[ACCEPTANCE_GATE_SWITCH_ENV] === "on";
-  const guardsOn = env[TREE_WIDE_GUARDS_SWITCH_ENV] === "on";
+function familiesOf(environment: Record<string, string | undefined>, outsideSwitches: OutsideSwitchesReader): Families {
+  const isAcceptanceOn = environment[ACCEPTANCE_GATE_SWITCH_ENV] === "on";
+  const isGuardsOn = environment[TREE_WIDE_GUARDS_SWITCH_ENV] === "on";
   const switches = outsideSwitches();
   return {
-    acceptanceOn, guardsOn, switches,
-    shadowGuards: !guardsOn && outsideGuardsOn(switches),
-    shadowAcceptance: !acceptanceOn && outsideAcceptanceOn(switches),
+    acceptanceOn: isAcceptanceOn, guardsOn: isGuardsOn, switches,
+    shadowGuards: !isGuardsOn && outsideGuardsOn(switches),
+    shadowAcceptance: !isAcceptanceOn && outsideAcceptanceOn(switches),
     shadowOwned: outsideOwnedPathsOn(switches),
   };
 }
 
-function gateContextOf({ scope, env, declared, stateDir, log, verdictOf, guardsOf, families }: { scope: string; env: Record<string, string | undefined>; declared: DeclaredIdentities; stateDir: string; log: (line: string) => void; verdictOf?: (pr: any) => OrgSideVerdict; guardsOf?: (pr: any) => OrgSideVerdict; families: Families; }) {
-  const repoRoot = env.A11IGN_ACCEPTANCE_REPO_ROOT ?? process.cwd();
-  const byDeclaredIdentity = (pr: any) => reviewTrustOf(pr, declared) === INSIDE;
+function gateContextOf({ scope, env, declared, stateDir, log, verdictOf, guardsOf, families }: GateContextInput): GateContext {
+  const repositoryRoot = env.A11IGN_ACCEPTANCE_REPO_ROOT ?? process.cwd();
+  const isDeclaredIdentity = (pr: any) => reviewTrustOf(pr, declared) === INSIDE;
   const state = familyStateOf({ scope, env, stateDir, log });
-  const { acceptance, guards, checkout } = verdictFamiliesOf({ verdictOf, guardsOf, state, scope, repoRoot, stateDir, byDeclaredIdentity });
-  return { scope, log, repoRoot, byDeclaredIdentity, switches: families.switches, acceptance, guards, checkout };
+  const { acceptance, guards, checkout } = verdictFamiliesOf({ verdictOf, guardsOf, state, scope, repoRoot: repositoryRoot, stateDir, byDeclaredIdentity: isDeclaredIdentity });
+  return { scope, log, repoRoot: repositoryRoot, byDeclaredIdentity: isDeclaredIdentity, switches: families.switches, acceptance, guards, checkout };
 }
 
-type GateContext = ReturnType<typeof gateContextOf>;
 
-function familyStateOf({ scope, env, stateDir, log }: { scope: string; env: Record<string, string | undefined>; stateDir: string; log: (line: string) => void; }): FamilyState {
+function familyStateOf({ scope, env, stateDir, log }: FamilyStateInput): FamilyState {
   const store = verdictStoreOf({ file: join(stateDir, "acceptance-verdicts.json"), log });
   let ran = 0;
   return {
@@ -122,19 +112,19 @@ function familyStateOf({ scope, env, stateDir, log }: { scope: string; env: Reco
   };
 }
 
-function verdictStoreOf({ file, log }: { file: string; log: (line: string) => void; }): Pick<FamilyState, "known" | "remember"> {
+function verdictStoreOf({ file, log }: VerdictStoreInput): Pick<FamilyState, "known" | "remember"> {
   const remembered: Record<string, OrgSideVerdict> = readJsonObject(file);
   return {
     known: (key) => remembered[key],
     remember: (key, verdict, number) => {
       remembered[key] = verdict;
       const written = attempt(() => writeJsonObject(file, remembered));
-      if (!written.ok) log(`acceptance-gate: COULD NOT REMEMBER the verdict of #${number} (${String((written.error as any)?.message ?? written.error).split("\n")[0].slice(0, 120)}) -- it is run again.\n`);
+      if (!written.ok) log(`acceptance-gate: COULD NOT REMEMBER the verdict of #${number} (${String((written.error as any)?.message ?? written.error).split("\n", 1)[0].slice(0, 120)}) -- it is run again.\n`);
     },
   };
 }
 
-function verdictFamiliesOf({ verdictOf, guardsOf, state, scope, repoRoot, stateDir, byDeclaredIdentity }: { verdictOf?: (pr: any) => OrgSideVerdict; guardsOf?: (pr: any) => OrgSideVerdict; state: FamilyState; scope: string; repoRoot: string; stateDir: string; byDeclaredIdentity: (pr: any) => boolean; }) {
+function verdictFamiliesOf({ verdictOf, guardsOf, state, scope, repoRoot, stateDir, byDeclaredIdentity }: VerdictFamiliesInput) {
   const checkout = () => checkoutPullRequestMerge({ repoRoot, scratch: join(stateDir, "acceptance-checkouts") });
   const acceptance = verdictOf ?? familyOf({ state, family: "", deferredWhy: "acceptance is deferred to a later tick (the per-tick run limit)", produce: (pr) =>
     orgSideAcceptanceVerdict(pr, { byDeclaredIdentity, baseRepo: scope, checkout: checkout(), prepare: installPullRequestCheckout(), release: releasePullRequestCheckout({ repoRoot }) }) });
@@ -144,17 +134,17 @@ function verdictFamiliesOf({ verdictOf, guardsOf, state, scope, repoRoot, stateD
   return { acceptance, guards, checkout };
 }
 
-function familyOf({ state, family, deferredWhy, produce }: { state: FamilyState; family: string; deferredWhy: string; produce: (pr: any) => OrgSideVerdict; }) {
+function familyOf({ state, family, deferredWhy, produce }: FamilyOfInput) {
   return (pr: any): OrgSideVerdict => {
     const key = `${state.scope}#${pr.number}@${pr.headRefOid}${family === "" ? "" : `:${family}`}`;
     const known = state.known(key);
-    const knownVerdict = known !== undefined && (known.kind === "pass" || known.kind === "fail");
-    if (knownVerdict) return known;
+    const isKnownVerdict = known !== undefined && (known.kind === "pass" || known.kind === "fail");
+    if (isKnownVerdict) return known;
     return runFamily({ state, key, pr, deferredWhy, produce });
   };
 }
 
-function runFamily({ state, key, pr, deferredWhy, produce }: { state: FamilyState; key: string; pr: any; deferredWhy: string; produce: (pr: any) => OrgSideVerdict; }): OrgSideVerdict {
+function runFamily({ state, key, pr, deferredWhy, produce }: RunFamilyInput): OrgSideVerdict {
   if (state.runsSpent()) return { kind: "not-run", head: String(pr.headRefOid), lines: [], why: deferredWhy };
   if (allSlotsHeld(state.env)) return { kind: "not-run", head: String(pr.headRefOid), lines: [], why: "deferred to a later tick (every test suite slot on this host is held)" };
   state.countRun();
@@ -163,32 +153,32 @@ function runFamily({ state, key, pr, deferredWhy, produce }: { state: FamilyStat
   return verdict;
 }
 
-function gateOfPr(pr: any, families: Families, ctx: GateContext) {
-  if (!eligibleOf(pr, ctx).eligible) return null;
-  if (families.shadowOwned) shadowOwnedOf(pr, ctx);
-  if (families.shadowGuards) shadowOf(pr, ctx);
-  if (families.shadowAcceptance) shadowAcceptanceOf(pr, ctx);
-  return firstRefusalOf([...(families.acceptanceOn ? [ctx.acceptance(pr)] : []), ...(families.guardsOn ? [ctx.guards(pr)] : [])]);
+function gateOfPr(pr: any, families: Families, context: GateContext) {
+  if (!eligibleOf(pr, context).eligible) return null;
+  if (families.shadowOwned) shadowOwnedOf(pr, context);
+  if (families.shadowGuards) shadowOf(pr, context);
+  if (families.shadowAcceptance) shadowAcceptanceOf(pr, context);
+  return firstRefusalOf([...(families.acceptanceOn ? [context.acceptance(pr)] : []), ...(families.guardsOn ? [context.guards(pr)] : [])]);
 }
 
-function eligibleOf(pr: any, ctx: GateContext) {
-  return orgSideAcceptanceEligibility(pr, { byDeclaredIdentity: ctx.byDeclaredIdentity, baseRepo: ctx.scope });
+function eligibleOf(pr: any, context: GateContext) {
+  return orgSideAcceptanceEligibility(pr, { byDeclaredIdentity: context.byDeclaredIdentity, baseRepo: context.scope });
 }
 
-function shadowOf(pr: any, ctx: GateContext): void {
-  const shadow = shadowGuardsVerdict(pr, { switches: ctx.switches, verdictOf: ctx.guards, job: guardSweepJobOf(newestPerName(pr?.statusCheckRollup ?? [])) });
-  if (shadow.on) ctx.log(`outside-guards: SHADOW #${pr.number} ${shadow.verdict.kind} (${shadow.verdict.why}) beside the job's ${shadow.job ?? "unread"}: ${shadow.agreement}; blocks nothing.\n`);
+function shadowOf(pr: any, context: GateContext): void {
+  const shadow = shadowGuardsVerdict(pr, { switches: context.switches, verdictOf: context.guards, job: guardSweepJobOf(newestPerName(pr?.statusCheckRollup ?? [])) });
+  if (shadow.on) context.log(`outside-guards: SHADOW #${pr.number} ${shadow.verdict.kind} (${shadow.verdict.why}) beside the job's ${shadow.job ?? "unread"}: ${shadow.agreement}; blocks nothing.\n`);
 }
 
-function shadowOwnedOf(pr: any, ctx: GateContext): void {
-  const shadow = shadowOwnedPathsVerdict(pr, { switches: ctx.switches, verdictOf: (p) => ownedPathsVerdict(p, { eligible: (q) => eligibleOf(q, ctx) }), job: ownedPathsJobOf(newestPerName(pr?.statusCheckRollup ?? [])) });
-  if (shadow.on) ctx.log(`outside-ownedpaths: SHADOW #${pr.number} ${shadow.verdict.kind} (${shadow.verdict.why}) beside the job's ${shadow.job ?? "unread"}: ${shadow.agreement}; blocks nothing.\n`);
+function shadowOwnedOf(pr: any, context: GateContext): void {
+  const shadow = shadowOwnedPathsVerdict(pr, { switches: context.switches, verdictOf: (p) => ownedPathsVerdict(p, { eligible: (q) => eligibleOf(q, context) }), job: ownedPathsJobOf(newestPerName(pr?.statusCheckRollup ?? [])) });
+  if (shadow.on) context.log(`outside-ownedpaths: SHADOW #${pr.number} ${shadow.verdict.kind} (${shadow.verdict.why}) beside the job's ${shadow.job ?? "unread"}: ${shadow.agreement}; blocks nothing.\n`);
 }
 
-function shadowAcceptanceOf(pr: any, ctx: GateContext): void {
-  const shadow = shadowAcceptanceVerdict(pr, { switches: ctx.switches, job: acceptanceJobOf(newestPerName(pr?.statusCheckRollup ?? [])), verdictOf: ctx.acceptance, byDeclaredIdentity: ctx.byDeclaredIdentity, baseRepo: ctx.scope,
-    checkout: ctx.checkout(), prepare: installPullRequestCheckout(), release: releasePullRequestCheckout({ repoRoot: ctx.repoRoot }) });
-  if (shadow.on) ctx.log(`outside-acceptance: SHADOW #${pr.number} ${shadow.verdict.kind} (${shadow.verdict.why}) beside the job's ${shadow.job ?? "unread"}: ${shadow.agreement}; blocks nothing.\n`);
+function shadowAcceptanceOf(pr: any, context: GateContext): void {
+  const shadow = shadowAcceptanceVerdict(pr, { switches: context.switches, job: acceptanceJobOf(newestPerName(pr?.statusCheckRollup ?? [])), verdictOf: context.acceptance, byDeclaredIdentity: context.byDeclaredIdentity, baseRepo: context.scope,
+    checkout: context.checkout(), prepare: installPullRequestCheckout(), release: releasePullRequestCheckout({ repoRoot: context.repoRoot }) });
+  if (shadow.on) context.log(`outside-acceptance: SHADOW #${pr.number} ${shadow.verdict.kind} (${shadow.verdict.why}) beside the job's ${shadow.job ?? "unread"}: ${shadow.agreement}; blocks nothing.\n`);
 }
 
 /**
@@ -202,7 +192,7 @@ function shadowAcceptanceOf(pr: any, ctx: GateContext): void {
  * @param readings.shadowAcceptance the outside home's acceptance shadow
  * @param readings.shadowOwned the outside home's owned-paths shadow
  */
-function everyFamilyOff({ acceptanceOn, guardsOn, shadowGuards, shadowAcceptance, shadowOwned }: { acceptanceOn: boolean; guardsOn: boolean; shadowGuards: boolean; shadowAcceptance: boolean; shadowOwned: boolean; }): boolean {
+function isEveryFamilyOff({ acceptanceOn, guardsOn, shadowGuards, shadowAcceptance, shadowOwned }: FamilyReadings): boolean {
   const onFamily = acceptanceOn || guardsOn;
   const onShadow = shadowGuards || shadowAcceptance || shadowOwned;
   return !onFamily && !onShadow;

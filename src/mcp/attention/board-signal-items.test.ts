@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { boardSignalItems } from "./board-signal-items.ts";
 import { attentionItems } from "../needs-attention.ts";
-import type { BoardSignal } from "../../ticket-mode/board-signals/store.ts";
+import type { BoardSignal } from "../../ticket-mode/board-signals/store.types.ts";
 
 const FULL: BoardSignal = { kind: "tracker-full", key: null, reason: "the tracker holds 248 of its 250 issues", since: 5, act: "archive closed issues" };
 

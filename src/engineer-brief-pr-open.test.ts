@@ -8,6 +8,7 @@ import { HOME_CHECKOUT } from "./project/project-config.ts";
 import { labelAfterCreate, ownerOfPr, rowOwnerLabel, sendToGitHub } from "./pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import type { BriefPrOpen, LabelCheck } from "./engineer-brief-pr-open.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
@@ -18,7 +19,7 @@ const BRIEF = join(HOME_CHECKOUT, ".agent-org/roles/engineer.md");
  * A forbidding line must sit on the same line as `pr:open`, so a stray mention of `gh pr create` elsewhere (a quoted incident, say) cannot satisfy the forbid half on its own.
  * @param brief the text of the brief to check
  */
-export function briefOpensPrThroughPrOpen(brief: string): { names: boolean; forbidsRaw: boolean } {
+export function briefOpensPrThroughPrOpen(brief: string): BriefPrOpen {
   const lines = brief.split("\n");
   const names = lines.some((line) => /pr:open/.test(line));
   const forbidsRaw = lines.some((line) => /pr:open/.test(line) && /never[^.\n]*`gh pr create`/i.test(line));
@@ -53,7 +54,7 @@ const LABELS: Record<string, string[]> = {
   "a11ign/a11ign#3": ["lane:any"],
   "a11ign/a11ign#4": ["session:ceo"],
 };
-const rowLabels = (number: number, repo: string) => LABELS[`${repo}#${number}`] ?? [];
+const rowLabels = (number: number, repository: string) => LABELS[`${repository}#${number}`] ?? [];
 
 test("#3639 POSITIVE CONTROL: a stamped tree labels from its stamp and never reads a row", () => {
   const reads: number[] = [];
@@ -88,24 +89,26 @@ test("#3639 an unstamped tree + two rows, two owners -> no label (nothing is inv
   assert.equal(rowOwnerLabel(BODY_CLOSING("#1", "#2"), [], rowLabels), null);
 });
 
+const never = () => { throw new Error("must not be read"); };
+const failing = () => { throw new Error("HTTP 502"); };
+
+const send = (isPresent: LabelCheck) => {
+  const ran: string[][] = [];
+  sendToGitHub("create", ["--draft", "--head", "agent/x"], { run: (a) => { ran.push(a); }, git: () => "", err: () => {},
+    owner: () => "ceo", labelExists: isPresent });
+  return ran.map((a) => a.slice(0, 2).join(" "));
+};
+
 test("#3639 an edit never reads a row, and a row that cannot be read is PRINTED and labels nothing", () => {
   const seen: string[] = [];
-  const err = (line: string) => { seen.push(line); };
-  const never = () => { throw new Error("must not be read"); };
-  assert.equal(ownerOfPr({ owner: () => null, rowLabels: never }, { mode: "edit", body: BODY_CLOSING("#1"), rest: [], err })(), null);
+  const error = (line: string) => { seen.push(line); };
+  assert.equal(ownerOfPr({ owner: () => null, rowLabels: never }, { mode: "edit", body: BODY_CLOSING("#1"), rest: [], err: error })(), null);
   assert.deepEqual(seen, []);
-  const failing = () => { throw new Error("HTTP 502"); };
-  assert.equal(ownerOfPr({ owner: () => null, rowLabels: failing }, { mode: "create", body: BODY_CLOSING("#1"), rest: [], err })(), null);
+  assert.equal(ownerOfPr({ owner: () => null, rowLabels: failing }, { mode: "create", body: BODY_CLOSING("#1"), rest: [], err: error })(), null);
   assert.match(seen.join(""), /could not be read -- HTTP 502/);
 });
 
 test("#3639 a label the repository lacks is CREATED before it is added; one it has is not", () => {
-  const send = (exists: (name: string) => boolean) => {
-    const ran: string[][] = [];
-    sendToGitHub("create", ["--draft", "--head", "agent/x"], { run: (a) => { ran.push(a); }, git: () => "", err: () => {},
-      owner: () => "ceo", labelExists: exists });
-    return ran.map((a) => a.slice(0, 2).join(" "));
-  };
   assert.deepEqual(send(() => false), ["fake-pull-write create", "fake-label-create session:ceo", "fake-label session:ceo"]);
   assert.deepEqual(send(() => true), ["fake-pull-write create", "fake-label session:ceo"]);
 });

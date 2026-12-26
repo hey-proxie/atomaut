@@ -7,6 +7,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { claimRow } from "./row-claim.ts";
+import type { ReasonRecord } from "./row-claim.types.ts";
 import { REPO } from "./project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
@@ -62,7 +63,7 @@ test("a claim that another session's label lands on before the re-read is refuse
   const race = raceAgainstRival();
   const result = claimRow(ROW, MINE, { run: noRun as never, moveStatus: () => ({ moved: true }) });
   assert.equal(result.claimed, false, JSON.stringify(result));
-  assert.match((result as { reason: string }).reason, new RegExp(`lost a race to ${RIVAL}`));
+  assert.match((result as ReasonRecord).reason, new RegExp(`lost a race to ${RIVAL}`));
   const labels = race.world.rows.get(ROW)!.labels;
   assert.equal(labels.includes(`session:${MINE}`), false, "its own session label is taken back");
   assert.ok(labels.includes(`session:${RIVAL}`), "the rival's is left");

@@ -17,8 +17,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, ticketDir, ticketFolder } from "./pool.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, ticketDirectory, ticketFolder } from "./pool.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { logOf } from "../queue/run-log.ts";
 import { replacedLine } from "../outside-calls/fallback-once.ts";
@@ -26,12 +26,13 @@ import { parseTicketSettings } from "../settings/settings.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { setup, source, TRUST, approvedPr, promptsSent } from "./run-setup-fixture.test.support.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
+import type { SessionStart } from "./run-sessions-and-dialogs.types.ts";
 
 test("a ticket folder's newest session is found in that folder's own project, by the folder its transcript records", () => {
-  const root = tmpDir("ticket-sessions-");
+  const root = temporaryDirectory("ticket-sessions-");
   const folder = "/Users/me/work/.tickets/NBF-1";
   const own = "-Users-me-work--tickets-NBF-1";
-  const write = (project: string, id: string, given: { cwd: string; at: number }) => {
+  const write = (project: string, id: string, given: SessionStart) => {
     const { cwd, at } = given;
     mkdirSync(join(root, project), { recursive: true });
     const file = join(root, project, `${id}.jsonl`);
@@ -47,7 +48,7 @@ test("a ticket folder's newest session is found in that folder's own project, by
 });
 
 test("A11-490: working then idle with no outcome gets the run one fresh agent on its branch, and the fresh agent that stops the same way is `no-outcome`; a workspace gone from two listings is `crashed`", async () => {
-  const { pool, status, entry, fakeHerdr: herdr, settings, store } = setup(2, ["NBF-1", "NBF-2"]);
+  const { pool, status, entry, fakeHerdr: herdr, settings, store } = setup({ max: 2, keys: ["NBF-1", "NBF-2"] });
   await pool.tick();
   status.set(herdrName("NBF-1"), "working");
   status.set(herdrName("NBF-2"), "working");
@@ -56,14 +57,15 @@ test("A11-490: working then idle with no outcome gets the run one fresh agent on
   status.set(herdrName("NBF-1"), "idle");
   await pool.tick();
   assert.equal(entry("NBF-1").outcome, undefined, "the first stop asks no person");
-  assert.ok(herdr.calls.some((args) => args[2] === "workspace" && args[3] === "close" && args[4] === stopped), "the stopped agent's workspace is closed");
+  assert.ok(herdr.calls.some((arguments_) => arguments_[2] === "workspace" && arguments_[3] === "close" && arguments_[4] === stopped), "the stopped agent's workspace is closed");
   assert.ok(logOf(store.get(), "NBF-1").some((event) => event.kind === "requeued" && event.why === "fallback"), "the requeue is logged as a fallback");
   assert.deepEqual(entry("NBF-1").outcomeRun?.rounds.map((round) => round.outcome), ["replaced"], "the replaced agent's round is recorded, as any round's end is");
   await pool.tick();
   const fresh = entry("NBF-1");
   assert.deepEqual([fresh.phase, fresh.fallbacks, fresh.freshAgent?.why, fresh.session], ["running", ["no-outcome"], "it stopped without writing an outcome", undefined]);
   assert.notEqual(fresh.workspace, stopped, "a fresh agent, in a workspace of its own");
-  assert.ok(readFileSync(join(ticketDir(settings, "NBF-1"), "brief.md"), "utf8").includes(replacedLine("it stopped without writing an outcome")), "its brief says why");
+  const brief = readFileSync(join(ticketDirectory(settings, "NBF-1"), "brief.md"), "utf8");
+  assert.ok(brief.includes(replacedLine("it stopped without writing an outcome")), "its brief says why");
   status.set(herdrName("NBF-1"), "working");
   status.delete(herdrName("NBF-2"));
   await pool.tick();
@@ -75,7 +77,7 @@ test("A11-490: working then idle with no outcome gets the run one fresh agent on
 });
 
 test("the repositories a worker has made worktrees in are recorded on its entry as it makes them", async () => {
-  const { pool, status, entry, settings } = setup(1, ["NBF-1"]);
+  const { pool, status, entry, settings } = setup({ max: 1, keys: ["NBF-1"] });
   await pool.tick();
   status.set(herdrName("NBF-1"), "working");
   const folder = ticketFolder(settings, "NBF-1");
@@ -87,7 +89,7 @@ test("the repositories a worker has made worktrees in are recorded on its entry 
 });
 
 test("an agent waiting on a person is shown as waiting and keeps running", async () => {
-  const { pool, status, entry } = setup(1, ["NBF-1"]);
+  const { pool, status, entry } = setup({ max: 1, keys: ["NBF-1"] });
   await pool.tick();
   status.set(herdrName("NBF-1"), "blocked");
   await pool.tick();
@@ -95,15 +97,15 @@ test("an agent waiting on a person is shown as waiting and keeps running", async
 });
 
 test("stop closes a live run's workspace and records it", async () => {
-  const { pool, entry, fakeHerdr } = setup(1, ["NBF-1"]);
+  const { pool, entry, fakeHerdr } = setup({ max: 1, keys: ["NBF-1"] });
   await pool.tick();
   pool.stop("NBF-1");
   assert.deepEqual(entry("NBF-1").outcome, { kind: "stopped" });
-  assert.ok(fakeHerdr.calls.some((args) => args.includes("close")));
+  assert.ok(fakeHerdr.calls.some((arguments_) => arguments_.includes("close")));
 });
 
 test("after a restart, a run herdr no longer lists is lost and queued again, and one it lists carries on", async () => {
-  const { pool, status, entry } = setup(2, ["NBF-1", "NBF-2"]);
+  const { pool, status, entry } = setup({ max: 2, keys: ["NBF-1", "NBF-2"] });
   await pool.tick();
   status.set(herdrName("NBF-1"), "working");
   await pool.reconcile();
@@ -118,7 +120,7 @@ test("an outcome file that cannot be read is `needs-human`, saying so", () => {
 });
 
 test("a session's own transcript is found by its id in whichever project Claude Code filed it", () => {
-  const root = tmpDir("ticket-tokens-");
+  const root = temporaryDirectory("ticket-tokens-");
   mkdirSync(join(root, "-Users-me-work"), { recursive: true });
   const file = join(root, "-Users-me-work", "u-123.jsonl");
   writeFileSync(file, "");
@@ -127,17 +129,17 @@ test("a session's own transcript is found by its id in whichever project Claude 
 });
 
 test("a session whose herdr server does not answer is started once, and waited for", async () => {
-  const root = tmpDir("ticket-session-");
+  const root = temporaryDirectory("ticket-session-");
   const settings = parseTicketSettings({ clones: { a: "/r/a" }, stateDir: root });
-  let up = false;
+  let isUp = false;
   const started: string[] = [];
   const run = () => {
-    if (!up) throw new Error("server_not_running");
+    if (!isUp) throw new Error("server_not_running");
     return JSON.stringify({ result: { workspaces: [] } });
   };
   let queue = emptyQueue(1);
   const pool = createSettledPool({ get: () => queue, set: (q) => { queue = q; } }, {
-    settings, source, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "n", bin: "b" }, herdr: run, wait: async () => { up = true; }, startServer: (s) => started.push(s),
+    settings, source, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "n", bin: "b" }, herdr: run, wait: async () => { isUp = true; }, startServer: (s) => { started.push(s); },
   });
   await pool.ensureSession();
   await pool.ensureSession();
@@ -150,7 +152,7 @@ test("the session's herdr server is spawned directly, with no systemd-run: the u
 });
 
 test("an instance that starts up sends a live worker's pane nothing: no key, no prompt and no second start, whatever its pane shows", async () => {
-  const { pool, status, fakeHerdr, entry, settings, screen, restart } = setup(1, ["NBF-1"]);
+  const { pool, status, fakeHerdr, entry, settings, screen, restart } = setup({ max: 1, keys: ["NBF-1"] });
   await pool.tick();
   status.set(herdrName("NBF-1"), "working");
   await pool.tick();
@@ -161,11 +163,11 @@ test("an instance that starts up sends a live worker's pane nothing: no key, no 
   await next.ensureSession();
   await next.reconcile();
   for (let i = 0; i < 3; i += 1) await next.tick();
-  const touched = fakeHerdr.calls.filter((args) => ["send-keys", "prompt", "start", "create", "close"].some((verb) => args.includes(verb)));
+  const touched = fakeHerdr.calls.filter((arguments_) => ["send-keys", "prompt", "start", "create", "close"].some((verb) => arguments_.includes(verb)));
   assert.deepEqual(touched, [], "only listings and reads reach herdr");
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-1").workspace, entry("NBF-1").waiting], ["running", "w1", true], "adopted, and shown waiting on the person");
   status.set(herdrName("NBF-1"), "idle");
-  writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
+  writeFileSync(join(ticketDirectory(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
   await next.tick();
   assert.equal(entry("NBF-1").outcome?.kind, "draft-pr", "the restarted pool carries on watching it, and records how it ends");
 });
@@ -186,12 +188,12 @@ test("the two start dialogs are recognised for the pool's own worktree, a wrappe
 });
 
 test("a run showing a start dialog for its worktree is answered with down-enter rather than marked waiting, a bounded number of times", async () => {
-  const { pool, status, entry, settings, fakeHerdr, screen } = setup(1, ["NBF-1"]);
+  const { pool, status, entry, settings, fakeHerdr, screen } = setup({ max: 1, keys: ["NBF-1"] });
   await pool.tick();
   status.set(herdrName("NBF-1"), "blocked");
   screen.text = TRUST(ticketFolder(settings, "NBF-1"));
   await pool.tick();
-  const answers = () => fakeHerdr.calls.filter((args) => args.includes("send-keys"));
+  const answers = () => fakeHerdr.calls.filter((arguments_) => arguments_.includes("send-keys"));
   assert.deepEqual(answers()[0], ["--session", "tickets", "agent", "send-keys", "w1:p1", "down", "enter"]);
   assert.notEqual(entry("NBF-1").waiting, true, "an answered dialog is not a person's to clear");
   assert.deepEqual([promptsSent(fakeHerdr.calls), entry("NBF-1").declined], [[], undefined], "A11-174: a start dialog is answered Yes, and is not read as a safety prompt: no esc, no message");

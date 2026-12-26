@@ -1,15 +1,17 @@
 // @ts-check
-import type { Address, Exposure } from "../contracts/exposure.ts";
-import { type Conditional, type ConformanceResult, expect, hasFunctions, isString, runChecks } from "./suite.ts";
+import type { Address, Exposure } from "../contracts/exposure.types.ts";
+import { expect, hasFunctions, isString, runChecks } from "./suite.ts";
+import type { ConformanceResult, Run, DeferredCall } from "./suite.types.ts";
+import type { Conditional } from "./suite.types.ts";
+import type { ExposureOptions } from "./exposure.types.ts";
+import type { Subject } from "./exposure.types.ts";
 
-export type ExposureOptions = Readonly<{ sandboxed?: boolean }>;
-type Subject = Readonly<{ exposure: Exposure; options: ExposureOptions }>;
 
 const OPERATIONS = ["machineName", "hosts", "origins", "terminal", "serve", "unserve", "portState", "ports", "readiness", "claim", "served"] as const;
 const PORT = 9443;
 const LOCAL = 4748;
 const HOOK = "/hook";
-const isPort = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 65535;
+const isPort = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= 65535;
 
 /**
  * The address of the board under the name the exposure gave, or null for a loopback-only exposure.
@@ -21,7 +23,7 @@ async function addressOf(exposure: Exposure): Promise<Address | null> {
   return name === null ? null : { name, port: PORT };
 }
 
-const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
+const ALWAYS: Readonly<Record<string, Run<Subject>>> = {
   "machineName is the same name each time it is asked": async ({ exposure }) => {
     expect((await exposure.machineName()) === (await exposure.machineName()), "machineName() must answer the same name each time: it is read once and cached");
   },
@@ -132,7 +134,7 @@ export function runExposureConformance(exposure: Exposure, options: ExposureOpti
 }
 
 /** Runs `check`, then takes the caller's entry off `exposure`, whether or not the check passed. */
-function checkThenUnserve(exposure: Exposure, check: () => void): void {
+function checkThenUnserve(exposure: Exposure, check: DeferredCall): void {
   try {
     check();
   } finally {
@@ -160,5 +162,5 @@ function expectFunnelPathRoundTrip(exposure: Exposure): void {
 /** A port `exposure` serves for the board is the board's to claim, and is listed under the machine's `name`. */
 function expectListed(exposure: Exposure, name: string): void {
   expect(exposure.claim(PORT, LOCAL, "ui") === null, "claim() must be null for a port the board's own proxy holds");
-  expect(exposure.served().some((entry) => entry === `${name}:${PORT}`), "served() must list the host:port entry just served");
+  expect(exposure.served().includes(`${name}:${PORT}`), "served() must list the host:port entry just served");
 }

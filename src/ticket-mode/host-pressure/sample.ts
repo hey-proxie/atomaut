@@ -11,48 +11,36 @@ import { availableParallelism, freemem, loadavg } from "node:os";
 import { join } from "node:path";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { groupBy } from "../../lib/group-by.ts";
-import { type HostMemory, liveMemorySeams, type MemorySeams, parseMeminfo, RUN_SCOPE } from "../host-memory/reading.ts";
-import { parsePsi, type Psi } from "./psi.ts";
+import { liveMemorySeams, parseMeminfo, RUN_SCOPE } from "../host-memory/reading.ts";
+import type { MemorySeams } from "../host-memory/reading.types.ts";
+import { parsePsi } from "./psi.ts";
+import type { Psi } from "./psi.types.ts";
+import type { Resource, ScopeSample, ServiceSample, HostSample, Sample, SampleSeams } from "./sample.types.ts";
+import type { ServiceWalk, UnitUsage } from "./sample.types.ts";
 
 /** How often the board looks at the host. PSI's `avg10` moves on this scale. */
 export const SAMPLE_MS = 5_000;
 
-export type Resource = "memory" | "cpu" | "io";
 
-/** One scope of the runs' slice: its own name, the run's unit it counts to, what it holds now (as a service's, the page cache and reclaimable slab left out, HEY-290), the CPU time it has used (null when it cannot be read), and what of it is swapped out (0 when the kernel does not say, HEY-246). */
-export type ScopeSample = Readonly<{ scope: string; unit: string; bytes: number; cpuUsec: number | null; swapBytes: number }>;
 
-/** A service outside the runs' slice: its unit's name, what it holds now (the page cache and reclaimable slab the kernel counts as available left out), and the most it has lately used, which is what it uses now until a watch over the looks raises it (`services.ts`). */
-export type ServiceSample = Readonly<{ service: string; bytes: number; recentBytes: number }>;
 
-/** The host at `at`, when it can be read. */
-export type HostSample = HostMemory & Readonly<{ at: number; psi: Readonly<Record<Resource, Psi>>; load: number; cores: number; scopes: readonly ScopeSample[]; services: readonly ServiceSample[] }>;
 
-/** A host that cannot be read: why, with what a local estimate is made of. */
-export type UnreadSample = Readonly<{ at: number; unavailable: string; cores: number; freeBytes: number }>;
 
-export type Sample = HostSample | UnreadSample;
 
-/** What a sample reads through. The memory seams are `reading.ts`'s, so a test names a fake directory for the slice. */
-export type SampleSeams = MemorySeams & Readonly<{
-  pressure: (resource: Resource) => Promise<string>;
-  load: () => number;
-  cores: () => number;
-  freeBytes: () => number;
-  now: () => number;
-}>;
 
-/** This machine's reads, with the files `env` names in their place. */
-export function liveSampleSeams(env: NodeJS.ProcessEnv = process.env): SampleSeams {
-  const pressure = (resource: Resource): Promise<string> => readFile(`/proc/pressure/${resource}`, "utf8");
-  return { ...liveMemorySeams(env), pressure, load: () => loadavg()[0]!, cores: availableParallelism, freeBytes: freemem, now: Date.now };
+/** The pressure file of `resource` on this machine. */
+const readPressure = (resource: Resource): Promise<string> => readFile(`/proc/pressure/${resource}`, "utf8");
+
+/** This machine's reads, with the files `environment` names in their place. */
+export function liveSampleSeams(environment: NodeJS.ProcessEnv = process.env): SampleSeams {
+  return { ...liveMemorySeams(environment), pressure: readPressure, load: () => loadavg()[0]!, cores: availableParallelism, freeBytes: freemem, now: Date.now };
 }
 
 /** The host as `seams` read it now. Never rejects. */
 export async function takeSample(seams: SampleSeams): Promise<Sample> {
   const read = await attemptAsync(() => hostOf(seams));
   if (read.ok) return read.value;
-  return { at: seams.now(), unavailable: messageOf(read.error).split("\n")[0]!, cores: seams.cores(), freeBytes: seams.freeBytes() };
+  return { at: seams.now(), unavailable: messageOf(read.error).split("\n", 1)[0]!, cores: seams.cores(), freeBytes: seams.freeBytes() };
 }
 
 /** The host's figures as `seams` read them. THROWS, naming what, when the pressure or memory figures cannot be read. */
@@ -72,18 +60,20 @@ async function psiOf(seams: SampleSeams, resource: Resource): Promise<Psi> {
 
 /** Every scope of the runs' slice as `seams` read it now; none when the slice has no directory or cannot be listed. */
 async function scopesOf(seams: MemorySeams): Promise<ScopeSample[]> {
-  const dir = await seams.sliceDir().catch(() => null);
-  if (dir === null) return [];
-  const names = await seams.list(dir).catch(() => []);
-  const scopes = await Promise.all(names.map((name) => scopeOf(seams, dir, name)));
+  const attemptedDirectory = await attemptAsync(() => seams.sliceDir());
+  const directory = attemptedDirectory.ok ? attemptedDirectory.value : null;
+  if (directory === null) return [];
+  const attemptedNames = await attemptAsync(() => seams.list(directory));
+  const names = attemptedNames.ok ? attemptedNames.value : [];
+  const scopes = await Promise.all(names.map((name) => scopeOf(seams, directory, name)));
   return scopes.filter((scope) => scope !== null);
 }
 
-/** The scope `name` of the slice at `dir`, read through `seams`, or null for an entry that is no run's scope or whose memory cannot be read, as when it ended before it was: its charge alone would count its page cache (HEY-290). */
-async function scopeOf(seams: MemorySeams, dir: string, name: string): Promise<ScopeSample | null> {
+/** The scope `name` of the slice at `directory`, read through `seams`, or null for an entry that is no run's scope or whose memory cannot be read, as when it ended before it was: its charge alone would count its page cache (HEY-290). */
+async function scopeOf(seams: MemorySeams, directory: string, name: string): Promise<ScopeSample | null> {
   const unit = RUN_SCOPE.exec(name)?.[1];
   if (unit === undefined) return null;
-  const read = (file: string): Promise<string> => seams.read(join(dir, name, file)).catch(() => "");
+  const read = (file: string): Promise<string> => textOf(seams, join(directory, name, file));
   const [current, stat, cpu, swap] = await Promise.all([read("memory.current"), read("memory.stat"), read("cpu.stat"), read("memory.swap.current")]);
   const charged = wholeNumber(current);
   if (charged === null || stat === "") return null;
@@ -91,21 +81,29 @@ async function scopeOf(seams: MemorySeams, dir: string, name: string): Promise<S
   return { scope: name, unit, bytes, cpuUsec: usageOf(cpu), swapBytes: wholeNumber(swap) ?? 0 };
 }
 
+/** The text of `path` read through `seams`, or an empty text when it cannot be read. */
+async function textOf(seams: MemorySeams, path: string): Promise<string> {
+  const attempted = await attemptAsync(() => seams.read(path));
+  return attempted.ok ? attempted.value : "";
+}
+
 /** How far under the user manager a service is looked for: `app.slice` and a slice or two below it. */
 const SERVICE_DEPTH = 4;
 
 /** Every service of the user manager outside the runs' slice, as `seams` read it now; none when the slice has no directory, or none under a user manager. */
 async function servicesOf(seams: MemorySeams): Promise<ServiceSample[]> {
-  const slice = await seams.sliceDir().catch(() => null);
+  const attemptedSlice = await attemptAsync(() => seams.sliceDir());
+  const slice = attemptedSlice.ok ? attemptedSlice.value : null;
   const manager = /^.*\/user@\d+\.service(?=\/)/.exec(slice ?? "")?.[0];
   return slice === null || manager === undefined ? [] : servicesUnder({ seams, runs: slice }, manager, SERVICE_DEPTH);
 }
 
-/** The services in the slice at `dir` and the slices in it, down to `depth`, as `walk` reads them, leaving out its `runs` slice. */
-async function servicesUnder(walk: Readonly<{ seams: MemorySeams; runs: string }>, dir: string, depth: number): Promise<ServiceSample[]> {
-  const names = await walk.seams.list(dir).catch(() => []);
+/** The services in the slice at `directory` and the slices in it, down to `depth`, as `walk` reads them, leaving out its `runs` slice. */
+async function servicesUnder(walk: Readonly<ServiceWalk>, directory: string, depth: number): Promise<ServiceSample[]> {
+  const attemptedNames = await attemptAsync(() => walk.seams.list(directory));
+  const names = attemptedNames.ok ? attemptedNames.value : [];
   const found = await Promise.all(names.map(async (name) => {
-    const path = join(dir, name);
+    const path = join(directory, name);
     if (name.endsWith(".service")) return serviceAt(walk.seams, path, name);
     return name.endsWith(".slice") && path !== walk.runs && depth > 0 ? servicesUnder(walk, path, depth - 1) : [];
   }));
@@ -114,7 +112,10 @@ async function servicesUnder(walk: Readonly<{ seams: MemorySeams; runs: string }
 
 /** The service `name` whose cgroup is at `path`, read through `seams`, as a list of one, or none when it ended before it was read. */
 async function serviceAt(seams: MemorySeams, path: string, name: string): Promise<ServiceSample[]> {
-  const read = (file: string): Promise<string> => seams.read(join(path, file)).catch(() => "");
+  const read = async (file: string): Promise<string> => {
+    const attempted = await attemptAsync(() => seams.read(join(path, file)));
+    return attempted.ok ? attempted.value : "";
+  };
   const [current, stat] = await Promise.all([read("memory.current"), read("memory.stat")]);
   const charged = wholeNumber(current);
   if (charged === null) return [];
@@ -130,12 +131,12 @@ const heldBytes = (charged: number, stat: string): number => Math.max(0, charged
  * the cache of every file it read, which it does not hold, and which would be taken for a spike it is about to repeat. tmpfs pages (`shmem`) are in neither figure, so they stay counted. PURE.
  */
 const reclaimableOf = (text: string): number =>
-  ["active_file", "inactive_file", "slab_reclaimable"].reduce((sum, name) => sum + Number(new RegExp(`^${name} (\\d+)$`, "m").exec(text)?.[1] ?? 0), 0);
+  ["active_file", "inactive_file", "slab_reclaimable"].reduce((sum, name) => sum + Number(new RegExp(String.raw`^${name} (\d+)$`, "m").exec(text)?.[1] ?? 0), 0);
 
 /** What each run of `scopes` uses, over its own scope and its heavy commands', swapped pages counted since a host that has swapped its runs out reads small by `memory.current` alone (HEY-246), the largest first. PURE. */
-export function runUsage(scopes: readonly ScopeSample[]): Readonly<{ unit: string; bytes: number }>[] {
+export function runUsage(scopes: readonly ScopeSample[]): Readonly<UnitUsage>[] {
   const runs = [...groupBy(scopes, (scope) => scope.unit)].map(([unit, all]) => ({ unit, bytes: all.reduce((sum, scope) => sum + scope.bytes + scope.swapBytes, 0) }));
-  return runs.sort((a, b) => b.bytes - a.bytes);
+  return runs.toSorted((a, b) => b.bytes - a.bytes);
 }
 
 /** `text` as a cgroup file writes one number, or null. PURE. */

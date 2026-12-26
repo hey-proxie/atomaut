@@ -1,6 +1,7 @@
-import type { Browser, BrowserContext, Locator, Page } from "playwright-core";
-import type { Size } from "../../../src/ticket-mode/ui-server/capture.ts";
-import { serveResponsive, type Options } from "./responsive-stand.ts";
+import type { Browser, Locator, Page } from "playwright-core";
+import type { Size } from "../../../src/ticket-mode/ui-server/capture.types.ts";
+import { serveResponsive } from "./responsive-stand.ts";
+import type { ControlsCheck, Maker, OpenOptions, Opened, PixelBox, Visit } from "./layout.types.ts";
 
 /** The canvas's frames: a phone, a tablet upright and a tablet on its side. */
 export const PHONE: Size = { width: 390, height: 844 };
@@ -18,14 +19,14 @@ export const FROZEN_AT = Date.UTC(2026, 10, 9, 9, 0, 0);
  * Runs `make` as if it were `FROZEN_AT`, so a stand's times are counted from the time the page is drawn at.
  * @param make the function to run
  */
-export const atFrozenTime = <T>(make: () => T): T => atTime(FROZEN_AT, make);
+export const atFrozenTime = <T>(make: Maker<T>): T => atTime(FROZEN_AT, make);
 
 /**
  * Runs `make` as if it were `at`: `Date.now` answers `at` until `make` returns, so for an async `make` only the part before its first `await` is at `at`.
  * @param at the time, in milliseconds, that `Date.now` answers
  * @param make the function to run
  */
-export function atTime<T>(at: number, make: () => T): T {
+export function atTime<T>(at: number, make: Maker<T>): T {
   const real = Date.now;
   try {
     Date.now = () => at;
@@ -34,11 +35,6 @@ export function atTime<T>(at: number, make: () => T): T {
     Date.now = real;
   }
 }
-
-export type Opened = Readonly<{ page: Page; context: BrowserContext }>;
-/** What to open: a path of the site at an address, in a frame of a size. */
-export type Visit = Readonly<{ origin: string; route: string; size: Size }>;
-type OpenOptions = Options & Readonly<{ touch?: boolean; ready?: (page: Page) => Promise<unknown> }>;
 
 /**
  * Opens `route` of the site at `origin` at `size` over the responsive stand, with the clock frozen, motion reduced and a touch screen at tablet and phone widths, once the page has drawn what it read. The Tickets list
@@ -60,7 +56,7 @@ export async function openAt(browser: Browser, { origin, route, size }: Visit, {
   await page.clock.setFixedTime(FROZEN_AT);
   await page.goto(`${origin}${route}`);
   await (ready?.(page) ?? page.getByRole("heading", { level: 1 }).waitFor());
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.evaluate(async () => { await document.fonts.ready; });
   return { page, context };
 }
 
@@ -74,7 +70,7 @@ export const fitOf = (page: Page) => page.evaluate(() => ({ scrollWidth: documen
  * A box the page draws, rounded to the pixel; fails when the element is not drawn.
  * @param locator the element to measure
  */
-export async function boxOf(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+export async function boxOf(locator: Locator): Promise<PixelBox> {
   const box = await locator.boundingBox();
   if (box === null) throw new Error(`${String(locator)} is not drawn`);
   return { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
@@ -84,7 +80,7 @@ export async function boxOf(locator: Locator): Promise<{ x: number; y: number; w
  * Whether any element `locator` matches is drawn: in the layout and not hidden. False, without waiting, when none is in the page.
  * @param locator the elements to look at
  */
-export const drawn = (locator: Locator): Promise<boolean> => locator.evaluateAll((elements) => elements.some((element) => element.checkVisibility() && element.getBoundingClientRect().width > 0));
+export const isDrawn = (locator: Locator): Promise<boolean> => locator.evaluateAll((elements) => elements.some((element) => element.checkVisibility() && element.getBoundingClientRect().width > 0));
 
 /** The controls a tap must reach: the tab bar's items, every button, select and input. */
 export const CONTROLS = ".tabs a, button, select, input";
@@ -97,7 +93,7 @@ export const CONTROLS = ".tabs a, button, select, input";
  * @param scope the selector of the part of the page to check, the whole body by default
  */
 export function hitProblems(page: Page, scope = "body"): Promise<string[]> {
-  const helpers = [nameOf, reaches, isTappable, missesOf].map(String).join("\n");
+  const helpers = [nameOf, canReach, isTappable, missesOf].map(String).join("\n");
   const given = JSON.stringify({ target: `${scope} :is(${CONTROLS})`, reach: REACH });
   return page.evaluate<string[]>(`(() => { ${helpers}\n return (${String(missedIn)})(${given}); })()`);
 }
@@ -108,7 +104,7 @@ export function hitProblems(page: Page, scope = "body"): Promise<string[]> {
  * @param given.target the selector of the controls
  * @param given.reach how far above and below a centre a tap must land
  */
-function missedIn({ target, reach }: { target: string; reach: number }): string[] {
+function missedIn({ target, reach }: ControlsCheck): string[] {
   const controls = [...document.querySelectorAll(target)].filter(isTappable);
   const problems = controls.flatMap((control) => missesOf(control, reach));
   window.scrollTo(0, 0);
@@ -133,7 +129,7 @@ function missesOf(control: Element, reach: number): string[] {
   const box = control.getBoundingClientRect();
   const [centerX, centerY] = [box.left + box.width / 2, box.top + box.height / 2];
   const [above, below] = [document.elementFromPoint(centerX, centerY - reach), document.elementFromPoint(centerX, centerY + reach)];
-  if (reaches(control, above) && reaches(control, below)) return [];
+  if (canReach(control, above) && canReach(control, below)) return [];
   return [`${nameOf(control)} (${Math.round(box.height)}px): above ${above === null ? "nothing" : nameOf(above)}, below ${below === null ? "nothing" : nameOf(below)}`];
 }
 
@@ -142,7 +138,7 @@ function missesOf(control: Element, reach: number): string[] {
  * @param control the control being tapped
  * @param hit what the tap landed on
  */
-function reaches(control: Element, hit: Element | null): boolean {
+function canReach(control: Element, hit: Element | null): boolean {
   if (hit === null) return false;
   if (hit === control || control.contains(hit)) return true;
   const label = hit.closest("label");

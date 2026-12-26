@@ -5,14 +5,16 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { holderClaimOf } from "../board-view/overlap-hold.ts";
-import type { PoolContext } from "./pool-context.ts";
+import type { PoolContext } from "./pool-context.types.ts";
 import { readCommittedFiles, takeWorktreesToRead } from "../pool-start/pool-overlap.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { recordCommittedFiles } from "../queue/queue-overlap-stack.ts";
 import { markRunning, markStarting, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { gitStandIn, type Repository } from "./git-stand-in.test.support.ts";
+import { gitStandIn } from "./git-stand-in.test.support.ts";
+import type { Repository } from "./git-stand-in.test.support.types.ts";
+import type { TemporaryBody } from "./pool-committed-files.types.ts";
 
 const REPO = "agent-org";
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
@@ -32,20 +34,20 @@ function setup(root: string) {
   queue = markRunning(markStarting(queue, "A11-444", { now: 2 }), "A11-444", { workspace: "w1", pane: "w1:p1" });
   queue = { ...queue, entries: queue.entries.map((entry) => ({ ...entry, projectRepo: REPO })) };
   let held = queue;
-  const ctx = {
+  const context = {
     store: { get: () => held, set: (next: typeof held) => { held = next; } },
     settings: { worktreeRoot: root, stateDir: join(root, "state"), clones: { [REPO]: join(root, "clone") }, planner: null },
     git: gitStandIn(), readMs: 10_000, now: () => 1_000_000, recordSaid: new Set<string>(),
   } as unknown as PoolContext;
-  return { ctx, entry: (key: string) => held.entries.find((each) => each.ticket.key === key)! };
+  return { ctx: context, entry: (key: string) => held.entries.find((each) => each.ticket.key === key)! };
 }
 
-const inTemp = (body: (root: string) => Promise<void>) => async () => {
+const inTemporary = (body: TemporaryBody) => async () => {
   const root = mkdtempSync(join(tmpdir(), "a11-452-"));
   try { await body(root); } finally { rmSync(root, { recursive: true, force: true }); }
 };
 
-test("A11-452: a worktree that cannot be read clears what it held, says so once, and the run holds its whole repository", inTemp(async (root) => {
+test("A11-452: a worktree that cannot be read clears what it held, says so once, and the run holds its whole repository", inTemporary(async (root) => {
   const { ctx, entry } = setup(root);
   await readCommittedFiles(ctx, [entry("A11-444")]);
   assert.equal(entry("A11-444").committedFiles, undefined, "no worktree folder");
@@ -55,7 +57,7 @@ test("A11-452: a worktree that cannot be read clears what it held, says so once,
   assert.equal(holderClaimOf(entry("A11-444") as never).repoWide, REPO);
 }));
 
-test("A11-452: no worktree is read when no run is queued in its repository, and a run with a pull request is not read", inTemp(async (root) => {
+test("A11-452: no worktree is read when no run is queued in its repository, and a run with a pull request is not read", inTemporary(async (root) => {
   const { ctx } = setup(root);
   const alone = { ...ctx, store: { get: () => ({ ...ctx.store.get(), entries: ctx.store.get().entries.filter((each) => each.ticket.key === "A11-444") }), set: () => {} } } as unknown as PoolContext;
   assert.deepEqual(takeWorktreesToRead(alone), []);
@@ -75,10 +77,10 @@ test("A11-452: a later read that finds no commit clears the files, and a list th
 
 const WORKTREE: Repository = { head: "a".repeat(40), branch: "a11-444", refs: { "origin/main": "b".repeat(40) } };
 
-test("A11-452: a worktree that does not know its default branch as origin/HEAD is diffed from origin/main", inTemp(async (root) => {
+test("A11-452: a worktree that does not know its default branch as origin/HEAD is diffed from origin/main", inTemporary(async (root) => {
   assert.deepEqual(await readWith(root, { ...WORKTREE, committed: ["src/a.ts"] }), [`${REPO}:src/a.ts`]);
 }));
 
-test("A11-533: a file renamed and not committed is held under its new path", inTemp(async (root) => {
+test("A11-533: a file renamed and not committed is held under its new path", inTemporary(async (root) => {
   assert.deepEqual(await readWith(root, { ...WORKTREE, status: ["R  src/new.ts\0src/old.ts"] }), [`${REPO}:src/new.ts`]);
 }));

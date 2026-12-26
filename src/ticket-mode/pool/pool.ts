@@ -15,9 +15,9 @@ import { ensureSession, talkTo } from "../pool-start/pool-start.ts";
 import { applyEdit, discardEdit, dismiss, holdStart, remove, respond, retryRun, stop, stopWriterRun } from "./pool-actions.ts";
 import { cloneMissing } from "../pool-prepare/pool-org-repos.ts";
 import { closesSettledWithin } from "./pool-close.ts";
-import { answer, type Answer } from "./pool-answer.ts";
+import { answer } from "./pool-answer.ts";
 import { readPaneTail } from "../pane-screen/pool-pane-read.ts";
-import { type PaneInput, typeIntoPane } from "../pane-screen/pool-pane-input.ts";
+import { typeIntoPane } from "../pane-screen/pool-pane-input.ts";
 import { close } from "../pool-settle/pool-settle.ts";
 import { followingOf } from "../followed-pulls/following.ts";
 import { lookAtFollowed } from "../followed-pulls/look.ts";
@@ -30,28 +30,36 @@ import { hostAlertsSettled } from "../run-environment/host-alerts.ts";
 import { claudeLoginSettled } from "../claude-account/claude-login-hold.ts";
 import { noteStopping, poolFigures } from "../pool-start/pool-figures.ts";
 import { startReadsSettled } from "../pool-start/pool-start-reads.ts";
-import { heldForFit, phaseOfRun, tellRun, waitsOnFleetJob } from "../host-pressure/pool-fit.ts";
-import { type CommandStoppedBody, noteCommandStopped } from "../host-pressure/pool-stopped.ts";
+import { heldForFit, phaseOfRun, tellRun, isWaitingOnFleetJob } from "../host-pressure/pool-fit.ts";
+import { noteCommandStopped } from "../host-pressure/pool-stopped.ts";
+import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
 import { tellStalledCommand } from "../stalled-commands/pool-tell.ts";
-import type { StalledNotice } from "../stalled-commands/watch.ts";
-import { readAskHeads } from "../merge-holds/sweep.ts";
 import { claimWarningOf, pullReviewsOf, releaseReviewers, reviewNewHeads, startGreenReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { recoverStalledReviewers } from "../reviewer-stall/sweep.ts";
 import { hintedReadsOf } from "../change-hints/pool-reads.ts";
-import { newPoolContext, type PoolContext, type PoolDeps, type QueueStore } from "./pool-context.ts";
+import { newPoolContext } from "./pool-context.ts";
 import { log, messageOf } from "./pool-state.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-
+import type { Answer } from "./pool-answer.types.ts";
+import type { PaneInput } from "../pane-screen/pool-pane-input.types.ts";
+import type { PoolDependencies } from "./pool-seams.types.ts";
+import type { PoolContext, QueueStore } from "./pool-context.types.ts";
+import type { PassDone, ReviewHow } from "./pool.types.ts";
+import type { StalledNotice } from "../stalled-commands/watch.types.ts";
+import { readAskHeads } from "../merge-holds/sweep.ts";
 export { MAX_REPOST_ATTEMPTS } from "../pool-reviewers/pool-reviewers.ts";
-export { AnswerNotDelivered, type Answered } from "./pool-answer.ts";
-export { herdrName, herdrServerCommand, type Herdr, type HerdrAsync } from "./pool-herdr.ts";
-export { batchDir, batchFolder, publishDir, publishFolder, worktreesIn } from "./pool-paths.ts";
+export { AnswerNotDelivered } from "./pool-answer.ts";
+export { herdrName, herdrServerCommand } from "./pool-herdr.ts";
+export { batchFolder, publishFolder, worktreesIn, batchDirectory, publishDirectory } from "./pool-paths.ts";
 export { isStartDialog } from "../pool-start/pool-start.ts";
 export { findFolderSession, findTranscript } from "./pool-transcripts.ts";
 export { conflictLines, doneComment, feedbackSince, parseOutcome, publishResult } from "../pool-settle/pool-outcome.ts";
 export { readEdit } from "../ticket-source/outcome.ts";
-export { startsReviewers, type PoolDeps, type QueueStore } from "./pool-context.ts";
-export { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
+export { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
+export type { Answered } from "./pool-answer.types.ts";
+export type { HerdrAsync, Herdr } from "./pool-herdr.types.ts";
+export type { QueueStore } from "./pool-context.types.ts";
+
 
 /**
  * The worker pool: starts queued tickets while there is room, watches each worker in herdr, and records how each run ended.
@@ -64,152 +72,163 @@ export { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
  * The `wake.run` hook is deferred one turn: the work that asks has its own bookkeeping to finish first.
  * `readPane` reads the run's terminal only.
  * @param store the queue the pool reads and writes
- * @param deps the host's seams: herdr, the code host, the source and the hook
+ * @param dependencies the host's seams: herdr, the code host, the source and the hook
  */
-export function createPool(store: QueueStore, deps: PoolDeps) {
-  const ctx = newBoard(store, deps);
+export function createPool(store: QueueStore, dependencies: PoolDependencies) {
+  const context = newBoard(store, dependencies);
   return {
-    ...runStopActions(ctx),
-    ...runPaneActions(ctx),
-    ...reviewActions(ctx),
-    ...watchActions(ctx),
-    ...trackerActions(ctx),
-    ...hostSignals(ctx),
-    ...runStatusReads(ctx),
+    ...runStopActions(context),
+    ...runPaneActions(context),
+    ...reviewActions(context),
+    ...watchActions(context),
+    ...trackerActions(context),
+    ...hostSignals(context),
+    ...runStatusReads(context),
   };
 }
 
-function newBoard(store: QueueStore, deps: PoolDeps): PoolContext {
-  const ctx = newPoolContext(store, deps);
-  ctx.wake.run = () => queueMicrotask(() => wakePass(ctx));
-  ctx.looks.fit({ pass: ctx.tickState, look: () => quickWatch(ctx), runPass: () => wakePass(ctx), log });
-  return ctx;
+function newBoard(store: QueueStore, dependencies: PoolDependencies): PoolContext {
+  const context = newPoolContext(store, dependencies);
+  context.wake.run = () => queueMicrotask(() => wakePass(context));
+  context.looks.fit({ pass: context.tickState, look: () => quickWatch(context), runPass: () => wakePass(context), log });
+  return context;
 }
 
-function runStopActions(ctx: PoolContext) {
+function runStopActions(context: PoolContext) {
   return {
-    stop: (key: string) => stop(ctx, key),
-    close: (key: string) => close(ctx, key),
-    dismiss: (key: string) => dismiss(ctx, key),
-    talk: (key: string) => talkTo(ctx, key),
-    respond: (key: string) => respond(ctx, key),
-    retry: (key: string) => retryRun(ctx, key),
-    remove: (key: string) => remove(ctx, key),
-    holdStart: (key: string) => holdStart(ctx, key),
+    stop: (key: string) => stop(context, key),
+    close: (key: string) => close(context, key),
+    dismiss: (key: string) => dismiss(context, key),
+    talk: (key: string) => talkTo(context, key),
+    respond: (key: string) => respond(context, key),
+    retry: (key: string) => retryRun(context, key),
+    remove: (key: string) => remove(context, key),
+    holdStart: (key: string) => holdStart(context, key),
   };
 }
 
-function runPaneActions(ctx: PoolContext) {
+function runPaneActions(context: PoolContext) {
   return {
-    answer: (key: string, given: Answer) => answer(ctx, key, given),
-    readPane: (key: string, lines: number) => readPaneTail(ctx, key, lines),
-    typeIntoPane: (key: string, input: PaneInput) => typeIntoPane(ctx, key, input),
-    applyEdit: (key: string) => applyEdit(ctx, key),
-    discardEdit: (key: string) => discardEdit(ctx, key),
-    stopWriterRun: (id: string) => stopWriterRun(ctx, id),
+    answer: (key: string, given: Answer) => answer(context, key, given),
+    readPane: (key: string, lines: number) => readPaneTail(context, key, lines),
+    typeIntoPane: (key: string, input: PaneInput) => typeIntoPane(context, key, input),
+    applyEdit: (key: string) => applyEdit(context, key),
+    discardEdit: (key: string) => discardEdit(context, key),
+    stopWriterRun: (id: string) => stopWriterRun(context, id),
   };
 }
 
-function reviewActions(ctx: PoolContext) {
+function reviewActions(context: PoolContext) {
   return {
-    review: (url: string, how: Readonly<{ restart: boolean }>) => reviewByHand(ctx, url, how),
-    following: followingOf(ctx),
-    releaseReviewers: () => releaseReviewers(ctx),
-    reviewNewHeads: () => reviewNewHeads(ctx),
-    startGreenReviewers: () => startGreenThenFollowed(ctx),
-    pullReviews: () => pullReviewsOf(ctx),
-    claimWarning: () => claimWarningOf(ctx),
-    reviewerState: () => ctx.reviewerState,
+    review: (url: string, how: ReviewHow) => reviewByHand(context, url, how),
+    following: followingOf(context),
+    releaseReviewers: () => releaseReviewers(context),
+    reviewNewHeads: () => reviewNewHeads(context),
+    startGreenReviewers: () => startGreenThenFollowed(context),
+    pullReviews: () => pullReviewsOf(context),
+    claimWarning: () => claimWarningOf(context),
+    reviewerState: () => context.reviewerState,
   };
 }
 
-function watchActions(ctx: PoolContext) {
+function watchActions(context: PoolContext) {
   return {
-    tick: () => tick(ctx),
-    watchFeedback: () => restackThenWatch(ctx),
-    keptWatchDone: () => ctx.keptSweep.settled(),
-    reconcile: () => reconcile(ctx),
-    keepRunsCapped: () => keepRunsCapped(ctx),
-    recoverStalledReviewers: () => recoverStalledReviewers(ctx),
+    tick: () => tick(context),
+    watchFeedback: () => restackThenWatch(context),
+    keptWatchDone: () => context.keptSweep.settled(),
+    reconcile: () => reconcile(context),
+    keepRunsCapped: () => keepRunsCapped(context),
+    recoverStalledReviewers: () => recoverStalledReviewers(context),
   };
 }
 
-function trackerActions(ctx: PoolContext) {
+function trackerActions(context: PoolContext) {
   return {
-    refreshTracker: () => refreshTracker(ctx),
-    retargetStacked: () => retargetStacked(ctx),
-    rebaseStacked: () => rebaseStacked(ctx),
-    cloneMissing: () => cloneMissing(ctx),
-    hintedReads: () => hintedReadsOf(ctx),
+    refreshTracker: () => refreshTracker(context),
+    retargetStacked: () => retargetStacked(context),
+    rebaseStacked: () => rebaseStacked(context),
+    cloneMissing: () => cloneMissing(context),
+    hintedReads: () => hintedReadsOf(context),
   };
 }
 
-function hostSignals(ctx: PoolContext) {
+function hostSignals(context: PoolContext) {
   return {
-    ensureSession: () => ensureSessionAndListen(ctx),
-    hostAlerts: () => ctx.hostAlerts.alerts,
-    hostAlertsSettled: () => hostAlertsSettled(ctx),
-    claudeLoginSettled: () => claudeLoginSettled(ctx),
-    startReadsSettled: () => startReadsSettled(ctx),
-    held: () => ctx.gate.held(),
-    holdsForPressure: () => ctx.deps.hostView?.().state?.state === "pressure",
-    heldForFit: () => heldForFit(ctx),
+    ensureSession: () => ensureSessionAndListen(context),
+    hostAlerts: () => context.hostAlerts.alerts,
+    hostAlertsSettled: () => hostAlertsSettled(context),
+    claudeLoginSettled: () => claudeLoginSettled(context),
+    startReadsSettled: () => startReadsSettled(context),
+    held: () => context.gate.held(),
+    holdsForPressure: () => context.deps.hostView?.().state?.state === "pressure",
+    heldForFit: () => heldForFit(context),
   };
 }
 
-function runStatusReads(ctx: PoolContext) {
+function runStatusReads(context: PoolContext) {
   return {
-    reviewerRunKeys: () => ctx.fit.reviewerKeys,
-    phaseOfRun: (unit: string) => phaseOfRun(ctx, unit),
-    waitsOnFleetJob: (unit: string) => waitsOnFleetJob(ctx, unit),
-    ...runTells(ctx),
-    figures: () => poolFigures(ctx),
-    endStarts: () => stopStartWatch(ctx),
-    settleCloses: (limitMs: number) => closesSettledWithin(ctx, limitMs),
+    reviewerRunKeys: () => context.fit.reviewerKeys,
+    phaseOfRun: (unit: string) => phaseOfRun(context, unit),
+    waitsOnFleetJob: (unit: string) => isWaitingOnFleetJob(context, unit),
+    ...runTells(context),
+    figures: () => poolFigures(context),
+    endStarts: () => stopStartWatch(context),
+    settleCloses: (limitMs: number) => closesSettledWithin(context, limitMs),
   };
 }
 
-function runTells(ctx: PoolContext) {
+function runTells(context: PoolContext) {
   return {
-    tellRun: (unit: string, text: string) => tellRun(ctx, unit, text),
-    tellStalledCommand: (unit: string, notice: StalledNotice) => tellStalledCommand(ctx, unit, notice),
-    noteCommandStopped: (unit: string, body: CommandStoppedBody) => noteCommandStopped(ctx, unit, body),
+    tellRun: (unit: string, text: string) => tellRun(context, unit, text),
+    tellStalledCommand: (unit: string, notice: StalledNotice) => tellStalledCommand(context, unit, notice),
+    noteCommandStopped: (unit: string, body: CommandStoppedBody) => noteCommandStopped(context, unit, body),
   };
 }
 
 /**
  * The board's look for green heads, then its read of the pull requests an ask holds, and its look at the pull requests a person handed it, which reads what the first has just read. The second is made when the first throws too.
- * @param ctx the board
+ * @param context the board
  */
-async function startGreenThenFollowed(ctx: PoolContext): Promise<void> {
+async function startGreenThenFollowed(context: PoolContext): Promise<void> {
   try {
-    await startGreenReviewers(ctx);
-    await readAskHeads(ctx);
+    await startGreenReviewers(context);
+    await readAskHeads(context);
   } finally {
-    await lookAtFollowed(ctx);
+    await lookAtFollowed(context);
   }
 }
 
-function stopStartWatch(ctx: PoolContext): void {
-  ctx.looks.stop();
-  noteStopping(ctx);
+function stopStartWatch(context: PoolContext): void {
+  context.looks.stop();
+  noteStopping(context);
 }
 
-/** The session's server answers ({@link ensureSession}), and from then its events are heard (HEY-281). `ctx` is the pool. */
-async function ensureSessionAndListen(ctx: PoolContext): Promise<void> {
-  await ensureSession(ctx);
-  ctx.looks.listen(() => ctx.wake.run());
+/** The session's server answers ({@link ensureSession}), and from then its events are heard (HEY-281). `context` is the pool. */
+async function ensureSessionAndListen(context: PoolContext): Promise<void> {
+  await ensureSession(context);
+  context.looks.listen(() => context.wake.run());
 }
 
 /**
  * A pass asked for now, beside the caller: the run that just became queued is decided on at once. It is held with the reads, so {@link startReadsSettled} waits for it too. A pass that is under way is asked to run once
  * more after it, as any tick asked for during one is. Never rejects.
- * @param ctx the board
+ * @param context the board
  */
-function wakePass(ctx: PoolContext): void {
-  const { pending } = ctx.startReads;
-  const pass: Promise<void> = tick(ctx).catch((err) => log(`the pass after a run was queued failed: ${messageOf(err).split("\n")[0]}`)).finally(() => { pending.delete(pass); });
+function wakePass(context: PoolContext): void {
+  const { pending } = context.startReads;
+  const pass: Promise<void> = endedPass(context, () => pending.delete(pass));
   pending.add(pass);
+}
+
+/**
+ * One pass asked for after a run was queued: a failure is logged, and `done` runs when it ends.
+ * @param context the board
+ * @param done what runs once the pass has ended
+ */
+async function endedPass(context: PoolContext, done: PassDone): Promise<void> {
+  const attempt = await attemptAsync(() => tick(context));
+  if (!attempt.ok) log(`the pass after a run was queued failed: ${messageOf(attempt.error).split("\n", 1)[0]}`);
+  done();
 }
 
 /**
@@ -219,13 +238,21 @@ function wakePass(ctx: PoolContext): void {
  * which takes the run out of `finished`, and the watch leaves it alone. The restack is idempotent per merged member (its pull requests are read again, and nothing is restacked or asked twice), so it still runs on its own timer too. A restack that throws is said, and the watch runs.
  * A conflict is a state, not an event, so a pull request that conflicts is feedback on every watch until a round clears it.
  * A run is not ready because its round ended: it is ready once its pull requests are approved at their head and green there.
- * @param ctx the board
+ * @param context the board
  */
-async function restackThenWatch(ctx: PoolContext): Promise<void> {
-  const restacked = await attemptAsync(() => retargetStacked(ctx));
-  if (!restacked.ok) log(`the stacked pull requests could not be restacked before the feedback watch: ${(restacked.error instanceof Error ? restacked.error.message : String(restacked.error)).split("\n")[0]}`);
-  await watchFeedback(ctx);
-  ctx.keptSweep.track(watchKeptPulls(ctx).then((queued) => { if (queued) void tick(ctx); }));
+async function restackThenWatch(context: PoolContext): Promise<void> {
+  const restacked = await attemptAsync(() => retargetStacked(context));
+  if (!restacked.ok) log(`the stacked pull requests could not be restacked before the feedback watch: ${(Error.isError(restacked.error) ? restacked.error.message : String(restacked.error)).split("\n", 1)[0]}`);
+  await watchFeedback(context);
+  context.keptSweep.track(tickIfKeptQueued(context));
+}
+
+/**
+ * Asks for a pass when the kept pull requests' watch queued a round.
+ * @param context the board
+ */
+async function tickIfKeptQueued(context: PoolContext): Promise<void> {
+  if (await watchKeptPulls(context)) void tick(context);
 }
 
 export type Pool = ReturnType<typeof createPool>;

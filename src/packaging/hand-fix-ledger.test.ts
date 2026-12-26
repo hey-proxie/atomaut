@@ -20,6 +20,7 @@ import { main as prOpen, EXIT_NOTHING_SENT } from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
+import type { ChangeInput } from "./hand-fix-ledger.types.ts";
 
 afterEach(() => forgetActivation());
 import { ORG_LOGINS as READERS_ORG_LOGINS, ORG_ACCOUNT_LOGINS, ORG_APP_SLUGS } from "../messaging/sources/readers.ts";
@@ -33,12 +34,9 @@ const EM = "—";
  * @param body the acceptance text the added file holds
  */
 const withAcceptanceFile = (body: string) => ({
-  git: (args: string[]) => (args[0] === "diff" ? ".acceptance/agent~example-1.md" : "x"), readFile: () => body,
+  git: (commandArguments: string[]) => (commandArguments[0] === "diff" ? ".acceptance/agent~example-1.md" : "x"), readFile: () => body,
 });
 const NOW = new Date("2026-10-01T22:00:00Z");
-
-interface ChangeInput { key?: string; number?: number | null; author?: string | null; actors?: (string | null)[];
-  body?: string | null; at?: string; title?: string }
 
 /**
  * A Change as `gatherChanges` builds it: the PR's author is the first actor, then one actor per carried commit.
@@ -49,11 +47,10 @@ interface ChangeInput { key?: string; number?: number | null; author?: string | 
  * @param fields.body the pull request body
  * @param fields.at when the change landed
  * @param fields.title the pull request's title
- * @param fields.key the change's key, `pr:<number>` by default
  */
 const change = ({ number = 1, author = "a11ign-ai-workers", actors = [], body = "", at = "2026-09-30T00:00:00Z",
-  title = "t", key }: ChangeInput = {}) => ({
-  key: key ?? `pr:${number}`, number, title, at, author, actors: [author, ...actors], body,
+  title = "t" }: ChangeInput = {}) => ({
+  key: `pr:${number}`, number, title, at, author, actors: [author, ...actors], body,
 });
 
 const BASELINE = [
@@ -70,7 +67,7 @@ const baselineChanges = () => BASELINE.map((p) => change({ number: p.n, author: 
 
 test("#2939 POSITIVE CONTROL: the baseline's PRs the chairman's account authored are counted, and the workers' are not", () => {
   const ledger = buildLedger(baselineChanges());
-  assert.deepEqual(ledger.entries.map((e) => e.number).sort(), [2290, 2311, 2315, 2321],
+  assert.deepEqual(ledger.entries.map((entry) => entry.number).toSorted((a, b) => Number(a) - Number(b)), [2290, 2311, 2315, 2321],
     "exactly the four DanBeckDev-authored PRs");
   assert.equal(ledger.count, 4, "the control is non-empty, so the emptiness assertions below mean something");
   assert.equal(ledger.humanAuthored, 4);
@@ -200,15 +197,15 @@ function assertMalformedHandFixLine(line: string) {
 function assertPrOpenRefusesMalformedHandFix(mode: string) {
   const sent: string[][] = [];
   const out: string[] = [];
-  const err: string[] = [];
+  const error: string[] = [];
   let acceptance = 0;
   const body = "## Acceptance\n\nnode -e \"process.exit(0)\"\n\nCloses #2939\nHand-fix: the gate did not file it - hyphen\n";
-  const code = prOpen([mode, ...(mode === "create" ? ["--draft"] : ["7"]), "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], {
+  const code = prOpen([mode, mode === "create" ? "--draft" : "7", "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], {
     run: (a: string[]) => { sent.push(a); }, git: () => "x", prHead: () => ({ ref: "x", oid: "x" }),
     runAcceptance: () => { acceptance += 1; return 0; }, owner: () => "ceo",
-    out: (line: string) => { out.push(line); }, err: (line: string) => { err.push(line); },
+    out: (line: string) => { out.push(line); }, err: (line: string) => { error.push(line); },
   });
-  const said = err.join("");
+  const said = error.join("");
   assert.equal(code, EXIT_NOTHING_SENT, mode);
   assert.deepEqual(sent, [], `${mode}: nothing was sent`);
   assert.equal(acceptance, 0, `${mode}: refused before the Acceptance ran`);
@@ -238,7 +235,7 @@ test("#2939 a decision, a credential or a publish is not a hand fix: the line ex
   const ledger = buildLedger([change({ number: 60, author: "DanBeckDev", actors: ["DanBeckDev"], body }),
     change({ number: 61, author: "DanBeckDev", actors: ["DanBeckDev"] })]);
   assert.equal(ledger.count, 1, "the unmarked human PR still counts");
-  assert.deepEqual(ledger.excluded.map((e) => [e.key, e.kind]), [["pr:60", "publish"]]);
+  assert.deepEqual(ledger.excluded.map((entry) => [entry.key, entry.kind]), [["pr:60", "publish"]]);
   assert.match(ledgerLine({ status: "read", count: 1, previous: 0, trend: "rising", why: null, days: 14, current: ledger }),
     /1 excluded as decision\/credential\/publish/);
   assert.deepEqual(declarationsIn(`Not-a-hand-fix: whim ${EM} because\n`).malformed.length, 1, "a kind outside the three is malformed");
@@ -291,13 +288,13 @@ test("#2939 the MERGER is never read: a merge commit by the chairman's account o
   const MERGE = "m".repeat(40);
   const OLD = "a".repeat(40);
   const BRANCH = "b".repeat(40);
-  const git = (args: string[]) => {
-    if (args[0] === "rev-parse") return "h".repeat(40);
-    if (args[0] === "log" && args.includes("--first-parent")) {
+  const git = (commandArguments: string[]) => {
+    if (commandArguments[0] === "rev-parse") return "h".repeat(40);
+    if (commandArguments[0] === "log" && commandArguments.includes("--first-parent")) {
       return `${MERGE}\t${OLD} ${BRANCH}\t2026-09-30T10:00:00+00:00\tMerge pull request #77 from a11ign/agent/x\n`;
     }
-    if (args[0] === "log" && args[1] === `${OLD}..${BRANCH}`) return `${BRANCH}\n`;
-    throw new Error(`unexpected git ${args.join(" ")}`);
+    if (commandArguments[0] === "log" && commandArguments[1] === `${OLD}..${BRANCH}`) return `${BRANCH}\n`;
+    throw new Error(`unexpected git ${commandArguments.join(" ")}`);
   };
   const host = createFakeCodeHost();
   substituteCodeHost(host);

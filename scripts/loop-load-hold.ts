@@ -13,9 +13,9 @@ const { LOOP_LOAD_HOLD_START: start, LOOP_LOAD_HOLD_GATE: gate, LOOP_LOAD_HOLD_L
 /**
  * Whether this is the instance's board thread: the main thread of `ticket-mode/server.ts` (`bin.ts` starts it as a child), and the test asked to hold it. The programs the instance starts inherit this preload through NODE_OPTIONS, and would each hold themselves too. The board thread makes no synchronous call now, so the hold stands in for any synchronous spawn it could make.
  */
-const holdsThisThread = (): boolean => isMainThread && (process.argv[1] ?? "").endsWith("ticket-mode/server.ts") && [start, gate, log].every((variable) => variable !== undefined);
+const isHoldingThisThread = (): boolean => isMainThread && (process.argv[1] ?? "").endsWith("ticket-mode/server.ts") && [start, gate, log].every((variable) => variable !== undefined);
 
-if (holdsThisThread()) {
+if (isHoldingThisThread()) {
   const timer = setInterval(() => {
     if (!existsSync(start!)) return;
     clearInterval(timer);

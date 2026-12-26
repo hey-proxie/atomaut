@@ -4,6 +4,7 @@
 import { BUSY_SEAT_REFUSAL, CAPACITY_REFUSAL, CAPACITY_WAIT_LIMIT_MS, MERGE_QUEUE_WAIT_PHRASE } from "../session-endings.ts";
 import { START_BUDGET_DEFERRED } from "../pull-request-spawn-orders.ts";
 import { BUSY_SEAT_DEFERRAL_MS } from "../exit-and-limits.ts";
+import type { AgeReader, BusyRefusal, RefusalReport, SplitRefusals } from "./refusal-reading.types.ts";
 
 /**
  * HOW LONG A ROW MAY WAIT FOR A PULL REQUEST IN THE MERGE QUEUE BEFORE IT IS "NOWHERE TO GO" AFTER ALL: AN HOUR. One wait was measured, not a
@@ -42,7 +43,7 @@ export function startBudgetDeferrals(refused: readonly string[]): number {
  * @param ageOf each key's wait so far, in ms
  * @returns `summary` is null when nothing was a fault
  */
-export function refusalReport(refused: string[], ageOf: (keys: string[]) => Map<string, number>): { deferred: string[]; undelivered: string[]; summary: string | null; } {
+export function refusalReport(refused: string[], ageOf: AgeReader): RefusalReport {
   const { busy, faults } = splitRefusals(refused);
   const ages = ageOf(busy.map((b) => b.key));
   const overdue = busy.filter((b) => isOverdue(b, ages));
@@ -54,8 +55,6 @@ export function refusalReport(refused: string[], ageOf: (keys: string[]) => Map<
     summary: undelivered.length === 0 ? null : nowhereToGoSummary(undelivered.length),
   };
 }
-
-type BusyRefusal = { key: string; reason: string; line: string; limitMs: number; limitFor: string; };
 
 function isOverdue(b: BusyRefusal, ages: Map<string, number>): boolean {
   return (ages.get(b.key) ?? 0) > b.limitMs;
@@ -90,7 +89,7 @@ function nowhereToGoSummary(count: number): string {
  * A READY ROW WAITING FOR A FREE SEAT IS THE SAME KIND OF WAIT (#3266): every seat `working` or holding its one row, nobody idle to blame. It is
  * deferred under its own, shorter limit, which is why each entry carries `limitMs` and `limitFor` (the clause that names it when it is overdue).
  */
-export function splitRefusals(refused: string[]): { busy: { key: string; reason: string; line: string; limitMs: number; limitFor: string; }[]; faults: string[]; } {
+export function splitRefusals(refused: string[]): SplitRefusals {
   const busy: BusyRefusal[] = [];
   const faults: string[] = [];
   for (const line of refused) {

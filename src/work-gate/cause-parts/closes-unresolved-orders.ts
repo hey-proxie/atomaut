@@ -3,9 +3,10 @@
  */
 
 import { extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { isRepoWideResolutionFault, recentClosesSiblings } from "../../closes-mismatch-check.ts";
+import { isRepositoryWideResolutionFault, recentClosesSiblings } from "../../closes-mismatch-check.ts";
 import { subjectMention } from "../../review/review-attribution.ts";
 import { standingText } from "../vocabulary.ts";
+import type { ClosesUnresolvedOrder, ClosingIssueReference } from "./closes-unresolved-orders.types.ts";
 
 /**
  * ONE order, to `product-manager`, while GitHub resolves no closing reference for the open pull requests that declare one
@@ -19,16 +20,13 @@ import { standingText } from "../vocabulary.ts";
  * @param prs the open pull requests, or null when they were not read
  * @param now the current time in milliseconds, for how long the oldest has stood
  */
-export function closesUnresolvedOrders(prs: any[] | null, now: number = Date.now()): {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
+export function closesUnresolvedOrders(prs: any[] | null, now: number = Date.now()): ClosesUnresolvedOrder[] {
   const held = closesUnresolvedPrs(prs);
   return held.length === 0 ? [] : [closesUnresolvedOrder(held, now)];
 }
 
 function closesUnresolvedOrder(held: any[], now: number) {
-  const discriminator = held.map((pr) => Number(pr.number)).sort((a, b) => a - b).join("+");
+  const discriminator = held.map((pr) => Number(pr.number)).toSorted((a, b) => a - b).join("+");
   return {
     session: "product-manager",
     cause: "closes-unresolved-repo-wide",
@@ -57,7 +55,7 @@ function closesUnresolvedPrompt(held: any[], standing: string): string {
 
 /**
  * The open pull requests that declare a `Closes` number and that GitHub resolved NOTHING for -- but only while that is
- * REPO-WIDE, by `isRepoWideResolutionFault`'s own three-sibling rule (#2823). `[]` when the condition does not hold,
+ * REPO-WIDE, by `isRepositoryWideResolutionFault`'s own three-sibling rule (#2823). `[]` when the condition does not hold,
  * and a PR whose `closingIssuesReferences` was not read (a fixture, a refused field) is neither declared-and-unresolved
  * nor a sibling: an absent field is "not asked", never "resolved nothing".
  * @param prs the open pull requests, or null when they were not read
@@ -66,17 +64,18 @@ export function closesUnresolvedPrs(prs: any[] | null): any[] {
   const newestFirst = declaringCandidatesOf(prs);
   const asLookup = newestFirst.map(({ pr, resolved }) => ({ number: Number(pr.number), body: pr.body, resolved }));
   const held = newestFirst.filter(({ pr, declared, resolved }) =>
-    isRepoWideResolutionFault({ declared, resolved }, recentClosesSiblings(asLookup, Number(pr.number))));
-  return held.map(({ pr }) => pr).sort((a, b) => Number(a.number) - Number(b.number));
+    isRepositoryWideResolutionFault({ declared, resolved }, recentClosesSiblings(asLookup, Number(pr.number))));
+  return held.map(({ pr }) => pr).toSorted((a, b) => Number(a.number) - Number(b.number));
 }
 
+// eslint-disable-next-line unicorn/prefer-default-parameters -- `prs` may be `null` (not read), which an undefined-only default would not cover
 function declaringCandidatesOf(prs: any[] | null) {
   const candidates = (prs ?? [])
     .filter((pr) => Array.isArray(pr.closingIssuesReferences) && typeof pr.body === "string")
     .map((pr) => ({ pr, declaration: extractClosesDeclaration(pr.body) }))
     .flatMap(({ pr, declaration }) => declaration.kind === "closes" && declaration.numbers.length > 0
-      ? [{ pr, declared: declaration.numbers,
-        resolved: pr.closingIssuesReferences.map((issue: { number: number; }) => Number(issue.number)) }]
+      ? { pr, declared: declaration.numbers,
+        resolved: pr.closingIssuesReferences.map((issue: ClosingIssueReference) => Number(issue.number)) }
       : []);
-  return [...candidates].sort((a, b) => Number(b.pr.number) - Number(a.pr.number));
+  return candidates.toSorted((a, b) => Number(b.pr.number) - Number(a.pr.number));
 }

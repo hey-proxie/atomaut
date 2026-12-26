@@ -10,12 +10,12 @@ import { join } from "node:path";
  * @param label names the build's folder (`dist-<label>`), so two builds under one root differ
  */
 export function builtUi(root: string, label = "one"): string {
-  const dist = join(root, `dist-${label}`);
-  mkdirSync(join(dist, "_astro"), { recursive: true });
-  mkdirSync(join(dist, "settings"), { recursive: true });
-  writeFileSync(join(dist, "index.html"), `<title>${label}</title>\n`);
-  writeFileSync(join(dist, "settings", "index.html"), "<title>settings</title>\n");
-  writeFileSync(join(dist, "_astro", "b.123.js"), "export const b = 1;\n");
-  writeFileSync(join(dist, "_astro", "a.456.css"), "a { color: red }\n");
-  return dist;
+  const distribution = join(root, `dist-${label}`);
+  mkdirSync(join(distribution, "_astro"), { recursive: true });
+  mkdirSync(join(distribution, "settings"), { recursive: true });
+  writeFileSync(join(distribution, "index.html"), `<title>${label}</title>\n`);
+  writeFileSync(join(distribution, "settings", "index.html"), "<title>settings</title>\n");
+  writeFileSync(join(distribution, "_astro", "b.123.js"), "export const b = 1;\n");
+  writeFileSync(join(distribution, "_astro", "a.456.css"), "a { color: red }\n");
+  return distribution;
 }

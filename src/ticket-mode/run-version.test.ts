@@ -2,24 +2,24 @@
 // no-token: gh -- herdr, git, the tracker and the clock are all injected; the only process spawned is `node`, to read the path a script runs from
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, realpathSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { poolFixture } from "./pool/pool-fixture.ts";
-import { herdrName, ticketDir, ticketFolder } from "./pool/pool.ts";
+import { pluginCopiesOf } from "./pool-prepare/pool-pin.ts";
+import { herdrName, ticketDirectory, ticketFolder } from "./pool/pool.ts";
 import { approve } from "./queue/queue-transitions.ts";
 import { runVersions, toolRootsInUse } from "./queue/queue-pins.ts";
-import { pluginCopiesOf } from "./pool-prepare/pool-pin.ts";
 import { reasonOf, updateLines } from "./board-view/run-reason.ts";
 
 test("A11-169: a start records the conventions plugin's install path and commit, and none when the record cannot be read", async () => {
-  const dir = tmpDir("ticket-plugin-");
-  const install = join(dir, "cache", "a11ign", "0.1.0");
+  const directory = temporaryDirectory("ticket-plugin-");
+  const install = join(directory, "cache", "a11ign", "0.1.0");
   mkdirSync(install, { recursive: true });
-  const record = join(dir, "installed_plugins.json");
+  const record = join(directory, "installed_plugins.json");
   writeFileSync(record, JSON.stringify({ version: 2, plugins: { "a11ign@m": [{ scope: "user", installPath: install, gitCommitSha: "abc123" }] } }));
   assert.deepEqual(pluginCopiesOf(["a11ign@m"], "/work/t", record), [{ plugin: "a11ign@m", path: install, commit: "abc123" }]);
-  assert.deepEqual(pluginCopiesOf(["a11ign@m"], "/work/t", join(dir, "missing.json")), []);
+  assert.deepEqual(pluginCopiesOf(["a11ign@m"], "/work/t", join(directory, "missing.json")), []);
   const made = poolFixture({ tickets: { plugins: ["a11ign@m"] }, pluginRecord: record });
   await made.pool.tick();
   assert.deepEqual(made.entry("NBF-1").pluginCopy, [{ plugin: "a11ign@m", path: install, commit: "abc123" }]);
@@ -40,7 +40,7 @@ test("A11-169: a run shows its version only when it is not the instance's", () =
  * A tool directory with two version folders and a `current` link to the first, each holding a `src/bin.ts` that prints the path node runs it from. The `binNow` it returns is the `hook.bin` an instance started through the launcher gets (`server.ts`): the path `current` leads to, which `run-version.e2e.test.ts` shows is the one node runs.
  */
 function toolWithVersions() {
-  const tool = join(tmpDir("ticket-tool-"), "tool");
+  const tool = join(temporaryDirectory("ticket-tool-"), "tool");
   for (const version of ["v0.273.0", "v0.280.0"]) {
     mkdirSync(join(tool, "versions", version, "src"), { recursive: true });
     writeFileSync(join(tool, "versions", version, "src", "bin.ts"), "console.log(import.meta.filename);\n");
@@ -81,7 +81,8 @@ test("A11-169: a start writes hooks and brief commands naming its version folder
   assert.equal(made.entry("NBF-1").toolRoot, root);
   assert.equal(made.entry("NBF-1").toolVersion, "v0.273.0");
   assert.ok(settingsOf(made.root, made.settings, "NBF-1").includes(`${root}/src/bin.ts`), "the Stop hook runs the version folder's bin.ts");
-  assert.ok(readFileSync(join(ticketDir(made.settings, "NBF-1"), "brief.md"), "utf8").includes(`${root}/src/bin.ts ticket:worktree`), "the brief's commands name it too");
+  const brief = readFileSync(join(ticketDirectory(made.settings, "NBF-1"), "brief.md"), "utf8");
+  assert.ok(brief.includes(`${root}/src/bin.ts ticket:worktree`), "the brief's commands name it too");
 });
 
 test("A11-169: after `current` moves, a new round names the new folder and records its version, and a run left running keeps the old one", async () => {
@@ -98,9 +99,10 @@ test("A11-169: after `current` moves, a new round names the new folder and recor
   const after = made.restart({ hook: hookOf(next) });
   await after.reconcile();
   await after.tick();
-  assert.equal(made.entry("NBF-1").toolRoot, dirname(dirname(next)), "the new round is on the new version");
+  const nextRoot = dirname(dirname(next));
+  assert.equal(made.entry("NBF-1").toolRoot, nextRoot, "the new round is on the new version");
   assert.equal(made.entry("NBF-1").toolVersion, "v0.280.0");
-  assert.ok(settingsOf(made.root, made.settings, "NBF-1").includes(`${dirname(dirname(next))}/src/bin.ts`));
+  assert.ok(settingsOf(made.root, made.settings, "NBF-1").includes(`${nextRoot}/src/bin.ts`));
   assert.equal(made.entry("NBF-2").toolVersion, "v0.273.0", "a run the new instance re-adopted keeps the version it started on");
   assert.equal(settingsOf(made.root, made.settings, "NBF-2"), runningSettings, "and its settings are not rewritten");
 });
@@ -157,7 +159,7 @@ async function finishedWithSession(old: string) {
  */
 async function endRun(made: ReturnType<typeof poolFixture>, key: string, outcome: Record<string, unknown>) {
   made.status.set(herdrName(key), "idle");
-  writeFileSync(join(ticketDir(made.settings, key), "outcome.json"), JSON.stringify(outcome));
+  writeFileSync(join(ticketDirectory(made.settings, key), "outcome.json"), JSON.stringify(outcome));
   await made.pool.tick();
 }
 
@@ -169,8 +171,9 @@ test("A11-169: a talk session whose version folder was pruned gets hooks naming 
   rmSync(join(tool, "versions", "v0.273.0"), { recursive: true });
   const newer = binNow();
   await talkAfterRestart(made, newer);
-  assert.equal(made.entry("NBF-1").toolRoot, dirname(dirname(newer)), "the pin moved with the rewritten hooks");
-  assert.ok(settingsOf(made.root, made.settings, "NBF-1").includes(`${dirname(dirname(newer))}/src/bin.ts`));
+  const newerRoot = dirname(dirname(newer));
+  assert.equal(made.entry("NBF-1").toolRoot, newerRoot, "the pin moved with the rewritten hooks");
+  assert.ok(settingsOf(made.root, made.settings, "NBF-1").includes(`${newerRoot}/src/bin.ts`));
   assert.ok(!settingsOf(made.root, made.settings, "NBF-1").includes("v0.273.0"));
 });
 

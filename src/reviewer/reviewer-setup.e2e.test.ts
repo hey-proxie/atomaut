@@ -10,8 +10,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { fileURLToPath } from "node:url";
+import type { DoorRunResult } from "./reviewer-setup.types.ts";
 
 const DOOR = fileURLToPath(new URL("../../plugins/github/reviewer/pr-review-verdict.sh", import.meta.url));
 const DEFAULT_REPO = "a11ign/a11ign";
@@ -33,25 +34,25 @@ function assertRefusedBeforeGh(bad: string): void {
 /**
  * Runs the door with a `gh` stub first on PATH that appends one line of argv per call to a log. The review body is the whole
  * verdict file, so the stub logs newlines as spaces to keep one call on one log line.
- * @param ghRepo the value of GH_REPO, or undefined to leave it unset
+ * @param ghRepository the value of GH_REPO, or undefined to leave it unset
  */
-function runDoor(ghRepo: string | undefined): { status: number | null; calls: string[]; stderr: string } {
-  const dir = tmpDir("door-");
-  const log = join(dir, "gh.log");
-  const verdictFile = join(dir, "verdict.md");
+function runDoor(ghRepository: string | undefined): DoorRunResult {
+  const directory = temporaryDirectory("door-");
+  const log = join(directory, "gh.log");
+  const verdictFile = join(directory, "verdict.md");
   writeFileSync(verdictFile, `${VERDICT_LINE}\n\nbody\n`);
   writeFileSync(
-    join(dir, "gh"),
+    join(directory, "gh"),
     `#!/usr/bin/env bash\na="$*"; printf '%s\\n' "\${a//$'\\n'/ }" >> "${log}"\n` +
       `[[ "$*" == *"/pulls/7 "* ]] && printf '${HEAD}\\tmain\\n'\n` +
       `[[ "$*" == *"select("* ]] && exit 0\n` +
       `[[ "$*" == *"/reviews?"* ]] && printf 'https://example/review/1\\tdeadbeef\\t%s\\n' '${VERDICT_LINE}\\n\\nbody'\nexit 0\n`,
     { mode: 0o755 },
   );
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
-  delete env.GH_REPO;
-  if (ghRepo !== undefined) env.GH_REPO = ghRepo;
-  const run = spawnSync("bash", [DOOR, "7", "convinced", verdictFile], { env, encoding: "utf8" });
+  const environment: NodeJS.ProcessEnv = { ...process.env, PATH: `${directory}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
+  delete environment.GH_REPO;
+  if (ghRepository !== undefined) environment.GH_REPO = ghRepository;
+  const run = spawnSync("bash", [DOOR, "7", "convinced", verdictFile], { env: environment, encoding: "utf8" });
   const calls = existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
   return { status: run.status, calls, stderr: run.stderr };
 }

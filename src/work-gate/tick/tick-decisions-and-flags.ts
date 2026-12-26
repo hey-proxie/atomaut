@@ -3,23 +3,23 @@ import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { todayIso } from "../../holds/waiting-condition.ts";
 import { ownerlessRedPrs } from "../pr-orders.ts";
 import { readLabJobRecords, readDispatchedLabJobs } from "../lab-job-orders.ts";
-import { declaresReadyWhenUnblocked, githubReadyIo, promoteReadyWhenUnblocked, reportReadyWhenUnblocked } from "../ready-when-unblocked.ts";
+import { hasReadyWhenUnblockedDeclaration, githubReadyIo, promoteReadyWhenUnblocked, reportReadyWhenUnblocked } from "../ready-when-unblocked.ts";
 import { EXIT, defaultRun } from "../reads/read-memo-and-exit.ts";
 import { type Budget, budgetLine } from "../../gh/gh-conditional.ts";
 import { holderWaitingOn, unclaimedClearings } from "../causes/rows-blocker-cleared.ts";
 import { readRowsOffBoard } from "../causes/rows-off-board.ts";
 import { NOT_STARTABLE, declaredBlockers, labelsOf, sessionOf } from "../vocabulary.ts";
 import { commandProgram } from "../../command-program.ts";
+import type { LineSink } from "../index.types.ts";
+import type { HostDriftFinding, OutageFlag, OutageThisTickInput, RestReadTally, UnreadLanes, UnreadLanesInput } from "./tick-decisions-and-flags.types.ts";
 export { withStaleRefusals, staleRefusalOf, REVIEW_BLOCKED_SWITCH_ENV } from "./tick-decisions-and-flags/stale-refusal-record.ts";
-export type { StaleRefusalPort } from "./tick-decisions-and-flags/stale-refusal-record.ts";
-import { ownerlessAskFlagOn, prOwnerRoutingFlagOn } from "./tick-decisions-and-flags/machinery-flag-readings.ts";
+import { ownerlessAskFlagOn, isPrOwnerRoutingFlagOn } from "./tick-decisions-and-flags/machinery-flag-readings.ts";
 export { homeRowsOf, recordTickFailures, readScopeTrunkRed, otherScopeTicks, readLanes, pullRequestsOfOthers, withEjections, scopeTick } from "./tick-decisions-and-flags/scope-tick-readings.ts";
-export type { HomeRows } from "./tick-decisions-and-flags/scope-tick-readings.ts";
 export { decide } from "./tick-decisions-and-flags/decide-orders.ts";
 export { blockerClearedReading } from "./tick-decisions-and-flags/blocker-cleared-reading.ts";
 export { ACCEPTANCE_GATE_SWITCH_ENV, TREE_WIDE_GUARDS_SWITCH_ENV, MAX_ACCEPTANCE_RUNS_PER_TICK, acceptanceJobOf, gateUnarmedOnAcceptance } from "./tick-decisions-and-flags/acceptance-gate-arming.ts";
 export { GREEN_UNARMED_SWITCH_ENV, readArmingOf, settleUnarmedPrs } from "./tick-decisions-and-flags/unarmed-pr-arming.ts";
-export { ownerlessAskFlagOn, prOwnerRoutingFlagOn, recheckFlagOn, outsideSessionPrFlagOn, rowReviewSkillFlagOn, sameHeadRefailFlagOn } from "./tick-decisions-and-flags/machinery-flag-readings.ts";
+export { ownerlessAskFlagOn, isPrOwnerRoutingFlagOn, recheckFlagOn, outsideSessionPrFlagOn, rowReviewSkillFlagOn, sameHeadRefailFlagOn } from "./tick-decisions-and-flags/machinery-flag-readings.ts";
 
 /**
  * agent-org#1648: the numbers of the red, chairman-opened pull requests NO ORDER REACHES. With `prs.ownerlessAsk` and `prs.ownerRouting` both on, every one is asked of `OWNERLESS_ASK_SESSION`, so none is unreached. `null` when the pull requests are unread.
@@ -28,7 +28,7 @@ export { ownerlessAskFlagOn, prOwnerRoutingFlagOn, recheckFlagOn, outsideSession
  */
 export function ownerlessUnreached(prs: any[] | null, required: string[] | null): number[] | null {
   if (prs === null) return null;
-  if (ownerlessAskFlagOn() && prOwnerRoutingFlagOn()) return [];
+  if (ownerlessAskFlagOn() && isPrOwnerRoutingFlagOn()) return [];
   return ownerlessRedPrs(prs, { required }).map((pr) => pr.number);
 }
 
@@ -61,13 +61,13 @@ export function ownerlessUnreached(prs: any[] | null, required: string[] | null)
  * a host that was looked at and is correct. Both produce silence here and they are NOT the same claim --
  * `hostDriftOrders` keeps them apart, and `driftReport` keeps them apart for the CLI's reader.
  */
-export function readHostDrift(): { unit: string; problem: string; detail: string; }[] | null {
+export function readHostDrift(): HostDriftFinding[] | null {
   const run = spawnSync(process.execPath, [commandProgram("host:check"), "--json"], { encoding: "utf8" });
   if (run.status !== 0 || typeof run.stdout !== "string") return null;
   return findingsOf(run.stdout);
 }
 
-function findingsOf(stdout: string): { unit: string; problem: string; detail: string; }[] | null {
+function findingsOf(stdout: string): HostDriftFinding[] | null {
   try {
     const parsed = JSON.parse(stdout);
     return parsed?.asked === true && Array.isArray(parsed.findings) ? parsed.findings : null;
@@ -84,8 +84,8 @@ function findingsOf(stdout: string): { unit: string; problem: string; detail: st
 export function labJobRecordsOrSay(read: typeof readLabJobRecords = readLabJobRecords) {
   try {
     return read({ skipped: (file) => process.stderr.write(`SKIPPED lab job record ${file}: unreadable or not schema 1\n`) });
-  } catch (err) {
-    process.stderr.write(`COULD NOT READ lab job records: ${String((err as any)?.message ?? err).split("\n")[0]}\n`);
+  } catch (error) {
+    process.stderr.write(`COULD NOT READ lab job records: ${String((error as any)?.message ?? error).split("\n", 1)[0]}\n`);
     return null;
   }
 }
@@ -98,8 +98,8 @@ export function labJobRecordsOrSay(read: typeof readLabJobRecords = readLabJobRe
 export function dispatchedLabJobsOrSay(read: typeof readDispatchedLabJobs = readDispatchedLabJobs) {
   try {
     return read();
-  } catch (err) {
-    process.stderr.write(`COULD NOT READ dispatched lab jobs: ${String((err as any)?.message ?? err).split("\n")[0]}\n`);
+  } catch (error) {
+    process.stderr.write(`COULD NOT READ dispatched lab jobs: ${String((error as any)?.message ?? error).split("\n", 1)[0]}\n`);
     return null;
   }
 }
@@ -111,7 +111,7 @@ export function dispatchedLabJobsOrSay(read: typeof readDispatchedLabJobs = read
  *  @param [pools] where the read leaves the GraphQL pool it saw (#3448)
  *  @param [run] the `gh` call, the real one unless a test hands it another
  */
-export function rowsOffBoardOrSay(log: (line: string) => void = (line) => process.stderr.write(line), pools: import("../../org-health/claim-and-tick-readings.ts").PoolReading[] = [],
+export function rowsOffBoardOrSay(log: LineSink = (line) => process.stderr.write(line), pools: import("../../org-health/claim-and-tick-readings.types.ts").PoolReading[] = [],
   run: typeof defaultRun = defaultRun) {
   const facts = readRowsOffBoard(run, pools);
   if (facts === null) {
@@ -132,6 +132,7 @@ export function rowsOffBoardOrSay(log: (line: string) => void = (line) => proces
  * @param [today] the ISO date the declared-field waits are read against
  * @param [nowMs] the clock a timestamped hold is read against
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused read reaches here as null and must read as no rows, which a default parameter (applied to undefined only) would not give.
 export function anyBlockerClearingCandidate(rows: any[], today: string = todayIso(), nowMs: number = Date.now()): boolean {
   return (rows ?? []).some((row) => sessionOf(row) && labelsOf(row).includes(CLAIM_LABEL)
     && declaredBlockers(row) !== null && !holderWaitingOn(row, today, nowMs));
@@ -139,7 +140,7 @@ export function anyBlockerClearingCandidate(rows: any[], today: string = todayIs
 
 /**
  * a11ign#5169 (the wiring of #5128): THE TICK HOLDS THE GRAPHQL BUDGET AND SAYS WHAT IT SPENT. `gate.restConditional` is the marker file
- * (`restConditionalOn`); off, nothing here runs and the gate's reads are the ones it has always made.
+ * (`isRestConditionalOn`); off, nothing here runs and the gate's reads are the ones it has always made.
  *
  * A CAUSE OVER ITS SHARE IS CUT BACK FIRST. The cap is one number for the whole tick, so without more one cause's runaway (a `pr list` per repository, say)
  * would spend what the others needed and the refusals would land on whoever asked last. A cause that already holds more than `CAUSE_SHARE` of the cap is
@@ -154,8 +155,8 @@ export function cutBackFirst(budget: Budget): Budget {
     ...budget,
     spend(cause: string, points: number): boolean {
       const { total, cap, byCause } = budget.summary();
-      const overShare = (byCause[cause] ?? 0) > cap * CAUSE_SHARE;
-      if (overShare && total + points > cap * CUT_BACK_FROM) return false;
+      const isOverShare = (byCause[cause] ?? 0) > cap * CAUSE_SHARE;
+      if (isOverShare && total + points > cap * CUT_BACK_FROM) return false;
       return budget.spend(cause, points);
     },
   };
@@ -168,7 +169,7 @@ export function cutBackFirst(budget: Budget): Budget {
  * @param rest.asked how many REST reads the tick made
  * @param rest.notModified how many of those reads came back `304`
  */
-export function tickReadingLines(budget: Budget, rest: { asked: number; notModified: number; }): string[] {
+export function tickReadingLines(budget: Budget, rest: RestReadTally): string[] {
   return [budgetLine(budget.summary()), `gate-rest: ${rest.notModified} of ${rest.asked} conditional reads answered 304`];
 }
 
@@ -181,7 +182,7 @@ export function tickReadingLines(budget: Budget, rest: { asked: number; notModif
  * @param input.readyRows the Ready rows, or `null` for a refused read
  * @param input.others each other scope's refused listings
  */
-export function unreadLanes({ prs, readyRows, others }: { prs: any[] | null; readyRows: any[] | null; others: { refused: string[]; }[]; }): string[] {
+export function unreadLanes({ prs, readyRows, others }: UnreadLanesInput): string[] {
   return [...(prs === null ? ["the pull-request list"] : []), ...(readyRows === null ? ["the Ready rows"] : []),
     ...others.flatMap((tick) => tick.refused)];
 }
@@ -204,7 +205,7 @@ export const SHARED_OUTAGE_READS = 2;
  * @param opts the tick's outage reading
  * @param opts.outage whether this tick's own reads carry the shared-outage shape
  */
-export function markOutageReads(orders: any[], { outage }: { outage: boolean; }): any[] {
+export function markOutageReads(orders: any[], { outage }: OutageFlag): any[] {
   return outage ? orders.map((order) => ({ ...order, outageNow: true })) : orders;
 }
 
@@ -223,10 +224,7 @@ export function markOutageReads(orders: any[], { outage }: { outage: boolean; })
  * @param input.others each other scope's refused listings
  * @param input.primaryRead whether the primary's tracker lanes were read this tick
  */
-export function outageThisTick({ prs, readyRows, promotableRows, chairmanBlocked, openRows, claimedComments, offBoard, others, primaryRead = true }: {
-        prs: any[] | null; readyRows: any[] | null; promotableRows: any[] | null; chairmanBlocked: any[] | null;
-        openRows: any[] | null; claimedComments: any[] | null; offBoard: any[] | null; others: { refused: string[]; }[]; primaryRead?: boolean;
-    }): boolean {
+export function outageThisTick({ prs, readyRows, promotableRows, chairmanBlocked, openRows, claimedComments, offBoard, others, primaryRead = true }: OutageThisTickInput): boolean {
   const primaryLanes = primaryRead ? [promotableRows, chairmanBlocked, openRows] : [];
   return sharedReadOutage(refusedReadCount([prs, readyRows, ...primaryLanes, claimedComments, offBoard])
     + others.reduce((n, tick) => n + tick.refused.length, 0));
@@ -265,7 +263,7 @@ export function refusedReadCount(reads: (any[] | null)[]): number {
  * @param lanes.paced the lanes pacing skipped
  * @param delivered how many orders were printed above
  */
-export function exitPartial({ refused, paced }: { refused: string[]; paced: string[]; }, delivered: number): never {
+export function exitPartial({ refused, paced }: UnreadLanes, delivered: number): never {
   const unread = [...refused, ...paced];
   const lanes = `${unread.length === 1 ? "that lane was" : "those lanes were"} NOT examined and may hold work.`;
   if (refused.length === 0) {
@@ -283,7 +281,7 @@ export function exitPartial({ refused, paced }: { refused: string[]; paced: stri
  */
 export function promotedWhenUnblocked(rows: any[]): any[] {
   const now = Date.now();
-  const clearings = unclaimedClearings(rows, todayIso(), now).filter(({ row }) => declaresReadyWhenUnblocked(row.body));
+  const clearings = unclaimedClearings(rows, todayIso(), now).filter(({ row }) => hasReadyWhenUnblockedDeclaration(row.body));
   if (clearings.length > 0) reportReadyWhenUnblocked(promoteReadyWhenUnblocked({ clearings, notStartable: NOT_STARTABLE, now }, githubReadyIo(defaultRun)), (line) => process.stderr.write(line));
   return rows;
 }

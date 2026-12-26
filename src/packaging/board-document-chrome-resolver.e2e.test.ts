@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { resolveChromeBinary } from "../board/board-document.ts";
+import type { ChromeProbe } from "./board-document-chrome-resolver.e2e.types.ts";
 
 /**
  * #1551: THIS TEST ASSERTS THE MACHINE, so on a machine with no Chrome it has nothing real to find. The shared
@@ -13,7 +14,7 @@ import { resolveChromeBinary } from "../board/board-document.ts";
  * The probe is the real resolver against real disk state. Only `exists` is wrapped, to record which install
  * locations it checked, so the skip names them; the resolver's own message names the PATH names it tried.
  */
-function probeThisMachine(): { found: string } | { missing: string } {
+function probeThisMachine(): ChromeProbe {
   const checked: string[] = [];
   try {
     return { found: resolveChromeBinary({ exists: (path: string) => { checked.push(path); return existsSync(path); } }) };

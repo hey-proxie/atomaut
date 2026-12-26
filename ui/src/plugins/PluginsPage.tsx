@@ -1,10 +1,9 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { connectionLabel } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import type { EditFile, PluginsAnswer, SettingsView, ViewConnection } from "../api/types.ts";
+import type { PluginsAnswer, SettingsView, ViewConnection } from "../api/types.ts";
 import { usePoll } from "../api/use-poll.ts";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
 import { OutcomeBanner } from "../settings/Banners.tsx";
-import type { Editing } from "../settings/HostFileSection.tsx";
 import { ReviewDialog } from "../settings/ReviewDialog.tsx";
 import { editableRows, filesStaged, idOf, remoteNote, stagedIn } from "../settings/settings-model.ts";
 import { UnsavedBars } from "../settings/UnsavedBar.tsx";
@@ -16,19 +15,19 @@ import { ConcernCard, RefusedPackage } from "./ConcernCard.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { PageProvider } from "./PageContext.ts";
 import { HostNote, NoticeBanner, UnknownBanner } from "./PluginBanners.tsx";
-import { NOT_READ_YET, useProvidedPluginsRead, type PluginsReadValue } from "./PluginsRead.tsx";
+import { NOT_READ_YET, useProvidedPluginsRead } from "./PluginsRead.tsx";
+import type { PluginsReadValue } from "./PluginsRead.types.ts";
+import type { FileAction, IntegrationsProps, LoadedNotesProps, LoadedProps, PlainAction, PluginsDialogsProps, PluginsFlows, PluginsReads, PluginsScreenProps, ShellQueue } from "./PluginsPage.types.ts";
 import { PluginsSkeleton } from "./PluginsSkeleton.tsx";
-import { panelId, PluginTabs, tabId, type Tab } from "./PluginTabs.tsx";
+import { panelId, PluginTabs, tabId } from "./PluginTabs.tsx";
+import type { Tab } from "./PluginTabs.types.ts";
 import { checkedWords, isLocal, NOT_CHECKED_YET, notChecked } from "./plugins-model.ts";
-import { useChanges, type Changes } from "./use-changes.ts";
+import { useChanges } from "./use-changes.ts";
+import type { Changes } from "./use-changes.types.ts";
 
 const BLANK_COUNTS: Readonly<Record<Tab, number | null>> = { integrations: null, claude: null };
 
 const INTEGRATIONS_WORDS = "One plugin is active for each concern. A secret typed here is stored on the instance's machine and never shown again; one with no field is set on the host with the command shown. A change here applies after the instance restarts.";
-
-type Views = Readonly<{ tab: Tab; setTab: (tab: Tab) => void; open: string | null; setOpen: (concern: string | null) => void }>;
-
-type LoadedProps = Readonly<{ answer: PluginsAnswer; unknown: boolean; view: SettingsView | null; viewWords: string; changes: Changes; editing: Omit<Editing, "remote">; onRetry: () => void; onReadAgain: () => void; flowBanner: ReactNode } & Views>;
 
 /** The Plugins page, inside the shell and the plugins read the island provides. */
 export function PluginsPage() {
@@ -77,21 +76,17 @@ function Content() {
   );
 }
 
-type Reads = ReturnType<typeof usePluginsReads>;
-
-type Flows = ReturnType<typeof useChangeFlows>;
-
-function usePluginsReads() {
+export function usePluginsReads() {
   const { client, connection, queue, checkNow } = useShell();
   const plugins = useProvidedPluginsRead() ?? NOT_READ_YET;
   const settings = usePoll<SettingsView>(client.settings, { connection, repeat: false, isEmpty: () => false });
   const state = useDrafts(connection?.name ?? "");
   const rows = useMemo(() => (settings.data === null ? [] : editableRows(settings.data)), [settings.data]);
-  const unknown = unreachableRead(plugins, queue);
-  return { client, connection, checkNow, plugins, settings, state, rows, unknown };
+  const isUnknown = isUnreachableRead(plugins, queue);
+  return { client, connection, checkNow, plugins, settings, state, rows, unknown: isUnknown };
 }
 
-function useChangeFlows(reads: Reads) {
+export function useChangeFlows(reads: PluginsReads) {
   const { client, plugins, settings, state, rows } = reads;
   const readAgain = () => {
     settings.refresh();
@@ -104,7 +99,7 @@ function useChangeFlows(reads: Reads) {
   return { flow, changes, busy, readAgain };
 }
 
-function PluginsScreen({ reads, flows, tabs }: Readonly<{ reads: Reads; flows: Flows; tabs: Views }>) {
+function PluginsScreen({ reads, flows, tabs }: PluginsScreenProps) {
   const { connection, plugins, unknown, settings } = reads;
   const viewWords = settings.refusal ?? "Reading the settings…";
   return (
@@ -117,7 +112,7 @@ function PluginsScreen({ reads, flows, tabs }: Readonly<{ reads: Reads; flows: F
   );
 }
 
-function PluginsDialogs({ reads, flows }: Readonly<{ reads: Reads; flows: Flows }>) {
+function PluginsDialogs({ reads, flows }: PluginsDialogsProps) {
   const { flow, changes, busy } = flows;
   const bars = barsOf(reads, flows);
   return (
@@ -129,25 +124,25 @@ function PluginsDialogs({ reads, flows }: Readonly<{ reads: Reads; flows: Flows 
   );
 }
 
-function retryUnknown({ checkNow, plugins }: Reads): () => void {
+function retryUnknown({ checkNow, plugins }: PluginsReads): PlainAction {
   return () => {
     checkNow();
     plugins.refresh();
   };
 }
 
-function clearThen(changes: Changes, next: () => void): () => void {
+function clearThen(changes: Changes, next: PlainAction): PlainAction {
   return () => {
     changes.clear();
     next();
   };
 }
 
-function editingOf({ state }: Reads, { flow }: Flows): Omit<Editing, "remote"> {
+function editingOf({ state }: PluginsReads, { flow }: PluginsFlows): LoadedProps["editing"] {
   return { drafts: state.drafts, staged: flow.staging.staged, problems: flow.staging.problems, type: state.type };
 }
 
-function flowBannerOf({ flow, changes, busy }: Flows): ReactNode {
+function flowBannerOf({ flow, changes, busy }: PluginsFlows): ReactNode {
   const onRestore = () => {
     changes.clear();
     if (flow.outcome?.kind === "saved") flow.restore(flow.outcome.file);
@@ -156,16 +151,16 @@ function flowBannerOf({ flow, changes, busy }: Flows): ReactNode {
   return <OutcomeBanner outcome={flow.outcome} actions={{ busy, onRestore, onReadAgain }} />;
 }
 
-function barsOf({ connection }: Reads, { flow }: Flows) {
+function barsOf({ connection }: PluginsReads, { flow }: PluginsFlows) {
   if (!isLocal(connection)) return [];
   return filesStaged(flow.staging.staged).map((file) => ({ file, count: stagedIn(flow.staging.staged, file).length }));
 }
 
-function discardOf({ state, rows }: Reads): (file: EditFile) => void {
+function discardOf({ state, rows }: PluginsReads): FileAction {
   return (file) => state.discard(rows.filter((row) => row.file === file && state.drafts[idOf(row)] !== undefined).map(idOf));
 }
 
-function reviewOf({ flow, changes }: Flows): (file: EditFile) => void {
+function reviewOf({ flow, changes }: PluginsFlows): FileAction {
   return (file) => {
     changes.clear();
     flow.openReview(file);
@@ -202,10 +197,10 @@ function Loaded(props: LoadedProps) {
 
 function pageOf({ answer, unknown, changes, view, viewWords, editing }: LoadedProps, connection: ViewConnection | null) {
   const remote = remoteNoteOf(connection);
-  const controls = remote === null && answer.note === null;
+  const isControls = remote === null && answer.note === null;
   const instance = unknown ? (connection?.name ?? "") : null;
   const unchecked = uncheckedWords(answer, instance);
-  return { answer, instance, unchecked, controls, changes, view, viewWords, editing: { ...editing, remote: controls ? null : (remote ?? answer.note) } };
+  return { answer, instance, unchecked, controls: isControls, changes, view, viewWords, editing: { ...editing, remote: isControls ? null : (remote ?? answer.note) } };
 }
 
 function LoadedStatus({ answer, unknown, changes, flowBanner, onRetry, onReadAgain }: LoadedProps) {
@@ -221,7 +216,7 @@ function LoadedStatus({ answer, unknown, changes, flowBanner, onRetry, onReadAga
   );
 }
 
-function LoadedNotes({ answer }: Readonly<{ answer: PluginsAnswer }>) {
+function LoadedNotes({ answer }: LoadedNotesProps) {
   const { connection } = useShell();
   const remote = remoteNoteOf(connection);
   return (
@@ -250,7 +245,7 @@ function LoadedTabs({ answer, tab, setTab, open, setOpen }: LoadedProps) {
  * @param queue the queue the shell polls
  * @param queue.state the state of the queue the shell polls
  */
-function unreachableRead(plugins: PluginsReadValue, queue: { state: string }): boolean {
+function isUnreachableRead(plugins: PluginsReadValue, queue: ShellQueue): boolean {
   return plugins.data !== null && (queue.state === "unreachable" || plugins.state === "unreachable");
 }
 
@@ -279,7 +274,7 @@ function uncheckedWords(answer: PluginsAnswer, instance: string | null): string 
  * @param props.open the concern whose card is open, or null
  * @param props.onOpen opens a concern's card, or closes it with null
  */
-function Integrations({ answer, open, onOpen }: Readonly<{ answer: PluginsAnswer; open: string | null; onOpen: (concern: string | null) => void }>) {
+function Integrations({ answer, open, onOpen }: IntegrationsProps) {
   return (
     <div className="plugin-tab">
       <p className="plugin-lede">{INTEGRATIONS_WORDS}</p>

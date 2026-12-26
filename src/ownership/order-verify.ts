@@ -8,19 +8,12 @@ import { HOME_SETTINGS } from "../project/project-config.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { processState, printDiagnostic } from "../routes/triage-provider.ts";
+import type { Delivery, GateOrder, GroupedDelivery, PathReader, RepeatedOrder, RepeatedOrdersOptions, Verdict } from "./order-verify.types.ts";
 
 /**
  * Verifying records nothing: it reads the wake ledger the tick already writes. This module must not import `wake.ts`, which pulls in the whole tick, so its test writes lines with the real `ledgerLine` instead.
  * PURE: the ledger's text comes in as an argument, and only `repeatedOrdersTick` reads the real switch and ledger.
  */
-
-export type Delivery = { at: number, key: string, session: string | undefined };
-
-export type Verdict =
-  | { verified: true, session: string, at: number, causeKey: string }
-  | { verified: false, reason: string };
-
-export type RepeatedOrder = { session: string, causeKey: string, deliveredAt: number[] };
 
 const ORDER_ID = /^wake:(.+):(\d+)$/;
 const MARKERS = new Set(["RESET", "ESCALATED", "VOIDED"]);
@@ -30,8 +23,6 @@ export const ORDERS_VERIFIABLE_USE: DecisionUse = "orders-verifiable";
 
 /** The failure-ledger class a repeat is filed under: one entry per (holder, causeKey). */
 export const ORDER_REPEATED_CLASS = "order-repeated";
-
-export type GateOrder = { session: string, causeKey: string, cause: string, subject: string, prompt: string };
 
 /**
  * The gate's entry point: the real switch and the real wake ledger, read once per tick.
@@ -51,15 +42,12 @@ export function repeatedOrdersTick(now: number = Date.now()): GateOrder[] {
  * @param options.read reads the ledger's text, from the file by default
  * @param options.record files a repeat in the failure ledger, `recordFailures` by default
  */
-export function repeatedOrdersNow({ ledgerPath, switches, now, read = (path) => readFileSync(path, "utf8"), record = recordFailures }: {
-  ledgerPath: string, switches: Partial<Record<DecisionUse, boolean>>, now: number,
-  read?: (path: string) => string, record?: typeof recordFailures,
-}): GateOrder[] {
+export function repeatedOrdersNow({ ledgerPath, switches, now, read = (path) => readFileSync(path, "utf8"), record = recordFailures }: RepeatedOrdersOptions): GateOrder[] {
   if (switches[ORDERS_VERIFIABLE_USE] !== true) return [];
   const logPath = join(dirname(ledgerPath), FAILURE_LEDGER_FILE);
   return repeatedOrdersIn(read(ledgerPath)).flatMap((repeat) => {
     const { skipped, refused } = record({ logPath, events: [{ classKey: ORDER_REPEATED_CLASS, ref: `${repeat.session}/${repeat.causeKey}` }], now });
-    if (skipped > 0 || refused !== null) return [];
+    if (refused !== null || skipped > 0) return [];
     return [repeatWakeOrder(repeat)];
   });
 }
@@ -87,10 +75,10 @@ export function repeatedOrdersIn(raw: string): RepeatedOrder[] {
     if (session === undefined) continue;
     addDeliveryToGroup(groups, { at, key, session });
   }
-  return [...groups.values()].filter((group) => group.deliveredAt.length >= 2);
+  return groups.values().filter((group) => group.deliveredAt.length >= 2).toArray();
 }
 
-function addDeliveryToGroup(groups: Map<string, RepeatedOrder>, { at, key, session }: { at: number, key: string, session: string }): void {
+function addDeliveryToGroup(groups: Map<string, RepeatedOrder>, { at, key, session }: GroupedDelivery): void {
   const group = groups.get(`${session}\t${key}`) ?? { session, causeKey: key, deliveredAt: [] };
   group.deliveredAt.push(at);
   groups.set(`${session}\t${key}`, group);
@@ -114,7 +102,7 @@ export function deliveriesIn(raw: string): Delivery[] {
  * @param argv the arguments after the script's name, the order id first
  * @param read reads the wake ledger's text from a path
  */
-export function main(argv: string[] = process.argv.slice(2), read: (path: string) => string = (path) => readFileSync(path, "utf8")): number {
+export function main(argv: string[] = process.argv.slice(2), read: PathReader = (path) => readFileSync(path, "utf8")): number {
   const [id] = argv;
   if (id === undefined) {
     process.stderr.write("usage: atomaut order:verify wake:<session>:<epoch ms>\n");
@@ -150,8 +138,8 @@ export function verifyOrder(raw: string, id: string): Verdict {
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   try {
     process.exit(main());
-  } catch (err) {
-    process.stderr.write(`order:verify failed: ${String((err as Error)?.message ?? err)}\n`);
+  } catch (error) {
+    process.stderr.write(`order:verify failed: ${String((error as Error)?.message ?? error)}\n`);
     process.exit(2);
   }
 }

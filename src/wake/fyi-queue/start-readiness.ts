@@ -2,6 +2,9 @@
  * How a started agent is waited on before an order is typed into it: the readiness and submit bounds, reading an agent's state, and the Enter that is sent when a prompt was not taken.
  */
 import { herdrAgentName, herdrReason } from "../../agents/herdr-agents.ts";
+import type { sleepSync } from "../../ticket-mode/seat-prompt/context-reset.ts";
+import type { CommandRunner } from "../index.types.ts";
+import type { AgentFacts, AgentPollStep, AgentReadingTest, AgentWaitOutcome, AgentWatch, LabelReadingState } from "./start-readiness.types.ts";
 
 /**
  * How long a process this tick STARTED may take to report `interactive_ready` before its order is held back, and how long after the
@@ -26,6 +29,12 @@ const START_POLL_MS = 500;
 const PROMPT_TAKEN = new Set(["working", "blocked", "done"]);
 
 /**
+ * Whether an agent's status is one of {@link PROMPT_TAKEN}: the prompt was taken.
+ * @param facts the agent's status, as herdr reports it
+ */
+const isPromptTaken: AgentReadingTest = (facts) => PROMPT_TAKEN.has(facts.status);
+
+/**
  * Has this STARTED agent reached the point where a prompt will be submitted, or why not (#3546, done-when 1)? `agent start` returning is
  * not it: a prompt sent before herdr reports `interactive_ready` can be typed and never submitted. Nothing is typed until it does.
  *
@@ -34,7 +43,7 @@ const PROMPT_TAKEN = new Set(["working", "blocked", "done"]);
  * @param sleep waits ms between polls of herdr
  * @returns why the order is held back, or `null` when the agent is ready
  */
-export function notReadyWhy(run: (args: string[]) => string, label: string, sleep: (ms: number) => void): string | null {
+export function notReadyWhy(run: CommandRunner, label: string, sleep: typeof sleepSync): string | null {
   const ready = pollAgent(run, label, { met: (f) => f.ready && f.status === "idle", boundMs: READY_BOUND_MS, sleep });
   return ready.met ? null : `"${label}" started but herdr never reported it interactive-ready within ${READY_BOUND_MS / 1000}s `
     + `(${ready.last}); nothing was typed`;
@@ -53,14 +62,14 @@ export function notReadyWhy(run: (args: string[]) => string, label: string, slee
  * @param watch.sleep waits ms between polls of herdr
  * @returns `last` is the final reading, or why there was none
  */
-function pollAgent(run: (args: string[]) => string, label: string, { met, boundMs, sleep }: { met: (facts: { status: string; ready: boolean; }) => boolean; boundMs: number; sleep: (ms: number) => void; }): { met: true; } | { met: false; last: string; } {
+function pollAgent(run: CommandRunner, label: string, { met, boundMs, sleep }: AgentWatch): AgentWaitOutcome {
   for (let waited = 0; ; waited += START_POLL_MS) {
     const outcome = pollStep({ run, label, met, atBound: waited >= boundMs, sleep });
     if (outcome !== null) return outcome;
   }
 }
 
-function pollStep({ run, label, met, atBound, sleep }: { run: (args: string[]) => string; label: string; met: (facts: { status: string; ready: boolean; }) => boolean; atBound: boolean; sleep: (ms: number) => void; }): { met: true; } | { met: false; last: string; } | null {
+function pollStep({ run, label, met, atBound, sleep }: AgentPollStep): AgentWaitOutcome | null {
   const { facts, last } = readLabelState(run, label);
   if (facts !== null && met(facts)) return { met: true };
   if (atBound) return { met: false, last };
@@ -68,12 +77,12 @@ function pollStep({ run, label, met, atBound, sleep }: { run: (args: string[]) =
   return null;
 }
 
-function readLabelState(run: (args: string[]) => string, label: string): { facts: { status: string; ready: boolean; } | null; last: string; } {
+function readLabelState(run: CommandRunner, label: string): LabelReadingState {
   try {
     const facts = readAgent(run, label);
     return { facts, last: `${facts.status}, interactive_ready=${facts.ready}` };
-  } catch (err) {
-    return { facts: null, last: `unreadable: ${herdrReason(err)}` };
+  } catch (error) {
+    return { facts: null, last: `unreadable: ${herdrReason(error)}` };
   }
 }
 
@@ -82,7 +91,7 @@ function readLabelState(run: (args: string[]) => string, label: string): { facts
  * @param run runs a herdr command and returns what it printed
  * @param label the roster label of the agent
  */
-export function readAgent(run: (args: string[]) => string, label: string): { status: string; ready: boolean; } {
+export function readAgent(run: CommandRunner, label: string): AgentFacts {
   const agent = JSON.parse(run(["--session", "org", "agent", "get", herdrAgentName(label)]))?.result?.agent;
   if (agent === undefined) throw new Error("herdr's answer named no agent");
   return { status: String(agent.agent_status), ready: agent.interactive_ready === true };
@@ -98,21 +107,20 @@ export function readAgent(run: (args: string[]) => string, label: string): { sta
  * @param sleep waits ms between polls of herdr
  * @returns why the order is UNDELIVERED, or `null` when the agent took it
  */
-export function untakenWhy(run: (args: string[]) => string, label: string, sleep: (ms: number) => void): string | null {
-  const taken = (f: { status: string; }) => PROMPT_TAKEN.has(f.status);
-  if (pollAgent(run, label, { met: taken, boundMs: SUBMIT_BOUND_MS, sleep }).met) return null;
+export function untakenWhy(run: CommandRunner, label: string, sleep: typeof sleepSync): string | null {
+  if (pollAgent(run, label, { met: isPromptTaken, boundMs: SUBMIT_BOUND_MS, sleep }).met) return null;
   const refusal = sendEnter(run, label);
   if (refusal !== null) return refusal;
-  const after = pollAgent(run, label, { met: taken, boundMs: ENTER_BOUND_MS, sleep });
+  const after = pollAgent(run, label, { met: isPromptTaken, boundMs: ENTER_BOUND_MS, sleep });
   return after.met ? null : `"${label}" never started a turn: still ${after.last} ${ENTER_BOUND_MS / 1000}s after one Enter, `
     + `${SUBMIT_BOUND_MS / 1000}s after its prompt`;
 }
 
-function sendEnter(run: (args: string[]) => string, label: string): string | null {
+function sendEnter(run: CommandRunner, label: string): string | null {
   try {
     run(["--session", "org", "agent", "send-keys", herdrAgentName(label), "enter"]);
     return null;
-  } catch (err) {
-    return `"${label}" stayed idle ${SUBMIT_BOUND_MS / 1000}s after its prompt and the Enter was refused (${herdrReason(err)})`;
+  } catch (error) {
+    return `"${label}" stayed idle ${SUBMIT_BOUND_MS / 1000}s after its prompt and the Enter was refused (${herdrReason(error)})`;
   }
 }

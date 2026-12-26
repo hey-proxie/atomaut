@@ -1,8 +1,9 @@
-#!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { reasonKind } from "./reason-kind.ts";
+import type { ReconcileInput, Reconciliation, ReconciliationRecord, Unreconciled, LoggedVerdict } from "./reconciliation.types.ts";
+import type { GuardVerdict } from "./index.types.ts";
 
 const EXIT = { READY: 0, CANNOT_ASK: 2 };
 
@@ -10,17 +11,17 @@ const EXIT = { READY: 0, CANNOT_ASK: 2 };
  * The log lives in the git common dir, never `runs/`: `runs/` exists only in the primary checkout, so a worktree that wrote there would lose its verdicts silently.
  */
 export function verdictLogPath() {
-  return `${gitCommonDir()}/merge-guard-log.jsonl`;
+  return `${gitCommonDirectory()}/merge-guard-log.jsonl`;
 }
 
 /** @returns the `.git` directory shared by the primary checkout and every worktree. */
-export function gitCommonDir(): string {
+export function gitCommonDirectory(): string {
   return execFileSync("git", ["rev-parse", "--git-common-dir"],
-    { encoding: "utf8", env: sandboxGitEnv() }).trim();
+    { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
 }
 
 export function agreementLogPath() {
-  return `${gitCommonDir()}/merge-guard-agreement-log.jsonl`;
+  return `${gitCommonDirectory()}/merge-guard-agreement-log.jsonl`;
 }
 
 /**
@@ -31,7 +32,7 @@ export function agreementLogPath() {
  * @param verdict.code the guard's exit code
  * @param verdict.reasons the reasons the guard gave
  */
-export function recordVerdict(logPath: string, prNumber: number, verdict: { code: number; reasons: string[]; }) {
+export function recordVerdict(logPath: string, prNumber: number, verdict: GuardVerdict) {
   appendJsonl(logPath, {
     prNumber, at: new Date().toISOString(),
     code: verdict.code,
@@ -61,12 +62,12 @@ export function appendJsonl(path: string, entry: object) {
  * @param logPath the log file to read
  * @param prNumber the PR whose verdict is wanted
  */
-export function latestVerdictFor(logPath: string, prNumber: number): { prNumber: number; at: string; code: number; reasonKinds: string[]; } | null {
+export function latestVerdictFor(logPath: string, prNumber: number): LoggedVerdict | null {
   const text = writtenLogText(logPath);
   if (text === null) return null;
   const entries = text.split("\n").filter(Boolean).map((line) => JSON.parse(line))
     .filter((entry) => entry.prNumber === prNumber);
-  return entries.length > 0 ? entries[entries.length - 1] : null;
+  return entries.length > 0 ? entries.at(-1) : null;
 }
 
 /** The text of the log at `logPath`, or null when none was ever written. THROWS any other read failure. */
@@ -88,20 +89,6 @@ export function realOutcomeFor(state: string): "ACCEPTED" | "REFUSED" | null {
   if (state === "CLOSED") return "REFUSED";
   return null;
 }
-
-type ReconcileInput = {
-  prNumber: number; recordedVerdict: { code: number; reasonKinds: string[]; at: string; } | null;
-  realOutcome: "ACCEPTED" | "REFUSED" | null; resolvedAt: string | null;
-};
-
-type ReconciliationRecord = {
-  prNumber: number; at: string; guardVerdict: "READY" | "REFUSED"; guardReasonKinds: string[];
-  realOutcome: "ACCEPTED" | "REFUSED"; agreement: "AGREED" | "DISAGREED";
-};
-
-type Unreconciled = { code: number; reason: string; record: null; };
-
-type Reconciliation = Unreconciled | { code: number; reason: null; record: ReconciliationRecord; };
 
 /**
  * THE COMPARISON, PURE. Records AGREEMENT as explicitly as DISAGREEMENT -- an absent line here is
@@ -143,8 +130,8 @@ function staleVerdictReason(prNumber: number, verdictAt: string, resolvedAt: str
 
 function reconciliationRecord(prNumber: number, recordedVerdict: NonNullable<ReconcileInput["recordedVerdict"]>, realOutcome: "ACCEPTED" | "REFUSED"): ReconciliationRecord {
   const guardVerdict = recordedVerdict.code === EXIT.READY ? "READY" : "REFUSED";
-  const platformAccepted = realOutcome === "ACCEPTED";
-  const agreement = (guardVerdict === "READY") === platformAccepted ? "AGREED" : "DISAGREED";
+  const isPlatformAccepted = realOutcome === "ACCEPTED";
+  const agreement = (guardVerdict === "READY") === isPlatformAccepted ? "AGREED" : "DISAGREED";
   return {
     prNumber, at: new Date().toISOString(), guardVerdict,
     guardReasonKinds: recordedVerdict.reasonKinds, realOutcome, agreement,

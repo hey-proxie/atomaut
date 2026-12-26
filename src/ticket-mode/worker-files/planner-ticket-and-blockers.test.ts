@@ -96,10 +96,11 @@ test("a re-plan brief says the earlier plan is detached and copied, shows the li
   assert.equal(planBriefText({ ticket, ticketDir: "/d", planDir: "/d/plan", attachments: [], clones, run: "plan {key} into {dir}" }).includes("This is a re-plan"), false, "a first plan is not a re-plan");
 });
 
+const numberedLines = (): string[] => Array.from({ length: 12 }, (_, i) => `line ${i}`);
+
 test("diffText shows the lines that differ with two lines of what stays around them, and a gap where more stays", () => {
-  const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`);
-  const before = lines(12).join("\n");
-  const after = lines(12).map((line) => (line === "line 6" ? "line six" : line)).join("\n");
+  const before = numberedLines().join("\n");
+  const after = numberedLines().map((line) => (line === "line 6" ? "line six" : line)).join("\n");
   assert.equal(diffText(before, after), "```diff\n...\n  line 4\n  line 5\n- line 6\n+ line six\n  line 7\n  line 8\n...\n```");
 });
 

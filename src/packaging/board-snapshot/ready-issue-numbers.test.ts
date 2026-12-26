@@ -16,7 +16,7 @@ test("fetchReadyIssueNumbers: asks for the OPEN rows labelled ready, the number 
   onBoard(world, 725, { ready: true });
   world.rows.set(700, fakeRow(world, 700, { state: "CLOSED", labels: ["ready"] }));
   world.rows.set(701, fakeRow(world, 701, { labels: ["backlog"] }));
-  assert.deepEqual(fetchReadyIssueNumbers().sort((a, b) => a - b), [717, 725]);
+  assert.deepEqual(fetchReadyIssueNumbers().toSorted((a, b) => a - b), [717, 725]);
   assert.equal(asked("readRowsByLabel").length, 1, "one read of the by-label connection");
   const { request } = asked("readRowsByLabel")[0];
   assert.deepEqual({ label: request.label, state: request.state, select: request.select, repo: request.repo }, { label: "ready", state: "OPEN", select: "number", repo: REPO },
@@ -28,12 +28,14 @@ test("fetchReadyIssueNumbers: exactly `limit` rows back is refused as indistingu
   const { world } = board();
   for (const number of [1, 2, 3]) readyOffBoard(world, number);
   assert.throws(() => fetchReadyIssueNumbers({ limit: 3 }), /exactly the requested limit/);
-  assert.deepEqual(fetchReadyIssueNumbers({ limit: 4 }).sort(), [1, 2, 3], "control: one under the limit is a complete read");
+  assert.deepEqual(fetchReadyIssueNumbers({ limit: 4 }).toSorted((a, b) => a - b), [1, 2, 3], "control: one under the limit is a complete read");
 });
 
+/** A response that is a JSON object and not a connection of rows. */
+const notAConnectionRun = () => JSON.stringify({ not: "a list" });
+
 test("fetchReadyIssueNumbers: a response that is not a connection is refused rather than guessed at", () => {
-  const run = () => JSON.stringify({ not: "a list" });
-  assert.throws(() => fetchReadyIssueNumbers({ run }), /could not list open ready issues[\s\S]*did not come back as a connection/);
+  assert.throws(() => fetchReadyIssueNumbers({ run: notAConnectionRun }), /could not list open ready issues[\s\S]*did not come back as a connection/);
 });
 
 test("fetchReadyIssueNumbers: gh failing throws, never falls back to an empty (falsely clean) "

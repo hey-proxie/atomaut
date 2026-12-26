@@ -7,50 +7,29 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { FAKE_TRACKER_WRITING } from "./tracker-writing.ts";
-import { DEFAULT_KEYWORDS, type AutomaticCompletionUndo, type FiledTicket, type NewStateType, type NewTicket, type PullState, type StateMove, type Ticket, type TicketComment, type TicketSource, type TrackerSetup } from "../contracts/tracker.ts";
-import { EPOCH, completedBy, heldOf, isOpen, withStatus, type Completion, type FakeRelation, type Tickets } from "./tracker-held.ts";
+import { DEFAULT_KEYWORDS, type AutomaticCompletionUndo, type FiledTicket, type NewTicket, type PullState, type StateMove, type Ticket, type TicketComment } from "../contracts/tracker.ts";
+import type { TicketSource, TrackerSetup } from "../contracts/tracker.types.ts";
+import { EPOCH, completedBy, heldOf, isOpen, withStatus } from "./tracker-held.ts";
+import type { Completion, FakeRelation, Tickets } from "./tracker-held.types.ts";
+import type { BoardComment } from "./tracker-reads.types.ts";
+import type { EpicToHold, FakeCreated, FakeFiling, FakeRecords, FakeSetup, FakeStores, FilingDependencies, HoldTicket, HoldTicketInStores, KnownTeam, NamedState, OpenTicketKey, StateToAdd, TicketClaim, UndoRecord } from "./tracker.types.ts";
 import { projectReadsOf, readsOf } from "./tracker-reads.ts";
 import { upkeepControlsOf, upkeepOf } from "./tracker-upkeep.ts";
+import { FAKE_TRACKER_WRITING } from "./tracker-writing.ts";
 
-export { FAKE_TRACKER_WRITING };
-export type { FakeRelation };
-export type { FakeUpkeepControls } from "./tracker-upkeep.ts";
-
-/**
- * What the fake files a ticket with (contract 1.10): the instance's ticket label (the tracker block's `ticketLabel`, or null when it is unset), the team `tickets.pick` names (or null), the workspace's teams,
- * and the labels each team has. A test changes them with `setFiling`.
- */
-export type FakeFiling = { ticketLabel: string | null; pickTeam: string | null; teams: string[]; labels: Record<string, string[]> };
+export { FAKE_TRACKER_WRITING } from "./tracker-writing.ts";
 
 /** The states every team of the fake has, by name, with the type the tracker gives each (contract 1.10's `setState` moves by name). */
-export const FAKE_STATES: readonly Readonly<{ name: string; type: string }>[] = Object.freeze([
+export const FAKE_STATES: readonly NamedState[] = Object.freeze([
   { name: "Backlog", type: "backlog" }, { name: "Todo", type: "unstarted" }, { name: "In Progress", type: "started" },
   { name: "Done", type: "completed" }, { name: "Canceled", type: "canceled" }, { name: "Duplicate", type: "duplicate" },
 ]);
 
 /** The state types of a ticket that is no longer open. */
-const CLOSED_TYPES: readonly string[] = ["completed", "canceled", "duplicate"];
-
-/** What `setup` created (contract 1.14), in order: a test reads it to see what the board's repairs made. */
-export type FakeCreated = Readonly<{ kind: "state"; team: string; name: string; type: NewStateType }> | Readonly<{ kind: "label"; team: string; name: string }>
-  | Readonly<{ kind: "epic"; team: string; key: string; title: string }>;
+const CLOSED_TYPES: ReadonlySet<string> = new Set(["completed", "canceled", "duplicate"]);
 
 /** The state types of a ticket that has not started (contract 1.13): what `labelled` lists. */
-const NOT_STARTED = ["backlog", "unstarted"];
-
-/** The fake's stores, as a test's record of them: what its sources, writes and controls read and write. */
-type FakeRecords = {
-  comments: { key: string; text: string }[];
-  calls: string[];
-  claimed: { key: string; claimant: string }[];
-  relations: FakeRelation[];
-  filing: FakeFiling;
-  plan: { limit: number | null };
-  created: FakeCreated[];
-};
-
-type FakeStores = FakeRecords & { held: Tickets; hold: (ticket: Ticket) => Tickets };
+const NOT_STARTED = new Set(["backlog", "unstarted"]);
 
 export function createFakeTracker(seed: readonly Ticket[] = []) {
   const fake = fakeStoresOf(seed);
@@ -63,7 +42,7 @@ export function createFakeTracker(seed: readonly Ticket[] = []) {
 function fakeStoresOf(seed: readonly Ticket[]): FakeStores {
   const held: Tickets = new Map();
   const hold = (ticket: Ticket) => held.set(ticket.key, { ticket, statusType: ticket.statusType ?? "unstarted", blockedBy: [], pulls: {}, titles: {}, files: [], discussion: [] });
-  seed.forEach(hold);
+  for (const ticket of seed) hold(ticket);
   return { held, hold, ...fakeRecordsOf() };
 }
 
@@ -79,7 +58,7 @@ function fakeRecordsOf(): FakeRecords {
   };
 }
 
-function ticketControlsOf(held: Tickets, hold: (ticket: Ticket) => Tickets) {
+function ticketControlsOf(held: Tickets, hold: HoldTicketInStores) {
   return {
     seed: hold,
     ticketOf: (key: string): Ticket | undefined => held.get(key)?.ticket,
@@ -137,7 +116,7 @@ function labelledReadOf(held: Tickets, calls: string[]): Pick<TicketSource, "lab
   return {
     labelled: async (label) => {
       calls.push(`labelled ${label}`);
-      return [...held.values()].filter((entry) => NOT_STARTED.includes(entry.statusType) && (entry.ticket.labels ?? []).some((each) => each.name === label)).map(({ ticket, statusType }) => ({ ...ticket, statusType }));
+      return held.values().filter((entry) => NOT_STARTED.has(entry.statusType) && (entry.ticket.labels ?? []).some((each) => each.name === label)).map(({ ticket, statusType }) => ({ ...ticket, statusType })).toArray();
     },
   };
 }
@@ -146,7 +125,7 @@ function labelledReadOf(held: Tickets, calls: string[]): Pick<TicketSource, "lab
  * Contract 1.10's writes over `held`: file a ticket with what `filing` names, kept by `hold`, move one to any state by name, those `created` by setup included, and relate two, kept in `relations`; and 1.12's
  * removal of a relation. Each refuses as Linear's does and writes nothing when it refuses.
  */
-function filingOf({ held, filing, relations, hold, created }: FilingDeps): Pick<TicketSource, "createTicket" | "setState" | "link" | "unlink"> {
+function filingOf({ held, filing, relations, hold, created }: FilingDependencies): Pick<TicketSource, "createTicket" | "setState" | "link" | "unlink"> {
   return {
     ...ticketCreationOf(held, filing, hold),
     ...stateSetterOf(held, created),
@@ -155,9 +134,8 @@ function filingOf({ held, filing, relations, hold, created }: FilingDeps): Pick<
   };
 }
 
-type FilingDeps = Readonly<{ held: Tickets; filing: FakeFiling; relations: FakeRelation[]; hold: (ticket: Ticket) => void; created: readonly FakeCreated[] }>;
 
-function ticketCreationOf(held: Tickets, filing: FakeFiling, hold: (ticket: Ticket) => void): Pick<TicketSource, "createTicket"> {
+function ticketCreationOf(held: Tickets, filing: FakeFiling, hold: HoldTicket): Pick<TicketSource, "createTicket"> {
   return {
     async createTicket(input: NewTicket): Promise<FiledTicket> {
       const team = teamFor(held, filing, input.parent);
@@ -187,7 +165,7 @@ function stateSetterOf(held: Tickets, created: readonly FakeCreated[]): Pick<Tic
  * @param key the ticket's key
  * @param state the state's name
  */
-function stateNamed(states: readonly Readonly<{ name: string; type: string }>[], key: string, state: string): Readonly<{ name: string; type: string }> {
+function stateNamed(states: readonly NamedState[], key: string, state: string): NamedState {
   const target = states.find(({ name }) => name === state);
   if (target === undefined) throw new Error(`${key}'s team has no state named ${state}: its states are ${states.map(({ name }) => name).join(", ")}`);
   return target;
@@ -214,11 +192,8 @@ function freeKey(held: Tickets): string {
 }
 
 /** The states of `team`: every team's {@link FAKE_STATES}, and those of `created` that are states setup made in it. */
-const statesOf = (team: string, created: readonly FakeCreated[]): readonly Readonly<{ name: string; type: string }>[] =>
-  [...FAKE_STATES, ...created.flatMap((made) => (made.kind === "state" && made.team === team ? [{ name: made.name, type: made.type }] : []))];
-
-/** What the fake's setup works over: its tickets, what it files with, what it has `created`, and how a ticket is held. */
-type FakeSetup = Readonly<{ held: Tickets; filing: FakeFiling; created: FakeCreated[]; hold: (ticket: Ticket) => void }>;
+const statesOf = (team: string, created: readonly FakeCreated[]): readonly NamedState[] =>
+  [...FAKE_STATES, ...created.flatMap((made) => (made.kind === "state" && made.team === team ? { name: made.name, type: made.type } : []))];
 
 /**
  * Contract 1.14's setup over `fake`: a team is one `setFiling` names or a ticket is in. Each operation is refused, as a tracker does, for another, and a name the team already has is not made twice.
@@ -226,14 +201,14 @@ type FakeSetup = Readonly<{ held: Tickets; filing: FakeFiling; created: FakeCrea
 function setupOf(fake: FakeSetup): TrackerSetup {
   const { held, filing } = fake;
   const known = (team: string): void => {
-    if (filing.teams.includes(team) || [...held.values()].some(({ ticket }) => ticket.team === team)) return;
+    if (filing.teams.includes(team) || held.values().some(({ ticket }) => ticket.team === team)) return;
     throw new Error(`fake tracker: no team ${JSON.stringify(team)}`);
   };
   return { ...setupReadsOf(fake, known), ...setupWritesOf(fake, known) };
 }
 
 /** The setup's reads of the tickets in `held`, the `filing` and the `created` of `fake`, each refused by `known` for a team the fake has none of. */
-function setupReadsOf({ held, filing, created }: FakeSetup, known: (team: string) => void): Pick<TrackerSetup, "states" | "labels" | "findEpic"> {
+function setupReadsOf({ held, filing, created }: FakeSetup, known: KnownTeam): Pick<TrackerSetup, "states" | "labels" | "findEpic"> {
   return {
     findEpic: async (team, title) => { known(team); return openTicketOf(held, team, title); },
     states: async (team) => { known(team); return statesOf(team, created); },
@@ -242,13 +217,13 @@ function setupReadsOf({ held, filing, created }: FakeSetup, known: (team: string
 }
 
 /** The key of an open ticket of `team` in `held` with exactly `title`, or null. */
-function openTicketOf(held: Tickets, team: string, title: string): Readonly<{ key: string }> | null {
-  const open = [...held.values()].find(({ ticket, statusType }) => ticket.team === team && ticket.title === title && !CLOSED_TYPES.includes(statusType));
+function openTicketOf(held: Tickets, team: string, title: string): OpenTicketKey | null {
+  const open = held.values().find(({ ticket, statusType }) => ticket.team === team && ticket.title === title && !CLOSED_TYPES.has(statusType));
   return open === undefined ? null : { key: open.ticket.key };
 }
 
 /** The setup's writes to `fake`, each refused by `known` for a team the fake has none of. */
-function setupWritesOf(fake: FakeSetup, known: (team: string) => void): Pick<TrackerSetup, "createState" | "createLabel" | "createEpic"> {
+function setupWritesOf(fake: FakeSetup, known: KnownTeam): Pick<TrackerSetup, "createState" | "createLabel" | "createEpic"> {
   return {
     createState: async (team, name, type) => { known(team); addState(fake, team, { name, type }); },
     createLabel: async (team, name) => { known(team); addLabel(fake, team, name); },
@@ -257,7 +232,7 @@ function setupWritesOf(fake: FakeSetup, known: (team: string) => void): Pick<Tra
 }
 
 /** Adds the state `name` of `type` to `team` in what the setup has `created`. THROWS when the team has its name. */
-function addState({ created }: FakeSetup, team: string, { name, type }: Readonly<{ name: string; type: NewStateType }>): void {
+function addState({ created }: FakeSetup, team: string, { name, type }: StateToAdd): void {
   refuseTaken(statesOf(team, created).map((held) => held.name), name, "state");
   created.push({ kind: "state", team, name, type });
 }
@@ -276,7 +251,7 @@ function refuseTaken(names: readonly string[], name: string, what: string): void
 }
 
 /** Holds with `hold` a plain ticket with no label in `team`, of the epic's `title` and `description`, under a key none of `held` has; records it in `created`, and answers the key. */
-function holdEpic({ held, created, hold }: FakeSetup, team: string, { title, description }: Readonly<{ title: string; description: string }>): string {
+function holdEpic({ held, created, hold }: FakeSetup, team: string, { title, description }: EpicToHold): string {
   const key = freeKey(held);
   hold(fakeTicket(key, { title, description, team }));
   created.push({ kind: "epic", team, key, title });
@@ -290,10 +265,10 @@ function holdEpic({ held, created, hold }: FakeSetup, team: string, { title, des
 function unlinkHeld(held: Tickets, relations: FakeRelation[], asked: FakeRelation): boolean {
   heldOf(held, asked.key);
   const blocked = heldOf(held, asked.other);
-  const matches = (relation: FakeRelation): boolean => relation.kind === asked.kind
+  const isMatch = (relation: FakeRelation): boolean => relation.kind === asked.kind
     && ((relation.key === asked.key && relation.other === asked.other) || (asked.kind === "related" && relation.key === asked.other && relation.other === asked.key));
   const before = relations.length;
-  relations.splice(0, relations.length, ...relations.filter((relation) => !matches(relation)));
+  relations.splice(0, relations.length, ...relations.filter((relation) => !isMatch(relation)));
   const blocker = asked.kind === "blocks" ? blocked.blockedBy.indexOf(asked.key) : -1;
   if (blocker !== -1) blocked.blockedBy.splice(blocker, 1);
   return relations.length < before || blocker !== -1;
@@ -347,7 +322,7 @@ function labelFor(filing: FakeFiling, team: string): string {
  * @param comments the comments the board posted
  * @param claimed the claims the fake wrote
  */
-function writesOf(held: Tickets, comments: { key: string; text: string }[], claimed: { key: string; claimant: string }[]): Pick<TicketSource, "attachPlan" | "detachPlan" | "moveToWorkingState" | "restoreState" | "undoAutomaticCompletion" | "addBlockers" | "complete" | "comment" | "updateTicketText" | "claim"> {
+function writesOf(held: Tickets, comments: BoardComment[], claimed: TicketClaim[]): Pick<TicketSource, "attachPlan" | "detachPlan" | "moveToWorkingState" | "restoreState" | "undoAutomaticCompletion" | "addBlockers" | "complete" | "comment" | "updateTicketText" | "claim"> {
   return {
     ...attachPlanOf(held),
     ...detachPlanAndBlockersOf(held),
@@ -365,7 +340,7 @@ function attachPlanOf(held: Tickets): Pick<TicketSource, "attachPlan"> {
     async attachPlan(key, files, state) {
       const entry = heldOf(held, key);
       const attached = files.map((file) => ({ name: basename(file), text: existsSync(file) ? readFileSync(file, "utf8") : "" }));
-      entry.files = [...entry.files.filter(({ name }) => !attached.some((file) => file.name === name)), ...attached];
+      entry.files = [...entry.files.filter(({ name }) => attached.every((file) => file.name !== name)), ...attached];
       if (state !== null && entry.statusType === "unstarted") Object.assign(entry, withStatus(entry, state, "started"));
       return null;
     },
@@ -407,9 +382,8 @@ function restoreStateOf(held: Tickets): Pick<TicketSource, "restoreState"> {
   };
 }
 
-type UndoRecord = { key: string; comment: string; comments: { key: string; text: string }[] };
 
-function completionUndoOf(held: Tickets, comments: { key: string; text: string }[]): Pick<TicketSource, "undoAutomaticCompletion"> {
+function completionUndoOf(held: Tickets, comments: BoardComment[]): Pick<TicketSource, "undoAutomaticCompletion"> {
   return {
     async undoAutomaticCompletion(key, comment) {
       return undoCompletion(held, { key, comment, comments });
@@ -430,7 +404,7 @@ function undoCompletion(held: Tickets, { key, comment, comments }: UndoRecord): 
   return { reopened, by: "integration", note: null };
 }
 
-function completionOf(held: Tickets, comments: { key: string; text: string }[]): Pick<TicketSource, "complete"> {
+function completionOf(held: Tickets, comments: BoardComment[]): Pick<TicketSource, "complete"> {
   return {
     async complete(key, comment) {
       const entry = heldOf(held, key);
@@ -442,7 +416,7 @@ function completionOf(held: Tickets, comments: { key: string; text: string }[]):
   };
 }
 
-function commentAndTextOf(held: Tickets, comments: { key: string; text: string }[]): Pick<TicketSource, "comment" | "updateTicketText"> {
+function commentAndTextOf(held: Tickets, comments: BoardComment[]): Pick<TicketSource, "comment" | "updateTicketText"> {
   return {
     async comment(key, body) {
       heldOf(held, key);
@@ -455,7 +429,7 @@ function commentAndTextOf(held: Tickets, comments: { key: string; text: string }
   };
 }
 
-function claimOf(held: Tickets, claimed: { key: string; claimant: string }[]): Pick<TicketSource, "claim"> {
+function claimOf(held: Tickets, claimed: TicketClaim[]): Pick<TicketSource, "claim"> {
   return {
     async claim(key, claimant) {
       const entry = heldOf(held, key);

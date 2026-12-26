@@ -20,7 +20,7 @@ import { registerReviewer, reviewerPathsFrom } from "../wake/reviewer-tokens-and
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
 import { INSIDE } from "../review/review-trust.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 
 const agents = (spec: Record<string, string>) =>
   Object.entries(spec).map(([label, status]) => ({ label, status }));
@@ -43,11 +43,11 @@ const reviewOrder = () => ({
  */
 function recordingHerdr(events: string[]) {
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    events.push(`herdr ${args.join(" ")}`);
-    const answered = pane(args);
+  const run = (arguments_: string[]) => {
+    events.push(`herdr ${arguments_.join(" ")}`);
+    const answered = pane(arguments_);
     if (answered !== null) return answered;
-    if (args.join(" ").includes("workspace create")) {
+    if (arguments_.join(" ").includes("workspace create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
     return "{}";
@@ -61,32 +61,32 @@ function recordingHerdr(events: string[]) {
  */
 function fakeCheckout(events: string[]) {
   const trees = new Map<string, string>();
-  const git = (_cmd: string, args: string[]) => {
-    const line = args.join(" ");
+  const git = (_command: string, arguments_: string[]) => {
+    const line = arguments_.join(" ");
     events.push(`git ${line}`);
     const pr = Number(/pr-(\d+)/.exec(line)?.[1] ?? 0);
     if (line.includes(" fetch ")) return "";
     if (line.includes("rev-parse --verify")) return `${headOf(pr)}\n`;
-    if (line.includes("worktree add")) { trees.set(args[args.length - 2], args[args.length - 1]); return ""; }
-    if (line.includes(" checkout ")) { trees.set(args[1], args[args.length - 1]); return ""; }
-    if (line.endsWith("rev-parse HEAD")) return `${trees.get(args[1])}\n`;
-    if (line.includes("worktree remove")) { trees.delete(args[args.length - 1]); return ""; }
+    if (line.includes("worktree add")) { trees.set(arguments_.at(-2) ?? "", arguments_.at(-1) ?? ""); return ""; }
+    if (line.includes(" checkout ")) { trees.set(arguments_[1], arguments_.at(-1) ?? ""); return ""; }
+    if (line.endsWith("rev-parse HEAD")) return `${trees.get(arguments_[1])}\n`;
+    if (line.includes("worktree remove")) { trees.delete(arguments_.at(-1) ?? ""); return ""; }
     if (line.includes("update-ref -d")) return "";
     throw new Error(`unexpected git ${line}`);
   };
   return { git, trees, seams: { git, link: () => null, exists: (path: string) => trees.has(path), root: REVIEW_ROOT, repoRoot: PRIMARY } };
 }
 
-/** A ledger that holds `count` deliveries of the cause, as the gate writes them (`<epochMs>\t<causeKey>`). */
-function ledgerWithDeliveries(count: number) {
-  const dir = tmpDirForFile("seat-retire-reset-");
-  const ledger = join(dir, "ledger");
-  writeFileSync(ledger, Array.from({ length: count }, (_, i) => `${1000 + i}\t${CAUSE}\n`).join(""));
+/** A ledger that holds six deliveries of the cause, as the gate writes them (`<epochMs>\t<causeKey>`). */
+function ledgerWithDeliveries() {
+  const directory = temporaryDirectoryForFile("seat-retire-reset-");
+  const ledger = join(directory, "ledger");
+  writeFileSync(ledger, Array.from({ length: 6 }, (_, i) => `${1000 + i}\t${CAUSE}\n`).join(""));
   return ledger;
 }
 
 test("#1392 (1): retiring a seat whose cause is AT THE CAP writes a RESET line for that cause key to the ledger", () => {
-  const ledger = ledgerWithDeliveries(6);
+  const ledger = ledgerWithDeliveries();
   const paths = reviewerPathsFrom(ledger);
   registerReviewer(paths, "reviewer-2398", { now: 1 });
   assert.equal(deliveryCounts(ledger).get(CAUSE), 6, "precondition: the cause is at the cap");
@@ -98,14 +98,14 @@ test("#1392 (1): retiring a seat whose cause is AT THE CAP writes a RESET line f
   });
 
   assert.deepEqual(ended, ["reviewer-2398"], "the seat is retired");
-  const resets = readFileSync(ledger, "utf8").split("\n").filter((line) => line.split("\t")[1] === "RESET");
+  const resets = readFileSync(ledger, "utf8").split("\n").filter((line) => line.split("\t", 2)[1] === "RESET");
   assert.equal(resets.length, 1, "one RESET line in the ledger");
-  assert.equal(resets[0].split("\t")[2], CAUSE, "and it names the cause key of the retired seat");
+  assert.equal(resets[0].split("\t", 3)[2], CAUSE, "and it names the cause key of the retired seat");
   assert.equal(deliveryCounts(ledger).get(CAUSE), 0, "so the cause's run is over: its count is back to zero");
 });
 
 test("#1392 (2): a CAPPED cause whose seat is ABSENT from the registry is STARTED by the gate, and its RESET is written before the delivery line", () => {
-  const ledger = ledgerWithDeliveries(6);
+  const ledger = ledgerWithDeliveries();
   const events: string[] = [];
   const herdr = recordingHerdr(events);
   const checkout = fakeCheckout(events);
@@ -113,19 +113,19 @@ test("#1392 (2): a CAPPED cause whose seat is ABSENT from the registry is STARTE
 
   const out = deliver([reviewOrder()], { agents: agents(STANDING), roster: ROSTER }, {
     run: herdr.run, checkout: checkout.seams, counts, registry: () => ({}),
-    record: (key) => events.push(`record ${key}`),
-    endRun: (key) => events.push(`reset ${key}`),
+    record: (key) => { events.push(`record ${key}`); },
+    endRun: (key) => { events.push(`reset ${key}`); },
   });
 
   assert.equal(out.stuck.length, 0, "not capped");
   assert.equal(out.sent.length, 1, "offered and placed");
   assert.match(out.sent[0], /STARTED/, "as a started seat");
-  const order = events.filter((e) => e === `reset ${CAUSE}` || e === `record ${CAUSE}`);
+  const order = events.filter((event) => event === `reset ${CAUSE}` || event === `record ${CAUSE}`);
   assert.deepEqual(order, [`reset ${CAUSE}`, `record ${CAUSE}`], "the RESET comes first, so the new run is not counted as the seventh delivery");
 });
 
 test("#1392 (2 control): the SAME capped cause with a LIVE seat stays capped, and nothing is reset", () => {
-  const ledger = ledgerWithDeliveries(6);
+  const ledger = ledgerWithDeliveries();
   const events: string[] = [];
   const herdr = recordingHerdr(events);
   const checkout = fakeCheckout(events);
@@ -134,7 +134,7 @@ test("#1392 (2 control): the SAME capped cause with a LIVE seat stays capped, an
 
   const out = deliver([reviewOrder()], { agents: agents({ ...STANDING, "reviewer-2398": "idle" }), roster: ROSTER }, {
     run: herdr.run, checkout: checkout.seams, counts, registry: () => ({ "reviewer-2398": { spawnedAt: 1 } }),
-    endRun: (key) => resets.push(key),
+    endRun: (key) => { resets.push(key); },
   });
 
   assert.equal(out.sent.length, 0, "not delivered");

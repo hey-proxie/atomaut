@@ -8,12 +8,9 @@
 import { posix } from "node:path";
 import ts from "typescript";
 import { givenTo, returnedBy } from "./given-values.ts";
-import { arrayRunOver, exportedFrom, type Importing, joined, type Module, parentOf, type Place, placeAt, skipAs } from "./path-places-syntax.ts";
-
-export type { Importing, Module, Place };
-
-/** A path as far as it is read, or null. */
-type Read = Place[] | null;
+import { arrayRunOver, exportedFrom, joined, parentOf, placeAt, skipAs } from "./path-places-syntax.ts";
+import type { Importing, Module, Place } from "./index.types.ts";
+import type { Read, ReadAction, RepositoryCheck } from "./path-places.types.ts";
 
 const SAME_AS_ARGUMENT: ReadonlySet<string> = new Set(["fileURLToPath", "String", "realpathSync", "normalize"]);
 const JOINS: ReadonlySet<string> = new Set(["join", "resolve"]);
@@ -25,7 +22,7 @@ const ROOT_NAMES: ReadonlySet<string> = new Set(["HOME_CHECKOUT", "HOME_SETTINGS
 const opened = (places: Read): Read => places?.map((place) => ({ ...place, open: true })) ?? null;
 
 /** Whether `segment` names a folder that holds no source, so that a listing under it reads none. */
-const holdsNoSource = (segment: ts.Expression): boolean => ts.isStringLiteralLike(segment) && HOLDS_NO_SOURCE.has(segment.text);
+const hasNoSource = (segment: ts.Expression): boolean => ts.isStringLiteralLike(segment) && HOLDS_NO_SOURCE.has(segment.text);
 
 const isWrapper = (node: ts.Node): node is ts.ParenthesizedExpression | ts.AsExpression | ts.NonNullExpression | ts.AwaitExpression =>
   ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) || ts.isAwaitExpression(node);
@@ -42,14 +39,14 @@ const calleeOf = ({ expression }: ts.CallExpression): string => {
 
 export class PathPlaces {
   private readonly importing: Importing;
-  private readonly mayBeRepository: (node: ts.Expression, module: Module) => boolean;
+  private readonly canBeRepository: RepositoryCheck;
   private readonly following = new Set<ts.Node>();
   /** A walker handed its own path again: whatever it listed, it may have gone deeper. */
   private recursed = false;
 
-  /** `importing` reads another file. `mayBeRepository` is the tracer's answer: a path it places outside the repository lists nothing here. */
-  constructor(importing: Importing, mayBeRepository: (node: ts.Expression, module: Module) => boolean) {
-    this.mayBeRepository = mayBeRepository;
+  /** `importing` reads another file. `canBeRepository` is the tracer's answer: a path it places outside the repository lists nothing here. */
+  constructor(importing: Importing, canBeRepository: RepositoryCheck) {
+    this.canBeRepository = canBeRepository;
     this.importing = importing;
   }
 
@@ -61,7 +58,7 @@ export class PathPlaces {
 
   private read(node: ts.Expression, module: Module): Read {
     if (ts.isStringLiteralLike(node)) return node.text.startsWith("/") ? [] : [placeAt(node.text)];
-    if (!this.mayBeRepository(node, module)) return [];
+    if (!this.canBeRepository(node, module)) return [];
     if (ts.isIdentifier(node)) return this.readName(node, module);
     if (ts.isCallExpression(node)) return this.readCall(node, module);
     if (ts.isNewExpression(node)) return this.readUrl(node, module);
@@ -95,8 +92,8 @@ export class PathPlaces {
   private readVariable(declaration: ts.VariableDeclaration, module: Module): Read {
     const loop = declaration.parent.parent;
     if (ts.isForOfStatement(loop)) return this.readElements(loop.expression, module);
-    const constant = (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0;
-    return constant && declaration.initializer !== undefined ? this.read(declaration.initializer, module) : null;
+    const isConstant = (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0;
+    return isConstant && declaration.initializer !== undefined ? this.read(declaration.initializer, module) : null;
   }
 
   private readImport(declaration: ts.ImportSpecifier, module: Module): Read {
@@ -127,7 +124,7 @@ export class PathPlaces {
   }
 
   /** Run `read` with `node` marked as being followed, so that a path that comes back to it ends there. */
-  private whileFollowing(node: ts.Node, read: () => Read): Read {
+  private whileFollowing(node: ts.Node, read: ReadAction): Read {
     this.following.add(node);
     const places = read();
     this.following.delete(node);
@@ -161,7 +158,7 @@ export class PathPlaces {
     const [first] = call.arguments;
     if (ROOT_CALLS.has(callee)) return [placeAt("")];
     if (first === undefined) return this.readReturned(call, module);
-    if (callee === "toolFile") return ts.isStringLiteralLike(first) ? [placeAt(first.text)] : [{ dir: "", open: true }];
+    if (callee === "toolFile") return [ts.isStringLiteralLike(first) ? placeAt(first.text) : { dir: "", open: true }];
     if (JOINS.has(callee)) return this.readJoin(call.arguments, module);
     return this.readPathCall(call, module);
   }
@@ -175,15 +172,17 @@ export class PathPlaces {
   }
 
   private readJoin([first, ...segments]: ts.NodeArray<ts.Expression>, module: Module): Read {
-    if (segments.some(holdsNoSource)) return [];
-    return segments.reduce<Read>((places, segment) => places && this.addSegment(places, segment, module), this.read(first, module));
+    if (segments.some(hasNoSource)) return [];
+    let places = this.read(first, module);
+    for (const segment of segments) places &&= this.addSegment(places, segment, module);
+    return places;
   }
 
   /** Each of `places` with `segment` of `module` under it. */
   private addSegment(places: Place[], segment: ts.Expression, module: Module): Place[] {
     const read = ts.isStringLiteralLike(segment) ? [placeAt(segment.text)] : somewhere(this.readSegment(segment, module));
     return places.flatMap((place) => {
-      if (place.open || read === null) return [{ ...place, open: true }];
+      if (read === null || place.open) return { ...place, open: true };
       return read.map((part) => ({ dir: joined(place.dir, part.dir), open: part.open }));
     });
   }
@@ -200,7 +199,7 @@ export class PathPlaces {
   /** `node` of `module`, when it is `new URL(relative, base)`: a base that names a file is left for its directory. */
   private readUrl(node: ts.NewExpression, module: Module): Read {
     const [relative, base] = node.arguments ?? [];
-    if (node.expression.getText() !== "URL" || base === undefined) return null;
+    if (base === undefined || node.expression.getText() !== "URL") return null;
     const from = base.getText() === "import.meta.url" ? [placeAt(posix.dirname(module.path))] : this.read(base, module);
     if (!ts.isStringLiteralLike(relative)) return relative.getText().includes("..") ? null : opened(from);
     return from?.map(({ dir, open }) => ({ dir: joined(dir, relative.text), open })) ?? null;
@@ -216,8 +215,8 @@ export class PathPlaces {
   /** What a function of `module` returns to `call`. */
   private readReturned(call: ts.CallExpression, module: Module): Read {
     const declared = ts.isIdentifier(call.expression) ? module.checker.getSymbolAtLocation(call.expression)?.valueDeclaration : undefined;
-    const fn = declared !== undefined && ts.isVariableDeclaration(declared) ? declared.initializer : declared;
-    if (fn === undefined || !hasBody(fn) || this.following.has(fn)) return null;
-    return this.whileFollowing(fn, () => this.readEach(returnedBy(fn), module));
+    const function_ = declared !== undefined && ts.isVariableDeclaration(declared) ? declared.initializer : declared;
+    if (function_ === undefined || !hasBody(function_) || this.following.has(function_)) return null;
+    return this.whileFollowing(function_, () => this.readEach(returnedBy(function_), module));
   }
 }

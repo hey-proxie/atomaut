@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_KEYWORDS } from "./ticket-source/source.ts";
-import { declarationOf, namedTicketClosesReport, saysNothingRemains, ticketClosesReport } from "./ticket-source/ticket-references.ts";
+import { declarationOf, namedTicketClosesReport, doesSayNothingRemain, ticketClosesReport } from "./ticket-source/ticket-references.ts";
 import { declare, declaredByBlockerPull } from "./queue/queue-declarations.ts";
 
 const PR = "https://github.com/a11ign/agent-org/pull/1877";
@@ -22,17 +22,24 @@ const REAL_REMAINDERS = ["Partial: step 2 of 3: the board view; step 3 remains",
  */
 const wordsOf = (line: string): string => line.replace(/^.*?Partial:\**\s*/, "");
 
+/** Asserts that a last step whose `body` says nothing remains is refused by both reports, with the fix the last step needs. */
+function assertRefusedAsLastStep(body: string): void {
+  for (const report of [ticketClosesReport(body, "A11-239", DEFAULT_KEYWORDS), namedTicketClosesReport(body, DEFAULT_KEYWORDS)]) assertRefusedReport(report, body);
+}
+
+/**
+ * Asserts that one report refuses the last step `body`, and names the fix.
+ * @param report the report the last step is checked by
+ * @param body the last step's body
+ */
+function assertRefusedReport(report: ReturnType<typeof ticketClosesReport> | ReturnType<typeof namedTicketClosesReport>, body: string): void {
+  assert.equal(report?.ok, false, JSON.stringify(body));
+  assert.ok(report?.lines.join(" ").includes("The last step closes the ticket: write `Closes A11-239` and no `Partial:` line"), `${JSON.stringify(body)}: ${report?.lines.join(" ")}`);
+  assert.match(report?.lines.join(" ") ?? "", /^CLOSES: REFUSED -- the `Partial:` line says nothing remains \(".+"\)\./, JSON.stringify(body));
+}
+
 test("A11-239: each wording that says nothing remains is refused by `pr:open`'s report and by CI's, with the last step's own fix, beside `Refs` or `Closes`", () => {
-  for (const verb of ["Refs", "Closes"]) {
-    for (const line of NOTHING_REMAINS) {
-      const body = `${verb} A11-239\n\n${line}\n`;
-      [ticketClosesReport(body, "A11-239", DEFAULT_KEYWORDS), namedTicketClosesReport(body, DEFAULT_KEYWORDS)].forEach((report) => {
-        assert.equal(report?.ok, false, JSON.stringify(body));
-        assert.ok(report?.lines.join(" ").includes("The last step closes the ticket: write `Closes A11-239` and no `Partial:` line"), `${JSON.stringify(body)}: ${report?.lines.join(" ")}`);
-        assert.match(report?.lines.join(" ") ?? "", /^CLOSES: REFUSED -- the `Partial:` line says nothing remains \(".+"\)\./, JSON.stringify(body));
-      });
-    }
-  }
+  for (const verb of ["Refs", "Closes"]) for (const line of NOTHING_REMAINS) assertRefusedAsLastStep(`${verb} A11-239\n\n${line}\n`);
 });
 
 test("A11-239: the refusal is the report's first after `Closes: none`, so the A11-92 refusal does not offer `Refs` to a last step", () => {
@@ -51,8 +58,8 @@ test("A11-239: a real remainder is still accepted, as is a placeholder's reading
 });
 
 test("A11-239: `saysNothingRemains` matches the whole leading clause only", () => {
-  assert.deepEqual([...NOTHING_REMAINS, ...REAL_REMAINDERS].map((line) => saysNothingRemains(wordsOf(line))), [...NOTHING_REMAINS.map(() => true), ...REAL_REMAINDERS.map(() => false)]);
-  assert.deepEqual(["", "<what remains>", "NONE OF IT", "none of"].map(saysNothingRemains), [false, false, false, false]);
+  assert.deepEqual([...NOTHING_REMAINS, ...REAL_REMAINDERS].map((line) => doesSayNothingRemain(wordsOf(line))), [...NOTHING_REMAINS.map(() => true), ...REAL_REMAINDERS.map(() => false)]);
+  assert.deepEqual(["", "<what remains>", "NONE OF IT", "none of"].map(doesSayNothingRemain), [false, false, false, false]);
 });
 
 test("A11-239: the board reads each wording as `Closes`, with or without a closing line, and each real remainder as the partial it is", () => {

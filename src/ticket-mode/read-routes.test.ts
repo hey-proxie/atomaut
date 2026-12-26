@@ -3,17 +3,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request, type Server } from "node:http";
-import { type Api, answerKeyed, trackerReads } from "./read-routes.ts";
+import { answerKeyed, trackerReads } from "./read-routes.ts";
+import type { Api } from "./read-routes.types.ts";
+import type { ListeningPort, Serving } from "./read-routes.types.ts";
 import type { Assignee, People, TicketSource } from "./ticket-source/source.ts";
 
 const KEY = "b".repeat(48);
 
 /** A server on a free port that answers every request through `answerKeyed` and `api`, and how to reach and close it. */
-async function serving(api: Api): Promise<Readonly<{ port: number; server: Server }>> {
+async function serving(api: Api): Promise<Serving> {
   let port = 0;
   const server = createServer((request, response) => { void answerKeyed(request, response, { port, key: KEY, api }); });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  port = (server.address() as { port: number }).port;
+  port = (server.address() as ListeningPort).port;
   return { port, server };
 }
 

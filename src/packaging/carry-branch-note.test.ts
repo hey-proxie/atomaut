@@ -11,13 +11,15 @@ import { carryMain, EXIT, noteCarryOnPr } from "../worktree/carry-branch.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import type { CarryOverrides } from "./carry-branch-note.types.ts";
 
 const BRANCH = "agent/held-branch-test";
-let host = createFakeCodeHost();
-beforeEach(() => { host = createFakeCodeHost(); substituteCodeHost(host); });
+/** The fake code host of the test in hand, replaced before each test. */
+const hostState = { host: createFakeCodeHost() };
+beforeEach(() => { hostState.host = createFakeCodeHost(); substituteCodeHost(hostState.host); });
 afterEach(() => forgetActivation());
-const world = () => host.rowsWorld;
+const world = () => hostState.host.rowsWorld;
 
 test("the note names the carrier and the reason, and lands on the branch's open pull request", () => {
   fakePull(world(), 41, { headRefName: "agent/other" });
@@ -46,7 +48,7 @@ test("#1477: a lookup the code host refuses, and a note it refuses, are reported
 });
 
 test("a code host that cannot be reached at all is the same said reason: the runner is made inside the guarded step", () => {
-  substituteCodeHost({ ...host, rows: undefined });
+  substituteCodeHost({ ...hostState.host, rows: undefined });
   const note = noteCarryOnPr(BRANCH, "worker-9", { reason: "r" });
   assert.equal(note.commented, false);
   assert.match(note.commented ? "" : note.reason, /^could not look up the open PR for agent\/held-branch-test -- .*implements rows/);
@@ -57,13 +59,13 @@ test("a code host that cannot be reached at all is the same said reason: the run
  * @param over the overrides for the carry
  * @param over.run the git runner, which answers each call
  */
-function carry(over: { run?: (cmd: string, args: string[]) => string } = {}) {
+function carry(over: CarryOverrides = {}) {
   const out: string[] = [];
-  const err: string[] = [];
+  const error: string[] = [];
   const code = carryMain([BRANCH, "--carrier=worker-9", "--reason=past the window"], {
-    run: over.run ?? (() => " 1 file changed\n"), stamp: () => undefined, workDir: tmpDirForFile("carry-note-"), out: (t) => { out.push(t); }, err: (t) => { err.push(t); },
+    run: over.run ?? (() => " 1 file changed\n"), stamp: () => undefined, workDir: temporaryDirectoryForFile("carry-note-"), out: (t) => { out.push(t); }, err: (t) => { error.push(t); },
   });
-  return { code, out: out.join(""), err: err.join("") };
+  return { code, out: out.join(""), err: error.join("") };
 }
 
 test("#1477 exit 0: pushed AND noted -- the output names the pull request the note is on", () => {
@@ -87,7 +89,7 @@ test("#1477 exit 3: the branch WAS pushed and no note was left -- never the 1 th
 
 test("#1477 exit 1: a carry that pushed nothing leaves no note and asks the code host nothing", () => {
   fakePull(world(), 42, { headRefName: BRANCH });
-  const refusedPush = carry({ run: (_cmd, args) => { if (args[0] === "push") throw new Error("rejected: non-fast-forward"); return "stat\n"; } });
+  const refusedPush = carry({ run: (_command, commandArguments) => { if (commandArguments[0] === "push") throw new Error("rejected: non-fast-forward"); return "stat\n"; } });
   assert.equal(refusedPush.code, EXIT.NOT_CARRIED);
   assert.match(refusedPush.err, /^NOT CARRIED: push refused/);
   assert.deepEqual(world().pulls.get(42)?.comments, [], "a carry that did not land has nothing to note");

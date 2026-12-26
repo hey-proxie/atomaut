@@ -13,7 +13,9 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { captureFrames } from "./capture.ts";
-import { ENROL_LINES, ENROL_SECONDS, type EnrolSource, enrolSourceOf, enrolmentOf, type Recorders, recordingOf, segmentsOf } from "./enrol.ts";
+import { ENROL_LINES, ENROL_SECONDS, enrolSourceOf, enrolmentOf, recordingOf, segmentsOf } from "./enrol.ts";
+import type { Recorders } from "./enrol.types.ts";
+import type { EnrolWhere } from "./enrol-command.types.ts";
 import { voiceHelperOf } from "./index.ts";
 import { realProcesses, realSleep } from "./seams.ts";
 import { SAMPLE_RATE } from "./levels.ts";
@@ -23,31 +25,31 @@ const REFUSED = 2;
 const FLAGS = new Set(["--device", "--state-dir"]);
 const SWITCHES = new Set(["--helper"]);
 
-/** Reads `args`, enrols, and sets the exit code: 0 when a voiceprint was kept, 1 when enrolment failed, and `REFUSED` for `args` the command does not read. */
-async function runCommand(args: string[]): Promise<void> {
-  const unknown = args.filter((arg, at) => arg.startsWith("-") && !FLAGS.has(arg) && !SWITCHES.has(arg) && !FLAGS.has(args[at - 1] ?? ""));
+/** Reads `commandArguments`, enrols, and sets the exit code: 0 when a voiceprint was kept, 1 when enrolment failed, and `REFUSED` for `args` the command does not read. */
+async function runCommand(commandArguments: string[]): Promise<void> {
+  const unknown = commandArguments.filter((argument, at) => argument.startsWith("-") && !FLAGS.has(argument) && !SWITCHES.has(argument) && !FLAGS.has(commandArguments[at - 1] ?? ""));
   if (unknown.length > 0) return refuse(`atomaut voice:enrol: ${unknown[0]} is not a flag this command reads`);
-  const stateDir = flagOf(args, "--state-dir") ?? join(homedir(), ".local", "state", "atomaut");
-  return enrolOrSayWhy({ source: enrolSourceOf(args, stateDir), stateDir, recorders: RECORDERS });
+  const stateDirectory = flagOf(commandArguments, "--state-dir") ?? join(homedir(), ".local", "state", "atomaut");
+  return enrolOrSayWhy({ source: enrolSourceOf(commandArguments, stateDirectory), stateDir: stateDirectory, recorders: RECORDERS });
 }
 
 /** Enrols from `where`, and says why when it cannot, with exit code 1. */
-async function enrolOrSayWhy(where: Readonly<{ source: EnrolSource; stateDir: string; recorders: Recorders }>): Promise<void> {
+async function enrolOrSayWhy(where: EnrolWhere): Promise<void> {
   try {
     await enrol(where);
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(Error.isError(error) ? error.message : String(error));
     process.exitCode = 1;
   }
 }
 
-/** Records the person reading {@link ENROL_LINES} from `source` with `recorders`, and keeps their voiceprint in `stateDir`. */
-async function enrol({ source, stateDir, recorders }: Readonly<{ source: EnrolSource; stateDir: string; recorders: Recorders }>): Promise<void> {
-  await ensureModel(modelPath(stateDir));
+/** Records the person reading {@link ENROL_LINES} from `source` with `recorders`, and keeps their voiceprint in `stateDirectory`. */
+async function enrol({ source, stateDir: stateDirectory, recorders }: EnrolWhere): Promise<void> {
+  await ensureModel(modelPath(stateDirectory));
   console.log(`Recording for ${ENROL_SECONDS} seconds now. Read each line, pausing a second between them:\n\n${ENROL_LINES.join("\n")}\n`);
-  const enrolment = enrolmentOf(segmentsOf(await recordingOf(source, recorders)), sherpaEmbed(modelPath(stateDir)));
-  writeVoiceprint(stateDir, enrolment.embedding, "helper" in source ? "helper" : "ffmpeg");
-  console.log(`Kept your voiceprint in ${voiceprintPath(stateDir)}, from ${enrolment.used} of ${enrolment.sentences} sentences.`);
+  const enrolment = enrolmentOf(segmentsOf(await recordingOf(source, recorders)), sherpaEmbed(modelPath(stateDirectory)));
+  writeVoiceprint(stateDirectory, enrolment.embedding, "helper" in source ? "helper" : "ffmpeg");
+  console.log(`Kept your voiceprint in ${voiceprintPath(stateDirectory)}, from ${enrolment.used} of ${enrolment.sentences} sentences.`);
   console.log(`Each thing you said scored: ${enrolment.scores.map((score) => score.toFixed(2)).join(" ")} (0.35 or more is heard).`);
 }
 
@@ -55,7 +57,8 @@ async function enrol({ source, stateDir, recorders }: Readonly<{ source: EnrolSo
 async function ensureModel(path: string): Promise<void> {
   if (existsSync(path) && isPinnedModel(readFileSync(path))) return;
   console.log(`Downloading the voice model ${VOICEPRINT_MODEL.file} (27 MB) once...`);
-  const bytes = new Uint8Array(await (await fetch(VOICEPRINT_MODEL.url)).arrayBuffer());
+  const response = await fetch(VOICEPRINT_MODEL.url);
+  const bytes = new Uint8Array(await response.arrayBuffer());
   if (!isPinnedModel(bytes)) throw new Error(`voice: the download of ${VOICEPRINT_MODEL.url} is not the pinned model, so it was not kept`);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.partial`, bytes);
@@ -64,10 +67,10 @@ async function ensureModel(path: string): Promise<void> {
 
 /** {@link ENROL_SECONDS} of the microphone `device`, 16 kHz mono, held in memory. */
 function recorded(device: string): Promise<Int16Array> {
-  const args = ["-loglevel", "error", "-f", "avfoundation", "-i", `:${device}`, "-t", String(ENROL_SECONDS), "-ar", String(SAMPLE_RATE), "-ac", "1", "-f", "s16le", "pipe:1"];
-  const ffmpeg = spawn("ffmpeg", args, { stdio: ["ignore", "pipe", "inherit"] });
+  const commandArguments = ["-loglevel", "error", "-f", "avfoundation", "-i", `:${device}`, "-t", String(ENROL_SECONDS), "-ar", String(SAMPLE_RATE), "-ac", "1", "-f", "s16le", "pipe:1"];
+  const ffmpeg = spawn("ffmpeg", commandArguments, { stdio: ["ignore", "pipe", "inherit"] });
   const chunks: Buffer[] = [];
-  ffmpeg.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+  ffmpeg.stdout.on("data", (chunk: Buffer) => { chunks.push(chunk); });
   return new Promise((resolve, reject) => {
     ffmpeg.on("error", reject);
     ffmpeg.on("close", () => resolve(samplesOf(Buffer.concat(chunks))));
@@ -77,9 +80,9 @@ function recorded(device: string): Promise<Int16Array> {
 /** The real recorders: ffmpeg for a microphone, and the voice helper, echo cancelled, as the listener's capture runs it. */
 const RECORDERS: Recorders = {
   device: (device) => recorded(device),
-  helper: (stateDir, signal) => captureFrames({
+  helper: (stateDirectory, signal) => captureFrames({
     device: "default", processes: realProcesses, sleep: realSleep, log: (line) => console.error(line), signal,
-    helper: voiceHelperOf({ env: process.env, stateDir, mode: (path) => (existsSync(path) ? 0 : null) }),
+    helper: voiceHelperOf({ env: process.env, stateDir: stateDirectory, mode: (path) => (existsSync(path) ? 0 : null) }),
   }),
 };
 
@@ -89,9 +92,9 @@ function samplesOf(bytes: Buffer): Int16Array {
   return new Int16Array(copied.buffer, copied.byteOffset, Math.floor(copied.byteLength / 2));
 }
 
-/** The value after `flag` in `args`, if it is there. */
-function flagOf(args: string[], flag: string): string | undefined {
-  return args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined;
+/** The value after `flag` in `commandArguments`, if it is there. */
+function flagOf(commandArguments: string[], flag: string): string | undefined {
+  return commandArguments.includes(flag) ? commandArguments[commandArguments.indexOf(flag) + 1] : undefined;
 }
 
 /** Says `message` on standard error and sets the exit code to `REFUSED`. */

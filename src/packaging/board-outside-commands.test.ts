@@ -9,11 +9,13 @@ import assert from "node:assert/strict";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
-import { answeringPrograms, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.test.support.ts";
+import type { CommandSwitches, TodaysPosting } from "./board-outside-commands.types.ts";
 
-const SCRATCH = tmpDirForFile("board-outside-commands-");
+const SCRATCH = temporaryDirectoryForFile("board-outside-commands-");
 const project = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./fixtures/org-health/project", import.meta.url)), project, { recursive: true });
 mkdirSync(join(project, ".agent-org"), { recursive: true });
@@ -21,14 +23,18 @@ const host = join(SCRATCH, "host.json");
 writeFileSync(host, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), gh: { workers: SCRATCH, leads: SCRATCH, leadsHeader: [], leadsWorkspaces: [] }, primary: "test", projects: [{ id: "test", checkout: project }] }));
 process.env.ATOMAUT_HOST = host;
 
-const { editionTitle } = await import("../board/board-discussion.ts");
+const { editionTitle, main: discussionMain } = await import("../board/board-discussion.ts");
+const { main: reportMain } = await import("../board/board-report.ts");
+const { main: documentMain } = await import("../board/board-document.ts");
 const COMMANDS = {
-  "board/board-report.ts": (await import("../board/board-report.ts")).main,
-  "board/board-document.ts": (await import("../board/board-document.ts")).main,
-  "board/board-discussion.ts": (await import("../board/board-discussion.ts")).main,
+  "board/board-report.ts": reportMain,
+  "board/board-document.ts": documentMain,
+  "board/board-discussion.ts": discussionMain,
 };
+/** `board:report --post` for the one issue the cases name, run as `main` is handed its words. */
+const handedReportPost = () => crashingAsNode(() => reportMain(["--post", "--issue=20"]))();
 
-async function assertLooksForSummary(name: string, run: Parameters<typeof runCommand>[2]) {
+async function assertLooksForSummary(name: string, run: CommandSwitches) {
   const done = await runCommand("board/board-document.ts", ["--discussion"], run);
   assert.doesNotMatch(done.out, /nothing written/, name);
   assert.notEqual(done.status, 0, `${name}: with no committed summary for today the command refuses rather than skipping (${done.err.slice(0, 120)})`);
@@ -37,23 +43,20 @@ async function assertLooksForSummary(name: string, run: Parameters<typeof runCom
 /**
  * One command over the switches under test, and the `gh` calls it made.
  * @param program the command's file, relative to src
- * @param args the command-line arguments
- * @param given the switches under test
- * @param given.flag the value of `outside.board` in the declaration
- * @param given.event the GitHub event name, or none outside Actions
- * @param given.posted whether a comment of today's title is already on the issue
- * @param given.edition whether a Discussion of today's title already exists
+ * @param commandArguments the command-line arguments
+ * @param switches the switches under test
  */
-async function runCommand(program: keyof typeof COMMANDS, args: string[], { flag, event, posted, edition }: { flag: boolean; event: string | undefined; posted: boolean; edition: boolean; }) {
+async function runCommand(program: keyof typeof COMMANDS, commandArguments: string[], switches: CommandSwitches) {
+  const { flag, event, posted, edition } = switches;
   writeFileSync(join(project, ".agent-org", "decisions.json"), JSON.stringify({ "outside.board": flag }));
   const calls: string[] = [];
-  const entry = asProgram(new URL(`../${program}`, import.meta.url), args, () => crashingAsNode(COMMANDS[program])());
+  const entry = asProgram(new URL(`../${program}`, import.meta.url), commandArguments, () => crashingAsNode(COMMANDS[program])());
   const done = await answeringPrograms(fakeGh(calls, { posted, edition }), () => inProcess(entry, { GH_TOKEN: "none", GITHUB_EVENT_NAME: event }, project));
   return { status: done.status, out: done.stdout, err: done.stderr, calls };
 }
 
 /** A `gh` that logs each call in `calls` and answers the comments count, the categories and the editions that `given` says exist. */
-function fakeGh(calls: string[], given: { posted: boolean; edition: boolean }): StandIn {
+function fakeGh(calls: string[], given: TodaysPosting): StandIn {
   return ({ file, args }) => {
     if (file !== "gh") return file === "git" ? { status: 128, stderr: "fatal: no git here\n" } : undefined;
     calls.push(args.join(" ").slice(0, 200));
@@ -61,7 +64,7 @@ function fakeGh(calls: string[], given: { posted: boolean; edition: boolean }): 
   };
 }
 
-function answerTo(joined: string, { posted, edition }: { posted: boolean; edition: boolean }) {
+function answerTo(joined: string, { posted, edition }: TodaysPosting) {
   if (/issues\/\d+\/comments/.test(joined)) return { stdout: posted ? "1\n" : "0\n" };
   if (joined.includes("discussionCategories")) return { stdout: JSON.stringify({ data: { repository: { id: "R", discussionCategories: { nodes: [{ id: "C", slug: "board-editions" }] } } } }) };
   if (joined.includes("discussions(")) return { stdout: JSON.stringify({ data: { repository: { discussions: { nodes: edition ? [todaysEdition()] : [] } } } }) };
@@ -92,8 +95,7 @@ test("#1574: the same command goes on when it should: the edition is not posted,
 test("#1574: board:report's `main` reads the words it is handed, not the process's", async () => {
   writeFileSync(join(project, ".agent-org", "decisions.json"), JSON.stringify({ "outside.board": true }));
   const calls: string[] = [];
-  const handed = () => crashingAsNode(() => COMMANDS["board/board-report.ts"](["--post", "--issue=20"]))();
-  const done = await answeringPrograms(fakeGh(calls, { posted: true, edition: false }), () => inProcess(handed, { GH_TOKEN: "none", GITHUB_EVENT_NAME: "schedule" }, project));
+  const done = await answeringPrograms(fakeGh(calls, { posted: true, edition: false }), () => inProcess(handedReportPost, { GH_TOKEN: "none", GITHUB_EVENT_NAME: "schedule" }, project));
   assert.match(done.stdout, /already on issue 20; nothing posted/, done.stderr);
 });
 
@@ -102,17 +104,21 @@ test("#1574: board:document --discussion on a scheduled run with the flag on and
   assert.equal(skipped.status, 0, skipped.err);
   assert.match(skipped.out, /already published; nothing written/);
   assert.deepEqual(writes(skipped.calls), []);
-  for (const [name, run] of Object.entries({
+  const cases: Record<string, CommandSwitches> = {
     "no edition yet": { flag: true, event: "schedule", posted: false, edition: false },
     "a dispatch": { flag: true, event: "workflow_dispatch", posted: false, edition: true },
     "flag off": { flag: false, event: "schedule", posted: false, edition: true },
-  })) {
+  };
+  for (const [name, run] of Object.entries(cases)) {
     await assertLooksForSummary(name, run);
   }
 });
 
 test("#1574: board-discussion --outside-on answers by its exit code, and a flag it does not know is the refusal the workflow reads as off", async () => {
-  assert.equal((await runCommand("board/board-discussion.ts", ["--outside-on"], { flag: true, event: undefined, posted: false, edition: false })).status, 0);
-  assert.equal((await runCommand("board/board-discussion.ts", ["--outside-on"], { flag: false, event: undefined, posted: false, edition: false })).status, 1);
-  assert.equal((await runCommand("board/board-discussion.ts", ["--no-such-flag"], { flag: true, event: undefined, posted: false, edition: false })).status, 2, "an older tag's answer");
+  const on = await runCommand("board/board-discussion.ts", ["--outside-on"], { flag: true, event: undefined, posted: false, edition: false });
+  assert.equal(on.status, 0);
+  const off = await runCommand("board/board-discussion.ts", ["--outside-on"], { flag: false, event: undefined, posted: false, edition: false });
+  assert.equal(off.status, 1);
+  const unknown = await runCommand("board/board-discussion.ts", ["--no-such-flag"], { flag: true, event: undefined, posted: false, edition: false });
+  assert.equal(unknown.status, 2, "an older tag's answer");
 });

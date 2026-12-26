@@ -5,10 +5,11 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import type { Hold } from "../merge-holds/decide.ts";
+import type { Hold } from "../merge-holds/decide.types.ts";
 import { mergeHoldsPath, writeHolds } from "../merge-holds/store.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
+import type { World } from "./held-review-checks.types.ts";
 
 const REPO = "a11ign/a11ign";
 const FIRST = "a1a1a1a1a1a1";
@@ -38,8 +39,6 @@ const review = (state: string, commit: string, at: number) => ({ author: REVIEWE
 const SENT_BACK = [review("CHANGES_REQUESTED", FIRST, 1)];
 const APPROVED = [...SENT_BACK, review("APPROVED", SECOND, 2)];
 
-/** What a head is made of; `hold` null leaves no record, and `labels` null is a host that names no labels. */
-type World = Readonly<{ rollup?: unknown[]; log?: string | null; labels?: string[] | null; hold?: Hold | null; checksCut?: string; unrequiredRed?: string[]; record?: string; required?: string[] }>;
 
 /** The reviewers the early pass, the full sweep and `review` each start over a world of `options`, each in a world of its own. */
 async function startedByEach(options: World) {
@@ -48,8 +47,20 @@ async function startedByEach(options: World) {
   const sweep = await world(options);
   await sweep.pool.reviewNewHeads();
   const byHand = await world(options);
-  await byHand.pool.review(byHand.url, { restart: false }).catch((error: Error) => assert.match(error.message, /have not settled green/));
+  await reviewRefusedUnlessSettled(byHand);
   return [early, sweep, byHand].map((run) => run.reviewer.started.length);
+}
+
+/**
+ * A review by hand of the pull request, which may be refused while its checks have not settled green.
+ * @param run The board the review is asked of.
+ */
+async function reviewRefusedUnlessSettled(run: Awaited<ReturnType<typeof world>>) {
+  try {
+    await run.pool.review(run.url, { restart: false });
+  } catch (error) {
+    assert.match((error as Error).message, /have not settled green/);
+  }
 }
 
 /** The pool over pull request #1 of `REPO`, sent back at {@link FIRST}, whose head is {@link SECOND} with the checks `rollup`, of which `required` names those the branch requires. By default the board's review `hold` is recorded and `labels` names it.
@@ -64,16 +75,16 @@ async function world({ rollup = RUNNING, log = HELD_LOG, labels = ["hold:board"]
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const pool = fixture.restart({ codeHost: host, reviewer });
-  const { stateDir } = fixture.settings;
-  writeHolds(stateDir, hold === null ? {} : { [url]: hold });
-  if (record !== undefined) writeFileSync(mergeHoldsPath(stateDir), record);
+  const { stateDir: stateDirectory } = fixture.settings;
+  writeHolds(stateDirectory, hold === null ? {} : { [url]: hold });
+  if (record !== undefined) writeFileSync(mergeHoldsPath(stateDirectory), record);
   const pull = host.pullAt(url)!;
   const approve = (): void => {
     pull.reviews = APPROVED;
     pull.view = { ...pull.view, labels: [] };
-    writeHolds(stateDir, {});
+    writeHolds(stateDirectory, {});
   };
-  return { host, reviewer, pool, pull, url, stateDir, approve, reruns: () => host.checksAndClaims.reruns };
+  return { host, reviewer, pool, pull, url, stateDir: stateDirectory, approve, reruns: () => host.checksAndClaims.reruns };
 }
 
 const STARTS: readonly (readonly [string, World])[] = [
@@ -85,7 +96,7 @@ const STARTS: readonly (readonly [string, World])[] = [
   ["a red check the branch does not require, of another workflow", { rollup: [...RUNNING, check("advisory", "FAILURE", 900)], unrequiredRed: ["advisory"] }],
 ];
 
-const DOES_NOT_START: readonly (readonly [string, World])[] = [
+const NOT_STARTING_CASES: readonly (readonly [string, World])[] = [
   ["another required check failed", { rollup: [...RUNNING, check("gate", "FAILURE"), check("ts", "FAILURE")] }],
   ["an unrequired job of the same workflow run failed", { rollup: [...RUNNING, check("ts", "FAILURE")], unrequiredRed: ["ts"] }],
   ["a job that failed in the code run and is skipped in the meta run", { rollup: [...AS_SEEN.filter((each) => each.name !== "guardSweep"), check("guardSweep", "FAILURE"), check("guardSweep", "SKIPPED", META_RUN)] }],
@@ -117,7 +128,7 @@ test("HEY-391: under the board's own review hold, a head whose deliberateRefusal
 });
 
 test("HEY-391: another check not green, a second hold, a person's hold, or a hold with no review record starts no reviewer", async () => {
-  for (const [why, options] of DOES_NOT_START) assert.deepEqual(await startedByEach(options), [0, 0, 0], why);
+  for (const [why, options] of NOT_STARTING_CASES) assert.deepEqual(await startedByEach(options), [0, 0, 0], why);
 });
 
 test("HEY-391: the reviewer started under the hold is told its head's checks wait for its review", async () => {

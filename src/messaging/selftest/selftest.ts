@@ -10,16 +10,17 @@ import { parseArgs } from "node:util";
 
 import { gitIn, liveToolVersion } from "../../lib/tool-version.ts";
 import { ACKNOWLEDGEMENT, FALLBACK_RECIPIENT, RECIPIENT, createConverse, realQueue } from "../converse.ts";
-import type { QueuePort } from "../converse.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger, describeError } from "../ledger/ledger.ts";
-import { RETRY_AFTER_MS, SELFTEST_LEDGER_FILE, SELFTEST_STATE_FILE, TAKEN_WITHIN_MS, readState, selftestPaths, worthAChild } from "./selftest-state.ts";
+import { RETRY_AFTER_MS, TAKEN_WITHIN_MS, readState, selftestPaths } from "./selftest-state.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
+import type { ReplyMessage } from "../replies/reply.types.ts";
+import type { WaitedJudgement, AfterRunInput, AfterRunOutcome, ChangedFilesSeam, CommandDependencies, DueDecision, DueInput, DueQuery, FinishInput, JudgeWaitingOptions, Judgement, QueueLocation, RecordedMessage, SelftestOptions, SelftestReading, SettleSentInput, SettlePendingInput, SkipRunInput, Stage, SyntheticUpdateParts, TickOptions, TickOutcome, VerdictSummary } from "./selftest.types.ts";
 
 export const EXIT = Object.freeze({ ok: 0, red: 1, refused: 2, degraded: 3 });
 const POLL_MS = 5000;
 
-export { RETRY_AFTER_MS, SELFTEST_LEDGER_FILE, SELFTEST_STATE_FILE, TAKEN_WITHIN_MS, readState, selftestPaths, worthAChild };
+export { RETRY_AFTER_MS, SELFTEST_LEDGER_FILE, SELFTEST_STATE_FILE, TAKEN_WITHIN_MS, readState, selftestPaths, worthAChild } from "./selftest-state.ts";
 
 /**
  * Paths whose change in a release makes the chairman's path worth walking again: the messaging code, the queue's writer (`prompt-session`) and its reader (`wake`, whose tick drains
@@ -32,14 +33,6 @@ const TEST_FILE = /\.test\.(mjs|ts)$/;
 
 /** Ids no real chairman has to share: the self-test pairs with nobody, it only has to match ITSELF. */
 const SYNTHETIC_CHAIRMAN = Object.freeze({ userId: 1, chatId: 1 });
-
-/** `ok` null is "not reached". */
-type Stage = { name: string; ok: boolean | null; note: string };
-
-type CommandDeps = {
-  home?: string; now?: () => number; out?: (line: string) => void; err?: (line: string) => void; sleep?: (ms: number) => Promise<void>; queue?: QueuePort;
-  agents?: () => { label: string; status: string; }[] | null;
-};
 
 /**
  * Runs the self-test, or the work tick's call with `--tick`, and returns the exit code. It catches everything it throws, so the bottom-of-file caller has no
@@ -54,16 +47,16 @@ type CommandDeps = {
  * @param options.queue the queue port, the real one when left out
  * @param options.agents returns the seats' labels and statuses, or null when the roster cannot be read
  */
-export async function main(argv: string[], { home = homedir(), now = Date.now, out = console.log, err = console.error, sleep, queue, agents }: CommandDeps = {}): Promise<number> {
+export async function main(argv: string[], { home = homedir(), now = Date.now, out = console.log, err: writeError = console.error, sleep, queue, agents }: CommandDependencies = {}): Promise<number> {
   try {
     return await runSelftest(argv, { home, now, out, sleep, queue, agents });
   } catch (error) {
-    err(`messaging:selftest: ${describeError(error)}`);
+    writeError(`messaging:selftest: ${describeError(error)}`);
     return EXIT.refused;
   }
 }
 
-async function runSelftest(argv: string[], { out, sleep, ...ports }: Required<Pick<CommandDeps, "home" | "now" | "out">> & CommandDeps): Promise<number> {
+async function runSelftest(argv: string[], { out, sleep, ...ports }: Required<Pick<CommandDependencies, "home" | "now" | "out">> & CommandDependencies): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { tick: { type: "boolean" } } });
   if (values.tick) {
     out(JSON.stringify(await tickSelftest(ports)));
@@ -89,7 +82,7 @@ async function runSelftest(argv: string[], { out, sleep, ...ports }: Required<Pi
  * @param options.agents returns the seats' labels and statuses, or null when the roster cannot be read
  * @param options.recorder the recording provider whose `send` is given to `converse`
  */
-export async function sendSelftest({ home = homedir(), now = Date.now, queue, queuePath, agents, recorder = createRecorder() }: { home?: string; now?: () => number; queue?: QueuePort; queuePath?: string; agents?: () => { label: string; status: string; }[] | null; recorder?: ReturnType<typeof createRecorder>; } = {}) {
+export async function sendSelftest({ home = homedir(), now = Date.now, queue, queuePath, agents, recorder = createRecorder() }: SelftestOptions = {}) {
   const ledger = createLedger({ path: selftestPaths(home).ledger, now });
   const updateId = 1 + Math.max(0, ...ledger.read().map((line) => (Number.isSafeInteger(line.updateId) ? line.updateId : 0)));
   const port = queue ?? (await realQueue());
@@ -104,11 +97,12 @@ export async function sendSelftest({ home = homedir(), now = Date.now, queue, qu
 
 async function forwardKeepingThrow(wiring: Parameters<typeof createConverse>[0], accepted: Parameters<ReturnType<typeof createConverse>["forward"]>[0]): Promise<string | null> {
   const converse = createConverse(wiring);
-  let thrown: string | null = null;
-  await converse.forward(accepted).catch((error) => {
-    thrown = describeError(error);
-  });
-  return thrown;
+  try {
+    await converse.forward(accepted);
+    return null;
+  } catch (error) {
+    return describeError(error);
+  }
 }
 
 /**
@@ -118,7 +112,7 @@ async function forwardKeepingThrow(wiring: Parameters<typeof createConverse>[0],
  * @param options.text the words of the message
  * @param options.at when the message was sent, in ms
  */
-export function syntheticUpdate({ updateId, text, at }: { updateId: number; text: string; at: number; }): Record<string, any> {
+export function syntheticUpdate({ updateId, text, at }: SyntheticUpdateParts): Record<string, any> {
   const { userId, chatId } = SYNTHETIC_CHAIRMAN;
   return { update_id: updateId, message: { message_id: updateId, from: { id: userId, is_bot: false, first_name: "selftest" }, chat: { id: chatId, type: "private" }, date: Math.floor(at / 1000), text } };
 }
@@ -133,10 +127,10 @@ export function selftestText(runId: number): string {
 
 /** The recording provider: what the chairman WOULD have received, in an array. Its `send` is the only one `runSelftest` gives `converse`. */
 export function createRecorder() {
-  const sent: { messageRef: string; text: string; replyTo?: string; }[] = [];
+  const sent: RecordedMessage[] = [];
   return {
     sent,
-    async send({ text, replyTo }: { text: string; replyTo?: string; }) {
+    async send({ text, replyTo }: ReplyMessage) {
       const messageRef = `selftest-${sent.length + 1}`;
       sent.push({ messageRef, text, replyTo });
       return { messageRef };
@@ -154,13 +148,13 @@ export function createRecorder() {
  * @param options.sleep waits between polls of the queue
  * @param options.boundMs how long to wait for the entry to be taken
  */
-export async function judgeWaiting(reading: Awaited<ReturnType<typeof sendSelftest>>, { now = Date.now, sleep = (ms) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }), boundMs = TAKEN_WITHIN_MS }: { now?: () => number; sleep?: (ms: number) => Promise<void>; boundMs?: number; } = {}) {
+export async function judgeWaiting(reading: SelftestReading, { now = Date.now, sleep = (ms) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }), boundMs = TAKEN_WITHIN_MS }: JudgeWaitingOptions = {}) {
   const handoff = reading.line?.delivery === "queued" ? reading.line.handoff : null;
   const started = now();
-  let taken = handoff === null ? null : entryLeft(reading, handoff);
+  let taken = handoff === null ? null : isEntryLeft(reading, handoff);
   while (handoff !== null && !taken && now() - started < boundMs) {
     await sleep(POLL_MS);
-    taken = entryLeft(reading, handoff);
+    taken = isEntryLeft(reading, handoff);
   }
   return { ...judge(reading, handoff === null ? null : taken), waitedMs: now() - started };
 }
@@ -172,24 +166,24 @@ export async function judgeWaiting(reading: Awaited<ReturnType<typeof sendSelfte
  * @param reading the reading `sendSelftest` returned
  * @param taken whether the queued entry has left the queue, or null when that is not known yet
  */
-export function judge(reading: Awaited<ReturnType<typeof sendSelftest>>, taken: boolean | null): { result: "pass" | "degraded" | "red" | "pending"; stage: string | null; detail: string; stages: Stage[]; degraded: boolean; } {
+export function judge(reading: SelftestReading, taken: boolean | null): Judgement {
   const stages = [listenStage(reading), queueStage(reading), seatStage(reading.line, taken), backStage(reading)];
   const failed = stages.find((stage) => stage.ok === false);
-  const degraded = reading.line?.taker === FALLBACK_RECIPIENT;
-  if (failed) return { result: "red", stage: failed.name, detail: failed.note, stages, degraded };
-  if (stages.some((stage) => stage.ok === null)) return { result: "pending", stage: "seat", detail: stages.find((stage) => stage.ok === null)?.note ?? "", stages, degraded };
-  const result = degraded ? "degraded" : "pass";
-  return { result, stage: null, detail: degraded ? `the ${RECIPIENT} did not take it; ${FALLBACK_RECIPIENT} did (${reading.line?.refusals?.[0] ?? "no reason recorded"})` : "all four stages", stages, degraded };
+  const isDegraded = reading.line?.taker === FALLBACK_RECIPIENT;
+  if (failed) return { result: "red", stage: failed.name, detail: failed.note, stages, degraded: isDegraded };
+  if (stages.some((stage) => stage.ok === null)) return { result: "pending", stage: "seat", detail: stages.find((stage) => stage.ok === null)?.note ?? "", stages, degraded: isDegraded };
+  const result = isDegraded ? "degraded" : "pass";
+  return { result, stage: null, detail: isDegraded ? `the ${RECIPIENT} did not take it; ${FALLBACK_RECIPIENT} did (${reading.line?.refusals?.[0] ?? "no reason recorded"})` : "all four stages", stages, degraded: isDegraded };
 }
 
-function backStage({ line, recorded }: Awaited<ReturnType<typeof sendSelftest>>): Stage {
+function backStage({ line, recorded }: SelftestReading): Stage {
   const heard = recorded.some((message) => message.text === ACKNOWLEDGEMENT);
   const isAcknowledged = line !== null && line.ackRef !== null && line.ackRef !== undefined && heard;
   if (isAcknowledged) return { name: "back", ok: true, note: `the acknowledgement came back through the recorder (${line.ackRef})` };
   return { name: "back", ok: false, note: `the acknowledgement did not come back${line?.error ? `: ${line.error}` : ""}` };
 }
 
-function queueStage({ line, thrown }: Awaited<ReturnType<typeof sendSelftest>>): Stage {
+function queueStage({ line, thrown }: SelftestReading): Stage {
   if (line === null) return { name: "queue", ok: false, note: `converse wrote no ledger line${thrown === null ? "" : `: ${thrown}`}` };
   if (line.verdict === "refused") return { name: "queue", ok: false, note: `neither ${RECIPIENT}'s queue nor ${FALLBACK_RECIPIENT}'s took it: ${line.refusals.join(" | ")}` };
   if (line.verdict === "unverified") return { name: "queue", ok: false, note: `a queue said it held the message and its entry is not in the queue file: ${line.refusals.join(" | ")}` };
@@ -197,7 +191,7 @@ function queueStage({ line, thrown }: Awaited<ReturnType<typeof sendSelftest>>):
   return { name: "queue", ok: true, note: `${line.taker} took it (${how})` };
 }
 
-function listenStage({ handled }: Awaited<ReturnType<typeof sendSelftest>>): Stage {
+function listenStage({ handled }: SelftestReading): Stage {
   return handled.action === "forward"
     ? { name: "listen", ok: true, note: "createInbound.handle forwarded the update" }
     : { name: "listen", ok: false, note: `createInbound.handle answered "${handled.action}"${handled.reason ? ` (${handled.reason})` : ""}, not forward` };
@@ -224,21 +218,24 @@ export function seatStage(line: Record<string, any> | null, taken: boolean | nul
  * @param options.queuePath the queue file, the port's own default when left out
  * @param handoff the id of the queued entry
  */
-export function entryLeft({ queue, queuePath }: { queue: QueuePort; queuePath?: string; }, handoff: string): boolean {
+export function isEntryLeft({ queue, queuePath }: QueueLocation, handoff: string): boolean {
   const path = queuePath ?? queue.defaultQueuePath?.();
   if (path === undefined) throw new Error("selftest: the queue port names no queue file to read back");
-  return !queue.readHandoffs(path).some((entry) => entry.id === handoff);
+  return queue.readHandoffs(path).every((entry) => entry.id !== handoff);
 }
 
-export function formatReading(verdict: Awaited<ReturnType<typeof judgeWaiting>>, reading: Awaited<ReturnType<typeof sendSelftest>>): string[] {
-  const mark = (ok: boolean | null) => (ok === null ? "not reached" : ok ? "ok" : "FAILED");
+export function formatReading(verdict: WaitedJudgement, reading: SelftestReading): string[] {
   return [
     `messaging:selftest ${verdict.result.toUpperCase()}${verdict.stage ? ` at the ${verdict.stage} stage` : ""}: ${verdict.detail}`,
-    ...verdict.stages.map((stage) => `  ${stage.name.padEnd(6)} ${mark(stage.ok).padEnd(11)} ${stage.note}`),
+    ...verdict.stages.map((stage) => `  ${stage.name.padEnd(6)} ${markOf(stage.ok).padEnd(11)} ${stage.note}`),
     `  waited ${Math.round(verdict.waitedMs / 1000)} s for the seat; recorded ${reading.recorded.length} message(s) that were NOT sent to any chat`,
     `ledger: ${reading.ledgerPath}`,
     `line: ${JSON.stringify(reading.line)}`,
   ];
+}
+
+function markOf(ok: boolean | null): string {
+  return ok === null ? "not reached" : (ok ? "ok" : "FAILED");
 }
 
 /**
@@ -253,28 +250,28 @@ export function formatReading(verdict: Awaited<ReturnType<typeof judgeWaiting>>,
  * @param options.agents returns the seats' labels and statuses, or null when the roster cannot be read
  * @param options.recorder the recording provider, a fresh one when left out
  */
-export async function tickSelftest({ home = homedir(), now = Date.now, current = liveToolVersion(), changedFiles, queue, queuePath, agents, recorder }: { home?: string; now?: () => number; current?: string | null; changedFiles?: (lastPassed: string, current: string) => string[] | null; queue?: QueuePort; queuePath?: string; agents?: () => { label: string; status: string; }[] | null; recorder?: ReturnType<typeof createRecorder>; } = {}): Promise<{ lines: string[]; report: string | null; }> {
+export async function tickSelftest({ home = homedir(), now = Date.now, current = liveToolVersion(), changedFiles, queue, queuePath, agents, recorder }: TickOptions = {}): Promise<TickOutcome> {
   const paths = selftestPaths(home);
   const state = readState(paths.state);
   const at = now();
   if (state.pending !== null) return settlePending({ paths, state, at, queue, queuePath });
   const due = dueSinceLastPass({ state, current, changedFiles, at });
-  if (!due.run || current === null) return skipRun({ path: paths.state, state, current, due });
+  if (current === null || !due.run) return skipRun({ path: paths.state, state, current, due });
   const reading = await sendSelftest({ home, now, queue, queuePath, agents, recorder });
   return settleSent({ paths, state, current, at, reading, reason: due.reason });
 }
 
-function dueSinceLastPass({ state, current, changedFiles, at }: { state: ReturnType<typeof readState>; current: string | null; changedFiles: ((lastPassed: string, current: string) => string[] | null) | undefined; at: number; }) {
+function dueSinceLastPass({ state, current, changedFiles, at }: DueInput) {
   const files = filesChangedBetween(state.lastPassed, current, changedFiles);
   return selftestDue({ lastPassed: state.lastPassed, current, changedFiles: files, pending: false, lastAttemptAt: state.lastAttemptAt, now: at });
 }
 
-function skipRun({ path, state, current, due }: { path: string; state: Record<string, any>; current: string | null; due: ReturnType<typeof selftestDue>; }): { lines: string[]; report: string | null; } {
+function skipRun({ path, state, current, due }: SkipRunInput): TickOutcome {
   if (due.settled) writeState(path, { ...state, decidedFor: current });
   return { lines: [`messaging selftest: not run, ${due.reason}`], report: null };
 }
 
-function settleSent({ paths, state, current, at, reading, reason }: { paths: { ledger: string; state: string; }; state: Record<string, any>; current: string; at: number; reading: Awaited<ReturnType<typeof sendSelftest>>; reason: string; }): { lines: string[]; report: string | null; } {
+function settleSent({ paths, state, current, at, reading, reason }: SettleSentInput): TickOutcome {
   const verdict = judge(reading, null);
   if (verdict.result === "pending") {
     writeState(paths.state, { ...state, lastAttemptAt: at, pending: { version: current, handoff: reading.line?.handoff, taker: reading.line?.taker, queuedAt: at, updateId: reading.updateId, degraded: verdict.degraded } });
@@ -289,9 +286,9 @@ function settleSent({ paths, state, current, at, reading, reason }: { paths: { l
  * @param current the current tool version, `null` when it could not be read
  * @param changedFiles the caller's seam for the comparison, the repository's own files when it is not given
  */
-function filesChangedBetween(lastPassed: string | null, current: string | null, changedFiles: ((lastPassed: string, current: string) => string[] | null) | undefined): string[] | null {
+function filesChangedBetween(lastPassed: string | null, current: string | null, changedFiles: ChangedFilesSeam = repositoryFilesChanged): string[] | null {
   if (lastPassed === null || current === null) return null;
-  return (changedFiles ?? repoFilesChanged)(lastPassed, current);
+  return changedFiles(lastPassed, current);
 }
 
 /**
@@ -299,7 +296,7 @@ function filesChangedBetween(lastPassed: string | null, current: string | null, 
  * @param lastPassed the older version
  * @param current the newer version
  */
-function repoFilesChanged(lastPassed: string, current: string): string[] | null {
+function repositoryFilesChanged(lastPassed: string, current: string): string[] | null {
   return filesChanged(fileURLToPath(new URL("../..", import.meta.url)), lastPassed, current);
 }
 
@@ -314,7 +311,7 @@ function writeState(path: string, state: Record<string, unknown>) {
   renameSync(`${path}.tmp`, path);
 }
 
-function finish({ paths, state, current, verdict, at, updateId, lead }: { paths: { ledger: string; state: string; }; state: Record<string, any>; current: string; verdict: { result: string; stage: string | null; detail: string; }; at: number; updateId: number; lead: string; }): { lines: string[]; report: string | null; } {
+function finish({ paths, state, current, verdict, at, updateId, lead }: FinishInput): TickOutcome {
   const done = afterRun(state, { version: current, verdict, at });
   writeState(paths.state, done.state);
   appendFileSync(paths.ledger, `${JSON.stringify({ direction: "selftest", updateId, result: verdict.result, stage: verdict.stage, detail: verdict.detail, version: current, ts: new Date(at).toISOString() })}\n`, { mode: 0o600 });
@@ -327,18 +324,15 @@ function finish({ paths, state, current, verdict, at, updateId, lead }: { paths:
  * @param options the finished run
  * @param options.version the release version the run was for
  * @param options.verdict the judged result of the run
- * @param options.verdict.result pass, degraded, red or pending
- * @param options.verdict.stage the stage that failed, or null
- * @param options.verdict.detail what the judge says about the run
  * @param options.at when the run finished, in ms
  */
-function afterRun(state: Record<string, any>, { version, verdict, at }: { version: string; verdict: { result: string; stage: string | null; detail: string; }; at: number; }): { state: Record<string, any>; report: string | null; } {
-  const passed = verdict.result === "pass" || verdict.result === "degraded";
+function afterRun(state: Record<string, any>, { version, verdict, at }: AfterRunInput): AfterRunOutcome {
+  const isPassed = verdict.result === "pass" || verdict.result === "degraded";
   const key = `${version}:${verdict.result}:${verdict.stage}`;
-  const owed = verdict.result !== "pass" && state.lastReported !== key;
+  const isOwed = verdict.result !== "pass" && state.lastReported !== key;
   return {
-    state: { ...state, pending: null, lastPassed: passed ? version : state.lastPassed, lastAttemptAt: passed ? null : at, lastRed: passed ? null : verdict.stage, lastReported: verdict.result === "pass" ? null : key },
-    report: owed ? reportText(verdict, version) : null,
+    state: { ...state, pending: null, lastPassed: isPassed ? version : state.lastPassed, lastAttemptAt: isPassed ? null : at, lastRed: isPassed ? null : verdict.stage, lastReported: verdict.result === "pass" ? null : key },
+    report: isOwed ? reportText(verdict, version) : null,
   };
 }
 
@@ -350,7 +344,7 @@ function afterRun(state: Record<string, any>, { version, verdict, at }: { versio
  * @param verdict.detail what the judge says about the result
  * @param version the release version the result is for
  */
-export function reportText(verdict: { result: string; stage: string | null; detail: string; }, version: string): string {
+export function reportText(verdict: VerdictSummary, version: string): string {
   const head = verdict.result === "red" ? `RED at the ${verdict.stage} stage` : `DEGRADED, not green: the ${RECIPIENT} did not take it`;
   return [
     `atomaut messaging:selftest, ${version}: the chairman's path (listen, queue, seat, back) is ${head}.`,
@@ -360,13 +354,13 @@ export function reportText(verdict: { result: string; stage: string | null; deta
   ].join("\n");
 }
 
-async function settlePending({ paths, state, at, queue, queuePath }: { paths: { ledger: string; state: string; }; state: Record<string, any>; at: number; queue?: QueuePort; queuePath?: string; }): Promise<{ lines: string[]; report: string | null; }> {
+async function settlePending({ paths, state, at, queue, queuePath }: SettlePendingInput): Promise<TickOutcome> {
   const { pending } = state;
   const port = queue ?? (await realQueue());
-  const taken = entryLeft({ queue: port, queuePath }, pending.handoff);
+  const isTaken = isEntryLeft({ queue: port, queuePath }, pending.handoff);
+  if (!isTaken && at - pending.queuedAt < TAKEN_WITHIN_MS) return { lines: [`messaging selftest: still waiting for ${pending.taker} to take ${pending.handoff}`], report: null };
   const line = { delivery: "queued", handoff: pending.handoff, taker: pending.taker };
-  if (!taken && at - pending.queuedAt < TAKEN_WITHIN_MS) return { lines: [`messaging selftest: still waiting for ${pending.taker} to take ${pending.handoff}`], report: null };
-  const seat = seatStage(line, taken);
+  const seat = seatStage(line, isTaken);
   const verdict = seat.ok ? { result: pending.degraded ? "degraded" : "pass", stage: null, detail: seat.note } : { result: "red", stage: "seat", detail: seat.note };
   return finish({ paths, state, current: pending.version, verdict, at, updateId: pending.updateId, lead: "settled" });
 }
@@ -383,11 +377,11 @@ async function settlePending({ paths, state, at, queue, queuePath }: { paths: { 
  * @param options.lastAttemptAt when the last run was attempted, or null
  * @param options.now the current time in ms
  */
-export function selftestDue({ lastPassed, current, changedFiles, pending, lastAttemptAt, now }: { lastPassed: string | null; current: string | null; changedFiles: readonly string[] | null; pending: boolean; lastAttemptAt: number | null; now: number; }): { run: boolean; settled: boolean; reason: string; } {
+export function selftestDue({ lastPassed, current, changedFiles, pending, lastAttemptAt, now }: DueQuery): DueDecision {
   if (current === null) return { run: false, settled: false, reason: "the checkout is at no release tag, so there is no release to check" };
   if (pending) return { run: false, settled: false, reason: "a run is waiting for the seat to take its entry" };
   if (lastPassed === current) return { run: false, settled: true, reason: `${current} already passed` };
-  if (lastPassed !== null && changedFiles !== null && !touchesMessaging(changedFiles)) return { run: false, settled: true, reason: `${lastPassed} to ${current} touches no messaging path` };
+  if (lastPassed !== null && changedFiles !== null && !isMessagingChange(changedFiles)) return { run: false, settled: true, reason: `${lastPassed} to ${current} touches no messaging path` };
   if (lastAttemptAt !== null && now - lastAttemptAt < RETRY_AFTER_MS) return { run: false, settled: false, reason: "the last run was red and its back-off has not passed" };
   if (lastPassed === null) return { run: true, settled: false, reason: `no run is recorded as passed, so ${current} is checked` };
   return { run: true, settled: false, reason: changedFiles === null ? `the change from ${lastPassed} could not be read` : `${lastPassed} to ${current} touches a messaging path` };
@@ -397,7 +391,7 @@ export function selftestDue({ lastPassed, current, changedFiles, pending, lastAt
  * Whether some shipped file under a messaging path changed.
  * @param files the changed files, as `git diff --name-only` names them
  */
-export function touchesMessaging(files: readonly string[]): boolean {
+export function isMessagingChange(files: readonly string[]): boolean {
   return files.some((file) => !TEST_FILE.test(file) && MESSAGING_PATH.test(file));
 }
 
@@ -417,6 +411,7 @@ function filesChanged(git: string, lastPassed: string, current: string): string[
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    // eslint-disable-next-line unicorn/prefer-await, unicorn/prefer-top-level-await -- a top-level await waits on a cycle back to this file (see main), so the call stays a promise chain
   main(process.argv.slice(2)).then((code) => {
     process.exitCode = code;
   });

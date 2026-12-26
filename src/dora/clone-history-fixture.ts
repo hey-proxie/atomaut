@@ -4,25 +4,24 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 
-/** A commit on `refs/heads/main`: its parents are the marks (1-based positions in the list) of earlier commits, the one before it when not named. */
-export type FixtureCommit = { parents?: number[]; tag?: "lightweight" | "annotated" };
+import type { FixtureCommit } from "./clone-history-fixture.types.ts";
 
 const WHO = "t <t@example.invalid> 1700000000 +0000";
 const data = (text: string): string => `data ${Buffer.byteLength(text)}\n${text}\n`;
 
 /**
- * The repository made at `dir`, each commit with an empty tree and each tag named `v<its index>`; returns the commits' shas in the order given.
- * @param dir where the repository is made
+ * The repository made at `directory`, each commit with an empty tree and each tag named `v<its index>`; returns the commits' shas in the order given.
+ * @param directory where the repository is made
  * @param commits the history, parents first
  */
-export function buildHistory(dir: string, commits: readonly FixtureCommit[]): string[] {
-  const env = sandboxGitEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" });
-  execFileSync("git", ["init", "-q", "--initial-branch=main", dir], { env, cwd: dirname(dir) });
-  const marks = `${dir}/.git/fixture-marks`;
+export function buildHistory(directory: string, commits: readonly FixtureCommit[]): string[] {
+  const environment = sandboxGitEnvironment({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" });
+  execFileSync("git", ["init", "-q", "--initial-branch=main", directory], { env: environment, cwd: dirname(directory) });
+  const marks = `${directory}/.git/fixture-marks`;
   const input = commits.map((commit, index) => `${commitText(commit, index)}${tagText(commit, index)}`).join("");
-  execFileSync("git", ["-C", dir, "fast-import", "--quiet", `--export-marks=${marks}`], { env, input });
+  execFileSync("git", ["-C", directory, "fast-import", "--quiet", `--export-marks=${marks}`], { env: environment, input });
   return shasOfMarks(readFileSync(marks, "utf8"), commits.length);
 }
 

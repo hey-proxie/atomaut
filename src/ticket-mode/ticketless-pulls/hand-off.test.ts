@@ -2,7 +2,8 @@
 // no-token: declaredGhAccount -- the cases are built from fixed reviews and feedback; no case asks which GitHub account the host declares
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { PullFeedback, Review, ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { handOffCase, handOffLine, handOffTicket, isDue } from "./hand-off.ts";
 
 const MIN = 60_000;
@@ -14,8 +15,8 @@ const OTHER = "0123456fedcba987";
 const review = (state: string, ago: number, by: Partial<Pick<Review, "commit" | "author">> = {}): Review => ({ author: "a11ign-reviewer[bot]", commit: HEAD, ...by, state, at: NOW - ago });
 
 /** The state at `head` with `reviews`, whose view carries each review's body (`bodies`, in the order of the reviews), the pull request's title and its branches. */
-const stateOf = (reviews: readonly Review[], bodies: readonly string[] = [], head = HEAD): ReviewState => ({
-  head, trust: "inside", reviews, settled: true,
+const stateOf = (reviews: readonly Review[], bodies: readonly string[] = []): ReviewState => ({
+  head: HEAD, trust: "inside", reviews, settled: true,
   view: { title: "feat: add the sweep", headRefName: "feat/sweep", baseRefName: "main", reviews: reviews.map(({ commit, at }, index) => ({ body: bodies[index], commit: { oid: commit }, submittedAt: new Date(at).toISOString() })) },
 });
 

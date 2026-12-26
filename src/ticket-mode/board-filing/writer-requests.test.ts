@@ -7,19 +7,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { type Entry, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { agentFilingHold } from "./agent-hold.ts";
 import { agentRequestsToday } from "./agent-requests.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger, utcDay } from "./ledger.ts";
 import { syncBoardFiling } from "./sweep.ts";
 import { MAX_REQUESTS, parseWriterRequests, REQUEST_CHARS, WRITER_REQUEST_FILE, writerRequestId } from "./writer-requests.ts";
+import type { QueueSlot } from "./writer-requests.test.types.ts";
 
 const T0 = Date.UTC(2026, 11, 17, 8);
 const WRITER = { run: "Run the skill for: {request}, in {dir}.", model: "sonnet", effort: "medium" };
@@ -29,22 +30,22 @@ const WRITER = { run: "Run the skill for: {request}, in {dir}.", model: "sonnet"
  * @param options the daily cap, and the writer the machine names
  */
 function boardOf(options: Readonly<{ dailyCap?: number; writer?: typeof WRITER | null }> = {}) {
-  const stateDir = tmpDir("writer-requests-");
-  const settings = { stateDir, filing: { afterHours: 6, dailyCap: options.dailyCap ?? 10 }, writer: options.writer === undefined ? WRITER : options.writer };
+  const stateDirectory = temporaryDirectory("writer-requests-");
+  const settings = { stateDir: stateDirectory, filing: { afterHours: 6, dailyCap: options.dailyCap ?? 10 }, writer: options.writer === undefined ? WRITER : options.writer };
   const tracker = createFakeTracker([]);
-  const queue: { value: Queue } = { value: { entries: [{ ticket: { key: "HEY-9" }, phase: "finished" } as unknown as Entry], max: 1, paused: false } };
+  const queue: QueueSlot = { value: { entries: [{ ticket: { key: "HEY-9" }, phase: "finished" } as unknown as Entry], max: 1, paused: false } };
   const store = { get: () => queue.value, set: (next: Queue) => { queue.value = next; } };
   const clock = { ms: T0 };
   const wakes: string[] = [];
   const said: string[] = [];
-  const ctx = { source: tracker, store, settings, now: () => clock.ms, wake: { run: () => { wakes.push("wake"); } } } as unknown as PoolContext;
+  const context = { source: tracker, store, settings, now: () => clock.ms, wake: { run: () => { wakes.push("wake"); } } } as unknown as PoolContext;
   const write = (text: string): void => {
-    mkdirSync(ticketDir(settings as never, "HEY-9"), { recursive: true });
-    writeFileSync(join(ticketDir(settings as never, "HEY-9"), WRITER_REQUEST_FILE), text);
+    mkdirSync(ticketDirectory(settings as never, "HEY-9"), { recursive: true });
+    writeFileSync(join(ticketDirectory(settings as never, "HEY-9"), WRITER_REQUEST_FILE), text);
   };
-  return { stateDir, said, wakes, write, pass: (): Promise<void> => syncBoardFiling(ctx, (line) => { said.push(line); }), advance: (ms: number): void => { clock.ms += ms; },
+  return { stateDir: stateDirectory, said, wakes, write, pass: (): Promise<void> => syncBoardFiling(context, (line) => { said.push(line); }), advance: (ms: number): void => { clock.ms += ms; },
     writers: (): readonly WriterRun[] => queue.value.writers ?? [], dismissAll: (): void => { queue.value = { ...queue.value, writers: [] }; }, finish: (): void => { queue.value = { ...queue.value, writers: (queue.value.writers ?? []).map((run) => ({ ...run, phase: "finished" as const })) }; },
-    held: () => loadSignals(stateDir).filter(({ kind }) => kind === "filing-held") };
+    held: () => loadSignals(stateDirectory).filter(({ kind }) => kind === "filing-held") };
 }
 
 test("HEY-161: a run's writer-request.json is queued once, as a quick auto placed request stamped with the run's key and ending with the Asked by line", async () => {
@@ -87,7 +88,7 @@ test("HEY-161: at the daily cap an entry is held as a filing-held signal, queued
   const board = boardOf({ dailyCap: 1 });
   board.write(JSON.stringify([{ request: "First" }, { request: "Second" }]));
   await board.pass();
-  assert.deepEqual(board.writers().map(({ request }) => request.split("\n")[0]), ["First"]);
+  assert.deepEqual(board.writers().map(({ request }) => request.split("\n", 1)[0]), ["First"]);
   const [held] = board.held();
   assert.match(held.reason, /^held by the daily cap of 1 agent-filed tickets: would queue the ticket-writer request "Second" \(asked by HEY-9's run\)$/);
   assert.equal(held.target, writerRequestId("HEY-9", "Second"));
@@ -95,7 +96,7 @@ test("HEY-161: at the daily cap an entry is held as a filing-held signal, queued
   board.finish();
   board.advance(24 * 60 * 60 * 1000);
   await board.pass();
-  assert.deepEqual(board.writers().map(({ request }) => request.split("\n")[0]), ["First", "Second"]);
+  assert.deepEqual(board.writers().map(({ request }) => request.split("\n", 1)[0]), ["First", "Second"]);
   assert.deepEqual(board.held(), []);
 });
 
@@ -125,7 +126,7 @@ test("HEY-161: a malformed file is skipped with one log line, however many passe
   assert.equal(board.said.filter((line) => line.includes("is not an array of requests")).length, 1);
   board.write(JSON.stringify([{ request: "" }, "text", { request: "Good" }]));
   await board.pass();
-  assert.deepEqual(board.writers().map(({ request }) => request.split("\n")[0]), ["Good"]);
+  assert.deepEqual(board.writers().map(({ request }) => request.split("\n", 1)[0]), ["Good"]);
 });
 
 test("HEY-161: a machine with no tickets.writer queues nothing and says so once", async () => {
@@ -163,7 +164,7 @@ test("HEY-161: the entries count against the same cap the hold reads, and still 
 test("HEY-161: parseWriterRequests reads at most 3, trims, and names the entry it drops", () => {
   const read = parseWriterRequests(JSON.stringify([{ request: "  one  " }, 7, { request: "two" }, { request: "three" }, { request: "four" }]), "HEY-9");
   assert.deepEqual(read.requests, ["one", "two"]);
-  assert.deepEqual(read.skipped, ["WRITER_REQUEST_FILE of HEY-9 holds 5 requests: only the first 3 are read".replace("WRITER_REQUEST_FILE", WRITER_REQUEST_FILE), `request 2 of HEY-9 has no \`request\` of 1 to ${REQUEST_CHARS} characters: dropped`]);
+  assert.deepEqual(read.skipped, [`${WRITER_REQUEST_FILE} of HEY-9 holds 5 requests: only the first 3 are read`, `request 2 of HEY-9 has no \`request\` of 1 to ${REQUEST_CHARS} characters: dropped`]);
 });
 
 test("HEY-293: a request handed to the ticket writer takes one place of the tracker's filing room", async () => {

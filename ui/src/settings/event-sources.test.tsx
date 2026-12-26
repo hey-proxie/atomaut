@@ -27,11 +27,13 @@ describe("HEY-287: GitHub changes on the Machine page", () => {
   });
 
   it("says that no repositories are set up", async () => {
-    expect((await sectionOn({ eventSources: [] })).textContent).toContain("No repositories are set up on this machine.");
+    const shown = await sectionOn({ eventSources: [] });
+    expect(shown.textContent).toContain("No repositories are set up on this machine.");
   });
 
   it.each([["an instance from before the field", {}], ["an instance that does not know them yet", { eventSources: null }], ["a read that fails", undefined]])("says they could not be read for %s, and draws the rest of the page", async (_name, health) => {
-    expect((await sectionOn(health)).textContent).toContain("The event sources could not be read.");
+    const shown = await sectionOn(health);
+    expect(shown.textContent).toContain("The event sources could not be read.");
     expect(screen.getByText(/^Host file/)).toBeDefined();
   });
 });

@@ -5,6 +5,7 @@
  * The exempt author's own added file still wins over its body, since the exemption is a fallback and not a preference for the body.
  * The leak sample is built at run time, since the leak scan reads this file too.
  */
+import type { CiReportOptions, GitSeam, MainWithOptions } from "./acceptance-file.types.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test, afterEach, beforeEach } from "node:test";
@@ -75,9 +76,7 @@ const SOURCE = "ACCEPTANCE-SOURCE";
  * @param given.readFile reads a file of the pull request
  * @param given.run runs one command
  */
-const ciReport = (body: string, { added = [] as string[], author, readFile = () => acceptanceText(PASSING), run }: {
-  added?: string[]; author?: string; readFile?: (path: string) => string; run: (command: string) => number;
-}) => runCiBodyReports({ body, run, diff: diffAdding(...added), readFile, author });
+const ciReport = (body: string, { added = [] as string[], author, readFile = () => acceptanceText(PASSING), run }: CiReportOptions) => runCiBodyReports({ body, run, diff: diffAdding(...added), readFile, author });
 const PASSING_BODY = `${acceptanceText(PASSING)}\n${CLOSES}\n`;
 
 test("(b) CONDITION 3a: a non-bot author with a body `Acceptance:` and no file is REFUSED, and nothing is run", () => {
@@ -87,7 +86,7 @@ test("(b) CONDITION 3a: a non-bot author with a body `Acceptance:` and no file i
   assert.deepEqual(ran, [], "the body's command was not run");
   assert.ok(result.lines.includes(`${SOURCE}: none (this pull request adds no file under .acceptance/ and its author a-person is not exempt, so the body is not read; add .acceptance/<branch with / as ~>.md)`), result.lines.join("\n"));
   assert.ok(result.lines.includes("ACCEPTANCE: MISSING"), "the verdict is the one an absent Acceptance has always had");
-  assert.ok(!result.lines.some((line) => line.includes("(deprecated")), "no line calls the body a deprecated source: it is not one");
+  assert.ok(result.lines.every((line) => !line.includes("(deprecated")), "no line calls the body a deprecated source: it is not one");
   const control = recorder();
   const withFile = ciReport(PASSING_BODY, { added: [FILE], author: "a-person", run: control.run });
   assert.equal(withFile.ok, true, withFile.lines.join("\n"));
@@ -143,22 +142,22 @@ test("(b) CONDITION 2: a command read from a Dependabot body meets the SAME clas
   assert.equal(body.ok, false, body.lines.join("\n"));
   assert.deepEqual(fromBody.ran, [], "refused, not run");
   assert.deepEqual(fromFile.ran, []);
-  const verdictLines = (lines: string[]) => lines.filter((line) => line.startsWith("ACCEPTANCE:"));
   assert.ok(verdictLines(body.lines).some((line) => line.startsWith("ACCEPTANCE: REFUSED gh pr merge 1")), body.lines.join("\n"));
   assert.deepEqual(verdictLines(body.lines), verdictLines(file.lines), "the verdict lines are byte-for-byte those of the file route");
 });
 
+const readNothing = () => "";
+
 test("(b) the exemption is the author named WHOLE: near misses are refused, and the list is one constant", () => {
-  const read = () => "";
   const nearMisses = ["Dependabot[bot]", "DEPENDABOT[BOT]", "dependabot", "dependabot[bot] ", " dependabot[bot]", "dependabot[bot]x", "app/dependabot-preview",
     "app/Dependabot", "dependabot-bot", "github-actions[bot]", "a11ign-ai-workers", ""];
   for (const author of nearMisses) {
     assert.equal(isBodyExemptAuthor(author), false, JSON.stringify(author));
-    assert.equal(resolveAcceptanceSource({ body: "b", added: [], read, author }).kind, "refused", JSON.stringify(author));
+    assert.equal(resolveAcceptanceSource({ body: "b", added: [], read: readNothing, author }).kind, "refused", JSON.stringify(author));
   }
   assert.equal(isBodyExemptAuthor(undefined), false);
   assert.deepEqual([...BODY_EXEMPT_AUTHORS], ["dependabot[bot]", "app/dependabot"], "POSITIVE CONTROL: the two spellings are the whole list; a third is a ruling");
-  for (const author of BODY_EXEMPT_AUTHORS) assert.equal(resolveAcceptanceSource({ body: "b", added: [], read, author }).kind, "body", author);
+  for (const author of BODY_EXEMPT_AUTHORS) assert.equal(resolveAcceptanceSource({ body: "b", added: [], read: readNothing, author }).kind, "body", author);
 });
 
 test("(b) a diff that could not be read: refused for anyone else, SAYING the diff was unreadable, and read for Dependabot, saying so", () => {
@@ -180,7 +179,7 @@ test("(b) a refused source has EMPTY section text, never null and never the body
   const withRecord = `${PASSING_BODY}\nMutation: none -- the body says so\n`;
   const input = { body: withRecord, run: () => 0, diff: { ok: true as const, files: ["src/x.test.ts"], added: [] as string[] }, readFile: () => "" };
   const refused = runCiBodyReports({ ...input, author: "a-person" });
-  assert.ok(!refused.lines.some((line) => line.startsWith("MUTATION: NONE")), refused.lines.join("\n"));
+  assert.ok(refused.lines.every((line) => !line.startsWith("MUTATION: NONE")), refused.lines.join("\n"));
   const exempt = runCiBodyReports({ ...input, author: "dependabot[bot]" });
   assert.ok(exempt.lines.some((line) => line.startsWith("MUTATION: NONE")), `CONTROL: the exempt author's body record is honoured\n${exempt.lines.join("\n")}`);
 });
@@ -234,23 +233,25 @@ test("the reader is importable through the declared public interface, and not on
   assert.equal(typeof viaCommands.acceptanceSourceOfThisPullRequest, "function");
 });
 
-const mainWith = (body: string, { added, written, mode = "create", onBase = [], baseUnreadable = false }: { added: string[]; written: [string, string][]; mode?: "create" | "edit"; onBase?: string[]; baseUnreadable?: boolean }) => {
-  const err: string[] = [];
+const verdictLines = (lines: string[]) => lines.filter((line) => line.startsWith("ACCEPTANCE:"));
+
+const mainWith = (body: string, { added, written, mode = "create", onBase = [], baseUnreadable = false }: MainWithOptions) => {
+  const error: string[] = [];
   const sent: string[][] = [];
-  const git = (args: string[]) => {
-    if (args.includes("--abbrev-ref")) return "agent/example-1";
-    if (args[0] === "diff") return (args.includes("--diff-filter=A") ? added : ["src/x.ts", ...added]).join("\0");
-    if (args[0] === "ls-tree") {
+  const git = (commandArguments: string[]) => {
+    if (commandArguments.includes("--abbrev-ref")) return "agent/example-1";
+    if (commandArguments[0] === "diff") return (commandArguments.includes("--diff-filter=A") ? added : ["src/x.ts", ...added]).join("\0");
+    if (commandArguments[0] === "ls-tree") {
       if (baseUnreadable) throw new Error("fatal: not a tree object");
       return onBase.join("\0");
     }
     return "deadbeef";
   };
   const code = main([mode, ...(mode === "edit" ? ["7"] : ["--head", "agent/example-1"]), "--body", body], {
-    run: (args) => { sent.push(args); }, git, prHead: () => ({ ref: "agent/example-1", oid: "deadbeef" }), runAcceptance: () => 0, runMutation: () => 0, owner: () => null,
-    write: (path, text) => { written.push([path, text]); }, readFile: () => acceptanceText(PASSING), out: () => {}, err: (line) => { err.push(line); },
+    run: (commandArguments) => { sent.push(commandArguments); }, git, prHead: () => ({ ref: "agent/example-1", oid: "deadbeef" }), runAcceptance: () => 0, runMutation: () => 0, owner: () => null,
+    write: (path, text) => { written.push([path, text]); }, readFile: () => acceptanceText(PASSING), out: () => {}, err: (line) => { error.push(line); },
   });
-  return { code, err: err.join(""), sent };
+  return { code, err: error.join(""), sent };
 };
 
 test("pr-open: a diff that adds no file is refused, naming the file and writing it from a body that carries the Acceptance", () => {
@@ -328,21 +329,23 @@ test("pr-open WIRING: the shipped entry hands `main` the real writer, and `main`
   assert.ok(step > 0 && source.indexOf("checkBody(body", start) > step, "the file step precedes checkBody inside main()");
 });
 
+const runWithoutWriter = (git: GitSeam) => {
+  const printed: string[] = [];
+  const code = main(["edit", "7", "--body", `${acceptanceText(PASSING)}\n${CLOSES}\n`], {
+    run: () => {}, git, prHead: () => ({ ref: "agent/example-1", oid: "deadbeef" }), runAcceptance: () => 0, runMutation: () => 0, owner: () => null,
+    readFile: () => acceptanceText(PASSING), out: (line) => { printed.push(line); }, err: (line) => { printed.push(line); },
+  });
+  return { code, err: printed.join("") };
+};
+
+const namingGit = (...files: string[]) => (commandArguments: string[]) => (commandArguments.includes("--abbrev-ref") ? "agent/example-1" : (commandArguments[0] === "diff" ? ["src/x.ts", ...files].join("\0") : "deadbeef"));
+
 test("pr-open: with no writer wired the FILE STEP is off, so a direct caller whose git seam names no file is not refused by it (the body check still is)", () => {
-  const run = (git: (args: string[]) => string) => {
-    const printed: string[] = [];
-    const code = main(["edit", "7", "--body", `${acceptanceText(PASSING)}\n${CLOSES}\n`], {
-      run: () => {}, git, prHead: () => ({ ref: "agent/example-1", oid: "deadbeef" }), runAcceptance: () => 0, runMutation: () => 0, owner: () => null,
-      readFile: () => acceptanceText(PASSING), out: (line) => { printed.push(line); }, err: (line) => { printed.push(line); },
-    });
-    return { code, err: printed.join("") };
-  };
-  const naming = (...files: string[]) => (args: string[]) => (args.includes("--abbrev-ref") ? "agent/example-1" : args[0] === "diff" ? ["src/x.ts", ...files].join("\0") : "deadbeef");
-  const none = run(naming());
+  const none = runWithoutWriter(namingGit());
   assert.doesNotMatch(none.err, /REFUSED -- the diff adds no file under/, "the step is off: its message is not printed");
   assert.equal(none.code, EXIT_NOTHING_SENT, "but the body is no longer an acceptance source (agent-org#519), so the body check refuses it as it does in CI");
   assert.match(none.err, /ACCEPTANCE: MISSING/, none.err);
-  const named = run(naming(FILE));
+  const named = runWithoutWriter(namingGit(FILE));
   assert.equal(named.code, 0, named.err);
 });
 
@@ -356,8 +359,9 @@ test("ownedPaths: an acceptance file is no owner's path even under an owned pref
   assert.equal(isOwned("docs/x.md", [".acceptance/", "docs/"]), true);
 });
 
+const otherPullRequests = (files: string[]) => [{ number: 9, files, changedFiles: files.length }];
+
 test("B4: two pull requests that each add a file under `.acceptance/` do not overlap, and a shared ordinary file still does", () => {
-  const other = (files: string[]) => [{ number: 9, files, changedFiles: files.length }];
-  assert.equal(fileOverlapReason(["src/x.ts", FILE], other([FILE])).reason, null);
-  assert.notEqual(fileOverlapReason(["src/x.ts", FILE], other([FILE, "src/x.ts"])).reason, null, "POSITIVE CONTROL: the same call still finds a real overlap");
+  assert.equal(fileOverlapReason(["src/x.ts", FILE], otherPullRequests([FILE])).reason, null);
+  assert.notEqual(fileOverlapReason(["src/x.ts", FILE], otherPullRequests([FILE, "src/x.ts"])).reason, null, "POSITIVE CONTROL: the same call still finds a real overlap");
 });

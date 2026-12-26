@@ -3,14 +3,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { procPortHost } from "./proc-host.ts";
 
 /** A `/proc/net/tcp` line: a socket on `local` (hex address and port) in `state`, of `uid`, with `inode`. */
 const socket = (local: string, { state = "0A", uid = 501, inode = 900 } = {}) => `   0: ${local} 00000000:0000 ${state} 00000000:00000000 00:00000000 00000000  ${uid}        0 ${inode} 1 0000000000000000 100 0 0 10 0`;
 
 function procWith(overIpv4: string[], overIpv6: string[] = []) {
-  const root = tmpDir("proc-");
+  const root = temporaryDirectory("proc-");
   mkdirSync(join(root, "net"));
   writeFileSync(join(root, "net", "tcp"), ["  sl  local_address rem_address   st", ...overIpv4].join("\n"));
   writeFileSync(join(root, "net", "tcp6"), ["  sl  local_address remote_address   st", ...overIpv6].join("\n"));
@@ -21,7 +21,7 @@ function procWith(overIpv4: string[], overIpv6: string[] = []) {
 function addProcess(root: string, pid: number, { ppid = 1, state = "S", inodes = [] as number[], environ = "" } = {}) {
   const folder = join(root, String(pid));
   mkdirSync(join(folder, "fd"), { recursive: true });
-  inodes.forEach((inode, fd) => symlinkSync(`socket:[${inode}]`, join(folder, "fd", String(fd))));
+  for (const [fd, inode] of inodes.entries()) symlinkSync(`socket:[${inode}]`, join(folder, "fd", String(fd)));
   const fields = [state, ppid, ...Array.from({ length: 17 }, () => 0), 4242, 0];
   writeFileSync(join(folder, "stat"), `${pid} (ovis (server)) ${fields.join(" ")}\n`);
   writeFileSync(join(folder, "status"), "Name:\tovis-server\nUid:\t501\t501\t501\t501\n");
@@ -45,7 +45,7 @@ test("HEY-296: the listeners are those on the port where the unit would listen, 
 });
 
 test("HEY-296: with no table of sockets the listeners are unknown, and a port nobody listens on has none", () => {
-  assert.equal(procPortHost(tmpDir("proc-empty-")).listeners(7318), null);
+  assert.equal(procPortHost(temporaryDirectory("proc-empty-")).listeners(7318), null);
   assert.deepEqual(procPortHost(procWith([])).listeners(7318), []);
 });
 

@@ -1,22 +1,32 @@
 // @ts-check
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { branchCiOf, type FakeBranchCi, type FakeWorkflowRuns, type FakeWorkflowStandings, workflowRunsOf, workflowStandingsOf } from "./code-host-ci.ts";
-import { type FakeStackSettles, stackSettlesOf } from "./code-host-stack-settles.ts";
+import { branchCiOf, workflowRunsOf, workflowStandingsOf } from "./code-host-ci.ts";
+import { stackSettlesOf } from "./code-host-stack-settles.ts";
 import { createFakeRows, emptyRowsWorld } from "./code-host-rows.ts";
 import { pullRecordsOf } from "./code-host-pull-record.ts";
-import { type FakeQueuedHeads, type FakeUnqueued, queuedHeadsOf, unqueuedOf } from "./code-host-unqueued.ts";
-import { type FakeRepoPaths, repoPathsOf } from "./code-host-repo-path.ts";
-import { HOST, type FakeBranchUpdates, type FakeChecksAndClaims, type FakeCiRuns, type FakeCloses, type FakeComments, type FakePull, type FakeQueues, type FakeRepositories, type FakeStackMerges, type FakeWrapperState, type Pulls, type Subscriber } from "./code-host-fake-state.ts";
-export type { FakeBranchUpdates, FakeChecksAndClaims, FakeCiRuns, FakeCloses, FakeComments, FakePull, FakeQueues, FakeRepositories, FakeStackMerges, FakeWrapperState } from "./code-host-fake-state.ts";
+import type { FakeQueuedHeads, FakeUnqueued } from "./code-host-unqueued.types.ts";
+import { queuedHeadsOf, unqueuedOf } from "./code-host-unqueued.ts";
+import { HOST } from "./code-host-fake-state.ts";
 import { checksAndClaimsOf } from "./code-host-fake-checks.ts";
 import { equalPatchesOf } from "./code-host-fake-equal-patch.ts";
-export { equalPatchApprovalOf } from "./code-host-fake-equal-patch.ts";
 import { readsOf } from "./code-host-fake-pull-reads.ts";
 import { repositoriesOf } from "./code-host-fake-repositories.ts";
 import { actionsOf, branchUpdatesOf, closesOf, commentsOf, queuesOf, stackMergesOf } from "./code-host-fake-pull-actions.ts";
+import type { CodeHostEvent, CodeHostWrapper, WrapperInputs } from "../contracts/code-host.ts";
+import type { FakeBranchCi, FakeWorkflowRuns, FakeWorkflowStandings } from "./code-host-ci.types.ts";
+import type { FakeStackSettles } from "./code-host-stack-settles.types.ts";
+import type { FakeRepositoryPaths } from "./code-host-repository-path.types.ts";
+import { repositoryPathsOf } from "./code-host-repository-path.ts";
+import type { FakeBranchUpdates, FakeChecksAndClaims, FakeCiRuns, FakeCloses, FakeComments, FakePull, FakeQueues, FakeRepositories, FakeStackMerges, FakeWrapperState, Pulls, Subscriber } from "./code-host-fake-state.types.ts";
+import type { CodeHost, DefaultBranchRed, HostRepository, MergeFlow, PullListener, RepositoryOwner, RetargetRequest, VerdictDoor } from "../contracts/code-host.types.ts";
+import type { NoteRetargetScope, PushAccessSeat, Retarget, ReviewRequest, SweepPullArguments } from "./code-host.types.ts";
+export { equalPatchApprovalOf } from "./code-host-fake-equal-patch.ts";
 export { queueFailureKey } from "./code-host-fake-pull-actions.ts";
-import type { ChangeRef, CodeHost, CodeHostEvent, CodeHostWrapper, DefaultBranchRed, HostRepository, MergeFlow, PullListener, RepositoryOwner, RetargetRequest, VerdictDoor, WrapperInputs } from "../contracts/code-host.ts";
+export type { FakeBranchUpdates, FakeChecksAndClaims, FakeCiRuns, FakeCloses, FakeComments, FakePull, FakeQueues, FakeRepositories, FakeStackMerges, FakeWrapperState } from "./code-host-fake-state.types.ts";
+
+/** The fake world of one host: what the fake code host keeps. */
+export type FakeWorld = ReturnType<typeof fakeWorldOf>;
 
 /** The fake's verdict door and its installer: files that post nothing, beside this one. */
 const FAKE_DOOR: VerdictDoor = {
@@ -31,14 +41,12 @@ const FAKE_DOOR: VerdictDoor = {
  */
 export const fakePullUrl = (repository: string, number: number): string => `https://github.com/${repository}/pull/${number}`;
 
-type Retarget = { url: string; base: string };
-
 /**
  * Whether a merged pull request of the repository was the head of `base`: the base the run stacked on has landed.
  * @param pulls every pull request the fake holds, by address
  * @param pull the pull request whose base is asked about
  */
-const baseMerged = (pulls: Pulls, pull: FakePull): boolean => [...pulls.values()].some((other) => other.repository === pull.repository && other.head === pull.base && other.state === "merged");
+const isBaseMerged = (pulls: Pulls, pull: FakePull): boolean => pulls.values().some((other) => other.repository === pull.repository && other.head === pull.base && other.state === "merged");
 
 /**
  * The fake's wrapper text for inputs: one line, naming the Apps the inputs declare.
@@ -54,14 +62,13 @@ const appRolesOf = (inputs: WrapperInputs): string[] => Object.entries(inputs.id
  * @param subscriber.filter the event kinds and the change the subscriber names
  * @param event the event asked about
  */
-const wants = ({ filter }: Subscriber, event: CodeHostEvent): boolean => (filter.kinds?.includes(event.kind) ?? true) && (filter.ref === undefined || filter.ref.id === event.ref.id);
+const isSubscribedTo = ({ filter }: Subscriber, event: CodeHostEvent): boolean => (filter.kinds?.includes(event.kind) ?? true) && (filter.ref === undefined || filter.ref.id === event.ref.id);
 
 export function createFakeCodeHost(login: string | null = "fake-worker") {
   const world = fakeWorldOf(login);
-  return Object.assign(hostOf(world), {
-    ...exposedStateOf(world), ...exposedCiOf(world), ...exposedCallsOf(world),
-    ...ownerSeedsOf(world), ...repoSeedOf(world), ...pushSeedOf(world), ...defaultBranchSeedOf(world), ...pullSeedOf(world), ...emitAndRerunsOf(world),
-  });
+  const exposed = { ...exposedStateOf(world), ...exposedCiOf(world), ...exposedCallsOf(world),
+    ...ownerSeedsOf(world), ...repositorySeedOf(world), ...pushSeedOf(world), ...defaultBranchSeedOf(world), ...pullSeedOf(world), ...emitAndRerunsOf(world) };
+  return Object.assign(hostOf(world), exposed);
 }
 
 /**
@@ -72,7 +79,7 @@ export function createFakeCodeHost(login: string | null = "fake-worker") {
 function pushSeedOf(world: FakeWorld) {
   const answers = new Map<string, boolean | null>();
   return {
-    seedPushAccess(this: { canPushTo?: CodeHost["canPushTo"] }, repository: string, answer: boolean | null) {
+    seedPushAccess(this: PushAccessSeat, repository: string, answer: boolean | null) {
       answers.set(repository, answer);
       this.canPushTo = async (asked) => {
         world.calls.push(`canPushTo ${asked}`);
@@ -85,8 +92,6 @@ function pushSeedOf(world: FakeWorld) {
 function fakeWorldOf(login: string | null) {
   return { ...pullsWorldOf(login), ...activityWorldOf(), ...checksWorldOf(), ...ciWorldOf(), ...unqueuedWorldOf() };
 }
-
-type FakeWorld = ReturnType<typeof fakeWorldOf>;
 
 function pullsWorldOf(login: string | null) {
   return {
@@ -116,7 +121,7 @@ function activityWorldOf() {
   const subscribers: Subscriber[] = [];
   const calls: string[] = [];
   const armed: string[] = [];
-  const reviewRequests: { ref: ChangeRef; reviewer: string }[] = [];
+  const reviewRequests: ReviewRequest[] = [];
   const retargets: Retarget[] = [];
   const wrapperState: FakeWrapperState = { refusal: null, mintFailures: {} };
   return { subscribers, calls, armed, reviewRequests, retargets, wrapperState };
@@ -138,12 +143,12 @@ function ciWorldOf() {
   const workflowStandings: FakeWorkflowStandings = { standings: new Map() };
   const stackSettles: FakeStackSettles = { settles: new Map(), asked: [], refusal: null };
   const queues: FakeQueues = { failures: new Map(), holdRefusal: null, held: new Set(), holds: [] };
-  const repoPaths: FakeRepoPaths = { answers: new Map(), asked: [] };
-  return { ciRuns, branchCi, workflowRuns, workflowStandings, stackSettles, queues, repoPaths, rowsWorld: emptyRowsWorld() };
+  const repositoryPaths: FakeRepositoryPaths = { answers: new Map(), asked: [] };
+  return { ciRuns, branchCi, workflowRuns, workflowStandings, stackSettles, queues, repoPaths: repositoryPaths, rowsWorld: emptyRowsWorld() };
 }
 
 function hostOf(world: FakeWorld): CodeHost {
-  return { ...listenerHostOf(world.listeners), ...pullHostOf(world), ...writeHostOf(world), ...ciHostOf(world), ...repoHostOf(world) };
+  return { ...listenerHostOf(world.listeners), ...pullHostOf(world), ...writeHostOf(world), ...ciHostOf(world), ...repositoryHostOf(world) };
 }
 
 function listenerHostOf(listeners: Map<string, PullListener>): Pick<CodeHost, "listenToPull"> {
@@ -177,15 +182,15 @@ function ciHostOf(world: FakeWorld) {
   return {
     ...ciRunsOf(world.ciRuns, world.calls), ...runArtifactsOf(world.ciRuns, world.calls), ...branchCiOf(world.branchCi, world.calls),
     ...workflowRunsOf(world.workflowRuns, world.calls),
-    ...workflowStandingsOf(world.workflowStandings, (repository) => world.repositories.has(repository) || [...world.pulls.values()].some((pull) => pull.repository === repository), world.calls),
-    ...stackSettlesOf(world.stackSettles, world.calls), ...repoPathsOf(world.repoPaths, world.calls),
+    ...workflowStandingsOf(world.workflowStandings, (repository) => world.repositories.has(repository) || world.pulls.values().some((pull) => pull.repository === repository), world.calls),
+    ...stackSettlesOf(world.stackSettles, world.calls), ...repositoryPathsOf(world.repoPaths, world.calls),
   };
 }
 
-function repoHostOf(world: FakeWorld): Pick<CodeHost, "sweepRetargets" | "wrapper" | "verdictDoor" | "rows" | "repositories" | "repoViewArgs" | "repoCloneArgs"> {
+function repositoryHostOf(world: FakeWorld): Pick<CodeHost, "sweepRetargets" | "wrapper" | "verdictDoor" | "rows" | "repositories" | "repoViewArgs" | "repoCloneArgs"> {
   return {
     sweepRetargets: sweepOf(world.pulls, world.retargets), wrapper: wrapperOf(world.wrapperState), verdictDoor: FAKE_DOOR, rows: createFakeRows(world.rowsWorld),
-    repositories: repositoriesOf(world.repositoriesWorld, world.calls), repoViewArgs: (repo) => ["fake-repo-view", repo], repoCloneArgs: (remote, path) => ["fake-repo-clone", remote, path],
+    repositories: repositoriesOf(world.repositoriesWorld, world.calls), repoViewArgs: (repository) => ["fake-repo-view", repository], repoCloneArgs: (remote, path) => ["fake-repo-clone", remote, path],
   };
 }
 
@@ -219,7 +224,7 @@ function ownerSeedsOf(world: FakeWorld) {
   };
 }
 
-function repoSeedOf(world: FakeWorld) {
+function repositorySeedOf(world: FakeWorld) {
   return {
     seedRepository(repository: string) {
       world.repositories.add(repository);
@@ -259,7 +264,8 @@ function emitAndRerunsOf(world: FakeWorld) {
       checksAndClaims.rerunRefusal = reason;
     },
     emit(event: CodeHostEvent) {
-      for (const subscriber of [...subscribers].filter((entry) => wants(entry, event))) subscriber.handler(event);
+      const wanted = subscribers.values().filter((entry) => isSubscribedTo(entry, event)).toArray();
+      for (const subscriber of wanted) subscriber.handler(event);
     },
   };
 }
@@ -267,10 +273,10 @@ function emitAndRerunsOf(world: FakeWorld) {
 function sweepOf(pulls: Pulls, retargets: Retarget[]): CodeHost["sweepRetargets"] {
   return async (request: RetargetRequest) => {
     const notes: Record<string, string> = {};
-    request.urls.forEach((url) => {
+    for (const url of request.urls) {
       const note = sweepPull(url, { pulls, retargets, request });
       if (note !== undefined) notes[url] = note;
-    });
+    }
     return notes;
   };
 }
@@ -284,10 +290,10 @@ function sweepOf(pulls: Pulls, retargets: Retarget[]): CodeHost["sweepRetargets"
  * @param scope.request the sweep asked for
  * @returns the note the pull request keeps, or undefined when it keeps none
  */
-function sweepPull(url: string, { pulls, retargets, request }: { pulls: Pulls; retargets: Retarget[]; request: RetargetRequest }): string | undefined {
+function sweepPull(url: string, { pulls, retargets, request }: SweepPullArguments): string | undefined {
   const pull = pulls.get(url);
   if (pull === undefined) return request.previous[url];
-  if (pull.state === "open" && request.stacked.has(pull.base) && baseMerged(pulls, pull)) {
+  if (pull.state === "open" && request.stacked.has(pull.base) && isBaseMerged(pulls, pull)) {
     pull.base = defaultBranchKept(request.defaults, pull.repository);
     noteRetarget({ url, base: pull.base }, { retargets, log: request.log });
   }
@@ -302,7 +308,7 @@ function defaultBranchKept(defaults: RetargetRequest["defaults"], repository: st
 }
 
 /** Notes the `retarget` in `retargets`, and tells `log` of it. */
-function noteRetarget(retarget: Retarget, { retargets, log }: Pick<RetargetRequest, "log"> & { retargets: Retarget[] }): void {
+function noteRetarget(retarget: Retarget, { retargets, log }: NoteRetargetScope): void {
   retargets.push(retarget);
   log(`retargeted ${retarget.url} to ${retarget.base}`);
 }
@@ -316,7 +322,7 @@ function wrapperOf(state: FakeWrapperState): CodeHostWrapper {
     file: (inputs) => ({ target: join(inputs.place.binDir, "gh"), mode: 0o755, expected: fakeWrapperText(inputs) }),
     appRoles: appRolesOf,
     refusal: () => state.refusal,
-    divergence: (inputs, { target, installed }) => installed === null ? `there is no gh wrapper at ${target}` : installed === fakeWrapperText(inputs) ? null : `${target} is not the fake's wrapper`,
+    divergence: (inputs, { target, installed }) => installed === null ? `there is no gh wrapper at ${target}` : (installed === fakeWrapperText(inputs) ? null : `${target} is not the fake's wrapper`),
     identityStale: (inputs, installed) => installed !== fakeWrapperText(inputs),
     mintFailure: (inputs, role) => (appRolesOf(inputs).includes(role) ? state.mintFailures[role] ?? null : null),
   };

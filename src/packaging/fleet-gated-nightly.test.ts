@@ -10,11 +10,12 @@ import { FLEET_GATED_SELECTOR } from "../work-gate/causes/rows-fleet-batch.ts";
 import { PROMPT_REFUSED_PREFIX } from "../sessions/prompt-session.ts";
 import { pauseRefusal } from "../accounts/account-limit.ts";
 import { herdrAgentName } from "../agents/herdr-agents.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { PAUSE, limitedHome, withHome, writePause } from "../wake/allowance-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import type { DefaultFiringOptions, SeatAllowance, StateDirectoryOptions } from "./fleet-gated-nightly.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -31,10 +32,10 @@ function worldWith(gated: number[]) {
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
 /**
- * `deps` with a clear `allowance` unless the test gives one, so that no test reads this machine's pause or transcripts (HEY-86).
  * A seat whose status is working is refused before any clear or order is typed.
+ * @param dependencies the seams a test overrides, over a clear `allowance` unless the test gives one, so that no test reads this machine's pause or transcripts (HEY-86)
  */
-const performFiring: typeof settlingPerformFiring = (deps) => settlingPerformFiring({ allowance: () => null, ...deps, sleep: noSettle });
+const performFiring: typeof settlingPerformFiring = (dependencies) => settlingPerformFiring({ allowance: () => null, ...dependencies, sleep: noSettle });
 
 
 const FIRED_AT = "2026-09-22T01:00:03.412Z";
@@ -59,7 +60,7 @@ testEach("a non-empty set names every row number, not just the count", [
 
 test("the comment states the fired-at timestamp it was measured at", () => {
   const comment = examinedComment([{ number: 1 }], FIRED_AT);
-  assert.match(comment, new RegExp(FIRED_AT.replace(/[.:]/g, "\\$&")));
+  assert.match(comment, new RegExp(FIRED_AT.replaceAll(/[.:]/g, String.raw`\$&`)));
 });
 
 testEach("wakeText hands the woken session the row list, so it does not wake to go and look", [
@@ -122,7 +123,7 @@ test("a listing one row under the limit is trusted as complete, at the boundary"
 });
 
 /** One firing with the open row #1768 in the fake code host's world, and the session in `status`; `allowance` is what the seat answers, clear unless said; returns the world and what the `herdr` stub recorded. */
-function firingWithOpenRow(status: string, allowance: (label: string) => string | null = () => null) {
+function firingWithOpenRow(status: string, allowance: SeatAllowance = () => null) {
   const world = worldWith([1768]);
   const herdrCalls: string[][] = [];
   const result = performFiring({ herdrRun: herdrStub(status, herdrCalls), now: () => FIRED_AT, allowance });
@@ -135,9 +136,9 @@ function firingWithOpenRow(status: string, allowance: (label: string) => string 
  * @param calls the list each call's arguments are pushed onto
  */
 function herdrStub(status: string, calls: string[][]) {
-  return (args: string[]) => {
-    calls.push(args);
-    if (args.join(" ") === "--session org workspace list") {
+  return (commandArguments: string[]) => {
+    calls.push(commandArguments);
+    if (commandArguments.join(" ") === "--session org workspace list") {
       return JSON.stringify({ result: { workspaces: [{ label: SESSION, agent_status: status }] } });
     }
     return "";
@@ -207,7 +208,7 @@ test("performFiring reports not-woken, without retracting the comment already po
 
 /** `herdrCalls` holds neither a `/clear` nor a prompt; `message` is what a failure says. */
 function assertNothingTyped(herdrCalls: string[][], message: string): void {
-  assert.ok(!herdrCalls.some((c) => c.includes("/clear") || c.includes("prompt")), message);
+  assert.ok(herdrCalls.every((c) => !(c.includes("/clear") || c.includes("prompt"))), message);
 }
 
 const SEAT_SPENT = `"${SESSION}" is out of usage allowance`;
@@ -230,35 +231,35 @@ test("HEY-86: the #914 comment, posted before the seat is asked, does not claim 
   assert.match(comment, new RegExp(`\\. \`${SESSION}\` is to be woken to work through them by row, if it can take a prompt\\.$`));
 });
 
-/** One firing with the production allowance read, over the state directory `dir` and an idle seat whose `agent get` answers `got`. */
-function firingByDefault({ dir = stateDir(), got = "" }: { dir?: string; got?: string; } = {}) {
+/** One firing with the production allowance read, over the state directory `directory` and an idle seat whose `agent get` answers `got`. */
+function firingByDefault({ directory = stateDirectory(), got = "" }: DefaultFiringOptions = {}) {
   worldWith([1768]);
   const herdrCalls: string[][] = [];
   const idle = herdrStub("idle", herdrCalls);
-  const herdrRun = (args: string[]) => {
-    const answered = idle(args);
-    return args[3] === "get" ? got : answered;
+  const herdrRun = (commandArguments: string[]) => {
+    const answered = idle(commandArguments);
+    return commandArguments[3] === "get" ? got : answered;
   };
-  const result = settlingPerformFiring({ herdrRun, stateDir: dir, now: () => FIRED_AT, sleep: noSettle });
+  const result = settlingPerformFiring({ herdrRun, stateDir: directory, now: () => FIRED_AT, sleep: noSettle });
   return { herdrCalls, result };
 }
 
 /** A state directory of its own, holding a pause on this account with the pause flag on when `paused`. */
-function stateDir({ paused = false }: { paused?: boolean; } = {}): string {
-  const dir = tmpDir("fleet-gated-nightly-state-");
-  if (paused) writePause(dir);
-  return dir;
+function stateDirectory({ paused = false }: StateDirectoryOptions = {}): string {
+  const directory = temporaryDirectory("fleet-gated-nightly-state-");
+  if (paused) writePause(directory);
+  return directory;
 }
 
 test("HEY-86: by default the seat's own `agent get` is asked of the injected herdr, and an unreadable answer still wakes", () => {
   const { herdrCalls, result } = firingByDefault();
   assert.equal(result.kind, "woke");
-  const gets = herdrCalls.filter((args) => args[3] === "get");
-  assert.deepEqual(gets[0], ["--session", "org", "agent", "get", herdrAgentName(SESSION)]);
+  const firstGet = herdrCalls.find((commandArguments) => commandArguments[3] === "get");
+  assert.deepEqual(firstGet, ["--session", "org", "agent", "get", herdrAgentName(SESSION)]);
 });
 
 test("HEY-86: by default the pause recorded in the state directory refuses the wake", () => {
-  const { herdrCalls, result } = firingByDefault({ dir: stateDir({ paused: true }) });
+  const { herdrCalls, result } = firingByDefault({ directory: stateDirectory({ paused: true }) });
   if (result.kind !== "not-woken") throw new Error(`expected "not-woken", got "${result.kind}"`);
   assert.equal(result.why, pauseRefusal(PAUSE));
   assertNothingTyped(herdrCalls, "a paused account's seat is sent neither a clear nor the order");
@@ -267,7 +268,7 @@ test("HEY-86: by default the pause recorded in the state directory refuses the w
 test("HEY-86: by default a seat whose own transcript ends on the limit message is not-woken", () => {
   const id = "11111111-2222-3333-4444-555555555555";
   const got = JSON.stringify({ result: { agent: { agent: "claude", agent_session: { value: id } } } });
-  const { herdrCalls, result } = withHome(limitedHome(tmpDir("fleet-gated-nightly-home-"), id), () => firingByDefault({ got }));
+  const { herdrCalls, result } = withHome(limitedHome(temporaryDirectory("fleet-gated-nightly-home-"), id), () => firingByDefault({ got }));
   if (result.kind !== "not-woken") throw new Error(`expected "not-woken", got "${result.kind}"`);
   assert.ok(result.why.startsWith(SEAT_SPENT), result.why);
   assertNothingTyped(herdrCalls, "a spent seat is sent neither a clear nor the order");
@@ -277,12 +278,12 @@ test("MUTATION target: performFiring reports not-woken, not woke, when the conte
   + "itself is refused -- before this fix a `journalctl` read of `main` could show `WOKE orchestrator` "
   + "for a wake that never landed (reviewer-2 on PR #1844)", () => {
   const world = worldWith([1768]);
-  const herdrRun = (args: string[]) => {
-    if (args.join(" ") === "--session org workspace list") {
+  const herdrRun = (commandArguments: string[]) => {
+    if (commandArguments.join(" ") === "--session org workspace list") {
       return JSON.stringify({ result: { workspaces: [{ label: SESSION, agent_status: "idle" }] } });
     }
-    if (args.includes("/clear") || args.includes("wait")) return "";
-    if (args.includes("prompt")) throw new Error("herdr: agent unreachable");
+    if (commandArguments.includes("/clear") || commandArguments.includes("wait")) return "";
+    if (commandArguments.includes("prompt")) throw new Error("herdr: agent unreachable");
     return "";
   };
   const result = performFiring({ herdrRun, now: () => FIRED_AT });

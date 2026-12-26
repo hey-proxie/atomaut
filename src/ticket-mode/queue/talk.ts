@@ -16,7 +16,9 @@ export function talk(queue: Queue, key: string, now: number): Queue {
   const together = entry.batch === undefined ? [entry] : queue.entries.filter((other) => other.batch === entry.batch && canTalk(other));
   const keys = new Set(together.map(({ ticket }) => ticket.key));
   const queued = { ...queue, entries: [...queue.entries.filter(({ ticket }) => !keys.has(ticket.key)), ...together.map((member) => talkRound(member, now))] };
-  return together.reduce<Queue>((next, member) => loggedPersonRound(next, member, { by: "talk", now, reason: null }), queued);
+  let next: Queue = queued;
+  for (const member of together) next = loggedPersonRound(next, member, { by: "talk", now, reason: null });
+  return next;
 }
 
 /** Whether a talk session can be opened for `entry`: its run is finished, its terminal is closed, and it ended with something to talk about. PURE. */

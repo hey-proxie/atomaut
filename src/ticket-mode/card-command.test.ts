@@ -5,11 +5,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import type { Entry, PublishRun, Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { cardOf, main, runCommand, type Card } from "./card-command.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { cardOf, main, runCommand } from "./card-command.ts";
+import type { Card, ReviewedHead, InstanceFiles } from "./card-command.types.ts";
 import { openQueueFiles } from "./queue-store/files.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { listEntry } from "./queue-view/queue-view.ts";
+import type { Entry, PublishRun, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { statusWordOf } from "../../ui/src/run-detail/run-detail-model.ts";
 import { noteOf } from "../../ui/src/runs/runs-model.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
@@ -19,11 +21,11 @@ const CARD = new URL("./card-command.ts", import.meta.url);
 const HEAD = "abcdef1234567890";
 const AT = "abcdef12";
 
-const urlOf = (key: string): string => `https://github.com/hey-proxie/atomaut/pull/${key.split("-")[1]}`;
+const urlOf = (key: string): string => `https://github.com/hey-proxie/atomaut/pull/${key.split("-", 2)[1]}`;
 const ticketOf = (key: string) => ({ key, title: `title of ${key}`, url: `https://linear.app/x/issue/${key}`, branch: key.toLowerCase() });
 
 /** A finished `reviewed` run of `key` with one open pull request, read at {@link HEAD} as `head` says. */
-const reviewed = (key: string, head: Readonly<{ review: string; red?: string[]; pending?: string[] }>): Entry => ({
+const reviewed = (key: string, head: ReviewedHead): Entry => ({
   ticket: ticketOf(key), phase: "finished", queuedAt: 1, startedAt: 2, finishedAt: 3, repos: [],
   outcome: { kind: "reviewed", prs: [{ repo: "hey-proxie/atomaut", url: urlOf(key) }], reason: "the round ended" },
   pullHeads: { [urlOf(key)]: { head: HEAD, approved: head.review === "approved", red: [], pending: [], ...head } },
@@ -130,26 +132,27 @@ function assertCardIsThePages(card: Card | null, entry: Parameters<typeof noteOf
 
 test("HEY-15: a key the board holds no run of has no card, and of two runs of one key the newest is the card", () => {
   assert.equal(cardOf(QUEUE, "HEY-404", NOW), null);
-  assert.equal(cardOf(queueOf([UNREVIEWED, reviewed("HEY-1", { review: "approved" })]), "HEY-1", NOW)?.status, "ready-to-merge");
+  const queue = queueOf([UNREVIEWED, reviewed("HEY-1", { review: "approved" })]);
+  assert.equal(cardOf(queue, "HEY-1", NOW)?.status, "ready-to-merge");
 });
 
 /** A host file in a temporary directory whose state directory holds `queue` (none when undefined), beside an answers file and a publish file. */
-function instance(queue: Queue | string | undefined): Readonly<{ host: string; state: string }> {
-  const dir = tmpDir("ticket-card-");
-  const state = join(dir, "state");
+function instance(queue: Queue | string | undefined): InstanceFiles {
+  const directory = temporaryDirectory("ticket-card-");
+  const state = join(directory, "state");
   mkdirSync(join(state, "tickets"), { recursive: true });
   writeFileSync(join(state, "tickets", "answers.json"), "{\"answers\":[]}\n");
   writeFileSync(join(state, "tickets", "publish.json"), "{\"published\":[]}\n");
   if (queue !== undefined) writeFileSync(join(state, "tickets", "queue.json"), typeof queue === "string" ? queue : JSON.stringify(queue));
-  const host = join(dir, "host.json");
-  writeFileSync(host, JSON.stringify({ clones: { atomaut: dir }, stateDir: state }));
+  const host = join(directory, "host.json");
+  writeFileSync(host, JSON.stringify({ clones: { atomaut: directory }, stateDir: state }));
   return { host, state };
 }
 
-/** Every file under `dir`, with its bytes and its modification time. */
-const snapshot = (dir: string): string[] => readdirSync(dir, { recursive: true, encoding: "utf8" }).sort().flatMap((name) => {
-  const stat = statSync(join(dir, name));
-  return stat.isFile() ? [`${name} ${stat.mtimeMs} ${readFileSync(join(dir, name), "utf8")}`] : [name];
+/** Every file under `directory`, with its bytes and its modification time. */
+const snapshot = (directory: string): string[] => readdirSync(directory, { recursive: true, encoding: "utf8" }).toSorted(compareCodeUnits).flatMap((name) => {
+  const stat = statSync(join(directory, name));
+  return [stat.isFile() ? `${name} ${stat.mtimeMs} ${readFileSync(join(directory, name), "utf8")}` : name];
 });
 
 test("HEY-15: the read changes nothing: every file of the state directory keeps its bytes and its time, and none is added", () => {
@@ -180,16 +183,25 @@ test("HEY-15: the command reads the board's own host file over the one the shell
   assert.deepEqual(ticketCard(board.host, ["HEY-1"], { ATOMAUT_HOST: profile.host }), { code: 0, out: `HEY-1: Awaiting review\nreview: none yet at ${AT}\n`, err: "" });
 });
 
-/** The command of the host `host` refuses the arguments `args` with its usage, and prints no card. */
-function assertRefusedWithUsage(host: string, args: readonly string[]): void {
-  const refused = ticketCard(host, args);
+/**
+ * The command of the host `host` refuses the arguments with its usage, and prints no card.
+ * @param host the host file the command runs with
+ * @param commandArguments the arguments the command is given
+ */
+function assertRefusedWithUsage(host: string, commandArguments: readonly string[]): void {
+  const refused = ticketCard(host, commandArguments);
   assert.deepEqual([refused.code, refused.out], [2, ""]);
   assert.match(refused.err, /usage: atomaut ticket:card <KEY> \[--json\]/);
 }
 
-/** `atomaut ticket:card` with the arguments `args`, for a run whose ticket host is `host`; `env` overrides what its shell holds. */
-function ticketCard(host: string, args: readonly string[], env: Record<string, string> = {}) {
-  const { code, out, refused } = main(args, { ...process.env, ATOMAUT_TICKET_HOST: host, ...env });
+/**
+ * `atomaut ticket:card` with the arguments given, for a run whose ticket host is `host`; the environment overrides what its shell holds.
+ * @param host the host file the command runs with
+ * @param commandArguments the arguments the command is given
+ * @param environment the variables that override the shell's
+ */
+function ticketCard(host: string, commandArguments: readonly string[], environment: Record<string, string> = {}) {
+  const { code, out, refused } = main(commandArguments, { ...process.env, ATOMAUT_TICKET_HOST: host, ...environment });
   return refused ? { code, out: "", err: `${out}\n` } : { code, out: `${out}\n`, err: "" };
 }
 
@@ -213,7 +225,7 @@ test("HEY-15: a queue or a host file that cannot be read is said to be that, and
 
 test("HEY-15: a missing key, a second key and an unknown flag are refused, naming what the command takes", async () => {
   const { host } = instance(QUEUE);
-  for (const args of [[], ["HEY-1", "HEY-2"]]) assertRefusedWithUsage(host, args);
+  for (const commandArguments of [[], ["HEY-1", "HEY-2"]]) assertRefusedWithUsage(host, commandArguments);
   const flag = await inProcess(asProgram(CARD, ["HEY-1", "--jsn"], runCommand), { ATOMAUT_TICKET_HOST: host });
   assert.deepEqual([flag.status, flag.stdout], [2, ""]);
   assert.match(flag.stderr, /unknown flag --jsn/);

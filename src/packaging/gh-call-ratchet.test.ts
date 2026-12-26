@@ -9,7 +9,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { buildInventory, judgedRoot, type Inventory } from "./gh-call-inventory.ts";
+import { buildInventory, judgedRoot } from "./gh-call-inventory.ts";
+import type { Inventory, TemporaryTree } from "./gh-call-inventory.types.ts";
+import type { Allowance, Baseline, JudgedRun } from "./gh-call-ratchet.types.ts";
 
 /** The command the fixtures name, never written as a literal call in this file: the acceptance gate reads a spawn of the quoted name as a test that needs a token. */
 const COMMAND = "gh";
@@ -25,19 +27,16 @@ const PLUGIN_DIRECTORY = "plugins/github/";
  */
 const isExempt = (file: string): boolean => file.startsWith(PLUGIN_DIRECTORY);
 
-type Allowance = { spawns: number; calls: number };
-type Baseline = { files: Record<string, Allowance> };
-
 const WHERE_NEW_CODE_GOES = "A call to GitHub belongs in `plugins/github/`, behind the codeHost contract (`src/plugins/contracts/code-host.ts`): not into a baselined file, and do not raise the baseline.";
 
-const spawn = (callee: string, args: string[]): string => `${callee}("${COMMAND}", [${args.map((arg) => JSON.stringify(arg)).join(", ")}]);\n`;
+const spawn = (callee: string, arguments_: string[]): string => `${callee}("${COMMAND}", [${arguments_.map((argument) => JSON.stringify(argument)).join(", ")}]);\n`;
 
 /**
  * Judges `after` against the baseline that `before` would be written as. Every control below goes through this, so none can touch the committed baseline.
  * @param before the tree the baseline is written from
  * @param after the tree that is judged
  */
-function judge(before: Record<string, string>, after: Record<string, string>): { baseline: Baseline; found: string[]; inventory: Inventory } {
+function judge(before: Record<string, string>, after: Record<string, string>): JudgedRun {
   const old = tree(before);
   const next = tree(after);
   try {
@@ -48,7 +47,7 @@ function judge(before: Record<string, string>, after: Record<string, string>): {
   }
 }
 
-function judgeRoots(before: string, after: string): { baseline: Baseline; found: string[]; inventory: Inventory } {
+function judgeRoots(before: string, after: string): JudgedRun {
   const baseline = baselineOf(buildInventory(before));
   const inventory = buildInventory(after);
   return { baseline, inventory, found: offenders(inventory, baseline) };
@@ -58,7 +57,7 @@ function judgeRoots(before: string, after: string): { baseline: Baseline; found:
  * A throwaway tree with the files written under it, removed by the caller through the returned `done`.
  * @param files the file texts, keyed by their path under the tree
  */
-function tree(files: Record<string, string>): { root: string; done: () => void } {
+function tree(files: Record<string, string>): TemporaryTree {
   const root = mkdtempSync(join(tmpdir(), "gh-call-ratchet-"));
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });

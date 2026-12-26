@@ -4,16 +4,12 @@
  */
 import { isName } from "../failure-alerts/errors.ts";
 import { LINE_START } from "./line.ts";
+import type { HostLine, Row, StoredLineOf, UnitAt } from "./store.types.ts";
 
 const BOARD_UNIT = "atomaut-instance.service";
 const DAY_MS = 86_400_000;
 const READ_MS = 10_000;
 const OWN_LINES_READ = 20;
-
-/** The newest line of one host's board, and when it was written. */
-export type HostLine = Readonly<{ host: string; message: string; at: number }>;
-
-type Row = Readonly<Record<string, string>>;
 
 /**
  * The newest line of each host's board in the 24 hours before `now`. THROWS when the store at `logs` does not answer.
@@ -21,7 +17,7 @@ type Row = Readonly<Record<string, string>>;
  * @param now the time now, in ms
  */
 export async function hostLines(logs: string, now: number): Promise<HostLine[]> {
-  const query = `unit:=${JSON.stringify(BOARD_UNIT)} _msg:~${JSON.stringify(`^ticket:serve: ${LINE_START}\\[`)} | first 1 by (_time desc) partition by (host)`;
+  const query = `unit:=${JSON.stringify(BOARD_UNIT)} _msg:~${JSON.stringify(String.raw`^ticket:serve: ${LINE_START}\[`)} | first 1 by (_time desc) partition by (host)`;
   const found = await rows(logs, query, now - DAY_MS);
   return found.map(({ host = "", _msg: message = "", _time: at = "" }) => ({ host, message, at: Date.parse(at) })).filter(({ host }) => isName(host));
 }
@@ -46,7 +42,7 @@ const isSystemds = (line: string, unit: string): boolean =>
  * @param logs the store's address
  * @param of the unit, its host and since when it has been failed
  */
-export async function storedLine(logs: string, of: Readonly<{ host: string; unit: string; since: number }>): Promise<string> {
+export async function storedLine(logs: string, of: StoredLineOf): Promise<string> {
   const { host, unit, since } = of;
   const query = `host:=${JSON.stringify(host)} unit:=${JSON.stringify(unit)} | sort by (_time desc) | limit ${OWN_LINES_READ}`;
   const found = await rows(logs, query, since - DAY_MS);
@@ -56,10 +52,7 @@ export async function storedLine(logs: string, of: Readonly<{ host: string; unit
 /** The unit whose journal an update's lines are filed under. */
 const UPDATE_UNIT = "atomaut-auto-update.service";
 
-/** A unit of a host, and when something was last said of it, in ms. */
-export type UnitAt = Readonly<{ host: string; unit: string; at: number }>;
-
-const escaped = (text: string): string => text.replace(/[.\\]/g, "\\$&");
+const escaped = (text: string): string => text.replaceAll(/[.\\]/g, String.raw`\$&`);
 
 /** What an update's line about removing one of `units` matches: `atomaut update: ` and then what `removeUnaskedUnits` prints. PURE. */
 export const removalPattern = (units: readonly string[]): string => `^atomaut update: REMOVED (${units.map(escaped).join("|")}): `;
@@ -76,7 +69,7 @@ export async function removals(logs: string, units: readonly string[], sinceMs: 
   const removed = new RegExp(pattern);
   return found.flatMap(({ host = "", _msg: message = "", _time: at = "" }) => {
     const unit = removed.exec(message)?.[1];
-    return unit === undefined ? [] : [{ host, unit, at: Date.parse(at) }];
+    return unit === undefined ? [] : { host, unit, at: Date.parse(at) };
   });
 }
 

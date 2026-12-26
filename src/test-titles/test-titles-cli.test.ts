@@ -5,13 +5,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";
 import { readSides, runCli } from "./test-titles-cli.ts";
-import { memoryTitles, type TitlesRepository } from "../packaging/titles-git-memory.test.support.ts";
+import { memoryTitles } from "../packaging/titles-git-memory.test.support.ts";
+import type { TitlesRepository } from "../packaging/titles-git-memory.test.support.types.ts";
+import type { CheckResult } from "./index.types.ts";
 
 const repository = memoryTitles;
 
-function check(at: TitlesRepository, body?: string, args: string[] = ["--base", "main", "--head", "change"]): { status: number; out: string } {
+function check(at: TitlesRepository, body = "", arguments_: string[] = ["--base", "main", "--head", "change"]): CheckResult {
   const said: string[] = [];
-  const status = runCli({ argv: [...args, "--checkout", at.dir], body: body ?? "", read: (run) => readSides(run, at.git), say: (line) => said.push(line) });
+  const status = runCli({ argv: [...arguments_, "--checkout", at.dir], body, read: (run) => readSides(run, at.git), say: (line) => { said.push(line); } });
   return { status, out: said.join("\n").trimEnd() };
 }
 
@@ -21,7 +23,7 @@ const ONE_LEFT = { "src/a.test.ts": `test("one", f);\n` };
 const HOSTED = `(name, body) => test(name, { skip }, body);\n`;
 
 test("HEY-356: moving a file's own wrapper into a fixture that the split files import is green", () => {
-  const dir = repository(
+  const repositoryAt = repository(
     { "src/big.test.ts": `const hosted = ${HOSTED}hosted("one", f);\nhosted("two", f);\n` },
     {
       "src/big.test.ts": null,
@@ -30,27 +32,27 @@ test("HEY-356: moving a file's own wrapper into a fixture that the split files i
       "src/b.test.ts": `import { hosted as onHost } from "./fixtures/hosted.ts";\nonHost("two", f);\n`,
     },
   );
-  const { status, out } = check(dir);
+  const { status, out } = check(repositoryAt);
   assert.equal(status, 0, out);
 });
 
 test("HEY-356: a test removed from a file that imports its wrapper is gone, though the wrapper's file did not change", () => {
   const imports = `import { hosted } from "./fixtures/hosted.ts";\n`;
-  const dir = repository(
+  const repositoryAt = repository(
     { "src/fixtures/hosted.ts": `export const hosted = ${HOSTED}`, "src/a.test.ts": `${imports}hosted("one", f);\nhosted("two", f);\n` },
     { "src/a.test.ts": `${imports}hosted("one", f);\n` },
   );
-  const { status, out } = check(dir);
+  const { status, out } = check(repositoryAt);
   assert.equal(status, 1, out);
   assert.match(out, /^gone: src\/a\.test\.ts: two$/m);
 });
 
 test("HEY-356: one of two copies of a title removed is one gone, named from the file that lost it", () => {
-  const dir = repository(
+  const repositoryAt = repository(
     { "src/a.test.ts": `test("twice", f);\n`, "src/b.test.ts": `test("twice", f);\ntest("b", f);\n` },
     { "src/a.test.ts": `test("twice", f);\ntest("new", f);\n`, "src/b.test.ts": `test("b", f);\n` },
   );
-  const { status, out } = check(dir);
+  const { status, out } = check(repositoryAt);
   assert.equal(status, 1);
   assert.match(out, /^gone: src\/b\.test\.ts: twice$/m);
   assert.match(out, /Tests-removed: 1 -- <why>$/);
@@ -92,19 +94,19 @@ test("HEY-356: a Tests-removed: line with nothing gone is red", () => {
 });
 
 test("HEY-356: the merge base is compared, so a test added to the base since the branch left is not gone", () => {
-  const dir = repository(THREE, {});
-  dir.history.checkout("main");
-  dir.commit({ "src/later.test.ts": `test("added on main", f);\n` });
-  assert.equal(check(dir).status, 0);
+  const repositoryAt = repository(THREE, {});
+  repositoryAt.history.checkout("main");
+  repositoryAt.commit({ "src/later.test.ts": `test("added on main", f);\n` });
+  assert.equal(check(repositoryAt).status, 0);
 });
 
 test("HEY-356: a revision git cannot compare exits 2, and arguments it does not know exit 64", () => {
-  const dir = repository(THREE, {});
-  const missing = check(dir, undefined, ["--base", "main", "--head", "no-such-rev"]);
+  const repositoryAt = repository(THREE, {});
+  const missing = check(repositoryAt, undefined, ["--base", "main", "--head", "no-such-rev"]);
   assert.equal(missing.status, 2, missing.out);
   assert.match(missing.out, /could not compare main with no-such-rev/);
-  assert.equal(check(dir, undefined, ["--base", "main"]).status, 64);
-  assert.equal(check(dir, undefined, ["--base", "main", "--head", "change", "--body", "x"]).status, 64);
+  assert.equal(check(repositoryAt, undefined, ["--base", "main"]).status, 64);
+  assert.equal(check(repositoryAt, undefined, ["--base", "main", "--head", "change", "--body", "x"]).status, 64);
 });
 
 test("HEY-356: a source file that is executable is read too, and a symbolic link is not", () => {

@@ -13,6 +13,7 @@ import { classifyCommand, acceptanceReport, unmetCommandClosureRequirements } fr
 import { unmetCommandRequirements, singleNodeInvocation } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { testFileRequirements, deriveClosureRequirements, closureRequirementMessage, unmetClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { startFixtureProject, spell, BOARD_STYLE_FIXTURE, WITH_TOKEN, spawnLineOf, syntheticBoardDocument } from "./acceptance-commands-fixture.ts";
+import type { ImportLineWriter, ToolReachEntries } from "./closure-requirements.types.ts";
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 
@@ -141,10 +142,9 @@ const COMMAND_BODY = "atomaut board:settle";
  * Classify `command` from a directory whose `package.json` has the one script `board:settle` = `body`.
  * @param body the script body that `board:settle` is set to in that `package.json`
  * @param commands the command table the resolver reads, TABLE by default, or null for none
- * @param command the command line to classify, `npm run board:settle` by default
  */
-function classifyAgainstScript(body: string, commands: Record<string, string> | null = TABLE,
-  command = "npm run board:settle") {
+function classifyAgainstScript(body: string, commands: Record<string, string> | null = TABLE) {
+  const command = "npm run board:settle";
   const project = mkdtempSync(join(tmpdir(), "command-script-"));
   const before = process.cwd();
   try {
@@ -209,7 +209,7 @@ test("#3063 ACCEPTANCE: `npm run board:settle` is REFUSED for `token` when the s
 test("#3063 a bin script whose command the table does not name stays RUNNABLE, and one whose program spawns "
   + "nothing does too -- the refusal tracks the program the table names, not the bin's name", () => {
   assert.equal(classifyAgainstScript("atomaut no-such-command").verdict, "runnable");
-  assert.equal(classifyAgainstScript("atomaut board:settle", { "board:settle": "lib/git-env.ts" }).verdict,
+  assert.equal(classifyAgainstScript("atomaut board:settle", { "board:settle": "lib/git-environment.ts" }).verdict,
     "runnable");
 });
 
@@ -226,7 +226,7 @@ test("#621 ACCEPTANCE: classifyCommand REFUSES board-document-chrome-resolver.te
   const reason = ((result)).reason;
   assert.match(reason, /`token`/);
   assert.match(reason,
-    new RegExp(`board-document-chrome-resolver\\.test\\.ts requires token via resolveChromeBinary → board-document\\.ts:${boardDocumentSpawnLine()}\\b`));
+    new RegExp(String.raw`board-document-chrome-resolver\.test\.ts requires token via resolveChromeBinary → board-document\.ts:${boardDocumentSpawnLine()}\b`));
 });
 
 test("#621 MUTATION TARGET: the identical command RUNS once the job's capabilities carry a token -- "
@@ -256,11 +256,11 @@ test("#621 local-import-closure.ts's own JSDoc example is not read as a real imp
   assert.deepEqual(hits, [], "the shared closure-walk module must derive nothing from its own docstring");
 });
 
-function assertHistoryUseIsRecognised(dir: string): void {
-  const entry = join(dir, "asks-history.test.mjs");
+function assertHistoryUseIsRecognised(directory: string): void {
+  const entry = join(directory, "asks-history.test.mjs");
   writeFileSync(entry, `export const q = ["rev-parse", "${spell("--is-shallow-repo", "sitory")}"];\n`);
   const report = acceptanceReport(`Closes #1\nAcceptance: npx tsx --test ${entry}\nHistory: full\n`, () => 0);
-  assert.ok(!report.lines.some((line) => /WARNING/.test(line)),
+  assert.ok(report.lines.every((line) => !/WARNING/.test(line)),
     `expected no unused-History warning; got: ${report.lines.join(" | ")}`);
 }
 
@@ -268,20 +268,20 @@ test("#621 anyCommandUsesHistory (via acceptanceReport): a closure-derived histo
   + "\"used\" even with no `// requires:` header -- a test that asks the shallow-checkout question (the idiom "
   + "pre-push-resolve-toward-main.test.ts uses) but declares no header; `History: full` naming it must not warn "
   + "as unused", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-history-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-history-"));
   try {
-    assertHistoryUseIsRecognised(dir);
+    assertHistoryUseIsRecognised(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertToolReachIsFollowed(dir: string): void {
-  const { viaTool, viaRelative } = toolReachFixture(dir, (rel) => `import { q } from "${rel}";\nexport const x = q;\n`);
+function assertToolReachIsFollowed(directory: string): void {
+  const { viaTool, viaRelative } = toolReachFixture(directory, (relative) => `import { q } from "${relative}";\nexport const x = q;\n`);
   assert.deepEqual(deriveClosureRequirements(viaRelative).map((h) => h.requirement), ["history"]);
   const hits = deriveClosureRequirements(viaTool);
   assert.deepEqual(hits.map((h) => h.requirement), ["history"]);
-  const installed = join(dir, "node_modules", "atomaut", "src", "reader.mjs");
+  const installed = join(directory, "node_modules", "atomaut", "src", "reader.mjs");
   assert.equal(hits[0].file, installed);
   assert.deepEqual(hits[0].chain, [viaTool, installed], "the chain names the hop, as a relative one does");
 }
@@ -289,67 +289,67 @@ function assertToolReachIsFollowed(dir: string): void {
 /**
  * A project tree with `reader.mjs` asking the history question, installed as the tool AND sitting beside the entry; returns both entries.
  * The `atomaut/src/...` import is a bare specifier that the relative walk cannot see, so the reader is installed under node_modules/atomaut and also placed beside the entry.
- * @param dir the project directory the files are written into
+ * @param directory the project directory the files are written into
  * @param importLine writes the entry's import line from the relative path and the bare specifier
  */
-function toolReachFixture(dir: string, importLine: (relative: string, bare: string) => string): { viaTool: string; viaRelative: string } {
+function toolReachFixture(directory: string, importLine: ImportLineWriter): ToolReachEntries {
   const reader = `export const q = ["rev-parse", "${spell("--is-shallow-repo", "sitory")}"];\n`;
-  mkdirSync(join(dir, "node_modules", "atomaut", "src"), { recursive: true });
-  writeFileSync(join(dir, "node_modules", "atomaut", "src", "reader.mjs"), reader);
-  writeFileSync(join(dir, "reader.mjs"), reader);
-  const bare = "atomaut" + "/src/reader.mjs";
-  const viaTool = join(dir, "via-tool.test.mjs");
-  const viaRelative = join(dir, "via-relative.test.mjs");
-  writeFileSync(viaTool, importLine("./reader.mjs", bare).replace("./reader.mjs", bare));
+  mkdirSync(join(directory, "node_modules", "atomaut", "src"), { recursive: true });
+  writeFileSync(join(directory, "node_modules", "atomaut", "src", "reader.mjs"), reader);
+  writeFileSync(join(directory, "reader.mjs"), reader);
+  const bare = spell("atomaut", "/src/reader.mjs");
+  const viaTool = join(directory, "via-tool.test.mjs");
+  const viaRelative = join(directory, "via-relative.test.mjs");
+  writeFileSync(viaTool, importLine("./reader.mjs", bare).replace("./reader.mjs", () => bare));
   writeFileSync(viaRelative, importLine("./reader.mjs", bare));
   return { viaTool, viaRelative };
 }
 
 test("#3103 deriveClosureRequirements: a reader reached ONLY through `atomaut/src/...` derives the requirement the relative path derives", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-tool-reach-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-tool-reach-"));
   try {
-    assertToolReachIsFollowed(dir);
+    assertToolReachIsFollowed(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertUninstalledToolImportTerminates(dir: string): void {
-  mkdirSync(join(dir, "sub"));
-  writeFileSync(join(dir, "sub", "x.test.mjs"), `import { q } from "${"atomaut" + "/src/nobody-installed.mjs"}";\nexport const x = q;\n`);
+function assertUninstalledToolImportTerminates(directory: string): void {
+  mkdirSync(join(directory, "sub"));
+  writeFileSync(join(directory, "sub", "x.test.mjs"), `import { q } from "${spell("atomaut", "/src/nobody-installed.mjs")}";\nexport const x = q;\n`);
   const script = `import { deriveClosureRequirements } from ${JSON.stringify(new URL("../../acceptance-commands/command-classes-and-declarations.ts", import.meta.url).href)};`
     + ` console.log(JSON.stringify(deriveClosureRequirements("sub/x.test.mjs")));`;
-  const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: dir, timeout: 30_000, encoding: "utf8" });
+  const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: directory, timeout: 30_000, encoding: "utf8" });
   assert.deepEqual(JSON.parse(out), []);
 }
 
 test("#3103 deriveClosureRequirements: a RELATIVE entry importing a tool module nobody installed terminates, with nothing derived", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-tool-reach-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-tool-reach-"));
   try {
-    assertUninstalledToolImportTerminates(dir);
+    assertUninstalledToolImportTerminates(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertDynamicAndNamespaceToolImports(dir: string): void {
-  const { viaTool } = toolReachFixture(dir, (rel) => `const m = await import("${rel}");\nexport const x = m;\n`);
+function assertDynamicAndNamespaceToolImports(directory: string): void {
+  const { viaTool } = toolReachFixture(directory, (relative) => `const m = await import("${relative}");\nexport const x = m;\n`);
   assert.deepEqual(deriveClosureRequirements(viaTool).map((h) => h.requirement), ["history"]);
-  const namespaced = join(dir, "namespaced.test.mjs");
-  writeFileSync(namespaced, `import * as reader from "${"atomaut" + "/src/reader.mjs"}";\nexport const x = reader;\n`);
+  const namespaced = join(directory, "namespaced.test.mjs");
+  writeFileSync(namespaced, `import * as reader from "${spell("atomaut", "/src/reader.mjs")}";\nexport const x = reader;\n`);
   assert.deepEqual(deriveClosureRequirements(namespaced).map((h) => h.requirement), ["history"]);
-  mkdirSync(join(dir, "node_modules", "other-pkg"), { recursive: true });
-  writeFileSync(join(dir, "node_modules", "other-pkg", "reader.mjs"), `export const q = ["${spell("--is-shallow-repo", "sitory")}"];\n`);
-  const other = join(dir, "other.test.mjs");
+  mkdirSync(join(directory, "node_modules", "other-pkg"), { recursive: true });
+  writeFileSync(join(directory, "node_modules", "other-pkg", "reader.mjs"), `export const q = ["${spell("--is-shallow-repo", "sitory")}"];\n`);
+  const other = join(directory, "other.test.mjs");
   writeFileSync(other, 'import { q } from "other-pkg/reader.mjs";\nexport const x = q;\n');
   assert.deepEqual(deriveClosureRequirements(other), []);
 }
 
 test("#3103 deriveClosureRequirements: the tool is followed through a dynamic import and a namespace import, and a package that is not the tool is not", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-tool-reach-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-tool-reach-"));
   try {
-    assertDynamicAndNamespaceToolImports(dir);
+    assertDynamicAndNamespaceToolImports(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });

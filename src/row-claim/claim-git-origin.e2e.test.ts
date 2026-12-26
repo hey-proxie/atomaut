@@ -6,10 +6,11 @@
 import { join } from "node:path";
 import { test } from "node:test";
 import { writeFileSync } from "node:fs";
-import { assertAsGit, machineGit, type Side, type Step } from "./claim-git-contract.test.support.ts";
-import type { Remote } from "./claim-git-memory.test.support.ts";
+import { assertAsGit, machineGit } from "./claim-git-contract.test.support.ts";
+import type { Side, Step } from "./claim-git-contract.test.support.types.ts";
+import type { Remote } from "./claim-git-memory.test.support.types.ts";
 
-const run = (cwd: string, ...args: string[]) => machineGit(cwd, "-c", "user.name=o", "-c", "user.email=o@example.invalid", ...args);
+const run = (cwd: string, ...commandArguments: string[]) => machineGit(cwd, "-c", "user.name=o", "-c", "user.email=o@example.invalid", ...commandArguments);
 
 /** Another clone pushes to `origin`'s `main`, and a branch on top of it, under `root` or through `memory`. */
 const pushedElsewhere = ({ root, memory }: Side): void => {

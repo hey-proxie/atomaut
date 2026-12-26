@@ -25,41 +25,41 @@ const STUB_MODE = 0o755;
  * @param status the githubstatus.com answer the stub gives
  */
 export function gateAsAProcess(status: keyof typeof STATUS_SUMMARIES = "operational") {
-  const dir = mkdtempSync(join(tmpdir(), "org-health-gate-"));
+  const directory = mkdtempSync(join(tmpdir(), "org-health-gate-"));
   try {
-    return spawnGateIn(dir, status);
+    return spawnGateIn(directory, status);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
 /**
- * Runs the gate with the stub commands and the status stub written into `dir`, which is also its HOME and the first place on its PATH.
- * @param dir the scratch directory the stubs are written into
+ * Runs the gate with the stub commands and the status stub written into `directory`, which is also its HOME and the first place on its PATH.
+ * @param directory the scratch directory the stubs are written into
  * @param status the githubstatus.com answer the status stub gives
  */
-function spawnGateIn(dir: string, status: keyof typeof STATUS_SUMMARIES) {
-  writeStubCommands(dir);
-  const stub = writeStatusStub(dir, status);
+function spawnGateIn(directory: string, status: keyof typeof STATUS_SUMMARIES) {
+  writeStubCommands(directory);
+  const stub = writeStatusStub(directory, status);
   const nodeOptions = [process.env.NODE_OPTIONS, "--import=" + pathToFileURL(stub).href].filter(Boolean).join(" ");
-  return spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8", env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, NODE_OPTIONS: nodeOptions } });
+  return spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8", env: { ...process.env, HOME: directory, PATH: `${directory}:${process.env.PATH ?? ""}`, NODE_OPTIONS: nodeOptions } });
 }
 
-/** @param dir the scratch directory the `gh` and `journalctl` stubs are written into, executable */
-function writeStubCommands(dir: string) {
-  writeFileSync(join(dir, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"pr list\"*|\"issue list\"*) printf '%s' '[]' ;;\n  *) exit 1 ;;\nesac\n");
-  writeFileSync(join(dir, "journalctl"), "#!/bin/sh\nexit 1\n");
-  chmodSync(join(dir, "gh"), STUB_MODE);
-  chmodSync(join(dir, "journalctl"), STUB_MODE);
+/** @param directory the scratch directory the `gh` and `journalctl` stubs are written into, executable */
+function writeStubCommands(directory: string) {
+  writeFileSync(join(directory, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"pr list\"*|\"issue list\"*) printf '%s' '[]' ;;\n  *) exit 1 ;;\nesac\n");
+  writeFileSync(join(directory, "journalctl"), "#!/bin/sh\nexit 1\n");
+  chmodSync(join(directory, "gh"), STUB_MODE);
+  chmodSync(join(directory, "journalctl"), STUB_MODE);
 }
 
 /**
- * @param dir the scratch directory the stub module is written into
+ * @param directory the scratch directory the stub module is written into
  * @param status the githubstatus.com answer the stub gives
  * @returns the path of the stub module, which `NODE_OPTIONS=--import` preloads
  */
-function writeStatusStub(dir: string, status: keyof typeof STATUS_SUMMARIES): string {
-  const stub = join(dir, "github-status-stub.mjs");
+function writeStatusStub(directory: string, status: keyof typeof STATUS_SUMMARIES): string {
+  const stub = join(directory, "github-status-stub.mjs");
   writeFileSync(stub, "const summary = " + JSON.stringify(STATUS_SUMMARIES[status]) + ";\n"
     + "globalThis.fetch = async () => new Response(JSON.stringify(summary), { status: 200, headers: { \"content-type\": \"application/json\" } });\n");
   return stub;

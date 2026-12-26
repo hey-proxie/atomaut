@@ -2,24 +2,26 @@
 // no-token: none -- `gh` is a stub that answers GraphQL from a table of repositories and records each call: no network
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { corePolicy } from "../../../src/plugins/policy.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
-import { type AsyncGh, GhFailure } from "../gh.ts";
+import { GhFailure } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 import { MAX_ROLLUP_PAGES } from "./rollup-pages.ts";
 import { createPullSnapshots, rollupOf, FAILURE_TTL_MS, MAX_PAGES, SNAPSHOT_TTL_MS, STALE_TTL_MS, TERMINAL_TTL_MS } from "./pull-snapshot.ts";
+import type { PullSnapshots, RequiredCheck, ScriptedAnswer } from "./pull-snapshot.types.ts";
 
 const HEAD = "a".repeat(40);
 const at = (minute: number) => `2026-10-28T10:${String(minute).padStart(2, "0")}:00Z`;
 
 /**
  * A pull request as the snapshot's query answers it.
- * @param repo the repository, as `owner/name`
+ * @param repository the repository, as `owner/name`
  * @param number the pull request's number
  * @param over the fields that replace the defaults
  */
-const pull =(repo: string, number: number, over: Record<string, unknown> = {}) => ({
-  number, state: "OPEN", url: `https://github.com/${repo}/pull/${number}`, title: `change ${number}`, body: "", isDraft: false, isCrossRepository: false, headRefName: `admin/x-${number}`, headRefOid: HEAD, baseRefName: "main",
+const pull =(repository: string, number: number, over: Record<string, unknown> = {}) => ({
+  number, state: "OPEN", url: `https://github.com/${repository}/pull/${number}`, title: `change ${number}`, body: "", isDraft: false, isCrossRepository: false, headRefName: `admin/x-${number}`, headRefOid: HEAD, baseRefName: "main",
   author: { login: "worker-bot", __typename: "User" }, reviewDecision: null, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", mergeQueueEntry: null, autoMergeRequest: null,
   files: { nodes: [{ path: "src/a.ts" }], pageInfo: { hasNextPage: false, endCursor: null } }, reviews: { nodes: [] }, comments: { nodes: [] }, reviewThreads: { nodes: [] },
   baseRef: { rules: { nodes: [{ type: "REQUIRED_STATUS_CHECKS", parameters: { requiredStatusChecks: [{ context: "gate" }] } }] }, branchProtectionRule: null },
@@ -29,19 +31,19 @@ const pull =(repo: string, number: number, over: Record<string, unknown> = {}) =
   ] } } } }] }, ...over,
 });
 
-type Repo = { pulls: ReturnType<typeof pull>[]; closed?: ReturnType<typeof pull>[]; private?: boolean; bot?: boolean; pages?: ReturnType<typeof pull>[][] };
+type Repository = { pulls: ReturnType<typeof pull>[]; closed?: ReturnType<typeof pull>[]; private?: boolean; bot?: boolean; pages?: ReturnType<typeof pull>[][] };
 
 /** A `gh` over `pulls` that answers a later page of the check list of commit `oid-<n>` from the `pages` of number `n`, or refuses it where `n` is in `refused`, and records each call. */
 function longGithub(pulls: ReturnType<typeof pull>[], pages: Record<number, unknown[][]>, refused: number[] = []) {
   const world = github({ "a11ign/long": { pulls } });
   const calls: string[][] = [];
-  const gh: AsyncGh = async (args) => {
-    calls.push([...args]);
-    const value = (name: string) => args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
+  const gh: AsyncGh = async (arguments_) => {
+    calls.push([...arguments_]);
+    const value = (name: string) => arguments_.find((argument) => argument.startsWith(`${name}=`))?.slice(name.length + 1);
     const oid = value("oid");
-    if (oid === undefined) return world.gh(args);
+    if (oid === undefined) return world.gh(arguments_);
     const number = Number(oid.slice("oid-".length));
-    if (refused.includes(number)) throw new GhFailure(args, { status: 1, stdout: "", stderr: "gh: HTTP 502" });
+    if (refused.includes(number)) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: HTTP 502" });
     const index = Number(value("cursor"));
     const contexts = { pageInfo: { hasNextPage: index + 1 < pages[number].length, endCursor: String(index + 1) }, nodes: pages[number][index] };
     return JSON.stringify({ data: { repository: { object: { statusCheckRollup: { contexts } } } } });
@@ -49,20 +51,68 @@ function longGithub(pulls: ReturnType<typeof pull>[], pages: Record<number, unkn
   return { gh, calls };
 }
 
+/** The pull request of `base` the required-check test reads: number 1 on `main`, else 2, with its base's `baseRef` laid on it. */
+const own = (base: string, baseRef: unknown) => pull("o/r", base === "main" ? 1 : 2, { baseRefName: base, baseRef });
+
+/**
+ * The names of the checks a pull request's rollup marks as required, as the snapshot reads the pull request.
+ * @param node the pull request, as the test lays it out
+ */
+async function requiredOf(node: ReturnType<typeof pull>): Promise<string[] | undefined> {
+  const read = await createPullSnapshots({ gh: github({ "o/r": { pulls: [node] } }).gh }).pull("o/r", node.number);
+  const checks: RequiredCheck[] | undefined = read?.node.commits.nodes[0].commit.statusCheckRollup.contexts.nodes;
+  return checks?.filter((check) => check.isRequired).map((check) => check.name);
+}
+
+/**
+ * A list `gh` answers with `answer`, read as the snapshot of `o/r`, which is the one the test reads.
+ * @param answer what `gh` prints
+ */
+const readListed = (answer: string) => createPullSnapshots({ gh: async () => answer }).snapshot("o/r");
+
+/**
+ * The number of pull request 1 as the snapshots read it, or undefined when they hold none.
+ * @param snapshots the snapshots that read it
+ */
+async function numberOfPullOne(snapshots: PullSnapshots): Promise<number | undefined> {
+  const read = await snapshots.pull("a/b", 1);
+  return read?.node.number;
+}
+
+/**
+ * How many checks pull request `number` has as the snapshot reads it, through `gh`.
+ * @param gh the asynchronous executor the reads go through
+ * @param number the pull request's number
+ */
+async function checkCountOf(gh: AsyncGh, number: number): Promise<number> {
+  const read = await checksOf(gh, number);
+  return read.checks.length;
+}
+
+/**
+ * Whether the checks of pull request `number` were cut short, as the snapshot reads it, through `gh`.
+ * @param gh the asynchronous executor the reads go through
+ * @param number the pull request's number
+ */
+async function isCheckListCut(gh: AsyncGh, number: number): Promise<boolean> {
+  const read = await checksOf(gh, number);
+  return read.cut;
+}
+
 /**
  * A `gh` that answers the snapshot's query for the repositories in `world`, and a query by number for any pull request it holds, and records each call. A repository in `refused` refuses.
  * @param world the repositories the `gh` holds, by `owner/name`
  * @param refused the repositories whose reads are refused
  */
-function github(world: Record<string, Repo>, refused: string[] = []) {
+function github(world: Record<string, Repository>, refused: string[] = []) {
   const calls: string[][] = [];
-  const gh: AsyncGh = async (args) => {
-    calls.push([...args]);
-    const value = (name: string) => args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
-    const repo = `${value("owner")}/${value("repo")}`;
-    if (args[0] !== "api" || args[1] !== "graphql") throw new Error(`unexpected gh ${args.join(" ")}`);
-    if (refused.includes(repo)) throw new GhFailure(args, { status: 1, stdout: "", stderr: "gh: HTTP 502" });
-    const held = world[repo];
+  const gh: AsyncGh = async (arguments_) => {
+    calls.push([...arguments_]);
+    if (arguments_[0] !== "api" || arguments_[1] !== "graphql") throw new Error(`unexpected gh ${arguments_.join(" ")}`);
+    const value = (name: string) => arguments_.find((argument) => argument.startsWith(`${name}=`))?.slice(name.length + 1);
+    const repositoryNamed = () => `${value("owner")}/${value("repo")}`;
+    if (refused.includes(repositoryNamed())) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: HTTP 502" });
+    const held = world[repositoryNamed()];
     if (held === undefined) return JSON.stringify({ data: { repository: null }, errors: [{ type: "NOT_FOUND" }] });
     const query = value("query") ?? "";
     const head = { isPrivate: held.private === true, bot: held.bot === true ? { __typename: "Blob" } : null };
@@ -75,7 +125,7 @@ function github(world: Record<string, Repo>, refused: string[] = []) {
 }
 
 /** The answer to the open-pull-requests query for the repository `held`, with `head` as its fields and the page that follows the cursor `after` (the first when there is none). */
-function openPullsAnswer(held: Repo, head: Record<string, unknown>, after: string | undefined): string {
+function openPullsAnswer(held: Repository, head: Record<string, unknown>, after: string | undefined): string {
   const pages = held.pages ?? [held.pulls];
   const index = after === undefined ? 0 : Number(after);
   return JSON.stringify({ data: { repository: { ...head, pullRequests: { pageInfo: { hasNextPage: index + 1 < pages.length, endCursor: String(index + 1) }, nodes: pages[index] } } } });
@@ -88,28 +138,28 @@ function clock() {
 }
 
 test("A11-365: with 10 open pull requests across 3 repositories, a sweep of every reader makes 3 GitHub calls for pull-request state: one per repository", async () => {
-  const world: Record<string, Repo> = {
+  const world: Record<string, Repository> = {
     "a11ign/one": { pulls: [1, 2, 3, 4].map((number) => pull("a11ign/one", number)) },
     "a11ign/two": { pulls: [5, 6, 7].map((number) => pull("a11ign/two", number)) },
     "a11ign/three": { pulls: [8, 9, 10].map((number) => pull("a11ign/three", number, number === 9 ? { author: { login: "dependabot", __typename: "Bot" } } : {})) },
   };
   const { gh, calls } = github(world);
   const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,isCrossRepository,statusCheckRollup", trustOf: () => "inside", settledOf: () => false, unrequiredRedOf: () => [] }));
-  const host = createCodeHost(fakePluginDeps({ policy, execAsync: async (_file, args) => ({ status: 0, stdout: await gh([...args]), stderr: "" }) }));
-  const everyUrl = Object.entries(world).flatMap(([repo, { pulls }]) => pulls.map(({ number }) => `https://github.com/${repo}/pull/${number}`));
+  const host = createCodeHost(fakePluginDependencies({ policy, execAsync: async (_file, arguments_) => ({ status: 0, stdout: await gh([...arguments_]), stderr: "" }) }));
+  const everyUrl = Object.entries(world).flatMap(([repository, { pulls }]) => pulls.map(({ number }) => `https://github.com/${repository}/pull/${number}`));
   assert.equal(everyUrl.length, 10);
 
   const sweep = async () => {
-    for (const repo of Object.keys(world)) {
-      await host.openPullUrlsOf(repo);
-      await host.openDependencyPulls?.(repo);
+    for (const repository of Object.keys(world)) {
+      await host.openPullUrlsOf(repository);
+      await host.openDependencyPulls?.(repository);
     }
     for (const url of everyUrl) await readEveryReader(host, url);
   };
   await sweep();
-  assert.equal(calls.length, 3, `${calls.map((args) => args.find((arg) => arg.startsWith("repo="))).join(", ")}`);
-  assert.deepEqual(calls.map((args) => args.find((arg) => arg.startsWith("repo="))).sort(), ["repo=one", "repo=three", "repo=two"]);
-  assert.ok(calls.every((args) => args[0] === "api" && args[1] === "graphql"), "each is the one GraphQL query");
+  assert.equal(calls.length, 3, `${calls.map((arguments_) => arguments_.find((argument) => argument.startsWith("repo="))).join(", ")}`);
+  assert.deepEqual(calls.map((arguments_) => arguments_.find((argument) => argument.startsWith("repo=")) ?? "").toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["repo=one", "repo=three", "repo=two"]);
+  assert.ok(calls.every((arguments_) => arguments_[0] === "api" && arguments_[1] === "graphql"), "each is the one GraphQL query");
   assert.deepEqual(host.readCallCounts?.()?.total, 3, "and the plugin counts three");
   assert.deepEqual(host.readCallCounts?.()?.byKind, { graphql: 3, rest: 0, cli: 0 });
   await sweep();
@@ -143,12 +193,9 @@ test("A11-365: a snapshot is kept for a sweep, then read again, and a repository
 });
 
 test("A11-365: the checks the base requires are named by its rulesets and its branch protection, per pull request's own base, and a base that requires none names none", async () => {
-  const own = (base: string, baseRef: unknown) => pull("o/r", base === "main" ? 1 : 2, { baseRefName: base, baseRef });
   const ruleset = { rules: { nodes: [{ type: "PULL_REQUEST", parameters: {} }, { type: "REQUIRED_STATUS_CHECKS", parameters: { requiredStatusChecks: [{ context: "gate" }, { context: "lint" }] } }] }, branchProtectionRule: null };
   const protection = { rules: { nodes: [] }, branchProtectionRule: { requiredStatusChecks: [{ context: "suite" }] } };
   const none = { rules: { nodes: [] }, branchProtectionRule: null };
-  const requiredOf = async (node: ReturnType<typeof pull>) => (await createPullSnapshots({ gh: github({ "o/r": { pulls: [node] } }).gh }).pull("o/r", node.number))?.node.commits.nodes[0].commit.statusCheckRollup.contexts.nodes
-    .filter((check: { isRequired: boolean }) => check.isRequired).map((check: { name: string }) => check.name);
   assert.deepEqual(await requiredOf(own("main", ruleset)), ["gate"], "gate is a check of the pull request and required by the ruleset; lint is required and has not reported, so it is not in the rollup");
   assert.deepEqual(await requiredOf(own("release/2", protection)), ["suite"], "a stacked pull request's base has its own protection");
   assert.deepEqual(await requiredOf(own("main", none)), []);
@@ -160,7 +207,8 @@ test("A11-365: a pull request the open list does not hold is read by its number 
   const { gh, calls } = github(world);
   const time = clock();
   const snapshots = createPullSnapshots({ gh, now: time.now });
-  assert.equal((await snapshots.pull("o/r", 2))?.node.state, "MERGED");
+  const merged = await snapshots.pull("o/r", 2);
+  assert.equal(merged?.node.state, "MERGED");
   assert.equal(calls.length, 2, "the list, then the pull request by its number");
   await snapshots.pull("o/r", 2);
   await snapshots.pull("o/r", 2);
@@ -186,7 +234,7 @@ test("A11-365: a repository that cannot be read is null and is not asked again f
   assert.equal(await snapshots.snapshot("o/r"), null);
   assert.equal(await snapshots.pull("o/r", 2), null);
   assert.equal(calls.length, 1, "an outage costs one call, not one for each reader");
-  assert.ok(calls[0].some((arg) => arg.includes("pullRequests(states: OPEN")), "and that one is the list");
+  assert.ok(calls[0].some((argument) => argument.includes("pullRequests(states: OPEN")), "and that one is the list");
   time.advance(FAILURE_TTL_MS);
   await snapshots.snapshot("o/r");
   assert.equal(calls.length, 2, "it is asked again once the wait is over");
@@ -199,7 +247,7 @@ test("A11-365: a repository with more open pull requests than a page holds is re
   const page = (offset: number) => Array.from({ length: 2 }, (_, at) => pull("o/r", offset + at));
   const paged = github({ "o/r": { pulls: [], pages: [page(1), page(3)] } });
   const whole = await createPullSnapshots({ gh: paged.gh }).snapshot("o/r");
-  assert.deepEqual([...whole!.pulls.keys()], [1, 2, 3, 4]);
+  assert.deepEqual(whole!.pulls.keys().toArray(), [1, 2, 3, 4]);
   assert.equal(whole!.complete, true);
   assert.equal(paged.calls.length, 2);
   assert.ok(paged.calls[1].includes("after=1"), "the second page is asked after the first's cursor");
@@ -210,7 +258,7 @@ test("A11-365: a repository with more open pull requests than a page holds is re
 
 test("A11-365: a write the plugin makes to a pull request drops its repository's snapshot, so the next read is a fresh one", async () => {
   const { gh, calls } = github({ "a11ign/agent-org": { pulls: [pull("a11ign/agent-org", 7)] } });
-  const host = createCodeHost(fakePluginDeps({ execAsync: async (_file, args) => ({ status: 0, stdout: args[0] === "api" && args[1] === "graphql" ? await gh([...args]) : "", stderr: "" }), exec: () => ({ status: 0, stdout: "", stderr: "" }) }));
+  const host = createCodeHost(fakePluginDependencies({ execAsync: async (_file, arguments_) => ({ status: 0, stdout: arguments_[0] === "api" && arguments_[1] === "graphql" ? await gh([...arguments_]) : "", stderr: "" }), exec: () => ({ status: 0, stdout: "", stderr: "" }) }));
   const url = "https://github.com/a11ign/agent-org/pull/7";
   await host.readPullState(url);
   await host.readPullState(url);
@@ -229,8 +277,8 @@ test("A11-365: a write the plugin makes to a pull request drops its repository's
 test("A11-365: the head's merge-bot file is read once for a head that holds it, and again after a sweep for one that does not", async () => {
   const asked: string[] = [];
   const holding = new Set<string>();
-  const gh: AsyncGh = async (args) => {
-    const query = args.find((arg) => arg.startsWith("query=")) ?? "";
+  const gh: AsyncGh = async (arguments_) => {
+    const query = arguments_.find((argument) => argument.startsWith("query=")) ?? "";
     asked.push(query);
     return JSON.stringify({ data: { r0: { headBot: holding.has(query.match(/refs\/pull\/(\d+)\/head/)?.[1] ?? "") ? { __typename: "Blob" } : null } } });
   };
@@ -253,7 +301,7 @@ test("A11-365: the head's merge-bot file is read once for a head that holds it, 
 test("A11-365: the query asks for everything the readers read, so no reader needs a call of its own", async () => {
   const { gh, calls } = github({ "o/r": { pulls: [pull("o/r", 1)] } });
   await createPullSnapshots({ gh }).snapshot("o/r");
-  const query = calls[0].find((arg) => arg.startsWith("query="))!;
+  const query = calls[0].find((argument) => argument.startsWith("query="))!;
   for (const wanted of ["headRefOid", "reviewDecision", "reviews(last: 50)", "statusCheckRollup", "contexts(first: 100)", "mergeable", "mergeStateStatus", "mergeQueueEntry { state position }", "autoMergeRequest { enabledAt }",
     "itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT]", "on RemovedFromMergeQueueEvent { createdAt reason actor { login } beforeCommit { oid } }",
     "files(first: 100)", "comments(last: 50)", "reviewThreads(last: 50)", "isResolved comments(last: 20) { nodes { createdAt body url path line", "isCrossRepository", "isDraft", "updatedAt", "baseRef", "RequiredStatusChecksParameters", "requiredStatusChecks", "branchProtectionRule", "merge-bot.yml"]) {
@@ -264,7 +312,7 @@ test("A11-365: the query asks for everything the readers read, so no reader need
 
 test("A11-365: the pages of changed files after the first are read by the pull request's number, through the snapshots", async () => {
   const seen: string[][] = [];
-  const snapshots = createPullSnapshots({ gh: async (args) => { seen.push([...args]); return JSON.stringify({ data: { repository: { pullRequest: { files: { nodes: [{ path: "b.ts" }], pageInfo: { hasNextPage: false, endCursor: null } } } } } }); } });
+  const snapshots = createPullSnapshots({ gh: async (arguments_) => { seen.push([...arguments_]); return JSON.stringify({ data: { repository: { pullRequest: { files: { nodes: [{ path: "b.ts" }], pageInfo: { hasNextPage: false, endCursor: null } } } } } }); } });
   assert.deepEqual(await snapshots.moreFiles("o/r", 5, "c1"), { nodes: [{ path: "b.ts" }], pageInfo: { hasNextPage: false, endCursor: null } });
   assert.ok(seen[0].includes("number=5") && seen[0].includes("cursor=c1") && seen[0].includes("owner=o") && seen[0].includes("repo=r"));
   await assert.rejects(() => snapshots.moreFiles("not a repository", 5, "c1"), /owner\/name/);
@@ -272,7 +320,7 @@ test("A11-365: the pages of changed files after the first are read by the pull r
 
 test("A11-365: a caller that records what it read to compare it later refreshes the repository first, and the next read is a fresh one", async () => {
   const { gh, calls } = github({ "a11ign/agent-org": { pulls: [pull("a11ign/agent-org", 7)] } });
-  const host = createCodeHost(fakePluginDeps({ execAsync: async (_file, args) => ({ status: 0, stdout: await gh([...args]), stderr: "" }) }));
+  const host = createCodeHost(fakePluginDependencies({ execAsync: async (_file, arguments_) => ({ status: 0, stdout: await gh([...arguments_]), stderr: "" }) }));
   const url = "https://github.com/a11ign/agent-org/pull/7";
   await host.readPullState(url);
   host.refreshPull?.(url);
@@ -285,8 +333,8 @@ test("A11-365: a caller that records what it read to compare it later refreshes 
 
 test("A11-365: the account gh acts as is read once, and asked again only after a read that failed", async () => {
   let asks = 0;
-  let answer: { status: number; stdout: string } = { status: 1, stdout: "" };
-  const host = createCodeHost(fakePluginDeps({ execAsync: async () => { asks += 1; return { ...answer, stderr: "" }; } }));
+  let answer: ScriptedAnswer = { status: 1, stdout: "" };
+  const host = createCodeHost(fakePluginDependencies({ execAsync: async () => { asks += 1; return { ...answer, stderr: "" }; } }));
   assert.equal(await host.readOwnLogin(), null);
   assert.equal(await host.readOwnLogin(), null);
   answer = { status: 0, stdout: "worker-bot\n" };
@@ -298,9 +346,9 @@ test("A11-365: the account gh acts as is read once, and asked again only after a
 test("A11-365: the REST reads the host repeats are conditional: the second is sent with the ETag the first was given, and a 304 costs nothing", async () => {
   const calls: string[][] = [];
   const body = JSON.stringify({ total_count: 0, workflow_runs: [] });
-  const host = createCodeHost(fakePluginDeps({ execAsync: async (_file, args) => {
-    calls.push([...args]);
-    if (args.some((arg) => arg.startsWith("If-None-Match: "))) return { status: 1, stdout: "HTTP/2.0 304 Not Modified\r\nEtag: \"runs\"\r\n\r\n", stderr: "gh: HTTP 304\n" };
+  const host = createCodeHost(fakePluginDependencies({ execAsync: async (_file, arguments_) => {
+    calls.push([...arguments_]);
+    if (arguments_.some((argument) => argument.startsWith("If-None-Match: "))) return { status: 1, stdout: "HTTP/2.0 304 Not Modified\r\nEtag: \"runs\"\r\n\r\n", stderr: "gh: HTTP 304\n" };
     return { status: 0, stdout: `HTTP/2.0 200 OK\r\nEtag: "runs"\r\n\r\n${body}`, stderr: "" };
   } }));
   const first = await host.readBranchCi?.("a11ign/agent-org", "admin/a11-365", new Map());
@@ -317,17 +365,17 @@ test("A11-365: a hiccup of GitHub serves the snapshot the repository had for a w
   const time = clock();
   refused.length = 0;
   const snapshots = createPullSnapshots({ gh, now: time.now });
-  assert.equal((await snapshots.pull("a/b", 1))?.node.number, 1);
+  assert.equal(await numberOfPullOne(snapshots), 1);
   refused.push("a/b");
   time.advance(SNAPSHOT_TTL_MS);
-  assert.equal((await snapshots.pull("a/b", 1))?.node.number, 1, "the list could not be read again: the one it had is served");
-  assert.equal((await snapshots.pull("a/b", 1))?.node.number, 1);
+  assert.equal(await numberOfPullOne(snapshots), 1, "the list could not be read again: the one it had is served");
+  assert.equal(await numberOfPullOne(snapshots), 1);
   assert.equal(calls.length, 2, "and it was not asked again meanwhile");
   time.advance(STALE_TTL_MS);
   assert.equal(await snapshots.pull("a/b", 1), null, "a repository that stays unreadable is no reading");
   refused.length = 0;
   time.advance(FAILURE_TTL_MS);
-  assert.equal((await snapshots.pull("a/b", 1))?.node.number, 1, "and it is read again once it answers");
+  assert.equal(await numberOfPullOne(snapshots), 1, "and it is read again once it answers");
   refused.push("a/b");
   snapshots.invalidate("a/b");
   time.advance(SNAPSHOT_TTL_MS);
@@ -336,22 +384,25 @@ test("A11-365: a hiccup of GitHub serves the snapshot the repository had for a w
 
 test("A11-365: a list that cannot be read whole is no snapshot: a page with no pageInfo, a cursor that is missing, a pull request that cannot be read, never a list read as complete", async () => {
   const listed = (pageInfo: unknown, nodes: unknown[] = [pull("o/r", 1)]) => JSON.stringify({ data: { repository: { isPrivate: false, bot: null, pullRequests: { ...(pageInfo === undefined ? {} : { pageInfo }), nodes } } } });
-  const read = (answer: string) => createPullSnapshots({ gh: async () => answer }).snapshot("o/r");
-  assert.equal((await read(listed({ hasNextPage: false, endCursor: null })))?.complete, true, "POSITIVE CONTROL: a whole page says it is the last");
-  assert.equal(await read(listed(undefined)), null, "no pageInfo does not say the page is the last");
-  assert.equal(await read(listed({})), null, "a pageInfo that does not say if another page follows");
-  assert.equal(await read(listed({ hasNextPage: "no" })), null);
-  assert.equal(await read(listed({ hasNextPage: true })), null, "another page with no cursor to read it by");
-  assert.equal(await read(listed({ hasNextPage: true, endCursor: 7 })), null);
-  assert.equal(await read(listed({ hasNextPage: false }, [pull("o/r", 1), { number: 2 }])), null, "a pull request that has no state is not left out of the list");
-  assert.equal(await read(listed({ hasNextPage: false }, [pull("o/r", 1), null])), null);
-  const second = (page: string) => { let onFirstPage = true; return createPullSnapshots({ gh: async () => { const now = onFirstPage ? listed({ hasNextPage: true, endCursor: "c1" }) : page; onFirstPage = false; return now; } }).snapshot("o/r"); };
-  assert.equal((await second(listed({ hasNextPage: false })))?.pulls.size, 1, "POSITIVE CONTROL: two whole pages are one list");
+  const whole = await readListed(listed({ hasNextPage: false, endCursor: null }));
+  assert.equal(whole?.complete, true, "POSITIVE CONTROL: a whole page says it is the last");
+  assert.equal(await readListed(listed(undefined)), null, "no pageInfo does not say the page is the last");
+  assert.equal(await readListed(listed({})), null, "a pageInfo that does not say if another page follows");
+  assert.equal(await readListed(listed({ hasNextPage: "no" })), null);
+  assert.equal(await readListed(listed({ hasNextPage: true })), null, "another page with no cursor to read it by");
+  assert.equal(await readListed(listed({ hasNextPage: true, endCursor: 7 })), null);
+  const withoutState = listed({ hasNextPage: false }, [pull("o/r", 1), { number: 2 }]);
+  assert.equal(await readListed(withoutState), null, "a pull request that has no state is not left out of the list");
+  const withNull = listed({ hasNextPage: false }, [pull("o/r", 1), null]);
+  assert.equal(await readListed(withNull), null);
+  const second = (page: string) => { let isOnFirstPage = true; return createPullSnapshots({ gh: async () => { const now = isOnFirstPage ? listed({ hasNextPage: true, endCursor: "c1" }) : page; isOnFirstPage = false; return now; } }).snapshot("o/r"); };
+  const twoPages = await second(listed({ hasNextPage: false }));
+  assert.equal(twoPages?.pulls.size, 1, "POSITIVE CONTROL: two whole pages are one list");
   assert.equal(await second(listed(undefined)), null, "a later page that cannot be read makes the whole list unknown, not the part read");
 });
 
-const checkRun = (name: string, conclusion: string, minute: number) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, startedAt: at(minute), completedAt: at(minute), detailsUrl: null });
-const fill = (count: number, from = 0) => Array.from({ length: count }, (_, index) => checkRun(`job-${from + index}`, "SUCCESS", 1));
+const checkRun = (name: string, minute: number) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion: "SUCCESS", startedAt: at(minute), completedAt: at(minute), detailsUrl: null });
+const fill = (count: number, from = 0) => Array.from({ length: count }, (_, index) => checkRun(`job-${from + index}`, 1));
 
 /** A pull request `number` whose check list is `pages`, the first in the pull request and the rest asked by commit, each page's cursor its index. */
 function paged(number: number, pages: unknown[][]) {
@@ -366,10 +417,10 @@ const checksOf = async (gh: AsyncGh, number: number) => {
 
 test("HEY-329: a one-page pull request costs one call, and one of 128 checks two, whose second page's gate is marked required", async () => {
   const one = longGithub([paged(1, [fill(3)])], {});
-  assert.equal((await checksOf(one.gh, 1)).checks.length, 3);
+  assert.equal(await checkCountOf(one.gh, 1), 3);
   assert.equal(one.calls.length, 1);
 
-  const pages = [fill(100), [...fill(27, 100), checkRun("gate", "SUCCESS", 5)]];
+  const pages = [fill(100), [...fill(27, 100), checkRun("gate", 5)]];
   const two = longGithub([paged(1, pages)], { 1: pages });
   const read = await checksOf(two.gh, 1);
   assert.deepEqual([read.checks.length, read.cut], [128, false]);
@@ -383,8 +434,10 @@ test("HEY-329: a pull request read by its number has every page of its checks to
   const closed = { ...paged(9, pages), state: "MERGED" };
   const { gh } = longGithub([], { 9: pages });
   const world = github({ "a11ign/long": { pulls: [], closed: [closed] } });
-  const both: AsyncGh = (args) => (args.some((arg) => arg.startsWith("oid=")) ? gh(args) : world.gh(args));
-  assert.deepEqual([(await checksOf(both, 9)).checks.length, (await checksOf(both, 9)).cut], [205, false]);
+  const both: AsyncGh = (arguments_) => (arguments_.some((argument) => argument.startsWith("oid=")) ? gh(arguments_) : world.gh(arguments_));
+  const firstCount = await checkCountOf(both, 9);
+  const secondCut = await isCheckListCut(both, 9);
+  assert.deepEqual([firstCount, secondCut], [205, false]);
 });
 
 test("HEY-329: a list longer than the pages read stays cut and says so", async () => {

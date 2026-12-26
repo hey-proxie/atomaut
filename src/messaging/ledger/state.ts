@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { settingsRootOf } from "../../lib/settings-root.ts";
 import { PROJECT_FILE } from "../config.ts";
 import { readSecretFile, secretFileProblem, SecretFileRefusal } from "../providers/secret.ts";
+import type { ChairmanIds } from "./state.types.ts";
 
 export { defaultLedgerPath } from "./ledger-path.ts";
 
@@ -11,7 +12,7 @@ export { defaultLedgerPath } from "./ledger-path.ts";
 const CHAT_ID = /^-?[1-9]\d*$/;
 
 /** Returns the first tracker's repository: the rows the chairman is asked about are filed there. `root` is the project's checkout; its declaration is under its settings root (HEY-2). */
-export function trackerRepo(root: string): string {
+export function trackerRepository(root: string): string {
   const path = join(settingsRootOf(root), PROJECT_FILE);
   const declared = JSON.parse(readFileSync(path, "utf8"))?.tracker?.[0]?.repo;
   if (typeof declared !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(declared)) throw new Error(`${path}: tracker[0].repo is not an owner/name`);
@@ -20,17 +21,17 @@ export function trackerRepo(root: string): string {
 
 /**
  * Whether some account is DECLARED, so `gh` will not fall back to a person's
- * @param env the environment variables, which declare an account through `GH_CONFIG_DIR` or `HERDR_WORKSPACE_ID`
+ * @param environment the environment variables, which declare an account through `GH_CONFIG_DIR` or `HERDR_WORKSPACE_ID`
  */
-export function accountIsDeclared(env: Record<string, string | undefined>): boolean {
-  return Boolean(env.GH_CONFIG_DIR) || Boolean(env.HERDR_WORKSPACE_ID);
+export function isAccountDeclared(environment: Record<string, string | undefined>): boolean {
+  return Boolean(environment.GH_CONFIG_DIR) || Boolean(environment.HERDR_WORKSPACE_ID);
 }
 
 /**
  * The chairman's ids, from the file `messaging:pair` wrote. Permissions are checked before the content is read.
  * @param path the chairman file, which must be a secret file
  */
-export function readChairman(path: string): { userId: number; chatId: number; } {
+export function readChairman(path: string): ChairmanIds {
   const problem = secretFileProblem(path);
   if (problem !== null) throw new SecretFileRefusal(path, `the chairman file is not usable (${problem}); has \`messaging:pair\` been run?`);
   const { userId, chatId } = parsedIds(path);
@@ -46,8 +47,8 @@ function parsedIds(path: string): Record<string, unknown> {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8"));
     return parsed !== null && typeof parsed === "object" ? parsed : {};
-  } catch (cause) {
-    throw new SecretFileRefusal(path, "it is not valid JSON; pair again", { cause });
+  } catch (error) {
+    throw new SecretFileRefusal(path, "it is not valid JSON; pair again", { cause: error });
   }
 }
 

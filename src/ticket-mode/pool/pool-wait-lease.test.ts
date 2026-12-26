@@ -8,9 +8,10 @@ import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { workingNote } from "../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../board-view/update-banner.ts";
+import type { LeaseReply, ReplyText } from "./pool-wait-lease.types.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
 
 const NAME = herdrName("NBF-1");
@@ -23,15 +24,15 @@ const lease = (over: Record<string, unknown> = {}) => ({ id: "l-1", holder: "fle
 const listing = (...leases: object[]): string => JSON.stringify({ at: "2026-12-21T16:00:00Z", leases, queue: [] });
 
 test("HEY-248: a lease wait ends when the lease does: one prompt after the second listing, before until, and the run is never queued behind a ticket", async () => {
-  let held = true;
+  let isHeld = true;
   const until = new Date(T0 + 60 * MIN).toISOString();
-  const run = await waitingRun([{ fleetLease: "A11-794" }], () => (held ? listing(lease()) : listing()), until);
+  const run = await waitingRun([{ fleetLease: "A11-794" }], () => (isHeld ? listing(lease()) : listing()), until);
   await run.passes(3);
   assert.deepEqual(run.prompts(), [], "the lease is held: nothing is sent");
   assert.equal(run.note()?.text, `Waiting on the fleet lease of A11-794 (2 boxes held by A11-794)${run.due()}`);
   assert.equal(run.entry("NBF-1").stoppedForBlocker, undefined);
   assert.notEqual(run.entry("NBF-1").phase, "queued", "a lease wait is not a ticket blocker");
-  held = false;
+  isHeld = false;
   await run.passes(6);
   assert.equal(run.prompts().length, 1, "exactly one prompt, however many ticks follow");
   assert.match(run.prompts()[0], /^What you waited on has finished: no fleet lease is held by A11-794\. Act on it/);
@@ -71,7 +72,7 @@ test("HEY-248: the fleet being free stays pending under a capture or maintain le
  * @param reply what the client prints, or throws
  * @param why what the card says
  */
-async function assertStaysPending(reply: () => string, why: RegExp): Promise<void> {
+async function assertStaysPending(reply: ReplyText, why: RegExp): Promise<void> {
   const { before, after } = await unreadableRun(reply);
   assert.deepEqual(before.prompts, [], "an unreadable listing is never 'ended'");
   assert.match(before.text, why);
@@ -84,7 +85,7 @@ async function assertStaysPending(reply: () => string, why: RegExp): Promise<voi
  * @param reply what the client prints, or throws
  * @returns the prompts and the card's text before the deadline, and the prompts after it
  */
-async function unreadableRun(reply: () => string) {
+async function unreadableRun(reply: ReplyText) {
   const until = new Date(T0 + 10 * MIN).toISOString();
   const run = await waitingRun([{ fleetLease: "A11-794" }], reply, until);
   await run.passes(5);
@@ -109,20 +110,20 @@ test("HEY-248: a client that fails, or prints no leases list, leaves the wait pe
  * @param until the deadline the outcome gives
  * @returns the pool, its fakes and the clock a test moves
  */
-async function waitingRun(waitingOn: unknown, leases: () => string | Promise<string>, until?: string) {
+async function waitingRun(waitingOn: unknown, leases: LeaseReply, until?: string) {
   let clock = T0;
   const made = poolFixture({ now: () => clock });
   const pool = made.restart({ codeHost: createFakeCodeHost(), waitSeams: { fleetLeases: async () => leases() } });
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the lease", waitingOn, ...(until === undefined ? {} : { until }) }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(NAME, "idle");
   await pool.tick();
   await flush();
-  const prompts = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1)));
+  const prompts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1)));
   const pass = async () => { clock += MIN; await pool.tick(); await flush(); };
   const passes = async (count: number) => { for (let i = 0; i < count; i += 1) await pass(); };
   const note = () => workingNote(made.entry("NBF-1"));

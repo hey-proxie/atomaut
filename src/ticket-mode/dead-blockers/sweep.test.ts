@@ -4,45 +4,46 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { attentionItems } from "../../mcp/needs-attention.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { READ_EVERY_MS } from "../unblocked/detect.ts";
 import { syncUnblocked } from "../unblocked/sweep.ts";
 import { blocker, finishedAs, LABEL, queueOf, runOf, T0, ticketOf, waiting } from "./fixtures.test.support.ts";
 import { READS_PER_PASS, DEAD_AFTER_MS } from "./sweep.ts";
+import type { BoardGiven } from "./sweep.types.ts";
 
 type Board = ReturnType<typeof board>;
 
 const sync = (made: Board): Promise<string[]> => logged(() => syncUnblocked(made.ctx));
 
 /**
- * A board holding `entries`, whose tracker has `tickets` and fails every read while `world.down`.
+ * A board holding `entries`, whose tracker has the tickets given and fails every read while `world.down`.
  * @param entries the board's runs
- * @param tickets what the tracker has
- * @param given the state directory and the ticket label
+ * @param given what the tracker has, the state directory and the ticket label
+ * @param given.tickets what the tracker has
  * @param given.stateDir the state directory, a new one unless a test restarts the board in one
  * @param given.label the instance's ticket label, or null for none
  */
-function board(entries: Entry[], tickets: Ticket[] = [ticketOf("B-1")], given: { stateDir?: string; label?: string | null } = {}) {
-  const stateDir = given.stateDir ?? tmpDir("dead-blockers-");
+function board(entries: Entry[], given: BoardGiven = {}) {
+  const stateDirectory = given.stateDir ?? temporaryDirectory("dead-blockers-");
+  const tickets = given.tickets ?? [ticketOf("B-1")];
   const world = { queue: queueOf(...entries), tickets: new Map(tickets.map((ticket) => [ticket.key, ticket])), now: T0, down: false, reads: 0 };
   const read = async (key: string) => {
     if (world.down) throw new Error("tracker down");
     world.reads += 1;
     return world.tickets.get(key) ?? null;
   };
-  const ctx = {
-    settings: { stateDir, takenStates: [], instance: "inst", providers: { blocks: { tracker: { settings: { ticketLabel: { value: given.label === undefined ? LABEL : given.label } } } } } },
+  const context = {
+    settings: { stateDir: stateDirectory, takenStates: [], instance: "inst", providers: { blocks: { tracker: { settings: { ticketLabel: { value: given.label === undefined ? LABEL : given.label } } } } } },
     source: { read, labelled: async () => [], blockers: async () => new Map(), pullStates: async () => new Map(), claims: async () => new Map() },
     store: { get: () => world.queue, set: () => {} },
     now: () => world.now,
     deps: {},
   } as unknown as PoolContext;
-  return { ctx, world, stateDir, signals: () => loadSignals(stateDir), advance: (ms: number) => { world.now += ms; }, holds: (...next: Entry[]) => { world.queue = queueOf(...next); } };
+  return { ctx: context, world, stateDir: stateDirectory, signals: () => loadSignals(stateDirectory), advance: (ms: number) => { world.now += ms; }, holds: (...next: Entry[]) => { world.queue = queueOf(...next); } };
 }
 
 const keys = (made: Board) => made.signals().map(({ key }) => key);
@@ -105,7 +106,7 @@ for (const [name, after] of Object.entries(MOVES)) {
 test("HEY-263: the time a blocker was first seen dead survives a restart", async () => {
   const before = board([waiting("A-1", "B-1")]);
   await sync(before);
-  const after = board([waiting("A-1", "B-1")], undefined, { stateDir: before.stateDir });
+  const after = board([waiting("A-1", "B-1")], { stateDir: before.stateDir });
   after.advance(DEAD_AFTER_MS + 1);
   await sync(after);
   assert.deepEqual(after.signals().map(({ since }) => since), [T0]);
@@ -132,14 +133,14 @@ test("HEY-263: a tracker that cannot be read keeps the last list and is said onc
 });
 
 test("HEY-263: a board with no ticket label still lists a dead blocker", async () => {
-  const made = board([waiting("A-1", "B-1")], undefined, { label: null });
+  const made = board([waiting("A-1", "B-1")], { label: null });
   await listed(made);
   assert.deepEqual(keys(made), ["B-1"]);
 });
 
 test("HEY-263: a pass reads at most 50 tickets, and the rest in a later one", async () => {
   const blockers = Array.from({ length: READS_PER_PASS + 1 }, (_, n) => `B-${n}`);
-  const made = board([waiting("A-1", ...blockers)], blockers.map((key) => ticketOf(key)));
+  const made = board([waiting("A-1", ...blockers)], { tickets: blockers.map((key) => ticketOf(key)) });
   await sync(made);
   assert.equal(made.world.reads, READS_PER_PASS);
   await sync(made);

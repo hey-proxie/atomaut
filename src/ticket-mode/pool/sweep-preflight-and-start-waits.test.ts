@@ -12,59 +12,60 @@
  */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
-import type { PreflightExec } from "./preflight.ts";
+import type { PreflightExec } from "./preflight.types.ts";
+import type { AskedPulls, CommandAnswer, WrittenTicket } from "./sweep-preflight-and-start-waits.types.ts";
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { herdrName, ticketDir } from "./pool.ts";
-import { withBoardRecord } from "../decisions/board-records.ts";
-import { shownWriter } from "../queue-view/queue-view.ts";
+import { herdrName, ticketDirectory } from "./pool.ts";
 import { writerStatus } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { DECISIONS_FILE } from "../run-filing/writer.ts";
 import { WRITER_FILE } from "../worker-files/worker-files.ts";
 import { ghFor, feedbackPull, readyPrRun } from "./pull-and-reviewer-fixture.test.support.ts";
 import { withBlockerOn, planTracker, endWith, sentBackWords, leaveOutcome, writerSettled, trackerOf, writing, WRITER } from "./tracker-and-writer-fixture.test.support.ts";
 import { approvedPr, setup, PLANNER, settled, agentIs } from "./run-setup-fixture.test.support.ts";
+import { withBoardRecord } from "../decisions/board-records.ts";
+import { shownWriter } from "../queue-view/queue-view.ts";
+import assert from "node:assert/strict";
 
 test("A11-106: the sweep asks the code host about the open pull requests of a run stacked on its blocker's branch, and records the note it answers for one it cannot move", async () => {
   const world = ghFor({ 1: feedbackPull() });
-  const asked: { urls: readonly string[]; stacked: string[] }[] = [];
+  const asked: AskedPulls[] = [];
   const notes: Record<string, string> = {};
   const codeHost: CodeHost = { ...world.codeHost, sweepRetargets: async ({ urls, stacked }) => { asked.push({ urls, stacked: [...stacked] }); return { ...notes }; } };
-  const ctx = await readyPrRun({ ...world, codeHost });
-  withBlockerOn(ctx.store, "NBF-1", "nbf-1-fit");
-  await ctx.pool.retargetStacked();
+  const context = await readyPrRun({ ...world, codeHost });
+  withBlockerOn(context.store, "NBF-1", "nbf-1-fit");
+  await context.pool.retargetStacked();
   assert.deepEqual(asked, [{ urls: [approvedPr.url], stacked: ["nbf-1-fit"] }], "the run's open pull request is asked, with the branch of its blocker it was stacked on");
-  assert.equal(ctx.entry("NBF-1").retargets, undefined, "the host moved it and said nothing, so nothing is recorded on the run");
+  assert.equal(context.entry("NBF-1").retargets, undefined, "the host moved it and said nothing, so nothing is recorded on the run");
   const note = `Needs retarget: ${approvedPr.url} still targets nbf-1-fit, whose pull request merged; retarget failed, and atomaut tries again: gh: Resource not accessible by integration (HTTP 403)`;
   notes[approvedPr.url] = note;
-  await ctx.pool.retargetStacked();
+  await context.pool.retargetStacked();
   assert.equal(asked.length, 2, "it is asked again on the next sweep");
-  assert.deepEqual(ctx.entry("NBF-1").retargets, { [approvedPr.url]: note }, "the note the code host answered is the run's, and the board shows it");
+  assert.deepEqual(context.entry("NBF-1").retargets, { [approvedPr.url]: note }, "the note the code host answered is the run's, and the board shows it");
   delete notes[approvedPr.url];
-  await ctx.pool.retargetStacked();
-  assert.equal(ctx.entry("NBF-1").retargets, undefined, "once the host says nothing, the note is cleared");
+  await context.pool.retargetStacked();
+  assert.equal(context.entry("NBF-1").retargets, undefined, "once the host says nothing, the note is cleared");
 });
 
 test("A11-106: a run that has not finished is not swept, so its pull requests are not asked and its queue is not written", async () => {
   const world = ghFor({ 1: feedbackPull() });
   const asked: unknown[] = [];
-  const ctx = await readyPrRun({ ...world, codeHost: { ...world.codeHost, sweepRetargets: async (sweep) => { asked.push(sweep); return {}; } } });
-  withBlockerOn(ctx.store, "NBF-1", "nbf-1-fit");
-  const finished = ctx.store.get();
-  ctx.store.set({ ...finished, entries: finished.entries.map((entry) => ({ ...entry, phase: "running" })) });
-  const before = ctx.store.get();
-  await ctx.pool.retargetStacked();
+  const context = await readyPrRun({ ...world, codeHost: { ...world.codeHost, sweepRetargets: async (sweep) => { asked.push(sweep); return {}; } } });
+  withBlockerOn(context.store, "NBF-1", "nbf-1-fit");
+  const finished = context.store.get();
+  context.store.set({ ...finished, entries: finished.entries.map((entry) => ({ ...entry, phase: "running" })) });
+  const before = context.store.get();
+  await context.pool.retargetStacked();
   assert.deepEqual(asked, [], "no pull request of a run that is not finished is asked about");
-  assert.equal(ctx.store.get(), before, "and the queue is not written: the same object comes back");
+  assert.equal(context.store.get(), before, "and the queue is not written: the same object comes back");
 });
 
 /** A host's own condition for starting work (`tickets.preflight`): while a command fails, no ticket run starts, and the board is told why. */
 const FAILING_LOGIN = { name: "fontawesome login", run: "check-login", timeoutSeconds: 30 };
-const answering = (answers: { status: number | null; output: string }[]) => {
+const answering = (answers: CommandAnswer[]) => {
   const asked: string[] = [];
   const exec: PreflightExec = async (command) => { asked.push(command); const a = answers[Math.min(asked.length - 1, answers.length - 1)]; return { status: a.status, timedOut: false, output: a.output }; };
   return { exec, asked };
@@ -72,17 +73,17 @@ const answering = (answers: { status: number | null; output: string }[]) => {
 
 test("preflight: a failing command holds every start, the runs stay Queued, and the pool says which command and why", async () => {
   const { exec } = answering([{ status: 1, output: "EXPIRED: run assume repo-resources\nsecond line" }]);
-  const { pool, entry, fakeHerdr } = setup(2, ["NBF-1", "NBF-2"], { tickets: { preflight: [FAILING_LOGIN] }, preflight: exec });
+  const { pool, entry, fakeHerdr } = setup({ max: 2, keys: ["NBF-1", "NBF-2"], tickets: { preflight: [FAILING_LOGIN] }, preflight: exec });
   await pool.tick();
   assert.deepEqual(["NBF-1", "NBF-2"].map((k) => entry(k).phase), ["queued", "queued"]);
-  assert.ok(!fakeHerdr.calls.some((args) => args.includes("start")), "no worker was started");
+  assert.ok(fakeHerdr.calls.every((arguments_) => !arguments_.includes("start")), "no worker was started");
   assert.deepEqual({ ...pool.held()!, since: 0 }, { name: "fontawesome login", reason: "EXPIRED: run assume repo-resources", since: 0 });
 });
 
 test("preflight: a command that passes starts the runs, and a pass stands, so the command is not run at every tick", async () => {
   let clock = 100_000;
   const { exec, asked } = answering([{ status: 0, output: "" }]);
-  const { pool, entry } = setup(1, ["NBF-1", "NBF-2"], { tickets: { preflight: [FAILING_LOGIN] }, preflight: exec, now: () => clock });
+  const { pool, entry } = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: { preflight: [FAILING_LOGIN] }, preflight: exec, now: () => clock });
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running");
   assert.equal(pool.held(), null);
@@ -94,7 +95,7 @@ test("preflight: a command that passes starts the runs, and a pass stands, so th
 test("preflight: a held queue starts its runs once the command passes, and the reason is gone", async () => {
   let clock = 100_000;
   const { exec, asked } = answering([{ status: 1, output: "expired" }, { status: 0, output: "" }]);
-  const { pool, entry } = setup(1, ["NBF-1"], { tickets: { preflight: [FAILING_LOGIN] }, preflight: exec, now: () => clock });
+  const { pool, entry } = setup({ max: 1, keys: ["NBF-1"], tickets: { preflight: [FAILING_LOGIN] }, preflight: exec, now: () => clock });
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "queued");
   assert.equal(pool.held()?.reason, "expired");
@@ -109,7 +110,7 @@ test("preflight: a held queue starts its runs once the command passes, and the r
 
 test("preflight: a host that names none runs no command and holds nothing", async () => {
   const { exec, asked } = answering([{ status: 1, output: "would refuse" }]);
-  const { pool, entry } = setup(1, ["NBF-1"], { tickets: {}, preflight: exec });
+  const { pool, entry } = setup({ max: 1, keys: ["NBF-1"], tickets: {}, preflight: exec });
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running");
   assert.deepEqual([asked.length, pool.held()], [0, null]);
@@ -117,7 +118,7 @@ test("preflight: a host that names none runs no command and holds nothing", asyn
 
 test("preflight: nothing is asked while nothing is waiting to start", async () => {
   const { exec, asked } = answering([{ status: 1, output: "would refuse" }]);
-  const { pool } = setup(1, [], { tickets: { preflight: [FAILING_LOGIN] }, preflight: exec });
+  const { pool } = setup({ max: 1, keys: [], tickets: { preflight: [FAILING_LOGIN] }, preflight: exec });
   await pool.tick();
   assert.equal(asked.length, 0);
 });
@@ -129,10 +130,10 @@ const BUSY = "agent_pane_busy";
 /** A pool starting NBF-1 while herdr refuses its agent starts with `refusals`, in order, and every half-second wait it makes. */
 async function startRefused(refusals: string[]) {
   const waits: number[] = [];
-  const made = setup(1, ["NBF-1"], { tickets: {}, wait: async (ms) => { waits.push(ms); } });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, wait: async (ms) => { waits.push(ms); } });
   made.fakeHerdr.refusals.push(...refusals);
   await made.pool.tick();
-  const starts = made.fakeHerdr.calls.filter((args) => args.includes("start")).length;
+  const starts = made.fakeHerdr.calls.filter((arguments_) => arguments_.includes("start")).length;
   return { ...made, starts, shellWaits: waits.filter((ms) => ms === SHELL_TRY_MS) };
 }
 
@@ -140,7 +141,7 @@ test("a start waits for a new pane's shell, and goes on once herdr accepts it", 
   const { fakeHerdr, entry, starts, shellWaits } = await startRefused([BUSY, BUSY, BUSY]);
   assert.equal(entry("NBF-1").phase, "running");
   assert.equal(shellWaits.length, 3, "one half-second wait for each refusal");
-  assert.equal(fakeHerdr.calls.filter((args) => args.includes("create")).length, 1, "the same workspace is started again, not a new one");
+  assert.equal(fakeHerdr.calls.filter((arguments_) => arguments_.includes("create")).length, 1, "the same workspace is started again, not a new one");
   assert.equal(starts, 4);
 });
 
@@ -151,7 +152,7 @@ test("a pane whose shell never comes up fails the run after 30 tries, and closes
   assert.match(outcome?.kind === "crashed" ? outcome.reason : "", /herdr could not start Claude for NBF-1/);
   assert.equal(starts, SHELL_TRIES);
   assert.equal(shellWaits.length, SHELL_TRIES - 1);
-  assert.ok(fakeHerdr.calls.some((args) => args.includes("close")), "the workspace it opened is closed");
+  assert.ok(fakeHerdr.calls.some((arguments_) => arguments_.includes("close")), "the workspace it opened is closed");
 });
 
 test("any other refusal fails the start at once, without waiting", async () => {
@@ -177,28 +178,28 @@ const OPEN_DECISION = "## Acceptance\n\n### 4. Decide whether to isolate the fai
  */
 function assertStartedDespiteDecision(made: ReturnType<typeof setup>): void {
   assert.notEqual(made.entry("NBF-1").outcome?.kind, "needs-human", "it is not handed to a person");
-  assert.equal(made.fakeHerdr.calls.some((args) => args.includes("start")), true, "a worker is started");
+  assert.equal(made.fakeHerdr.calls.some((arguments_) => arguments_.includes("start")), true, "a worker is started");
 }
 
 test("A11-257: a work run starts on a ticket with an open decision: nothing holds it for a person", async () => {
-  const made = setup(1, ["NBF-1"]);
+  const made = setup({ max: 1, keys: ["NBF-1"] });
   const queue = made.store.get();
-  made.store.set({ ...queue, entries: queue.entries.map((e) => ({ ...e, ticket: { ...e.ticket, description: OPEN_DECISION } })) });
+  made.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, ticket: { ...entry.ticket, description: OPEN_DECISION } })) });
   await made.pool.tick();
   assertStartedDespiteDecision(made);
 });
 
 async function plannedWith(plan: string, ticket: Partial<Ticket> = {}) {
   const { tracker, attached } = planTracker();
-  const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: tracker, planFirst: ["NBF-1"] });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: tracker, planFirst: ["NBF-1"] });
   const queue = made.store.get();
-  made.store.set({ ...queue, entries: queue.entries.map((e) => ({ ...e, ticket: { ...e.ticket, ...ticket } })) });
+  made.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, ticket: { ...entry.ticket, ...ticket } })) });
   await made.pool.tick();
-  const dir = ticketDir(made.settings, "NBF-1");
-  writeFileSync(join(dir, "plan", "NBF-1-0001-plan-fit.md"), plan);
-  await endWith({ pool: made.pool, status: made.status }, { dir: dir, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
+  const directory = ticketDirectory(made.settings, "NBF-1");
+  writeFileSync(join(directory, "plan", "NBF-1-0001-plan-fit.md"), plan);
+  await endWith({ pool: made.pool, status: made.status }, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
   await settled();
-  return { attached, entry: made.entry, dir };
+  return { attached, entry: made.entry, dir: directory };
 }
 
 test("A11-257: a plan that records a product decision as made without a person is attached as any plan is: a Product: bullet is no longer a defect", async () => {
@@ -234,9 +235,9 @@ async function grillEnds(fixture: ReturnType<typeof grilling>, outcome: Record<s
 
 /** A Grill run on NBF-1 whose ticket says `current` now and held `startedFrom` when the Grill started, on a tracker that records each write (A11-134). */
 function grilling(current: string, startedFrom: string = current) {
-  const written: { key: string; text: { title?: string; description?: string } }[] = [];
+  const written: WrittenTicket[] = [];
   const tracker: TicketSource = { ...trackerOf({ "NBF-1": { description: current } }), updateTicketText: async (key, text) => { written.push({ key, text }); } };
-  const fixture = writing({ id: "g1", request: "Grill NBF-1", mode: "grill", form: {}, ticket: "NBF-1", startedFrom }, { tickets: WRITER, tracker: tracker });
+  const fixture = writing({ request: { id: "g1", request: "Grill NBF-1", mode: "grill", form: {}, ticket: "NBF-1", startedFrom }, tickets: WRITER, tracker: tracker });
   return { ...fixture, written };
 }
 
@@ -280,11 +281,12 @@ test("A11-134: a Grill run's brief grills its ticket, and the run is granted no 
   const brief = readFileSync(join(fixture.dir, "brief.md"), "utf8");
   assert.match(brief, /^# Grill NBF-1: Title NBF-1\n/);
   assert.match(brief, /File no ticket, attach nothing, and change nothing in the tracker/);
-  assert.deepEqual(JSON.parse(readFileSync(join(fixture.dir, WRITER_FILE), "utf8")).tools, []);
+  const writerFile = readFileSync(join(fixture.dir, WRITER_FILE), "utf8");
+  assert.deepEqual(JSON.parse(writerFile).tools, []);
 });
 
 test("A11-257: a decision the tracker gains after a ticket is queued holds its work run no more than one it had: the worker starts", async () => {
-  const made = setup(1, ["NBF-1"], { tickets: {}, source: trackerOf({ "NBF-1": { description: OPEN_DECISION } }) });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: trackerOf({ "NBF-1": { description: OPEN_DECISION } }) });
   await made.pool.tick();
   assertStartedDespiteDecision(made);
 });

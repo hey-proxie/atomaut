@@ -6,12 +6,12 @@
  * `merge-guard/approval-head-rule.ts`) refuses B with `APPROVAL DOES NOT COVER THE HEAD`; `gate`, which needs it, goes red with it. The board starts a reviewer only on a head whose checks have settled green, and B can be green only
  * once a reviewer has approved it. Neither moved, and nothing listed the pull request.
  *
- * THE BOARD READS THE REFUSAL'S REASON, NEVER THE CHECK'S NAME. A red `deliberateRefusals` is also a hold, a head that is not the branch tip, a tests-first refusal. {@link onlyApprovalRed} reads the log of the job, takes the reasons of its
+ * THE BOARD READS THE REFUSAL'S REASON, NEVER THE CHECK'S NAME. A red `deliberateRefusals` is also a hold, a head that is not the branch tip, a tests-first refusal. {@link isOnlyApprovalRed} reads the log of the job, takes the reasons of its
  * `REFUSING to auto-arm` block, and answers true only when every one of them is `APPROVAL_NOT_COVERING_HEAD` by `reasonKind`, the classification `merge-guard` already owns, and no other check of the head is red or running (a check the branch
  * does not require and that failed holds nothing, as it does for `settled`). A log that cannot be read, or has no such block, is not approval-only.
  *
  * THE BOARD'S OWN REVIEW HOLD MAKES THE SAME CIRCLE (HEY-391): `deliberateRefusals` waits while `hold:board` is on and then fails, the hold ends only with an approval (HEY-371), and no reviewer started on an unsettled head. So
- * {@link waitsOnlyForReview} also answers true for a head the board holds for a review, with no other hold, where nothing but that job and its `gate` is not green (`held-review-checks.ts`).
+ * {@link isWaitingOnlyForReview} also answers true for a head the board holds for a review, with no other hold, where nothing but that job and its `gate` is not green (`held-review-checks.ts`).
  *
  * ONCE THE HEAD IS APPROVED THE BOARD RERUNS THE REFUSAL ({@link rerunCoveredRefusal}), since `ci.yml` does not run on a review event ("`gate` does not rerun on a review event"), once for each workflow run of a head and with at most
  * {@link MAX_RERUN_REFUSALS} refusals by the host for a head. While a hold is on, nothing is asked: the job would only refuse again.
@@ -27,19 +27,23 @@ import { HOLD_OWN_JOBS, brokenChecks } from "../../pulls/red-pr.ts";
 import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
-import type { Review, ReviewState } from "../../plugins/contracts/code-host.ts";
-import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { cancelledGateRuns } from "../pool-checks/pool-cancelled-gate.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { repositoryLead } from "../ticketless-pulls/detect.ts";
-import { reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
-import { isReviewerAuthor, reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
+import { reviewedRepositories } from "../ticketless-pulls/sweep.ts";
+import { isReviewerAuthor, reviewVerdict, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
 import { isForSomeone } from "../merge-holds/decide.ts";
 import { recordedHolds } from "../merge-holds/store.ts";
-import { BOARD_HOLD_REASON, HOLDS_NOTHING, REFUSAL_JOB, heldRefusalOf, newestRefusalOf, otherChecksPass, rerunCandidatesOf, type RerunCandidate } from "./held-review-checks.ts";
+import { BOARD_HOLD_REASON, HOLDS_NOTHING, REFUSAL_JOB, heldRefusalOf, newestRefusalOf, rerunCandidatesOf, areOtherChecksPassing } from "./held-review-checks.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { RerunCandidate } from "./held-review-checks.types.ts";
+import type { Rerun, Memory, RefusalCheck, Reading, Looked, PullWithState, RefusalDetails, RerunRecord } from "./pool-approval-coverage.types.ts";
+import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 
 /** How many times the host may refuse the rerun of a head's refusal before the board stops asking, as `pool-cancelled-gate.ts` bounds its own. */
@@ -62,20 +66,10 @@ const UNREAD_ASK_AGAIN_MS = 5 * 60_000;
 /** The reason kind `merge-guard`'s `reasonKind` gives a refusal for an approval that does not cover the head. */
 const APPROVAL_KIND = "APPROVAL_NOT_COVERING_HEAD";
 
-/** What the board asked of the host for one head: the workflow runs whose rerun it took, and how many times the host refused one. */
-type Rerun = Readonly<{ taken: readonly string[]; refused: number }>;
 
-/** What the board remembers for the life of its process: the refusal reasons of the job logs it read, and when a log last could not be read (by the job's address), and the reruns it made (by `url@head`). */
-type Memory = Readonly<{ reasons: Map<string, readonly string[]>; unreadAt: Map<string, number>; reruns: Map<string, Rerun> }>;
 
-/** The address of the failing `deliberateRefusals` job (null when the host names none), as {@link refusalCheckOf} found it. */
-type RefusalCheck = Readonly<{ detailsUrl: string | null }>;
 
-/** What one pull request came to: its signal (null when it is not stuck), or unknown when its state could not be read. */
-type Reading = Readonly<{ signal: BoardSignal | null }> | "unknown";
 
-/** One pull request the detector looks at: its address, its review state, whether a reviewer is started for its head, and the ticket whose run holds it (null when none does). */
-type Looked = Readonly<{ url: string; state: ReviewState; started: boolean; key: string | null }>;
 
 const memories = new WeakMap<PoolContext, Memory>();
 
@@ -84,67 +78,93 @@ const memories = new WeakMap<PoolContext, Memory>();
  * `deliberateRefusals` and the `gate` that needs it), so the approval turns the head green with no person acting (`ci.yml` does not run on a review event). `ctx` is the pool and `state` what it read of the pull request. One run a look, once
  * for each workflow run of a head: the next look finds the rerun running, or the head green. A refusal by the host is logged with its reason and asked again at the next look, up to {@link MAX_RERUN_REFUSALS} times for a head; then the board
  * says it stopped.
+  * @param context The pool context.
  */
-export async function rerunCoveredRefusal(ctx: PoolContext, url: string, state: ReviewState): Promise<void> {
-  if (state.settled || !isApprovedHead(ctx, url, state) || holdLabelsOf(state).length > 0) return;
-  const tried = triesOf(ctx, `${url}@${state.head}`);
-  if (tried.refused >= MAX_RERUN_REFUSALS) return;
-  if (await isRefusedForAnother(ctx, state)) return;
-  const job = await nextToRerun(ctx, { url, state }, tried.taken);
-  if (job === null || (await ctx.codeHost.readPullState(url)) !== "OPEN") return;
-  if (!isUnheld(ctx, url) || await headIsBusy(ctx, job.detailsUrl, state.head)) return;
-  recordRerun(ctx, { url, head: state.head, run: job.run }, await rerunOf(ctx, job.detailsUrl));
+export async function rerunCoveredRefusal(context: PoolContext, url: string, state: ReviewState): Promise<void> {
+  if (state.settled || !isApprovedHead(context, url, state) || holdLabelsOf(state).length > 0) return;
+  const tried = triesOf(context, `${url}@${state.head}`);
+  if ((tried.refused >= MAX_RERUN_REFUSALS) || (await isRefusedForAnother(context, state))) return;
+  const job = await nextToRerun(context, { url, state }, tried.taken);
+  if (job === null || await isRerunBlocked(context, { url, state }, job)) return;
+  recordRerun(context, { url, head: state.head, run: job.run }, await rerunOf(context, job.detailsUrl));
 }
 
-/** Whether the head of `state`, the pull request at `url` in the pool `ctx`, is approved: by the reviewer's review at it, or by an approval carried to it from an equal patch, which posts none. */
-function isApprovedHead(ctx: PoolContext, url: string, state: ReviewState): boolean {
+/**
+ * Whether a rerun of `job`, of the pull request `pull`, is held back: the pull request is not open on the host, the board's record does not let it ask, or the head is busy.
+ * @param context The pool context.
+ * @param pull The pull request, with its review state.
+ * @param job The workflow run to rerun.
+ */
+async function isRerunBlocked(context: PoolContext, pull: PullWithState, job: RerunCandidate): Promise<boolean> {
+  return (await context.codeHost.readPullState(pull.url)) !== "OPEN" || !isUnheld(context, pull.url) || await isHeadBusy(context, job.detailsUrl, pull.state.head);
+}
+
+/**
+ * Whether the head of `state`, the pull request at `url` in the pool `ctx`, is approved: by the reviewer's review at it, or by an approval carried to it from an equal patch, which posts none.
+ * @param context The pool context.
+ */
+function isApprovedHead(context: PoolContext, url: string, state: ReviewState): boolean {
   const verdict = reviewVerdict(state.reviews, state.head);
-  return verdict === "convinced" || (verdict === null && ctx.reviewerMemory.carried.has(`${url}@${state.head}`));
+  return verdict === "convinced" || (verdict === null && context.reviewerMemory.carried.has(`${url}@${state.head}`));
 }
 
-/** Whether the newest `deliberateRefusals` of the head of `state`, its log read through the pool `ctx`, failed for more than the board's hold and approval coverage (or its log cannot be read): no rerun of any run would turn the head green. */
-async function isRefusedForAnother(ctx: PoolContext, state: ReviewState): Promise<boolean> {
+/**
+ * Whether the newest `deliberateRefusals` of the head of `state`, its log read through the pool `ctx`, failed for more than the board's hold and approval coverage (or its log cannot be read): no rerun of any run would turn the head green.
+ * @param context The pool context.
+ */
+async function isRefusedForAnother(context: PoolContext, state: ReviewState): Promise<boolean> {
   const newest = newestRefusalOf(state);
   if (newest === null || !newest.failed) return false;
-  return newest.detailsUrl === null || !isHoldOrApprovalOnly(await reasonsAt(ctx, newest.detailsUrl));
+  return newest.detailsUrl === null || !isHoldOrApprovalOnly(await reasonsAt(context, newest.detailsUrl));
 }
 
-/** The oldest workflow run of the head of `pull`, read through the pool `ctx`, that is not among `taken` and whose `deliberateRefusals` a rerun of the board's would mend, or null. */
-async function nextToRerun(ctx: PoolContext, pull: Readonly<{ url: string; state: ReviewState }>, taken: readonly string[]): Promise<RerunCandidate | null> {
+/**
+ * The oldest workflow run of the head of `pull`, read through the pool `ctx`, that is not among `taken` and whose `deliberateRefusals` a rerun of the board's would mend, or null.
+ * @param context The pool context.
+ */
+async function nextToRerun(context: PoolContext, pull: Readonly<PullWithState>, taken: readonly string[]): Promise<RerunCandidate | null> {
   for (const job of rerunCandidatesOf(pull.state)) {
-    if (!taken.includes(job.run) && await isBoardRerun(ctx, pull, job)) return job;
+    if (!taken.includes(job.run) && await isBoardRerun(context, pull, job)) return job;
   }
   return null;
 }
 
-/** Whether a rerun would mend `job` of the pull request `pull`, read through the pool `ctx`, and it is the board's to ask: the cancelled-gate rerun has not got it. */
-async function isBoardRerun(ctx: PoolContext, pull: Readonly<{ url: string; state: ReviewState }>, job: RerunCandidate): Promise<boolean> {
-  if (!await isMendedByRerun(ctx, pull.state, job)) return false;
-  return job.failed || !await isLeftToCancelledGate(ctx, pull.url, job);
+/**
+ * Whether a rerun would mend `job` of the pull request `pull`, read through the pool `ctx`, and it is the board's to ask: the cancelled-gate rerun has not got it.
+ * @param context The pool context.
+ */
+async function isBoardRerun(context: PoolContext, pull: Readonly<PullWithState>, job: RerunCandidate): Promise<boolean> {
+  if (!await isMendedByRerun(context, pull.state, job)) return false;
+  return job.failed || !await isLeftToCancelledGate(context, pull.url, job);
 }
 
 /**
  * Whether a rerun of `job`, its log read through the pool `ctx`, would turn the head of `state` green once no hold is on: it was cancelled, or its refusal holds nothing but the board's hold and approval coverage, and no other check of the head is not green. A head red only for
  * approval coverage is judged as {@link refusalCheckOf} judges it, which excuses every check the branch does not require.
+  * @param context The pool context.
  */
-async function isMendedByRerun(ctx: PoolContext, state: ReviewState, job: RerunCandidate): Promise<boolean> {
-  if (!job.failed) return otherChecksPass(state);
-  const reasons = await reasonsAt(ctx, job.detailsUrl);
+async function isMendedByRerun(context: PoolContext, state: ReviewState, job: RerunCandidate): Promise<boolean> {
+  if (!job.failed) return areOtherChecksPassing(state);
+  const reasons = await reasonsAt(context, job.detailsUrl);
   if (isApprovalOnly(reasons) && refusalCheckOf(state) !== null) return true;
-  return isHoldOrApprovalOnly(reasons) && otherChecksPass(state);
+  return isHoldOrApprovalOnly(reasons) && areOtherChecksPassing(state);
 }
 
 /**
  * Whether the cancelled `job` of the pull request at `url` is not for this rerun: the cancelled-gate rerun (`pool-cancelled-gate.ts`, asked for an approved, armed, BLOCKED pull request) takes its workflow run, or the host of the pool `ctx` cannot say, and then the next look asks again.
+  * @param context The pool context.
  */
-async function isLeftToCancelledGate(ctx: PoolContext, url: string, job: RerunCandidate): Promise<boolean> {
-  const read = await ctx.codeHost.readPullFeedback(url, NO_ACCOUNT);
+async function isLeftToCancelledGate(context: PoolContext, url: string, job: RerunCandidate): Promise<boolean> {
+  const read = await context.codeHost.readPullFeedback(url, NO_ACCOUNT);
   return read === null || cancelledGateRuns(read).some((detailsUrl) => String(workflowRunIdOf({ detailsUrl })) === job.run);
 }
 
-/** Whether the record of held pull requests of the pool `ctx` can be read and has no hold on `url`. */
-function isUnheld(ctx: PoolContext, url: string): boolean {
-  const held = recordedHolds(ctx.settings.stateDir);
+/**
+ * Whether the record of held pull requests of the pool `ctx` can be read and has no hold on `url`.
+ * @param context The pool context.
+ */
+function isUnheld(context: PoolContext, url: string): boolean {
+  const held = recordedHolds(context.settings.stateDir);
   return held !== null && held[url] === undefined;
 }
 
@@ -156,10 +176,11 @@ function holdLabelsOf(state: ReviewState): string[] {
 /**
  * Whether the pool `ctx`'s code host says a run of the workflow `detailsUrl` belongs to has not completed at `head`, or could not say. A rerun joins the workflow's concurrency group and cancels a sibling run still running (as `pool-cancelled-gate.ts`
  * found), so the board reruns only on a quiet head and asks again at the next look. A host without `runsInProgress` is read as one that cannot tell, and quiet, as that module reads it.
+  * @param context The pool context.
  */
-async function headIsBusy(ctx: PoolContext, detailsUrl: string, head: string): Promise<boolean> {
+async function isHeadBusy(context: PoolContext, detailsUrl: string, head: string): Promise<boolean> {
   try {
-    const answer = await ctx.codeHost.runsInProgress?.([detailsUrl], head);
+    const answer = await context.codeHost.runsInProgress?.([detailsUrl], head);
     return answer !== undefined && answer !== false;
   } catch {
     return true;
@@ -167,29 +188,34 @@ async function headIsBusy(ctx: PoolContext, detailsUrl: string, head: string): P
 }
 
 /**
- * Whether the unsettled head of `state`, the pull request at `url` in the pool `ctx`, may be reviewed: its checks that are not green wait for that review, either directly ({@link onlyApprovalRed}) or through the board's own hold, a review's or a parked run's ask's ({@link isHeldForReviewOnly}).
+ * Whether the unsettled head of `state`, the pull request at `url` in the pool `ctx`, may be reviewed: its checks that are not green wait for that review, either directly ({@link isOnlyApprovalRed}) or through the board's own hold, a review's or a parked run's ask's ({@link isHeldForReviewOnly}).
  * False for a settled head, which needs no such reading.
+  * @param context The pool context.
  */
-export async function waitsOnlyForReview(ctx: PoolContext, url: string, state: ReviewState): Promise<boolean> {
-  return await onlyApprovalRed(ctx, state) || await isHeldForReviewOnly(ctx, url, state);
+export async function isWaitingOnlyForReview(context: PoolContext, url: string, state: ReviewState): Promise<boolean> {
+  return await isOnlyApprovalRed(context, state) || await isHeldForReviewOnly(context, url, state);
 }
 
 /**
  * Whether the head of `state`, the pull request at `url` in the pool `ctx`, is kept from green by the board's own hold alone: nothing but `deliberateRefusals` and its `gate` is not green, `hold:board` is the one `hold:` label, the record of the hold is for a review or an ask and is no person's, and
  * a `deliberateRefusals` that failed did so for that hold, or for approval coverage, and nothing else. A running or cancelled one has no reason to read.
+  * @param context The pool context.
  */
-export async function isHeldForReviewOnly(ctx: PoolContext, url: string, state: ReviewState): Promise<boolean> {
+export async function isHeldForReviewOnly(context: PoolContext, url: string, state: ReviewState): Promise<boolean> {
   if (state.settled) return false;
   const refusal = heldRefusalOf(state);
-  if (refusal === null || !isBoardOwnHold(ctx, url, state)) return false;
+  if (refusal === null || !isBoardOwnHold(context, url, state)) return false;
   if (!refusal.failed) return true;
-  return refusal.detailsUrl !== null && isHoldOrApprovalOnly(await reasonsAt(ctx, refusal.detailsUrl));
+  return refusal.detailsUrl !== null && isHoldOrApprovalOnly(await reasonsAt(context, refusal.detailsUrl));
 }
 
-/** Whether the only `hold:` label of `state` is the board's and the record of the pool `ctx` says the board holds `url` for a review or a parked run's ask, and for no person. A record that cannot be read is a no. */
-function isBoardOwnHold(ctx: PoolContext, url: string, state: ReviewState): boolean {
+/**
+ * Whether the only `hold:` label of `state` is the board's and the record of the pool `ctx` says the board holds `url` for a review or a parked run's ask, and for no person. A record that cannot be read is a no.
+ * @param context The pool context.
+ */
+function isBoardOwnHold(context: PoolContext, url: string, state: ReviewState): boolean {
   if (holdLabelsOf(state).join(',') !== `${HOLD_PREFIX}${BOARD_HOLDER}`) return false;
-  const hold = recordedHolds(ctx.settings.stateDir)?.[url];
+  const hold = recordedHolds(context.settings.stateDir)?.[url];
   return (hold?.review !== undefined || hold?.ask !== undefined) && !isForSomeone(hold);
 }
 
@@ -197,12 +223,13 @@ function isBoardOwnHold(ctx: PoolContext, url: string, state: ReviewState): bool
  * Whether the head of `state`, read by the pool `ctx`, is red ONLY because its approval does not cover it: nothing is pending, nothing but `deliberateRefusals` and its `gate` (and the checks that are not required) is red, and the log of the
  * failing `deliberateRefusals` job holds at least one reason and nothing but `APPROVAL_NOT_COVERING_HEAD` reasons (`reasonKind`). False for a hold, a head that is not the branch tip, a tests-first refusal, a reason `reasonKind` does not know, a
  * log that cannot be read and one with no refusal block.
+  * @param context The pool context.
  */
-export async function onlyApprovalRed(ctx: PoolContext, state: ReviewState): Promise<boolean> {
+export async function isOnlyApprovalRed(context: PoolContext, state: ReviewState): Promise<boolean> {
   if (state.settled) return false;
   const detailsUrl = refusalCheckOf(state)?.detailsUrl;
   if (detailsUrl === null || detailsUrl === undefined) return false;
-  return isApprovalOnly(await reasonsAt(ctx, detailsUrl));
+  return isApprovalOnly(await reasonsAt(context, detailsUrl));
 }
 
 /** Whether `reason` is a refusal for an approval that does not cover the head. PURE. */
@@ -217,20 +244,24 @@ const isHoldOrApprovalOnly = (reasons: readonly string[]): boolean => reasons.le
 /**
  * The refusal reasons of the job at `detailsUrl`, read through the pool `ctx`; none when the log cannot be read. A log is read once per job and its reasons kept for the life of the process. A log that could not be read is not kept, and is asked
  * for again after {@link UNREAD_ASK_AGAIN_MS}.
+  * @param context The pool context.
  */
-async function reasonsAt(ctx: PoolContext, detailsUrl: string): Promise<readonly string[]> {
-  const { reasons, unreadAt } = memoryOf(ctx);
+async function reasonsAt(context: PoolContext, detailsUrl: string): Promise<readonly string[]> {
+  const { reasons, unreadAt } = memoryOf(context);
   const kept = reasons.get(detailsUrl);
   if (kept !== undefined) return kept;
-  return ctx.now() - (unreadAt.get(detailsUrl) ?? -Infinity) < UNREAD_ASK_AGAIN_MS ? [] : readReasons(ctx, detailsUrl);
+  return context.now() - (unreadAt.get(detailsUrl) ?? -Infinity) < UNREAD_ASK_AGAIN_MS ? [] : readReasons(context, detailsUrl);
 }
 
-/** The reasons of the log at `detailsUrl`, read now through the pool `ctx` and kept; none, noted as unread, when it cannot be read. */
-async function readReasons(ctx: PoolContext, detailsUrl: string): Promise<readonly string[]> {
-  const { reasons, unreadAt } = memoryOf(ctx);
-  const text = await readLog(ctx, detailsUrl);
+/**
+ * The reasons of the log at `detailsUrl`, read now through the pool `ctx` and kept; none, noted as unread, when it cannot be read.
+ * @param context The pool context.
+ */
+async function readReasons(context: PoolContext, detailsUrl: string): Promise<readonly string[]> {
+  const { reasons, unreadAt } = memoryOf(context);
+  const text = await readLog(context, detailsUrl);
   if (text === null) {
-    unreadAt.set(detailsUrl, ctx.now());
+    unreadAt.set(detailsUrl, context.now());
     return [];
   }
   const read = refusalReasonsOf(text);
@@ -238,12 +269,15 @@ async function readReasons(ctx: PoolContext, detailsUrl: string): Promise<readon
   return read;
 }
 
-/** The log behind `detailsUrl` as the pool `ctx`'s code host reads it, or null when the host could not read it (said in the board's log when it threw). */
-async function readLog(ctx: PoolContext, detailsUrl: string): Promise<string | null> {
+/**
+ * The log behind `detailsUrl` as the pool `ctx`'s code host reads it, or null when the host could not read it (said in the board's log when it threw).
+ * @param context The pool context.
+ */
+async function readLog(context: PoolContext, detailsUrl: string): Promise<string | null> {
   try {
-    return await ctx.codeHost.readCheckLog(detailsUrl);
-  } catch (err) {
-    log(`the log of ${REFUSAL_JOB} on ${detailsUrl} could not be read: ${messageOf(err)}`);
+    return await context.codeHost.readCheckLog(detailsUrl);
+  } catch (error) {
+    log(`the log of ${REFUSAL_JOB} on ${detailsUrl} could not be read: ${messageOf(error)}`);
     return null;
   }
 }
@@ -257,9 +291,9 @@ export function refusalCheckOf(state: ReviewState): RefusalCheck | null {
   const rollup = newestPerName(rollupOf(state));
   const refusal = rollup.find((check) => nameOf(check) === REFUSAL_JOB);
   if (refusal === undefined || !isRed(refusal)) return null;
-  const excused = [...HOLD_OWN_JOBS, ...(state.unrequiredRed ?? [])];
-  if (rollup.some((check) => !excused.includes(nameOf(check)) && !HOLDS_NOTHING.includes(normaliseConclusion(check.conclusion) ?? ""))) return null;
-  const { detailsUrl } = refusal as { detailsUrl?: unknown };
+  const excused = new Set([...HOLD_OWN_JOBS, ...(state.unrequiredRed ?? [])]);
+  if (rollup.some((check) => !excused.has(nameOf(check)) && !HOLDS_NOTHING.includes(normaliseConclusion(check.conclusion) ?? ""))) return null;
+  const { detailsUrl } = refusal as RefusalDetails;
   return { detailsUrl: typeof detailsUrl === "string" ? detailsUrl : null };
 }
 
@@ -273,21 +307,27 @@ export function refusalReasonsOf(jobLog: string): string[] {
   return header === -1 ? [] : lines.slice(header + 1).filter((line) => line.startsWith("- ")).map((line) => line.slice(2));
 }
 
-/** Asks the pool `ctx`'s code host to rerun the failed jobs of the run `detailsUrl` names: why it refused, or null once they are rerun. A call that threw is a refusal. */
-async function rerunOf(ctx: PoolContext, detailsUrl: string): Promise<string | null> {
+/**
+ * Asks the pool `ctx`'s code host to rerun the failed jobs of the run `detailsUrl` names: why it refused, or null once they are rerun. A call that threw is a refusal.
+ * @param context The pool context.
+ */
+async function rerunOf(context: PoolContext, detailsUrl: string): Promise<string | null> {
   try {
-    return await ctx.codeHost.rerunFailedChecks([detailsUrl]);
-  } catch (err) {
-    return messageOf(err);
+    return await context.codeHost.rerunFailedChecks([detailsUrl]);
+  } catch (error) {
+    return messageOf(error);
   }
 }
 
-/** Keeps what the host answered (`refused`: why it refused, or null when it took the rerun) for the workflow run `pull.run` of `pull`'s head in the pool `ctx`'s memory, and says it in the board's log. */
-function recordRerun(ctx: PoolContext, pull: Readonly<{ url: string; head: string; run: string }>, refused: string | null): void {
+/**
+ * Keeps what the host answered (`refused`: why it refused, or null when it took the rerun) for the workflow run `pull.run` of `pull`'s head in the pool `ctx`'s memory, and says it in the board's log.
+ * @param context The pool context.
+ */
+function recordRerun(context: PoolContext, pull: Readonly<RerunRecord>, refused: string | null): void {
   const key = `${pull.url}@${pull.head}`;
-  const tried = triesOf(ctx, key);
+  const tried = triesOf(context, key);
   const next = refused === null ? { ...tried, taken: [...tried.taken, pull.run] } : { ...tried, refused: tried.refused + 1 };
-  memoryOf(ctx).reruns.set(key, next);
+  memoryOf(context).reruns.set(key, next);
   log(`${pull.url}: ${rerunWords(pull.head, refused, next.refused)}`);
 }
 
@@ -299,23 +339,32 @@ function rerunWords(head: string, refused: string | null, refusals: number): str
   return `the rerun of ${REFUSAL_JOB} at ${shown} was refused (${refused}); ${then}`;
 }
 
-/** What the pool `ctx`'s board asked of the host for the head under `key` (`url@head`): nothing yet when it asked none. */
-function triesOf(ctx: PoolContext, key: string): Rerun {
-  return memoryOf(ctx).reruns.get(key) ?? { taken: [], refused: 0 };
+/**
+ * What the pool `ctx`'s board asked of the host for the head under `key` (`url@head`): nothing yet when it asked none.
+ * @param context The pool context.
+ */
+function triesOf(context: PoolContext, key: string): Rerun {
+  return memoryOf(context).reruns.get(key) ?? { taken: [], refused: 0 };
 }
 
-/** The memory of the pool `ctx`, made on first use: no field of the pool's context holds it, so the pool's shape is unchanged. */
-function memoryOf(ctx: PoolContext): Memory {
-  const kept = memories.get(ctx);
+/**
+ * The memory of the pool `ctx`, made on first use: no field of the pool's context holds it, so the pool's shape is unchanged.
+ * @param context The pool context.
+ */
+function memoryOf(context: PoolContext): Memory {
+  const kept = memories.get(context);
   if (kept !== undefined) return kept;
   const made = { reasons: new Map<string, readonly string[]>(), unreadAt: new Map<string, number>(), reruns: new Map<string, Rerun>() };
-  memories.set(ctx, made);
+  memories.set(context, made);
   return made;
 }
 
-/** The words the board's log says when a reviewer starts for the unsettled head of `state`, the pull request at `url` in the pool `ctx`: which of the two circles it breaks. */
-export async function startedUnsettledWords(ctx: PoolContext, url: string, state: ReviewState): Promise<string> {
-  const why = await onlyApprovalRed(ctx, state) ? `whose only red is ${REFUSAL_JOB} refusing for approval coverage` : `whose checks that are not green wait only for the board's own hold`;
+/**
+ * The words the board's log says when a reviewer starts for the unsettled head of `state`, the pull request at `url` in the pool `ctx`: which of the two circles it breaks.
+ * @param context The pool context.
+ */
+export async function startedUnsettledWords(context: PoolContext, url: string, state: ReviewState): Promise<string> {
+  const why = await isOnlyApprovalRed(context, state) ? `whose only red is ${REFUSAL_JOB} refusing for approval coverage` : `whose checks that are not green wait only for the board's own hold`;
   return `${url}: the reviewer started for ${state.head.slice(0, SHORT_HEAD)}, ${why}`;
 }
 
@@ -323,25 +372,30 @@ export async function startedUnsettledWords(ctx: PoolContext, url: string, state
  * Writes the `approval-coverage` signals of the board `ctx`: each open pull request of the reviewer's repositories (`reviewedRepositories`, or `repositoriesOf` where a test names them) that {@link approvalCoverageSignal} lists. Only a board
  * with a reviewer reads them, as the reviewer's own sweep does. A pull request of an outside author and a draft are left out, as the ticketless sweep leaves them: they wait on their author. A READ THAT FAILED IS A STATED UNKNOWN, NOT A CLEAR:
  * a repository whose list, or a pull request whose state, could not be read keeps the signal the last sweep wrote for it.
+  * @param context The pool context.
  */
-export async function syncApprovalCoverage(ctx: PoolContext, repositoriesOf: WatchedRepositories = reviewedRepositories): Promise<void> {
-  const { stateDir } = ctx.settings;
-  const last = loadSignals(stateDir).filter(({ kind }) => kind === "approval-not-covering-head");
-  if (ctx.reviewer === undefined) {
-    if (last.length > 0) setSignals(stateDir, "approval-coverage", []);
+export async function syncApprovalCoverage(context: PoolContext, repositoriesOf: WatchedRepositories = reviewedRepositories): Promise<void> {
+  const { stateDir: stateDirectory } = context.settings;
+  const last = loadSignals(stateDirectory).filter(({ kind }) => kind === "approval-not-covering-head");
+  if (context.reviewer === undefined) {
+    if (last.length > 0) setSignals(stateDirectory, "approval-coverage", []);
     return;
   }
   const signals: BoardSignal[] = [];
-  for (const repository of untilStop(await repositoriesOf(ctx))) signals.push(...(await repositorySignals(ctx, last, repository)));
-  if (!isBoardStopping()) setSignals(stateDir, "approval-coverage", signals);
+  const repositories = await repositoriesOf(context);
+  for (const repository of untilStop(repositories)) signals.push(...(await repositorySignals(context, last, repository)));
+  if (!isBoardStopping()) setSignals(stateDirectory, "approval-coverage", signals);
 }
 
-/** The signals of `repository`'s open pull requests on the board `ctx`; `last`, the ones the last sweep wrote, are kept for it when its list could not be read. */
-async function repositorySignals(ctx: PoolContext, last: readonly BoardSignal[], repository: string): Promise<BoardSignal[]> {
-  const urls = await ctx.codeHost.openPullUrlsOf(repository);
+/**
+ * The signals of `repository`'s open pull requests on the board `ctx`; `last`, the ones the last sweep wrote, are kept for it when its list could not be read.
+ * @param context The pool context.
+ */
+async function repositorySignals(context: PoolContext, last: readonly BoardSignal[], repository: string): Promise<BoardSignal[]> {
+  const urls = await context.codeHost.openPullUrlsOf(repository);
   if (urls === null) return last.filter(({ reason }) => reason.startsWith(repositoryLead(repository)));
   const signals: BoardSignal[] = [];
-  for (const url of untilStop(urls)) signals.push(...signalOf(last, url, await readPull(ctx, url)));
+  for (const url of untilStop(urls)) signals.push(...signalOf(last, url, await readPull(context, url)));
   return signals;
 }
 
@@ -351,14 +405,17 @@ function signalOf(last: readonly BoardSignal[], url: string, reading: Reading): 
   return signal === undefined || signal === null ? [] : [signal];
 }
 
-/** What the pull request at `url` comes to on the board `ctx`: unknown when its review state could not be read, no signal for an outside author's or a draft, else {@link approvalCoverageSignal}. */
-async function readPull(ctx: PoolContext, url: string): Promise<Reading> {
-  const state = await ctx.codeHost.readReviewState(url);
+/**
+ * What the pull request at `url` comes to on the board `ctx`: unknown when its review state could not be read, no signal for an outside author's or a draft, else {@link approvalCoverageSignal}.
+ * @param context The pool context.
+ */
+async function readPull(context: PoolContext, url: string): Promise<Reading> {
+  const state = await context.codeHost.readReviewState(url);
   if (state === null) return "unknown";
   if (state.trust !== "inside" || state.view.isDraft === true) return { signal: null };
   const key = `${url}@${state.head}`;
-  const started = ctx.reviewerStarted.has(key) || ctx.reviewerMemory.carried.has(key);
-  return { signal: approvalCoverageSignal({ url, state, started, key: heldBy(ctx, url)?.ticket.key ?? null }, ctx.now()) };
+  const started = context.reviewerStarted.has(key) || context.reviewerMemory.carried.has(key);
+  return { signal: approvalCoverageSignal({ url, state, started, key: heldBy(context, url)?.ticket.key ?? null }, context.now()) };
 }
 
 /**
@@ -377,13 +434,15 @@ export function approvalCoverageSignal(pull: Looked, now: number): BoardSignal |
 
 /** Whether the head of `pull` needs no reviewer: `approval` covers it, a reviewer has started for it, or a review is posted at it. PURE. */
 function isCovered(pull: Looked, approval: Review): boolean {
-  return approval.commit === pull.state.head || pull.started || reviewPostedAt(pull.state.reviews, pull.state.head);
+  return approval.commit === pull.state.head || pull.started || isReviewPostedAt(pull.state.reviews, pull.state.head);
 }
 
 /** The newest approval the reviewer posted on any commit of `reviews`, or null when it posted none. PURE. */
 function newestApproval(reviews: readonly Review[]): Review | null {
   const approvals = reviews.filter((review) => isReviewerAuthor(review.author) && review.state === "APPROVED");
-  return approvals.reduce<Review | null>((newest, review) => (newest === null || review.at > newest.at ? review : newest), null);
+  let newest: Review | null = null;
+  for (const review of approvals) if (newest === null || review.at > newest.at) newest = review;
+  return newest;
 }
 
 /** When the earliest check run of `state`'s head started, in epoch milliseconds, or null when none says: CI starting on the head is the push. PURE. */
@@ -394,7 +453,7 @@ function firstCheckStart(state: ReviewState): number | null {
 
 /** When `check` started, in epoch milliseconds, or NaN when it says none (a run still queued reports the zero date). PURE. */
 function startOf(check: any): number {
-  return typeof check?.startedAt === "string" && check.startedAt !== ZERO_DATE ? Date.parse(check.startedAt) : Number.NaN;
+  return typeof check?.startedAt === "string" && check.startedAt !== ZERO_DATE ? Date.parse(check.startedAt) : NaN;
 }
 
 /** The words every signal of this source about the pull request at `url` begins with, so the sweep can find the last one it wrote for it. PURE. */

@@ -1,0 +1,36 @@
+import type { answerFixture } from "../pool/pool-answer-fixture.ts";
+import type { Decided, Source } from "../decisions/auto-answer.types.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { HandedBackOutcome } from "./plan-attach.types.ts";
+
+/** A run held while its question is answered: the pool it is on, its entry, the outcome that asked, how it is parked, and its place. */
+export type HeldRun = Readonly<{ context: PoolContext; entry: Entry; outcome: HandedBackOutcome; park: (entry: Entry) => void; place: RunPlace }>;
+
+/** The answer the answerer decided on, when it gave one. */
+export type Answered = Extract<Decided, { answered: unknown }>;
+
+/** What the answerer is asked: the pool it is on, the question, the sources it reads, the threshold it answers at and the model it is asked with. */
+export type ModelAsk = Readonly<{ context: PoolContext; question: string; sources: readonly Source[]; threshold: number; model: string }>;
+
+/** The run's outcome, which holds the question it asked, and how the run is ended for a person. */
+export type GivenOutcome = { outcome: HandedBackOutcome; park: (entry: Entry) => void };
+
+/** The sources of a run's question, or the parked reason when one of them could not be read. */
+export type SourcesRead = Readonly<{ sources: readonly Source[] }> | Extract<Decided, { parked: string }>;
+
+/** The parent ticket of a run, read fresh: its key, its description and its URL. */
+export type ParentTicket = Readonly<{ key: string; description: string; url: string }>;
+
+/** The run with its ticket read fresh, and the parent ticket when the ticket names one. */
+export type TicketsRead = Readonly<{ run: Entry; parent: ParentTicket | null }>;
+
+/** One answerer prompt the test records: the prompt text and the model it is asked with. */
+export type AskedPrompt = { prompt: string; model: string };
+
+/** An event of the run's log that the test reads the sources of an answer from. */
+export type SourcedEvent = { sources?: readonly string[] };
+
+/** The state a test makes of the answer fixture before it settles: the fixture it is handed. */
+export type FixtureBeforeSettle = (made: ReturnType<typeof answerFixture>) => void;

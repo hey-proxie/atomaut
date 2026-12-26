@@ -7,15 +7,10 @@
  * @module
  */
 import { GhFailure } from "../gh.ts";
+import type { CheckPageReader, CheckPageReaderSync, CheckRepository, CommitPageAt, Contexts, ReadRollup } from "./rollup-pages.types.ts";
 
 /** The most pages of one check list that are read: a commit with more checks than these hold is read in part, and says so. */
 export const MAX_ROLLUP_PAGES = 10;
-
-/** A check list as GraphQL answers it: its checks, and whether another page follows. */
-export type Contexts = Readonly<{ pageInfo?: Readonly<{ hasNextPage?: boolean; endCursor?: string | null }>; nodes?: readonly unknown[] }>;
-
-/** The check list as far as it was read, and why it stops short of the whole (null when it is whole). */
-export type ReadRollup = Readonly<{ contexts: Contexts; cut: string | null }>;
 
 /** The query for the page of a commit's check list after `$cursor`, asking `nodeFields` of each check. */
 export const laterPageQuery = (nodeFields: string): string => `query($owner: String!, $repo: String!, $oid: GitObjectID!, $cursor: String!) { repository(owner: $owner, name: $repo) { object(oid: $oid) {
@@ -23,18 +18,18 @@ export const laterPageQuery = (nodeFields: string): string => `query($owner: Str
 } } }`;
 
 /** The `gh` arguments that ask `query`, a {@link laterPageQuery}, for the page of `named`'s repository that `at` names: the commit's `oid` and the `cursor` to read after. */
-export const laterPageArgs = (query: string, named: Readonly<{ owner: string; name: string }>, at: Readonly<{ oid: string; cursor: string }>): string[] =>
+export const laterPageArguments = (query: string, named: CheckRepository, at: CommitPageAt): string[] =>
   ["api", "graphql", "-f", `query=${query}`, "-f", `owner=${named.owner}`, "-f", `repo=${named.name}`, "-f", `oid=${at.oid}`, "-f", `cursor=${at.cursor}`];
 
 /** The check list that begins with `first`, every later page read through `read` (`gh`'s answer to the page after a cursor). It never rejects: a list that cannot be completed is answered as far as it was read, with why. */
-export async function readRestOfRollup(first: Contexts, read: (cursor: string) => Promise<string>): Promise<ReadRollup> {
+export async function readRestOfRollup(first: Contexts, read: CheckPageReader): Promise<ReadRollup> {
   let soFar: ReadRollup = { contexts: first, cut: null };
   for (let pages = 1; soFar.cut === null && hasNextPage(soFar.contexts); pages++) soFar = await onePageMore(soFar.contexts, pages, read);
   return soFar;
 }
 
 /** `contexts`, of `pages` pages, with the next one read through `read`, or as it is with why that page could not be had. */
-async function onePageMore(contexts: Contexts, pages: number, read: (cursor: string) => Promise<string>): Promise<ReadRollup> {
+async function onePageMore(contexts: Contexts, pages: number, read: CheckPageReader): Promise<ReadRollup> {
   try {
     return { contexts: joinedPage(contexts, await read(nextCheckCursor(contexts, pages))), cut: null };
   } catch (error) {
@@ -43,9 +38,13 @@ async function onePageMore(contexts: Contexts, pages: number, read: (cursor: str
 }
 
 /** The whole check list that begins with `contexts` (of `pages` pages), every later page read through `read` without yielding. THROWS when it cannot be completed. */
-export function wholeRollup(contexts: Contexts, read: (cursor: string) => string, pages = 1): Contexts {
-  if (!hasNextPage(contexts)) return contexts;
-  return wholeRollup(joinedPage(contexts, read(nextCheckCursor(contexts, pages))), read, pages + 1);
+export function wholeRollup(contexts: Contexts, read: CheckPageReaderSync, pages = 1): Contexts {
+  let whole = contexts;
+  for (let pagesRead = pages; hasNextPage(whole); pagesRead++) {
+    const cursor = nextCheckCursor(whole, pagesRead);
+    whole = joinedPage(whole, read(cursor));
+  }
+  return whole;
 }
 
 const hasNextPage = (contexts: Contexts): boolean => contexts.pageInfo?.hasNextPage === true;
@@ -61,15 +60,15 @@ function nextCheckCursor(contexts: Contexts, pages: number): string {
 /** `contexts` with the page `answer` (the text `gh` printed) joined to it. THROWS for an answer of another shape. */
 function joinedPage(contexts: Contexts, answer: string): Contexts {
   const page = JSON.parse(answer)?.data?.repository?.object?.statusCheckRollup?.contexts;
-  if (!Array.isArray(page?.nodes) || typeof page.pageInfo?.hasNextPage !== "boolean") throw new Error("a later page was not in the answer");
+  if (!Array.isArray(page?.nodes) || typeof page.pageInfo?.hasNextPage !== "boolean") throw new TypeError("a later page was not in the answer");
   return { pageInfo: page.pageInfo, nodes: [...(contexts.nodes ?? []), ...page.nodes] };
 }
 
 /** The words for a check list that stops short of the whole because of `error`: its first line, or, for a failed `gh`, the first line of what it printed on stderr, since its message opens with the whole command. */
-const cutWords = (error: unknown): string => `the check list could not be read whole: ${reasonOf(error).trim().split("\n")[0]}`;
+const cutWords = (error: unknown): string => `the check list could not be read whole: ${reasonOf(error).trim().split("\n", 1)[0]}`;
 
 /** What `error` says went wrong. */
 function reasonOf(error: unknown): string {
   if (error instanceof GhFailure && error.stderr.trim() !== "") return error.stderr;
-  return error instanceof Error ? error.message : String(error);
+  return Error.isError(error) ? error.message : String(error);
 }

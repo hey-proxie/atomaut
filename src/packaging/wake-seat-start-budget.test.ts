@@ -13,18 +13,19 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startAbsentSeats } from "../wake/release-line-and-seats.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 
-const scratch = tmpDirForFile("seat-start-budget-1052-");
+const scratch = temporaryDirectoryForFile("seat-start-budget-1052-");
 const BRIEF = ".agent-org/roles/liaison.md";
 const CHECKOUT = "/srv/project-checkout";
 /** The panes herdr's answer must list: `listingIsComplete` reads a listing without them as partial and starts nothing. */
 const STANDING: [string, string][] = [["ceo", "idle"], ["orchestrator", "idle"]];
 
-let rosters = 0;
+/** The number of rosters written so far, so each one gets its own file. */
+const rosterCount = { written: 0 };
 /** A roster whose persistent seats are `names`, in that order. */
 function rosterWith(names: string[]): string {
-  const path = join(scratch, `sessions-${rosters++}.json`);
+  const path = join(scratch, `sessions-${rosterCount.written++}.json`);
   const live = [{ name: "ceo", role: "ceo" }, ...names.map((name) => ({ name, role: "liaison", persistent: true, brief: BRIEF }))];
   writeFileSync(path, JSON.stringify({ live }));
   return path;
@@ -41,23 +42,23 @@ function clockedHerdr(labels: [string, string][], startsTake: number[] = []) {
   let starts = 0;
   const calls: string[][] = [];
   const live = new Map(labels);
-  const startSeat = (args: string[]): string => {
+  const startSeat = (arguments_: string[]): string => {
     clock += startsTake[starts] ?? 0;
     starts += 1;
-    live.set(args[4], "idle");
+    live.set(arguments_[4], "idle");
     return "{}";
   };
-  const run = (args: string[]): string => {
-    calls.push(args);
-    const [group, verb] = [args[2], args[3]];
+  const run = (arguments_: string[]): string => {
+    calls.push(arguments_);
+    const [group, verb] = [arguments_[2], arguments_[3]];
     if (group === "workspace" && verb === "list") return JSON.stringify({ result: { workspaces: [...live].map(([label, agent_status]) => ({ label, agent_status })) } });
     if (group === "workspace" && verb === "create") {
-      live.set(args[args.indexOf("--label") + 1], "unknown");
+      live.set(arguments_[arguments_.indexOf("--label") + 1], "unknown");
       return JSON.stringify({ result: { workspace: { workspace_id: "w100" }, root_pane: { pane_id: "w100:p1" } } });
     }
     if (group === "workspace" && verb === "close") return "{}";
-    if (group === "agent" && verb === "start") return startSeat(args);
-    throw new Error(`unexpected herdr call ${args.join(" ")}`);
+    if (group === "agent" && verb === "start") return startSeat(arguments_);
+    throw new Error(`unexpected herdr call ${arguments_.join(" ")}`);
   };
   return {
     run, now: () => clock,

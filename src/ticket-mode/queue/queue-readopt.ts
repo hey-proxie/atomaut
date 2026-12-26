@@ -1,10 +1,12 @@
 // @ts-check
 import { listedOpenPulls } from "../board-view/listed-pulls.ts";
-import { find, replace, retry, type Entry, type Outcome, type Queue } from "./queue-entries-and-outcomes.ts";
+import { find, replace, retry } from "./queue-entries-and-outcomes.ts";
+import type { Entry, Outcome, Queue } from "./queue-entries-and-outcomes.ts";
 import { requeueStopped } from "./queue-pins.ts";
-import { FAILED_RETRY, fallbackLeft, replacedThisStart, withFallback } from "../outside-calls/fallback-once.ts";
+import { FAILED_RETRY, isFallbackLeft, replacedThisStart, withFallback } from "../outside-calls/fallback-once.ts";
 import { finish, markRunning } from "./queue-transitions.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { LostRequeue, AdoptedPane } from "./queue-readopt.types.ts";
 
 /** How a run is ended when its herdr workspace is gone after a restart. */
 export const LOST_IN_RESTART: Outcome = { kind: "crashed", reason: "lost in a restart: its herdr workspace is gone" };
@@ -15,7 +17,7 @@ export const LOST_IN_RESTART: Outcome = { kind: "crashed", reason: "lost in a re
  * A run whose pane is gone is lost, and queued again once when the board has no pull request on record. The mark `lostInRestart` rides the entry through a start and a second end, which all spread it, and is dropped only by a rebuild (a person's Retry, a review round).
  * @param entry the run
  */
-export const requeuesOnLoss = (entry: Entry): boolean =>
+export const doesRequeueOnLoss = (entry: Entry): boolean =>
   entry.review === undefined && entry.talk !== true && entry.lostInRestart === undefined && listedOpenPulls(entry).length === 0;
 
 /**
@@ -28,7 +30,7 @@ export const requeuesOnLoss = (entry: Entry): boolean =>
  * @param options.pane the pane the run is in
  * @param options.now the board's clock
  */
-export function adoptStarting(queue: Queue, key: string, { workspace, pane, now }: { workspace: string; pane: string; now: number }): Queue {
+export function adoptStarting(queue: Queue, key: string, { workspace, pane, now }: AdoptedPane): Queue {
   if (find(queue, key)?.phase !== "starting") return queue;
   return replace(markRunning(queue, key, { workspace, pane }), key, (entry) => ({ ...entry, readopted: { at: now, from: "starting" } }));
 }
@@ -44,7 +46,7 @@ export function adoptStarting(queue: Queue, key: string, { workspace, pane, now 
  * @param options.pane the pane the run is in
  * @param options.now the board's clock
  */
-export function adoptCrashed(queue: Queue, key: string, { workspace, pane, now }: { workspace: string; pane: string; now: number }): Queue {
+export function adoptCrashed(queue: Queue, key: string, { workspace, pane, now }: AdoptedPane): Queue {
   return replace(queue, key, (entry) => {
     if (entry.phase !== "finished" || entry.outcome?.kind !== "crashed" || entry.workspace !== undefined) return entry;
     const rest = withoutKeys(entry, "outcome", "finishedAt", "lastTerminal", "trackerState", "pullStates", "outcomeHeads", "outcomeBlocks", "pullHeads", "handedBack", "crashRetry");
@@ -63,7 +65,7 @@ const startRecords = (entry: Entry): readonly (keyof Entry)[] =>
  * Whether a restart that finds no agent of the run in herdr has nothing to lose: the run was starting, or running with no workspace on record, so its agent was never open. PURE.
  * @param entry the run
  */
-export const agentNotOpened = (entry: Entry): boolean => entry.phase === "starting" || (entry.phase === "running" && entry.workspace === undefined);
+export const isAgentNotOpened = (entry: Entry): boolean => entry.phase === "starting" || (entry.phase === "running" && entry.workspace === undefined);
 
 /**
  * A run caught `starting` by a restart, or `running` with no workspace yet, whose agent herdr does not list: it had opened nothing, so it goes back on the queue as it was (A11-294) -- the same ticket, plan and round (`review`, `feedback`,
@@ -75,7 +77,7 @@ export const agentNotOpened = (entry: Entry): boolean => entry.phase === "starti
  */
 export function requeueStarting(queue: Queue, key: string, now: number): Queue {
   const entry = find(queue, key);
-  if (entry === undefined || !agentNotOpened(entry)) return queue;
+  if (entry === undefined || !isAgentNotOpened(entry)) return queue;
   const record = { ...(entry.lostInRestart === undefined ? {} : { lostInRestart: { at: now } }), ...freshAgentAgain(entry, now) };
   return requeueStopped(queue, key, { now: now, why: "restart", record, drops: startRecords(entry) });
 }
@@ -87,9 +89,9 @@ const freshAgentAgain = (entry: Entry, now: number): Pick<Entry, "freshAgent"> =
 };
 
 /**
- * A live run's herdr workspace is gone after a restart: it ends `crashed`, "lost in a restart", and goes back on the queue once when {@link requeuesOnLoss}, at its FRONT (A11-279): it was running, so it starts again before
+ * A live run's herdr workspace is gone after a restart: it ends `crashed`, "lost in a restart", and goes back on the queue once when {@link doesRequeueOnLoss}, at its FRONT (A11-279): it was running, so it starts again before
  * any run of its priority that was only waiting (HEY-276), and its brief says its worktree holds the earlier run's work. The fallbacks the ticket has taken stay taken (A11-494): only a person's Retry gives them back. A run lost a second time is
- * queued again the same way once more, as the ticket's one automatic retry after a failure ({@link requeuesOnSecondLoss}), and a third loss ends it. PURE.
+ * queued again the same way once more, as the ticket's one automatic retry after a failure ({@link doesRequeueOnSecondLoss}), and a third loss ends it. PURE.
  * Herdr, not the queue file, says whether a run survived a restart.
  * @param queue the queue the pool holds
  * @param key the run's ticket key
@@ -99,17 +101,14 @@ export function loseInRestart(queue: Queue, key: string, now: number): Queue {
   const entry = find(queue, key);
   if (entry === undefined) return queue;
   const ended = finish(queue, key, { outcome: LOST_IN_RESTART, now });
-  if (requeuesOnLoss(entry)) return requeueLost(ended, { key, now, why: "retry", fallbacks: entry.fallbacks });
-  if (requeuesOnSecondLoss(entry)) return requeueLost(ended, { key, now, why: "fallback", fallbacks: withFallback({ fallbacks: entry.fallbacks }, FAILED_RETRY).fallbacks });
+  if (doesRequeueOnLoss(entry)) return requeueLost(ended, { key, now, why: "retry", fallbacks: entry.fallbacks });
+  if (doesRequeueOnSecondLoss(entry)) return requeueLost(ended, { key, now, why: "fallback", fallbacks: withFallback({ fallbacks: entry.fallbacks }, FAILED_RETRY).fallbacks });
   return ended;
 }
 
 /** Whether the run of `entry`, lost in a restart a second time, is queued again as the ticket's one automatic retry after a failure (A11-494): it would have been on its first loss, and the ticket has not used that retry. PURE. */
-export const requeuesOnSecondLoss = (entry: Entry): boolean =>
-  entry.lostInRestart !== undefined && requeuesOnLoss({ ...entry, lostInRestart: undefined }) && fallbackLeft(entry, FAILED_RETRY);
-
-/** How a lost run is queued again: ticket `key`, at `now`, for `why`, keeping the `fallbacks` the ticket has taken. */
-type LostRequeue = Readonly<{ key: string; now: number; why: "retry" | "fallback"; fallbacks: Entry["fallbacks"] }>;
+export const doesRequeueOnSecondLoss = (entry: Entry): boolean =>
+  entry.lostInRestart !== undefined && doesRequeueOnLoss({ ...entry, lostInRestart: undefined }) && isFallbackLeft(entry, FAILED_RETRY);
 
 /** The `ended` queue with the run `lost` names queued again at the front, marked lost at its time, with the fallbacks it keeps. PURE. */
 function requeueLost(ended: Queue, lost: LostRequeue): Queue {
@@ -128,8 +127,8 @@ function requeueLost(ended: Queue, lost: LostRequeue): Queue {
 function toFront(queue: Queue, key: string, now: number): Queue {
   const entry = find(queue, key);
   if (entry === undefined) return queue;
-  const others = queue.entries.filter((e) => e.ticket.key !== key);
-  const lostNow = others.findIndex((e) => !(e.phase === "queued" && e.lostInRestart?.at === now));
+  const others = queue.entries.filter((entry) => entry.ticket.key !== key);
+  const lostNow = others.findIndex((entry) => !(entry.phase === "queued" && entry.lostInRestart?.at === now));
   const at = lostNow === -1 ? others.length : lostNow;
   return { ...queue, entries: [...others.slice(0, at), entry, ...others.slice(at)] };
 }

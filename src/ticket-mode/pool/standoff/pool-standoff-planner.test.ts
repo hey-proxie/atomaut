@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { herdrName } from "../pool-herdr.ts";
 import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 import { logOf } from "../../queue/run-log.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import type { AttachedPlan } from "./pool-standoff-planner.types.ts";
 import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE } from "../../round-limits/standoff-files.ts";
 
 const OLD_PLAN = "# Plan\n\n## Key decisions\n\n- The bundle stays under 200 KB.\n";
@@ -19,11 +20,11 @@ const NEW_PLAN = "# Plan\n\n## Key decisions\n\n- The bundle stays under 400 KB,
  */
 async function plannerRound() {
   const tracker = trackerWith("Make the pages draw their last data at once.");
-  const attached: { key: string; files: readonly string[] }[] = [];
+  const attached: AttachedPlan[] = [];
   const attachPlan = tracker.attachPlan!.bind(tracker);
   tracker.attachPlan = async (key, files, state) => { attached.push({ key, files }); return attachPlan(key, files, state); };
   const run = await standoffRun({ tickets: PLANNER, tracker, plan: OLD_PLAN });
-  const dir = ticketDir(run.fixture.settings, "NBF-1");
+  const directory = ticketDirectory(run.fixture.settings, "NBF-1");
   await run.startRereview("Plan cannot be met: the plan's own 200 KB limit is below the entry point's 300 KB.");
   await run.refuseRereview();
   await run.pool.watchFeedback();
@@ -32,35 +33,36 @@ async function plannerRound() {
   await settled();
   const decide = async (decision: "amended" | "upheld", plan?: string) => {
     clock.ms = Date.now() + MINUTE;
-    writeFileSync(join(dir, STANDOFF_DECISION_FILE), JSON.stringify({ decision, reason: decision === "amended" ? "The limit cannot be met by this entry point." : "The entry point can be split." }));
-    if (plan !== undefined) writeFileSync(join(dir, "plan", "NBF-1-0001-plan-first.md"), plan);
-    writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
+    writeFileSync(join(directory, STANDOFF_DECISION_FILE), JSON.stringify({ decision, reason: decision === "amended" ? "The limit cannot be met by this entry point." : "The entry point can be split." }));
+    if (plan !== undefined) writeFileSync(join(directory, "plan", "NBF-1-0001-plan-first.md"), plan);
+    writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
     run.fixture.status.set(herdrName("NBF-1"), "idle");
     await run.pool.tick();
     await settled();
   };
-  return { ...run, dir, attached, decide, tracker };
+  return { ...run, dir: directory, attached, decide, tracker };
 }
 
 test("A11-290: the stand-off goes to the planner as a round of its own: a planner's brief with the review, the reply and the re-review, the marks that hold its Stop, and no code to change", async () => {
-  const { dir, entry, fixture } = await plannerRound();
+  const { dir: directory, entry, fixture } = await plannerRound();
   assert.equal(entry().phase, "running");
   assert.equal(entry().standoff?.stage, "planner");
-  const brief = readFileSync(join(dir, "brief.md"), "utf8");
+  const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.match(brief, /stand-off round \(deciding agent\)/);
   for (const named of ["The bundle is over the plan's 200 KB limit.", "Plan cannot be met: the plan's own 200 KB limit", "340 KB", "NBF-1-0001-plan-first.md", "Decisions made without a person", STANDOFF_DECISION_FILE, "`contradicts`"]) {
     assert.ok(brief.includes(named), `the planner is told: ${named}`);
   }
-  assert.ok(existsSync(join(dir, STANDOFF_PLANNER_FILE)), "its Stop is held to a decision");
-  assert.ok(readFileSync(join(dir, "deny.json"), "utf8").includes("a planning run changes no repository"), "and it changes no repository");
-  assert.ok(existsSync(join(dir, "plan")), "and a plan folder of its own, empty, for an amended plan");
+  assert.ok(existsSync(join(directory, STANDOFF_PLANNER_FILE)), "its Stop is held to a decision");
+  assert.ok(readFileSync(join(directory, "deny.json"), "utf8").includes("a planning run changes no repository"), "and it changes no repository");
+  assert.ok(existsSync(join(directory, "plan")), "and a plan folder of its own, empty, for an amended plan");
   assert.ok(fixture.herdr.calls.some((call) => call.includes("create")), "a workspace was opened for it");
 });
 
 test("A11-290: the planner UPHOLDS the decision: no plan is attached, the decision is recorded with its reason, and the worker's round follows with what the planner decided", async () => {
   const { attached, decide, entry, pool, fixture, tracker } = await plannerRound();
   await decide("upheld");
-  const held = (await tracker.read("NBF-1"))?.description ?? "";
+  const heldTicket = await tracker.read("NBF-1");
+  const held = heldTicket?.description ?? "";
   assert.match(held, /## Decisions \(the deciding agent, \d{4}-\d{2}-\d{2}\)\n\n\* \*\*Decision:\*\* For a11ign\/nbl-ui-netbox #1 at `h1` \(https:\/\/github\.com\/a11ign\/nbl-ui-netbox\/pull\/1\), the deciding agent upheld the disputed decision and the review's reasons/, "the board wrote the decision into the ticket's Decisions");
   assert.ok(held.includes("Reason and evidence: The entry point can be split."), "with the agent's reason");
   assert.equal(entry().standoff?.recorded, undefined, "and the stand-off does not wait for the write");
@@ -71,20 +73,21 @@ test("A11-290: the planner UPHOLDS the decision: no plan is attached, the decisi
   await pool.watchFeedback();
   assert.equal(entry().standoff?.stage, "worker", "the worker acts next");
   assert.match(entry().feedback ?? "", /The deciding agent decided this stand-off: it upheld the decision and the review's reasons\. Its reason:\n\n> The entry point can be split\./);
-  const events = logOf(fixture.store.get(), "NBF-1").flatMap((event) => (event.kind === "standoff" ? [`${event.step}${event.detail === null ? "" : `: ${event.detail}`}`] : []));
+  const events = logOf(fixture.store.get(), "NBF-1").flatMap((event) => (event.kind === "standoff" ? `${event.step}${event.detail === null ? "" : `: ${event.detail}`}` : []));
   assert.deepEqual(events, ["planner", "decided: upheld: The entry point can be split.", "worker: the planner upheld the decision"]);
   await settled();
 });
 
 test("A11-290: the planner AMENDS the decision: the amended plan is attached, the decision is recorded, and the reviewer re-reviews the same head bound by the amendment", async () => {
-  const { attached, decide, entry, pool, reviewer, host, dir, tracker } = await plannerRound();
+  const { attached, decide, entry, pool, reviewer, host, dir: directory, tracker } = await plannerRound();
   const started = reviewer.started.length;
   await decide("amended", NEW_PLAN);
-  assert.match((await tracker.read("NBF-1"))?.description ?? "", /\* \*\*Decision:\*\* For a11ign\/nbl-ui-netbox #1 at `h1` .*, the deciding agent amended the plan's disputed decision/, "the amendment is written into the ticket's Decisions too");
+  const amendedTicket = await tracker.read("NBF-1");
+  assert.match(amendedTicket?.description ?? "", /\* \*\*Decision:\*\* For a11ign\/nbl-ui-netbox #1 at `h1` .*, the deciding agent amended the plan's disputed decision/, "the amendment is written into the ticket's Decisions too");
   assert.equal(entry().phase, "finished");
   assert.equal(entry().standoff?.planner?.decision, "amended");
   assert.deepEqual(attached.map(({ key }) => key), ["NBF-1"], "the amended plan is attached to the ticket");
-  assert.ok(readFileSync(join(dir, "paths", "NBF-1-0001-plan-first.md"), "utf8").includes("400 KB"), "and the reviewer's brief reads it");
+  assert.ok(readFileSync(join(directory, "paths", "NBF-1-0001-plan-first.md"), "utf8").includes("400 KB"), "and the reviewer's brief reads it");
   clock.ms += MINUTE;
   await pool.reviewNewHeads();
   assert.equal(reviewer.started.length, started + 1, "the reviewer re-reviews the same head");
@@ -117,7 +120,7 @@ test("A11-290: a planner round that decides nothing, or whose amended plan the b
 test("A11-290: a plan the board cannot read now, or that records no decision now, is not an amended plan, and summons no reviewer for a block nobody answered", async () => {
   const run = await standoffRun({ tickets: PLANNER, plan: OLD_PLAN });
   const started = run.reviewer.started.length;
-  const paths = join(ticketDir(run.fixture.settings, "NBF-1"), "paths");
+  const paths = join(ticketDirectory(run.fixture.settings, "NBF-1"), "paths");
   rmSync(paths, { recursive: true, force: true });
   writeFileSync(paths, "not a folder\n");
   await run.pool.reviewNewHeads();

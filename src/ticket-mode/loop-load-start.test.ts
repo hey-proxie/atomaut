@@ -54,16 +54,21 @@ test("a read of a port nothing listens on reports the cause of the refusal", asy
   assert.equal(describeReadError(new Error("x")), "Error");
 });
 
+const startsBefore = async (failure: string, failures: number) => {
+  let starts = 0;
+  const started = onOtherPortsWhenTaken(async () => {
+    starts += 1;
+    if (starts <= failures) throw new Error(failure);
+    return "answering";
+  });
+  try {
+    return [await started, starts];
+  } catch (error) {
+    return [(error as Error).message, starts];
+  }
+};
+
 test("an instance whose port was taken before it listened is started again, and no other failure is", async () => {
-  const startsBefore = async (failure: string, failures: number) => {
-    let starts = 0;
-    const started = onOtherPortsWhenTaken(async () => {
-      starts += 1;
-      if (starts <= failures) throw new Error(failure);
-      return "answering";
-    });
-    return [await started.catch((cause: Error) => cause.message), starts];
-  };
   const taken = "the instance exited 2: [stderr] listen EADDRINUSE: address already in use 127.0.0.1:43261";
   assert.deepEqual(await startsBefore(taken, 1), ["answering", 2]);
   assert.deepEqual(await startsBefore(taken, 9), [taken, 3], "a port that is always taken is a failure, said as it was");

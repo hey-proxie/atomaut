@@ -1,13 +1,13 @@
-import { type AsyncGh, GhFailure } from "../gh.ts";
-import type { CallCounter } from "./call-counter.ts";
+import { GhFailure } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
+import type { CallCounter } from "./call-counter.types.ts";
+import type { Kept, ReadThrough, Fetched, ParsedReply, PlainRead } from "./conditional-reads.types.ts";
 
 /** The status GitHub answers a conditional read with when nothing changed. */
 const NOT_MODIFIED = 304;
 
 /** The most ETags kept; the oldest is dropped for a new one. */
 const KEPT = 200;
-
-type Kept = Readonly<{ etag: string; body: string }>;
 
 /**
  * Whether `path` is a path to GET: not a flag, and not GraphQL's endpoint.
@@ -24,21 +24,19 @@ const isPath = (path: string | undefined): path is string => path !== undefined 
  */
 export function conditionalReads(gh: AsyncGh, counter?: Pick<CallCounter, "notModified">): AsyncGh {
   const kept = new Map<string, Kept>();
-  return (args) => readConditionally(args, { gh, kept, counter });
+  return (arguments_) => readConditionally(arguments_, { gh, kept, counter });
 }
 
-type ReadThrough = Readonly<{ gh: AsyncGh; kept: Map<string, Kept>; counter?: Pick<CallCounter, "notModified"> }>;
-
-async function readConditionally(args: Parameters<AsyncGh>[0], { gh, kept, counter }: ReadThrough): Promise<string> {
-  const read = plainRead(args);
-  if (read === null) return gh(args);
+async function readConditionally(arguments_: Parameters<AsyncGh>[0], { gh, kept, counter }: ReadThrough): Promise<string> {
+  const read = plainRead(arguments_);
+  if (read === null) return gh(arguments_);
   const key = `${read.headers.join(" ")} ${read.path}`;
   const fetched = await fetchWithEtag(gh, read, kept.get(key));
   if ("notModified" in fetched) {
     counter?.notModified();
     return fetched.notModified;
   }
-  return keptBodyOf(fetched.text, kept, key) ?? gh(args);
+  return keptBodyOf(fetched.text, kept, key) ?? gh(arguments_);
 }
 
 function keptBodyOf(text: string, kept: Map<string, Kept>, key: string): string | null {
@@ -58,7 +56,7 @@ function keep(kept: Map<string, Kept>, key: string, value: Kept): void {
  * The status, the ETag and the body of what `gh api -i` printed, or null when it printed no status line.
  * @param text what `gh api -i` printed
  */
-export function parseReply(text: string): { status: number; etag: string | null; body: string } | null {
+export function parseReply(text: string): ParsedReply | null {
   const split = /\r?\n\r?\n/.exec(text);
   const head = split === null ? text : text.slice(0, split.index);
   const status = /^HTTP\/\S+ (\d{3})/.exec(head)?.[1];
@@ -66,12 +64,6 @@ export function parseReply(text: string): { status: number; etag: string | null;
   const etag = /^etag:\s*(.+?)\s*$/im.exec(head)?.[1] ?? null;
   return { status: Number(status), etag, body: split === null ? "" : text.slice(split.index + split[0].length) };
 }
-
-/** What a conditional read came to: the text `gh api -i` printed, or the body kept for a 304. */
-type Fetched = { text: string } | { notModified: string };
-
-/** A plain GET of `path`, with the header pairs it carries. */
-type PlainRead = { headers: string[]; path: string };
 
 /**
  * Reads `read` through `gh`, sent with the ETag of `before` when there is one. A 304 is a non-zero exit that printed the status: the body kept is the answer. Any other failure is thrown as the failure it was.
@@ -96,23 +88,23 @@ async function fetchWithEtag(gh: AsyncGh, read: PlainRead, before: Kept | undefi
  */
 function keptOnNotModified(error: unknown, before: Kept | undefined): Fetched {
   const reply = error instanceof GhFailure ? parseReply(error.stdout) : null;
-  if (reply?.status === NOT_MODIFIED && before !== undefined) return { notModified: before.body };
+  if (before !== undefined && reply?.status === NOT_MODIFIED) return { notModified: before.body };
   throw error;
 }
 
 /**
  * The arguments a conditional read may carry besides its path: header pairs.
  * Only a read that is nothing but a GET of a path is conditional: a call with `--jq`, `--paginate`, a method or a field, and a GraphQL call, is passed on as it was.
- * @param args the arguments of one `gh` call
+ * @param arguments_ the arguments of one `gh` call
  */
-function plainRead(args: readonly string[]): PlainRead | null {
-  if (args[0] !== "api" || args.length < 2) return null;
+function plainRead(arguments_: readonly string[]): PlainRead | null {
+  if (arguments_[0] !== "api" || arguments_.length < 2) return null;
   const headers: string[] = [];
   let at = 1;
-  while (args[at] === "-H" && args[at + 1] !== undefined) {
-    headers.push("-H", args[at + 1]);
+  while (arguments_[at] === "-H" && arguments_[at + 1] !== undefined) {
+    headers.push("-H", arguments_[at + 1]);
     at += 2;
   }
-  const path = args[at];
-  return at === args.length - 1 && isPath(path) ? { headers, path } : null;
+  const path = arguments_[at];
+  return at === arguments_.length - 1 && isPath(path) ? { headers, path } : null;
 }

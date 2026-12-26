@@ -2,35 +2,38 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { readClaim, type ClaimFacts } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import { readClaim } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import type { ClaimFacts } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { TRACKER } from "../ticket-port/github-adapter.ts";
-import type { BlockerWriter, ItemRef } from "../ticket-port/port.ts";
-import { BLOCKED_TOLD_FILE, DEFAULT_ANSWERER, applyBlocked, blockedToTell, parseDeclaration, resolveBlockedRow, tellBlocked, type Declaration, type RowFact } from "../agents/worker-state.ts";
+import { BLOCKED_TOLD_FILE, DEFAULT_ANSWERER, applyBlocked, blockedToTell, parseDeclaration, resolveBlockedRow, tellBlocked } from "../agents/worker-state.ts";
+import type { Declaration, RowFact } from "../agents/worker-state.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { CLAIM_LABEL, MIN, NO_RUN, STANDING, T0, TRACKERS, blockedOn, byNumber, fakeWriter, opsOf, refusalNamed, resolve, scratch, writableHost } from "./worker-state.test.support.ts";
+import type { EdgeAttempt } from "./index.types.ts";
+import type { BlockerWriter } from "../ticket-port/port.types.ts";
 
 afterEach(() => forgetActivation());
 
 test("a failed send is retried next tick and named, not recorded as told; only worker sessions are told", () => {
-  const dir = scratch("told-failed");
+  const directory = scratch("told-failed");
   try {
-    assertFailedSendRetried(dir);
+    assertFailedSendRetried(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertFailedSendRetried(dir: string): void {
-  const path = `${dir}/${BLOCKED_TOLD_FILE}`;
+function assertFailedSendRetried(directory: string): void {
+  const path = `${directory}/${BLOCKED_TOLD_FILE}`;
   const report: string[] = [];
   let attempts = 0;
   const flaky = () => { if (++attempts === 1) throw new Error("herdr: no such pane"); };
   const roster = [...STANDING, { label: "worker-4202", status: "blocked" }, { label: "reviewer-9", status: "blocked" }];
-  const first = tellBlocked({ roster, path, send: flaky, report: (line) => report.push(line) });
+  const first = tellBlocked({ roster, path, send: flaky, report: (line) => { report.push(line); } });
   assert.deepEqual(first.sent, []);
   assert.match(report.join("\n"), /worker-4202: the declare-or-decide instruction could not be sent/);
-  assert.deepEqual(first.untold.sort(), ["reviewer-9", "worker-4202"], "both are still reported as blocked: nobody was told");
-  const second = tellBlocked({ roster, path, send: flaky, report: (line) => report.push(line) });
+  assert.deepEqual(first.untold.toSorted((a, b) => Number(a > b) - Number(a < b)), ["reviewer-9", "worker-4202"], "both are still reported as blocked: nobody was told");
+  const second = tellBlocked({ roster, path, send: flaky, report: (line) => { report.push(line); } });
   assert.deepEqual(second.sent, ["worker-4202"], "retried, and told");
   assert.deepEqual(second.untold, ["reviewer-9"], "a reviewer is not a worker: it is reported as before, never sent a worker's instruction");
   assert.equal(attempts, 2);
@@ -73,8 +76,8 @@ test("a bare number in two trackers with NEITHER carrying the claim label is REF
   assert.ok(refusal?.why.includes("a11ign/a11ign#460") && refusal.why.includes("agent-org#460"), refusal?.why);
   const keyed = resolve("agent-org#460", unclaimed);
   assert.ok("declaration" in keyed && keyed.declaration.repo === "a11ign/agent-org");
-  const byRepo = resolve("a11ign/agent-org#460", unclaimed);
-  assert.ok("declaration" in byRepo && byRepo.declaration.repo === "a11ign/agent-org", "a tracker is also named by its owner/name, which is how the first one is spelt");
+  const byRepository = resolve("a11ign/agent-org#460", unclaimed);
+  assert.ok("declaration" in byRepository && byRepository.declaration.repo === "a11ign/agent-org","a tracker is also named by its owner/name, which is how the first one is spelt");
 });
 
 test("a keyed reference names its tracker, and an undeclared key is REFUSED by name, listing the declared ones", () => {
@@ -98,17 +101,17 @@ const ON_OPEN: Record<string, RowFact> = {
   "a11ign/agent-org#7": { state: "OPEN", labels: [] },
 };
 
-const waitingOn = (row: string, on: string): Declaration => {
-  const parsed = parseDeclaration(["blocked", row, "waiting", "on", "the", "decision"], { session: "worker-agent-org-12", now: T0, on });
+const waitingOn = (on: string): Declaration => {
+  const parsed = parseDeclaration(["blocked", "12", "waiting", "on", "the", "decision"], { session: "worker-agent-org-12", now: T0, on });
   assert.ok("declaration" in parsed, JSON.stringify(parsed));
   return parsed.declaration;
 };
 
-const resolveOn = (row: string, on: string, table: Record<string, RowFact>) =>
-  resolveBlockedRow(waitingOn(row, on), { trackers: TRACKERS, look: byNumber(table), sessionLabel: `${SESSION_PREFIX}worker-agent-org-12` });
+const resolveOn = (on: string, table: Record<string, RowFact>) =>
+  resolveBlockedRow(waitingOn(on), { trackers: TRACKERS, look: byNumber(table), sessionLabel: `${SESSION_PREFIX}worker-agent-org-12` });
 
 /** A port writer fixture that records each edge it is asked for in `attempts`, then throws as GitHub refusing the write does. */
-const refusingWriter = (attempts: { ref: ItemRef; blocker: ItemRef }[]): BlockerWriter => ({
+const refusingWriter = (attempts: EdgeAttempt[]): BlockerWriter => ({
   addBlocker(ref, blocker) {
     attempts.push({ ref, blocker });
     throw Object.assign(new Error("HTTP 422"), { stderr: "HTTP 422: Validation Failed\n" });
@@ -120,8 +123,8 @@ const WRITTEN_EDGE = { ref: { tracker: TRACKER, scope: "a11ign/agent-org", id: 1
 
 test("POSITIVE CONTROL: `blocked 12 --on 7` with 7 open writes the native edge and posts the reason, and makes NO label call", () => {
   const { asked } = writableHost("a11ign/agent-org");
-  const edges: { ref: ItemRef; blocker: ItemRef }[] = [];
-  const result = resolveOn("12", "7", ON_OPEN);
+  const edges: EdgeAttempt[] = [];
+  const result = resolveOn("7", ON_OPEN);
   assert.ok("declaration" in result, JSON.stringify(result));
   assert.equal(result.declaration.onRepo, "a11ign/agent-org", "the row it waits on is resolved, and its repository is kept");
   const { lines, declaration } = applyBlocked(result.declaration, { gh: NO_RUN, tracker: result.declaration.repo as string, answerPrefix: ANSWER_PREFIX, writer: fakeWriter(edges) });
@@ -141,7 +144,7 @@ test("NEGATIVE CONTROL: `blocked 12` with NO `--on` keeps the label and the comm
   assert.ok("declaration" in parsed);
   const resolved = resolveBlockedRow(parsed.declaration, { trackers: TRACKERS, look: byNumber(ON_OPEN), sessionLabel: `${SESSION_PREFIX}worker-agent-org-12` });
   assert.ok("declaration" in resolved, JSON.stringify(resolved));
-  const edges: { ref: ItemRef; blocker: ItemRef }[] = [];
+  const edges: EdgeAttempt[] = [];
   const { declaration } = applyBlocked(resolved.declaration, { gh: NO_RUN, tracker: "a11ign/agent-org", answerPrefix: ANSWER_PREFIX, writer: fakeWriter(edges) });
   const label = `${ANSWER_PREFIX}${DEFAULT_ANSWERER}`;
   const body = `BLOCKED (\`worker-agent-org-12\`, declared with \`worker:state\`): which label is it?\n\nOwed by \`${DEFAULT_ANSWERER}\`; the row carries \`${label}\`.`;
@@ -157,23 +160,23 @@ test("NEGATIVE CONTROL: `blocked 12` with NO `--on` keeps the label and the comm
 });
 
 test("NEGATIVE CONTROL: `--on` of a CLOSED row is REFUSED by name, and nothing is labelled (twin: the same row open is accepted)", () => {
-  const refusal = refusalNamed(resolveOn("12", "7", { ...ON_OPEN, "a11ign/agent-org#7": { state: "CLOSED", labels: [] } }));
+  const refusal = refusalNamed(resolveOn("7", { ...ON_OPEN, "a11ign/agent-org#7": { state: "CLOSED", labels: [] } }));
   assert.equal(refusal?.refused, "on-closed");
   assert.ok(refusal?.why.includes("CLOSED") && refusal.why.includes("no `blockedBy` edge is written"), refusal?.why);
-  assert.ok("declaration" in resolveOn("12", "7", ON_OPEN), "twin: the open row is accepted");
+  assert.ok("declaration" in resolveOn("7", ON_OPEN), "twin: the open row is accepted");
 });
 
 test("NEGATIVE CONTROL: `blocked 12 --on 12` is REFUSED as the row itself, and nothing is labelled (twin: `--on 7` is accepted)", () => {
-  assert.equal(refusalNamed(resolveOn("12", "12", ON_OPEN))?.refused, "on-self");
-  assert.ok("declaration" in resolveOn("12", "7", ON_OPEN));
+  assert.equal(refusalNamed(resolveOn("12", ON_OPEN))?.refused, "on-self");
+  assert.ok("declaration" in resolveOn("7", ON_OPEN));
 });
 
 test("NEGATIVE CONTROL: a failed edge write FALLS BACK to the label, so the worker is never blocked with nobody told (twin: the edge that succeeds labels nothing)", () => {
   const label = `${ANSWER_PREFIX}${DEFAULT_ANSWERER}`;
-  const result = resolveOn("12", "7", ON_OPEN);
+  const result = resolveOn("7", ON_OPEN);
   assert.ok("declaration" in result);
   const refused = writableHost("a11ign/agent-org");
-  const refusedAttempts: { ref: ItemRef; blocker: ItemRef }[] = [];
+  const refusedAttempts: EdgeAttempt[] = [];
   const edgeRefused = applyBlocked(result.declaration, { gh: NO_RUN, tracker: "a11ign/agent-org", answerPrefix: ANSWER_PREFIX, writer: refusingWriter(refusedAttempts) });
   assert.deepEqual(refusedAttempts, [WRITTEN_EDGE], "the edge was attempted, once, and refused");
   assert.deepEqual(refused.world.rows.get(12)!.labels, [label], "the label is applied after the edge is refused");
@@ -182,7 +185,7 @@ test("NEGATIVE CONTROL: a failed edge write FALLS BACK to the label, so the work
   assert.match(edgeRefused.lines.join("\n"), /could not write the blockedBy edge on #7 of a11ign\/agent-org .*labelled instead/);
 
   const edgeOk = writableHost("a11ign/agent-org");
-  const okEdges: { ref: ItemRef; blocker: ItemRef }[] = [];
+  const okEdges: EdgeAttempt[] = [];
   const ok = applyBlocked(result.declaration, { gh: NO_RUN, tracker: "a11ign/agent-org", answerPrefix: ANSWER_PREFIX, writer: fakeWriter(okEdges) });
   assert.deepEqual(edgeOk.world.rows.get(12)!.labels, [], "twin: when the edge is written, no label is applied");
   assert.deepEqual(okEdges, [WRITTEN_EDGE], "twin: and the edge is the one written");
@@ -194,21 +197,21 @@ test("NEGATIVE CONTROL: the gate reads a holder BLOCKED by `--on` the way the sh
     row: 12, session: "worker-agent-org-12", claimedAt: T0, branch: "agent/x", worktree: "/w", comment: null, commit: () => null, push: () => null,
     file: () => null, work: () => work, openPrs: 0, mergedPr: null, waiting: null, blockedBy,
   });
-  const ctx = { now: T0 + 60 * MIN, restartAt: null, agents: null, nudge: null, goneSince: null, idleSince: null };
+  const context = { now: T0 + 60 * MIN, restartAt: null, agents: null, nudge: null, goneSince: null, idleSince: null };
   const clean = { state: "none" as const, dirty: 0, unpushed: 0 };
   const dirty = { state: "at-risk" as const, dirty: 2, unpushed: 1 };
 
-  const released = readClaim(claim(clean, [7]), ctx);
+  const released = readClaim(claim(clean, [7]), context);
   assert.ok(released.kind === "release" && released.why === "blocked", JSON.stringify(released));
   assert.deepEqual(released.kind === "release" ? released.edges : null, [7], "the edge is the reason, and it is the one written");
-  assert.equal(readClaim(claim(dirty, [7]), ctx).kind, "holding", "a dirty holder is HELD, not released by the edge");
-  const plain = readClaim(claim(clean, []), ctx);
+  assert.equal(readClaim(claim(dirty, [7]), context).kind, "holding", "a dirty holder is HELD, not released by the edge");
+  const plain = readClaim(claim(clean, []), context);
   assert.ok(!(plain.kind === "release" && plain.why === "blocked"), `twin: with no edge the same clean claim is not read as blocked (${JSON.stringify(plain)})`);
 });
 
 test("`--on` names a row by its tracker key, and an undeclared key is REFUSED by name, as the held row is", () => {
-  const keyed = resolveOn("12", "agent-org#7", ON_OPEN);
+  const keyed = resolveOn("agent-org#7", ON_OPEN);
   assert.ok("declaration" in keyed && keyed.declaration.onRepo === "a11ign/agent-org");
-  const undeclared = refusalNamed(resolveOn("12", "lab#7", ON_OPEN));
+  const undeclared = refusalNamed(resolveOn("lab#7", ON_OPEN));
   assert.equal(undeclared?.refused, "unknown-tracker");
 });

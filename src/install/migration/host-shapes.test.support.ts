@@ -19,7 +19,7 @@ export const AGENTS_HOST = {
   github: { identity: { scheduler: { mode: "github-apps", appId: 1234, keyPath: "/home/agent/.config/app.pem", installationId: 5678, slug: "agent-org-bot" } } },
   tickets: {
     max: 3, port: 4747, uiPort: 4748, herdrSession: "tickets", linearKey: { path: "/home/agent/.config/linear.key" },
-    connectors: [LINEAR, SAVE], workingState: "In Progress", plan: "-plan-[^/]*\\.md$",
+    connectors: [LINEAR, SAVE], workingState: "In Progress", plan: String.raw`-plan-[^/]*\.md$`,
     planner: { run: "Run the nbl-ui:create-ticket skill: unattended: plan {keys} into {dir}", state: "Planned" }, reviewer: "atomic",
     terminal: "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal", serve: "tailscale", servePorts: { ui: 9443, terminal: 9444 },
     _note: "prose inside tickets",

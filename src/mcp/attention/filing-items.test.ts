@@ -5,11 +5,12 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { groupHeld, type HeldEntry } from "../../ticket-mode/board-filing/held.ts";
+import { groupHeld } from "../../ticket-mode/board-filing/held.ts";
+import type { HeldEntry } from "../../ticket-mode/board-filing/held.types.ts";
 import { REAL_HELD } from "../../ticket-mode/board-filing/held-titles.test.support.ts";
-import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.ts";
-import type { AttentionItem } from "../needs-attention.ts";
+import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
 import { withGroupedFilings } from "./filing-items.ts";
+import type { AttentionItem } from "../needs-attention.types.ts";
 
 const viewOf = (entries: readonly HeldEntry[]): FilingsView => ({ at: 0, state: "held", groups: groupHeld(entries).map((group): FilingGroupView => ({ ...group, state: "held" })) });
 const raw = (target: string): AttentionItem => ({ kind: "filing-held", key: null, target, reason: "held by the daily cap", since: null, act: "no board action" });
@@ -25,7 +26,8 @@ test("HEY-160: the 51 raw held signals become 48 items, one for each group, in p
 });
 
 test("HEY-160: the four pnpm 12 findings are one item that names the runs of the other three, with the tools that act on it by its id", () => {
-  const [group] = viewOf(REAL_HELD).groups.filter(({ members }) => members.length > 1);
+  const group = viewOf(REAL_HELD).groups.find(({ members }) => members.length > 1);
+  assert.ok(group);
   const [item] = withGroupedFilings([], { at: 0, state: "held", groups: [group] });
   const others = group.members.slice(1).map(({ runKey }) => runKey).join(", ");
   assert.deepEqual(item, { kind: "filing-held", key: null, target: group.id, since: null, lane: "findings-waiting",

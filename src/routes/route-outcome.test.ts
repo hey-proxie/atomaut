@@ -9,8 +9,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { decisionSwitchesPath, recordOutcome } from "../decisions/decision-provider.ts";
 import { routeEngineer, windowReadings, type RouteRow } from "./engineer-route.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { recordClosedRow, ROUTE_OUTCOMES, routeOutcomeOf, rowLockPath, type RouteOutcome, type RouteOutcomeFacts } from "./route-outcome.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { recordClosedRow, ROUTE_OUTCOMES, routeOutcomeOf, rowLockPath, type RouteOutcome } from "./route-outcome.ts";
+import type { LoggedLine, RivalOptions, RouteOutcomeFacts } from "./route-outcome.types.ts";
 import { EFFORT_UNKNOWN, summarise } from "../trace/haiku-tier-report.ts";
 
 const BODY = "## Region\n\n```\nsrc/a.ts\nsrc/a.test.ts\n```\n\n## Acceptance\n\n```bash\npnpm test\n```\n\n## Done-when\n\n1. The Acceptance passes.\n";
@@ -23,15 +24,15 @@ const MERGED_CLEAN: RouteOutcomeFacts = { mergedPr: true, rejectedReviews: 0, es
  * The routes are written by the real `routeEngineer`, so the route line read here is the one production writes, not a copy of its format.
  */
 async function rig(routed: readonly number[] = []) {
-  const dir = tmpDir("route-outcome-");
-  const logPath = join(dir, "decisions");
+  const directory = temporaryDirectory("route-outcome-");
+  const logPath = join(directory, "decisions");
   const said: string[] = [];
-  const deps = { logPath, switches: ON, now: () => 1_000, diagnostic: (line: string) => { said.push(line); } };
-  for (const number of routed) await routeEngineer(rowOf(number), { host: {}, ...deps });
+  const dependencies = { logPath, switches: ON, now: () => 1_000, diagnostic: (line: string) => { said.push(line); } };
+  for (const number of routed) await routeEngineer(rowOf(number), { host: {}, ...dependencies });
   const text = () => (existsSync(logPath) ? readFileSync(logPath, "utf8") : null);
-  const lines = () => (text() ?? "").split("\n").filter(Boolean).map((line) => JSON.parse(line) as { use: string; id?: string; outcome?: string });
+  const lines = () => (text() ?? "").split("\n").filter(Boolean).map((line) => JSON.parse(line) as LoggedLine);
   const outcomesOf = (row: number) => lines().filter((line) => line.id === `row-${row}` && (ROUTE_OUTCOMES as readonly unknown[]).includes(line.outcome)).map((line) => line.outcome);
-  return { dir, logPath, deps, said, text, lines, outcomesOf };
+  return { dir: directory, logPath, deps: dependencies, said, text, lines, outcomesOf };
 }
 
 test("routeOutcomeOf: each string of the vocabulary comes from its facts, and one fact away is the neighbouring string", () => {
@@ -46,7 +47,8 @@ test("routeOutcomeOf: each string of the vocabulary comes from its facts, and on
     ["compactions alone decide nothing", { ...MERGED_CLEAN, compactions: 12 }, "merged-first-pass"],
   ];
   for (const [name, facts, expected] of cases) assert.equal(routeOutcomeOf(facts), expected, name);
-  assert.deepEqual([...new Set(cases.map(([, , outcome]) => outcome))].sort(), [...ROUTE_OUTCOMES].sort(), "the cases reach every string of the vocabulary, and no other");
+  const reached = [...new Set(cases.map((tuple) => tuple[2]))];
+  assert.deepEqual(reached.toSorted((a, b) => Number(a > b) - Number(a < b)), [...ROUTE_OUTCOMES].toSorted((a, b) => Number(a > b) - Number(a < b)), "the cases reach every string of the vocabulary, and no other");
 });
 
 test("routeOutcomeOf: first pass is the report's own definition, so a row is first-pass exactly when `summarise` says its rate is 1", () => {
@@ -57,7 +59,7 @@ test("routeOutcomeOf: first pass is the report's own definition, so a row is fir
 });
 
 test("routeOutcomeOf: a count that is not a count is refused, never read as no rejections", () => {
-  for (const bad of [Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY]) {
+  for (const bad of [NaN, -1, 1.5, Infinity]) {
     assert.throws(() => routeOutcomeOf({ ...MERGED_CLEAN, rejectedReviews: bad }), RangeError, `rejectedReviews ${bad}`);
     assert.throws(() => routeOutcomeOf({ ...MERGED_CLEAN, compactions: bad }), RangeError, `compactions ${bad}`);
   }
@@ -147,7 +149,7 @@ test("recordClosedRow: a half-written tail does not stop the read, and facts nob
   appendFileSync(rigged.logPath, '{"use":"model-routing","id":"row-77","outc');
   assert.equal(recordClosedRow(4999, MERGED_CLEAN, rigged.deps), "merged-first-pass");
   const before = rigged.text();
-  assert.equal(recordClosedRow(5001, { ...MERGED_CLEAN, rejectedReviews: Number.NaN }, rigged.deps), null);
+  assert.equal(recordClosedRow(5001, { ...MERGED_CLEAN, rejectedReviews: NaN }, rigged.deps), null);
   assert.equal(rigged.text(), before);
   assert.equal(rigged.said.length, 1);
   assert.match(rigged.said[0], /row 5001 has no outcome written/);
@@ -163,7 +165,7 @@ const REJECTED_TWICE: RouteOutcomeFacts = { ...MERGED_CLEAN, rejectedReviews: 2 
  * @param options.rival what the other close-out does
  * @param options.stale whether the rival's read returns what the log said before it
  */
-function readWithRival(logPath: string, nth: number, { rival, stale }: { rival: () => void; stale: boolean }) {
+function readWithRival(logPath: string, nth: number, { rival, stale }: RivalOptions) {
   let calls = 0;
   return ((path: string, encoding: "utf8") => {
     calls += 1;

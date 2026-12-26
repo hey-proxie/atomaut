@@ -3,21 +3,16 @@
  * Which repository a name stands for after a transfer (HEY-152): the board's record of moves, `queue.repoMoves`, and the pure functions that read and change it.
  *
  * A TRANSFERRED REPOSITORY KEEPS ITS OLD NAME AS A REDIRECT, and a run that recorded a pull request before the transfer still holds it under the old address (`https://github.com/a11ign/agent-org/pull/7`) while the code host lists it under the new one
- * (`https://github.com/hey-proxie/atomaut/pull/7`). `samePull` keeps its contract that those are two addresses: it is pure and knows nothing of the board. What the board has learned is here. A move maps an old `owner/name`, lower-cased, to the
+ * (`https://github.com/hey-proxie/atomaut/pull/7`). `isSamePull` keeps its contract that those are two addresses: it is pure and knows nothing of the board. What the board has learned is here. A move maps an old `owner/name`, lower-cased, to the
  * name GitHub gives it now. It outlives the transfer hold (`repo-holds/`): the hold clears once the clone's origin is repointed, and the old addresses still need translating after that.
  */
-import { canonicalPull, samePull } from "../board-view/pull-url.ts";
+import { canonicalPull, isSamePull } from "../board-view/pull-url.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-
-/** The moves of a queue: an old `owner/name`, lower-cased, to the `owner/name` GitHub gives it now. */
-export type RepoMoves = NonNullable<Queue["repoMoves"]>;
+import type { Link, RepositoryMoves } from "./moves.types.ts";
 
 /** A GitHub pull request's canonical address, split into the repository's `owner/name` and the pull request's number. */
 const CANONICAL_PULL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/;
-
-/** One standing move: the old `owner/name` and the `owner/name` it moved to, both lower-cased. */
-type Link = readonly [source: string, target: string];
 
 /**
  * Whether `a` and `b` address the same pull request, or the same one under a name the repository has since moved from or to, as `moves` (undefined for none) records. PURE.
@@ -26,10 +21,10 @@ type Link = readonly [source: string, target: string];
  * @param a a pull request's address
  * @param b another
  */
-export const samePullMoved = (moves: RepoMoves | undefined, a: string, b: string): boolean => samePull(a, b) || movedPull(moves, a) === movedPull(moves, b);
+export const isSamePullMoved = (moves: RepositoryMoves | undefined, a: string, b: string): boolean => isSamePull(a, b) || movedPull(moves, a) === movedPull(moves, b);
 
 /** Whether `moves` (undefined for none) changes the address `url`: its repository has a recorded move. PURE. */
-export const isMoved = (moves: RepoMoves | undefined, url: string): boolean => movedPull(moves, url) !== canonicalPull(url);
+export const isMoved = (moves: RepositoryMoves | undefined, url: string): boolean => movedPull(moves, url) !== canonicalPull(url);
 
 /**
  * The pull request at `url` in its canonical form ({@link canonicalPull}), with its repository followed through `moves` (undefined for none) to the name it has now. An address that is no GitHub pull request is returned as it is. PURE.
@@ -37,7 +32,7 @@ export const isMoved = (moves: RepoMoves | undefined, url: string): boolean => m
  * @param moves the record of moves
  * @param url the pull request's address
  */
-export function movedPull(moves: RepoMoves | undefined, url: string): string {
+export function movedPull(moves: RepositoryMoves | undefined, url: string): string {
   const canonical = canonicalPull(url);
   const match = CANONICAL_PULL.exec(canonical);
   return match === null ? canonical : `https://github.com/${currentSlug(moves, match[1])}/pull/${match[2]}`;
@@ -50,7 +45,7 @@ export function movedPull(moves: RepoMoves | undefined, url: string): string {
  * @param moves the record of moves
  * @param url the pull request's address
  */
-export function movedAddress(moves: RepoMoves | undefined, url: string): string {
+export function movedAddress(moves: RepositoryMoves | undefined, url: string): string {
   const match = CANONICAL_PULL.exec(canonicalPull(url));
   const last = match === null ? undefined : linksFrom(moves, match[1]).at(-1);
   return match === null || last === undefined ? url : `https://github.com/${moves?.[last[0]]}/pull/${match[2]}`;
@@ -62,7 +57,7 @@ export function movedAddress(moves: RepoMoves | undefined, url: string): string 
  * @param moves the record of moves, or undefined for none
  * @param slug the `owner/name` to follow, in any case
  */
-export function currentSlug(moves: RepoMoves | undefined, slug: string): string {
+export function currentSlug(moves: RepositoryMoves | undefined, slug: string): string {
   const start = slug.toLowerCase();
   return linksFrom(moves, start).at(-1)?.[1] ?? start;
 }
@@ -103,7 +98,7 @@ export function forgetMove(queue: Queue, from: string): Queue {
  * @param at the lower-cased `owner/name` to start from
  * @param seen the names the walk has met
  */
-function linksFrom(moves: RepoMoves | undefined, at: string, seen: ReadonlySet<string> = new Set()): readonly Link[] {
+function linksFrom(moves: RepositoryMoves | undefined, at: string, seen: ReadonlySet<string> = new Set()): readonly Link[] {
   if (moves === undefined || !Object.hasOwn(moves, at) || seen.has(at)) return [];
   const target = moves[at].toLowerCase();
   return [[at, target], ...linksFrom(moves, target, new Set([...seen, at]))];

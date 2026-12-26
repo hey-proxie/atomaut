@@ -1,28 +1,29 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `unpark-satisfied.ts` reaches GitHub only through the `UnparkIo` it is given or the code host's rows; every one this file builds is a fake over an in-memory world, so nothing here writes a row (a11ign/a11ign#4050) a11ign/a11ign#4050: a parked row whose EVERY condition is true is un-parked on the tick, to `ready` or to `backlog` + `answer:product-manager`.
 import assert from "node:assert/strict";
+import type { ProcessRedirect, PromotionFixture, PromotionSeams, WorktreeFixture } from "./owned-worktree.types.ts";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import * as unpark from "../queue/unpark-satisfied.ts";
 import { githubIo } from "../queue/unpark-satisfied.ts";
 
 /**
  * Runs `git` with a test identity and returns its trimmed output.
- * @param args the `git` arguments
+ * @param commandArguments the `git` arguments
  * @param cwd the directory to run in
  */
-const git = (args: string[], cwd: string) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8", env: sandboxGitEnv() }).trim();
+const git = (commandArguments: string[], cwd: string) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...commandArguments], { cwd, encoding: "utf8", env: sandboxGitEnvironment() }).trim();
 
 /**
  * A primary checkout with one commit, where `.git` is a directory as the tool checkout's is, and a `gh` that always fails: a launch that gets past the guard stops at its first read and writes nothing to GitHub.
  * @returns the root, the primary checkout and the directory holding the fake `gh`
  */
-function fixture(): { root: string; primary: string; fakeBin: string; } {
-  const root = realpathSync(tmpDirForFile("unpark-4202-"));
+function fixture(): WorktreeFixture {
+  const root = realpathSync(temporaryDirectoryForFile("unpark-4202-"));
   const primary = join(root, "agent-org");
   mkdirSync(primary);
   git(["init", "-q", "-b", "main"], primary);
@@ -41,17 +42,17 @@ function fixture(): { root: string; primary: string; fakeBin: string; } {
  * @param fx the fixture of the promotion
  * @param fx.primary the primary checkout the tick runs in
  * @param fx.fakeBin the directory holding the fake `gh`
- * @param deps the seams of the promotion
- * @param deps.worktree returns the tick's owned worktree
+ * @param dependencies the seams of the promotion
+ * @param dependencies.worktree returns the tick's owned worktree
  */
-function promoteFromPrimary(fx: { primary: string; fakeBin: string; }, deps?: { worktree?: () => any; }) {
+function promoteFromPrimary(fx: PromotionFixture, dependencies?: PromotionSeams) {
   const logged: string[] = [];
   const was = redirectFromPrimary(fx, logged);
   try {
-    const answer = githubIo(() => "", deps).promote(1);
+    const answer = githubIo(() => "", dependencies).promote(1);
     return { answer, logged: logged.join("") };
   } catch (error) {
-    return { answer: { thrown: error instanceof Error ? error.message : String(error) }, logged: logged.join("") };
+    return { answer: { thrown: Error.isError(error) ? error.message : String(error) }, logged: logged.join("") };
   } finally {
     restoreRun(was);
   }
@@ -64,22 +65,25 @@ function promoteFromPrimary(fx: { primary: string; fakeBin: string; }, deps?: { 
  * @param fx.fakeBin the directory holding the fake `gh`
  * @param logged the array the stderr text is appended to
  */
-function redirectFromPrimary(fx: { primary: string; fakeBin: string; }, logged: string[]) {
+function redirectFromPrimary(fx: PromotionFixture, logged: string[]) {
   const was = { cwd: process.cwd(), path: process.env.PATH, write: process.stderr.write };
   process.chdir(fx.primary);
   process.env.PATH = `${fx.fakeBin}:${was.path}`;
-  process.stderr.write = (((chunk: string) => { logged.push(String(chunk)); return true; }) as any);
+  process.stderr.write = (((chunk: string) => { logged.push(chunk); return true; }) as any);
   return was;
 }
 
-function restoreRun(was: { cwd: string; path: string | undefined; write: typeof process.stderr.write; }) {
+function restoreRun(was: ProcessRedirect) {
   process.stderr.write = was.write;
   process.env.PATH = was.path;
   process.chdir(was.cwd);
 }
 
-/** The commit a linked worktree at `dir` has checked out detached, read from the files git keeps. */
-const headOf = (dir: string) => readFileSync(join(readFileSync(join(dir, ".git"), "utf8").replace("gitdir: ", "").trim(), "HEAD"), "utf8").trim();
+/** The commit a linked worktree at `directory` has checked out detached, read from the files git keeps. */
+const headOf = (directory: string) => {
+  const gitDirectory = readFileSync(join(directory, ".git"), "utf8").replace("gitdir: ", "").trim();
+  return readFileSync(join(gitDirectory, "HEAD"), "utf8").trim();
+};
 
 /** One repository for the file: the cases run in order, and only the last one dirties the tick's tree. */
 const fx = fixture();

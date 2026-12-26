@@ -15,6 +15,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deliver, READY_BOUND_MS, SUBMIT_BOUND_MS, ENTER_BOUND_MS } from "../wake/fyi-queue.ts";
+import type { Pane } from "./wake-confirms-first-prompt.types.ts";
 
 const ORDER = {
   session: "engineers",
@@ -26,21 +27,11 @@ const ROSTER = ["worker-capture", "worker-judge", "worker-tooling"];
 const BUSY = ROSTER.map((label) => ({ label, status: "working" }));
 const CLAIMED = { row: 3546, branch: "agent/first-prompt-3546", worktree: "/tmp/wt-3546", launchDir: "/tmp" };
 
-/** What the pane does after the prompt, as the live one did. */
-type Pane = {
-  /** Does the prompt start a turn on its own? `false` is the bug: the text is typed and the submit landed as a newline. */
-  promptStartsTurn: boolean;
-  /** Does one Enter submit what is in the box? */
-  enterStartsTurn?: boolean;
-  /** `interactive_ready` as `agent get` reports it; `false` for the whole run models an agent that never gets there. */
-  ready?: boolean;
-};
-
 const noWait = () => {};
-const spawnInto = (agentPane: ReturnType<typeof pane>, extra = {}) => {
+const spawnInto = (agentPane: ReturnType<typeof pane>) => {
   const claims = claimer();
   const record: string[] = [];
-  const got = deliver([ORDER], { agents: BUSY, roster: ROSTER }, { run: agentPane.run, sleep: noWait, claimer: claims, record: (key: string) => { record.push(key); }, ...extra });
+  const got = deliver([ORDER], { agents: BUSY, roster: ROSTER }, { run: agentPane.run, sleep: noWait, claimer: claims, record: (key: string) => { record.push(key); } });
   return { got, record, released: claims.released };
 };
 
@@ -64,9 +55,9 @@ function claimer() {
 function pane({ promptStartsTurn, enterStartsTurn = false, ready = true }: Pane) {
   const calls: string[][] = [];
   let status = "idle";
-  const run = (args: string[]) => {
-    calls.push(args);
-    const verb = args.slice(2, 4).join(" ");
+  const run = (commandArguments: string[]) => {
+    calls.push(commandArguments);
+    const verb = commandArguments.slice(2, 4).join(" ");
     if (verb === "workspace create") {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
@@ -145,9 +136,9 @@ const TO_PM = { session: "product-manager", causeKey: "product-manager/answer-ow
  */
 function refusingClear(code: string) {
   const calls: string[][] = [];
-  const run = (args: string[]) => {
-    calls.push(args);
-    if (args[5] === "/clear") {
+  const run = (commandArguments: string[]) => {
+    calls.push(commandArguments);
+    if (commandArguments[5] === "/clear") {
       throw Object.assign(new Error("Command failed: herdr --session org agent prompt product-manager /clear"),
         { stderr: `{"error":{"code":"${code}","message":"agent target product-manager not found"},"id":"cli:agent:prompt"}\n` });
     }

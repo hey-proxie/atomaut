@@ -7,14 +7,17 @@ import { subjectMention, subjectRef } from "../../../review/review-attribution.t
 import { sessionOf } from "../../vocabulary.ts";
 import { CAUSE_OF_STALL, STALL_REASON, stallReasonOf } from "./stall-reasons.ts";
 import { hungCheckOf, settledChecksOf } from "./pr-check-readings.ts";
-import { ownerOfPr, ownershipOf, type PrOwner } from "./pr-owner-ladder.ts";
+import { ownerOfPr, ownershipOf } from "./pr-owner-ladder.ts";
+import type { PrOwner } from "./pr-owner-ladder.types.ts";
+import type { ConflictPromptInput, ConflictWords, EjectionRecord, StallOrder, StallSentenceInput, StalledPrOptions } from "./stall-orders.types.ts";
+import type { HungCheck } from "./pr-check-readings.types.ts";
 
 /**
  * #2209: ONE ORDER PER CONFLICTED PULL REQUEST, ADDRESSED TO ITS AUTHOR -- and never to `product-manager`
  * when the pull request names one.
  *
  * THE FIX FOR THIS BLIND SPOT IS NOT AN EXCLUSION. Removing a `DIRTY` pull request from
- * `shouldBeMerging` and reporting it nowhere is strictly worse than the state the row found, where
+ * `greenUnheldPrNumbers` and reporting it nowhere is strictly worse than the state the row found, where
  * `pr-green-unarmed` at least reached somebody, wrongly. A conflict is CODE WORK -- a rebase, with
  * judgment about which side of each hunk wins -- so it belongs to the session on the PR's `session:`
  * label, exactly as `failingChecksOrder` and `notConvincedOrder` route theirs. With no label it falls back
@@ -31,10 +34,7 @@ import { ownerOfPr, ownershipOf, type PrOwner } from "./pr-owner-ladder.ts";
  *
  * @param conflicted from `conflictedPrs`
  */
-export function mergeConflictOrders(conflicted: any[]): {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
+export function mergeConflictOrders(conflicted: any[]): StallOrder[] {
   return conflicted.map((pr) => greenConflictOrderOf(pr));
 }
 
@@ -58,7 +58,7 @@ function greenConflictOrderOf(pr: any) {
  * @param says.standing what the pull request IS besides conflicting
  * @param says.ownership whose the rebase is
  */
-function conflictOrder(pr: any, { session, standing, ownership }: { session: string; standing: string; ownership: string; }) {
+function conflictOrder(pr: any, { session, standing, ownership }: ConflictWords) {
   const head8 = String(pr.headRefOid ?? "").slice(0, 8) || "no-head";
   const ref = `pr-${subjectRef(pr.repoKey, pr.number)}`;
   return {
@@ -71,7 +71,7 @@ function conflictOrder(pr: any, { session, standing, ownership }: { session: str
   };
 }
 
-function conflictPrompt({ pr, head8, standing, ownership }: { pr: any; head8: string; standing: string; ownership: string; }): string {
+function conflictPrompt({ pr, head8, standing, ownership }: ConflictPromptInput): string {
   return `${subjectMention(pr)} at \`${head8}\` ${standing}, and it `
     + "CONFLICTS with `main`: GitHub reports it cannot merge as it stands, whatever its review "
     + "decision or arming.\n"
@@ -99,11 +99,11 @@ const REASON_SENTENCE = Object.freeze({
  * @param options.reasons the stall reasons to send, or null for all of them
  * @param options.nowMs the clock a check's age is measured against
  */
-export function stalledPrOrders(prs: any[], { required = null, reasons = null, nowMs = Date.now() }: { required?: string[] | null; reasons?: readonly string[] | null; nowMs?: number; } = {}) {
-  return (prs ?? [])
+export function stalledPrOrders(prs: any[], { required = null, reasons = null, nowMs = Date.now() }: StalledPrOptions = {}) {
+  return (Array.isArray(prs) ? prs : [])
     .filter((pr) => pr && Number.isFinite(Number(pr.number)))
     .filter((pr) => reasons === null || reasons.includes(stallReasonOf(pr, required, nowMs)))
-    .sort((a, b) => Number(a.number) - Number(b.number))
+    .toSorted((a, b) => Number(a.number) - Number(b.number))
     .map((pr) => stallOrderOf(pr, required, nowMs))
     .filter((order) => order !== null);
 }
@@ -123,7 +123,7 @@ export function stalledPrOrders(prs: any[], { required = null, reasons = null, n
  * @param required the required check names, or null when unread
  * @param nowMs the clock a hung check's age is measured against
  */
-export function stallOrderOf(pr: any, required: string[] | null = null, nowMs: number = Date.now()): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; } | null {
+export function stallOrderOf(pr: any, required: string[] | null = null, nowMs: number = Date.now()): StallOrder | null {
   const reason = stallReasonOf(pr, required, nowMs);
   const cause = (CAUSE_OF_STALL as Record<string, string>)[reason];
   if (!cause) return null;
@@ -137,9 +137,9 @@ function conflictedStallOrder(pr: any, required: string[] | null, owner: PrOwner
   return conflictOrder(pr, { session: owner.session, standing: standingOf(pr, required), ownership: ownershipOf(pr, owner.source, "rebase") });
 }
 
-function stallSentenceOrder(pr: any, { reason, cause, owner, hung }: { reason: string; cause: string; owner: PrOwner; hung: { name: string; startedAt: string; runningMinutes: number; detailsUrl: string | null; } | null; }) {
+function stallSentenceOrder(pr: any, { reason, cause, owner, hung }: StallSentenceInput) {
   const ref = `pr-${subjectRef(pr.repoKey, pr.number)}`;
-  const sentence = hung ? hungSentence(hung) : reason === STALL_REASON.EJECTED ? ejectedSentence(pr.ejection) : (REASON_SENTENCE as Record<string, string>)[reason];
+  const sentence = hung ? hungSentence(hung) : (reason === STALL_REASON.EJECTED ? ejectedSentence(pr.ejection) : (REASON_SENTENCE as Record<string, string>)[reason]);
   return {
     session: owner.session,
     cause,
@@ -158,12 +158,15 @@ function stallSentenceOrder(pr: any, { reason, cause, owner, hung }: { reason: s
  */
 function standingOf(pr: any, required: string[] | null) {
   const settled = settledChecksOf(pr, required);
-  const checks = settled === true ? "green on every required check"
-    : settled === false ? "red on a required check"
-      : newestPerName(pr?.statusCheckRollup ?? []).length === 0
-        ? "carrying NO CHECKS (a branch that conflicts with `main` gets no `pull_request` run, so none will start until it is rebased)"
-        : "still running its checks";
+  const checks = checksWordsOf(pr, settled);
   return `is ${pr?.isDraft === true ? "a DRAFT, " : ""}${checks} and NOT held`;
+}
+
+function checksWordsOf(pr: any, settled: boolean | null): string {
+  if (settled === true) return "green on every required check";
+  if (settled === false) return "red on a required check";
+  if (newestPerName(pr?.statusCheckRollup ?? []).length === 0) return "carrying NO CHECKS (a branch that conflicts with `main` gets no `pull_request` run, so none will start until it is rebased)";
+  return "still running its checks";
 }
 
 /**
@@ -172,7 +175,7 @@ function standingOf(pr: any, required: string[] | null) {
  * do exactly that. A run or a subtest list the read could not get is SAID to be unread, never left out and never guessed.
  * @param ejection what the queue recorded for the pull request, or undefined when nothing was read
  */
-function ejectedSentence(ejection: { removedAt?: string | null; runId?: number | null; failingTests?: string[] | null; } | undefined) {
+function ejectedSentence(ejection: EjectionRecord | undefined) {
   const run = ejection?.runId ? `run ${ejection.runId}` : "its `merge_group` run (the run id could NOT be read)";
   const tests = ejection?.failingTests?.length
     ? ` Failing subtests: ${ejection.failingTests.join("; ")}.` : " The failing subtests could NOT be read from the log.";
@@ -191,7 +194,7 @@ function ejectedSentence(ejection: { removedAt?: string | null; runId?: number |
  * @param check.runningMinutes how many minutes the run has been going
  * @param check.detailsUrl the run's link, or null when the rollup had none
  */
-function hungSentence({ name, startedAt, runningMinutes, detailsUrl }: { name: string; startedAt: string; runningMinutes: number; detailsUrl: string | null; }) {
+function hungSentence({ name, startedAt, runningMinutes, detailsUrl }: HungCheck) {
   const run = detailsUrl ? `the run is ${detailsUrl}` : "the run link was NOT in the check rollup, so find it under the pull request's Checks tab";
   return `its required check \`${name}\` has been running for ${runningMinutes} minutes (started ${startedAt}) and has not finished, `
     + `so the pull request is neither green nor red and nothing will say so; ${run}. Open it, find the step that does not return, and `

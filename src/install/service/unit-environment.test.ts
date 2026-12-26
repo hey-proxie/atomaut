@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COMMANDS } from "../../commands.ts";
-import { unitFor, type ServiceDeps, type ServiceName } from "../service.ts";
+import { unitFor, type ServiceDependencies, type ServiceName } from "../service.ts";
 import { unitEnvironment } from "./unit-environment.ts";
 
-const NASTY_PATH = "/opt/a&b:/opt/<c>:/opt/\"d\":/opt/100%:/opt/$HOME:/opt/back\\slash:/opt/with space:/usr/bin";
+const NASTY_PATH = String.raw`/opt/a&b:/opt/<c>:/opt/"d":/opt/100%:/opt/$HOME:/opt/back\slash:/opt/with space:/usr/bin`;
 const NASTY_GH = "/home/a b/&gh<\"%$\\";
 
-const depsFor = (platform: "darwin" | "linux", files = new Map<string, string>()): ServiceDeps => ({
+const dependenciesFor = (platform: "darwin" | "linux", files = new Map<string, string>()): ServiceDependencies => ({
   platform, env: { PATH: NASTY_PATH, GH_CONFIG_DIR: NASTY_GH }, home: "/home/alice", uid: 501, node: "/opt/node/bin/node", toolRoot: "/tool/current", commands: COMMANDS, user: "alice",
   exists: (path) => files.has(path) || path === "/opt/bin/herdr", read: (path) => files.get(path) ?? null, write: (path, text) => { files.set(path, text); },
   run: () => ({ status: 0, stdout: "", stderr: "" }), pause: () => undefined,
@@ -20,19 +20,19 @@ const depsFor = (platform: "darwin" | "linux", files = new Map<string, string>()
  */
 function written(platform: "darwin" | "linux", name: ServiceName) {
   const files = new Map<string, string>();
-  const deps = depsFor(platform, files);
-  const unit = unitFor(name, deps);
+  const dependencies = dependenciesFor(platform, files);
+  const unit = unitFor(name, dependencies);
   files.set(unit.path, unit.text);
   if (unit.companion !== null) files.set(unit.companion.path, unit.companion.text);
-  return { unit, read: deps.read };
+  return { unit, read: dependencies.read };
 }
 
 for (const [platform, name] of [["darwin", "instance"], ["darwin", "auto-update"], ["linux", "instance"], ["linux", "ui"], ["linux", "auto-update"], ["linux", "watchdog"]] as const) {
-  test(`HEY-179: unitEnvironment reads back the PATH and GH_CONFIG_DIR unitFor wrote for ${name} on ${platform}, with & < " % $ \\ and a space`, () => {
+  test(String.raw`HEY-179: unitEnvironment reads back the PATH and GH_CONFIG_DIR unitFor wrote for ${name} on ${platform}, with & < " % $ \ and a space`, () => {
     const { unit, read } = written(platform, name);
-    const env = unitEnvironment(unit, read);
-    assert.equal(env?.PATH, NASTY_PATH);
-    assert.equal(env?.GH_CONFIG_DIR, NASTY_GH);
+    const environment = unitEnvironment(unit, read);
+    assert.equal(environment?.PATH, NASTY_PATH);
+    assert.equal(environment?.GH_CONFIG_DIR, NASTY_GH);
   });
 }
 

@@ -1,7 +1,7 @@
 /**
  * The fixtures the org-retro tests share: the clock of the window, the one hand-fix the ledger reads, and whether the checkout carries the text the ceo.md subtests read.
  */
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { readLedger as readHandFixLedger } from "../failures/hand-fix-ledger.ts";
 
 export const HOUR_MS = 3_600_000;
@@ -12,5 +12,5 @@ const HUMAN_CHANGE = { key: "pr:2883", number: 2883, title: "a hand fix", at: "2
 export const HAND_FIXES_ONE = readHandFixLedger({ read: () => [HUMAN_CHANGE], now: new Date(NOW) });
 
 /** These subtests read a11ign's own ci.yml and ceo.md. The fixture's ci.yml has no `deliberateRefusals` job and its ceo.md has no "The daily retrospective" section, so the section and the bounds are absent there. */
-export const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+export const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture's ci.yml has no deliberateRefusals job and its ceo.md has no \"The daily retrospective\" section: these subtests read a11ign's own text, which only the a11ign checkout carries";

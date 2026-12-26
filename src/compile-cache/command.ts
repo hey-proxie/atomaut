@@ -8,16 +8,17 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { type Env } from "../install/paths.ts";
 import { cacheRootOf } from "./cache-root.ts";
-import { readMountInfo, recordsReads, resolved } from "./mounts.ts";
-import { nodesInUse, type NodesInUse } from "./nodes-in-use.ts";
-import { Pace, type PaceSeams } from "./pace.ts";
-import { type EntryStream, type SetAsideFolder, type SweepOptions } from "./pass.ts";
+import { readMountInfo, resolved, doesRecordReads } from "./mounts.ts";
+import { nodesInUse } from "./nodes-in-use.ts";
+import { Pace } from "./pace.ts";
 import { reportLines } from "./report.ts";
-import { allowClearing, holdClearing, isClearingAllowed, readStatus, statusPath, writeStatus, type CompileCacheStatus, type TimerPass } from "./status.ts";
+import { allowClearing, holdClearing, isClearingAllowed, readStatus, statusPath, writeStatus } from "./status.ts";
 import { sweep } from "./sweep.ts";
-import { type Tally } from "./tally.ts";
+import type { Tally } from "./tally.ts";
+import type { SetAsideFolder, SweepOptions } from "./pass.types.ts";
+import type { CompileCacheStatus, TimerPass } from "./status.types.ts";
+import type { CommandDependencies, Run } from "./command.types.ts";
 
 /** How long a run of the timer may take, waiting included. The next one starts from the front, which has shrunk. */
 export const TIMER_RUN_MS = 40 * 60 * 1000;
@@ -26,39 +27,35 @@ export const TIMER_REST_MS = 24 * 60 * 60 * 1000;
 
 const RESTING_LINE = "the last pass was less than 24 hours ago: nothing to do yet";
 
-export type CommandDeps = PaceSeams & Readonly<{
-  env?: Env;
-  home?: string;
-  uid?: number;
-  nodes?: () => NodesInUse;
-  mountInfo?: () => string | null;
-  openDir?: (path: string) => EntryStream;
-  indexBytes?: (path: string) => number;
-}>;
-
-type Run = Readonly<{ deps: CommandDeps; env: Env; home: string; mode: SweepOptions["mode"]; startedAt: number; firstRunAt: string; allowedAtStart: boolean }>;
-
-/** What the flags in `argv` ask for, over `deps`; the lines to print. */
-export function runCommand(argv: readonly string[], deps: CommandDeps = {}): string[] {
-  const { env = process.env, home = homedir() } = deps;
+/**
+ * What the flags in `argv` ask for, over `deps`; the lines to print.
+ * @param argv the command-line arguments
+ * @param dependencies the seams the run is made over
+ */
+export function runCommand(argv: readonly string[], dependencies: CommandDependencies = {}): string[] {
+  const { env: environment = process.env, home = homedir() } = dependencies;
   if (argv.includes("--hold-clearing")) {
-    holdClearing(env, home);
+    holdClearing(environment, home);
     return ["the pile waits again: no run removes it on this host"];
   }
   if (argv.includes("--allow-clearing")) {
-    allowClearing(env, home);
+    allowClearing(environment, home);
     return ["the timer may now clear the pile on this host; `--hold-clearing` takes that back"];
   }
-  return prune(argv.includes("--timer") ? "pass" : "listing", deps);
+  return prune(argv.includes("--timer") ? "pass" : "listing", dependencies);
 }
 
-/** One run over `deps`: a pass of the limit, or a listing, as `mode` says. The first run's time is kept before anything is removed: a run that is killed must not date the pile again from a later start. */
-function prune(mode: SweepOptions["mode"], deps: CommandDeps): string[] {
-  const { env = process.env, home = homedir(), now = Date.now } = deps;
-  const previous = readStatus(statusPath(env, home));
+/**
+ * One run over `deps`: a pass of the limit, or a listing, as `mode` says. The first run's time is kept before anything is removed: a run that is killed must not date the pile again from a later start.
+ * @param mode a pass of the limit, or a listing
+ * @param dependencies the seams the run is made over
+ */
+function prune(mode: SweepOptions["mode"], dependencies: CommandDependencies): string[] {
+  const { env: environment = process.env, home = homedir(), now = Date.now } = dependencies;
+  const previous = readStatus(statusPath(environment, home));
   const startedAt = now();
   if (mode === "pass" && isResting(previous, startedAt)) return [RESTING_LINE];
-  const run = newRun({ deps, env, home, mode, startedAt }, previous);
+  const run = newRun({ deps: dependencies, env: environment, home, mode, startedAt }, previous);
   const options = optionsOf(run);
   const tally = sweep(options);
   keep(run, tally);
@@ -82,7 +79,7 @@ export function isResting(status: CompileCacheStatus | null, now: number): boole
 function optionsOf(run: Run): SweepOptions {
   const { deps, env, home, mode } = run;
   const root = cacheRootOf(env, home);
-  const pace = new Pace(deps, mode === "pass" ? TIMER_RUN_MS : Number.POSITIVE_INFINITY);
+  const pace = new Pace(deps, mode === "pass" ? TIMER_RUN_MS : Infinity);
   const asked = { root, mode, pace, openDir: deps.openDir, indexBytes: deps.indexBytes, now: run.startedAt, pileBefore: Date.parse(run.firstRunAt) };
   const recordSetAside = (aside: SetAsideFolder) => keepSetAside(run, aside);
   return { ...asked, ...hostOf(run, root), mayClearPile: () => isClearingAllowed(env, home), recordSetAside };
@@ -99,7 +96,7 @@ function keepSetAside(run: Run, aside: SetAsideFolder): void {
 function hostOf(run: Run, root: string): Pick<SweepOptions, "uid" | "nodes" | "readsRecorded"> {
   const { deps, env, home } = run;
   const nodes = deps.nodes ?? (() => nodesInUse({ home, pathEnv: env.PATH ?? "" }));
-  const readsRecorded = recordsReads((deps.mountInfo ?? readMountInfo)(), resolved(root));
+  const readsRecorded = doesRecordReads((deps.mountInfo ?? readMountInfo)(), resolved(root));
   return { uid: deps.uid ?? process.getuid!(), nodes: nodes(), readsRecorded };
 }
 

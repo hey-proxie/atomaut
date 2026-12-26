@@ -7,6 +7,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
+import type { CommentedRow, DayFixture, PostedComment } from "./board-prose-skips-closed-rows.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -26,7 +27,7 @@ const comment = (body: string) => ({ body, createdAt: new Date(AT).toISOString()
  * @param input.state the row's state, `OPEN` or `CLOSED`, or omitted when the row has none
  * @returns the questions `proseAudit` raised for one comment on #4568
  */
-const raised = ({ body, state }: { body: string; state?: string }) => {
+const raised = ({ body, state }: CommentedRow) => {
   const row = { number: 4568, labels: [], comments: [comment(body)], ...(state === undefined ? {} : { state }) };
   return proseAudit({ now: NOW, openRows: [row], closedRows: null, mergedPrs: null, liveSessions: null, waitFacts: null, proseEvidence: { rows: [], labelEvents: [] } }).findings.map((f) => f.question);
 };
@@ -52,7 +53,7 @@ test("a row with no `state` field is judged as before, so a caller that does not
  * @param given.comments the comments to post, each with the number of its row and its body
  * @param given.issues the issues the day's read lists, each with its number and state
  */
-const day = ({ comments, issues }: { comments: { number: number; body: string }[]; issues: { number: number; state: "open" | "closed" }[] }) => {
+const day = ({ comments, issues }: DayFixture) => {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
   const listedNumbers = issues.map((issue) => issue.number);
@@ -66,7 +67,7 @@ const day = ({ comments, issues }: { comments: { number: number; body: string }[
   return { world: host.rowsWorld, calls: watched.calls, count: (op: string) => watched.calls.filter((call) => call.op === op).length };
 };
 
-function postComment(host: ReturnType<typeof createFakeCodeHost>, listedNumbers: number[], { number, body }: { number: number; body: string }) {
+function postComment(host: ReturnType<typeof createFakeCodeHost>, listedNumbers: number[], { number, body }: PostedComment) {
   const held = host.rowsWorld.rows.get(number) ?? fakeRow(host.rowsWorld, number, { createdAt: new Date(AT - 60 * MINUTE).toISOString(), updatedAt: listedNumbers.includes(number) ? undefined : new Date(NOW - 3 * 24 * 60 * MINUTE).toISOString() });
   host.rowsWorld.rows.set(number, held);
   held.comments.push({ id: number * 10 + held.comments.length, body, createdAt: new Date(AT).toISOString(), author: AUTHOR });

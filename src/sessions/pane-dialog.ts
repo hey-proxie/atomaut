@@ -8,14 +8,17 @@ import { dirname } from "node:path";
 import { TOOL_DRIFT_KIND } from "../agents/agent-tool-update.ts";
 import { DEFAULT_ANSWERER, isLimitMenu, isWorkerSession } from "../agents/worker-state.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { type Dialog, readDialog } from "./pane-dialog-read.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { readDialog } from "./pane-dialog-read.ts";
+import type { Dialog } from "./pane-dialog-read.types.ts";
+import type { Memory, Raising, RaisingNote, TextReader, RosterLabelSeams, OrderSentSeams, DialogOrderParts, RaisePaneDialogsOptions } from "./pane-dialog.types.ts";
 
-export { type Dialog, readDialog };
+export { readDialog } from "./pane-dialog-read.ts";
+export type { Dialog } from "./pane-dialog-read.types.ts";
 
 /** Which dialog each session was last raised for, by label. Beside the blocked-told memory in the state directory. */
 export const PANE_DIALOG_RAISED_FILE = "pane-dialog-raised.json";
 
-export type Memory = Record<string, string>;
 
 /**
  * The memory, or `{}` for a file that is absent or unreadable: an unread memory is "raised nothing", and a repeat order is a nuisance where a lost one is the stall this ends.
@@ -23,7 +26,7 @@ export type Memory = Record<string, string>;
  * @param path the memory file
  * @param read reads the file's text, from disk by default
  */
-export function readRaised(path: string, read: (path: string) => string = (file) => readFileSync(file, "utf8")): Memory {
+export function readRaised(path: string, read: TextReader = (file) => readFileSync(file, "utf8")): Memory {
   try {
     return memoryOf(JSON.parse(read(path)));
   } catch {
@@ -44,22 +47,13 @@ function memoryOf(parsedFile: unknown): Memory {
  * @param after the memory this tick computed
  */
 export function writeRaised(path: string, before: Memory, after: Memory): void {
-  if (JSON.stringify(Object.entries(before).sort()) === JSON.stringify(Object.entries(after).sort())) return;
+  const sortedEntries = (memory: Memory) => Object.entries(memory).toSorted((a, b) => compareCodeUnits(String(a), String(b)));
+  if (JSON.stringify(sortedEntries(before)) === JSON.stringify(sortedEntries(after))) return;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.tmp`, `${JSON.stringify(after)}\n`);
   renameSync(`${path}.tmp`, path);
 }
 
-export type Raising = {
-  /** the memory to keep */
-  raised: Memory;
-  /** sessions an order was accepted for this tick */
-  sent: { label: string; owner: string; dialog: Dialog }[];
-  /** sessions whose dialog the order could not be accepted for: not remembered, so the next tick tries again */
-  refused: string[];
-  /** sessions whose pane could not be read: their memory is kept as it was */
-  unread: string[];
-};
 
 /**
  * Decides one order per dialog from the panes and the memory. A pane that could not be read keeps what was known, since no reading is not a reading of absence.
@@ -73,10 +67,7 @@ export type Raising = {
  * @param options.order sends the owner's order and returns whether it was accepted
  * @param options.report says a line when an order could not be sent
  */
-export function raisePaneDialogs({ roster, read, memory, order, report = () => {} }: {
-  roster: readonly { label: string }[]; read: (label: string) => string | null; memory: Memory;
-  order: (owner: string, text: string) => boolean; report?: (line: string) => void;
-}): Raising {
+export function raisePaneDialogs({ roster, read, memory, order, report = () => {} }: RaisePaneDialogsOptions): Raising {
   const raising: Raising = { raised: {}, sent: [], refused: [], unread: [] };
   for (const { label } of roster) {
     recordNote(raising, label, noteRosterLabel({ label, read, memory, order, report }));
@@ -84,7 +75,6 @@ export function raisePaneDialogs({ roster, read, memory, order, report = () => {
   return raising;
 }
 
-type RaisingNote = { unread?: boolean; raised?: string; sent?: { label: string; owner: string; dialog: Dialog; }; refused?: boolean; };
 
 function recordNote(raising: Raising, label: string, note: RaisingNote): void {
   const { raised } = raising;
@@ -94,23 +84,23 @@ function recordNote(raising: Raising, label: string, note: RaisingNote): void {
   if (note.refused === true) raising.refused.push(label);
 }
 
-function noteRosterLabel({ label, read, memory, order, report }: { label: string; read: (label: string) => string | null; memory: Memory; order: (owner: string, text: string) => boolean; report: (line: string) => void; }): RaisingNote {
+function noteRosterLabel({ label, read, memory, order, report }: RosterLabelSeams): RaisingNote {
   const pane = read(label);
-  if (pane === null) return label in memory ? { unread: true, raised: memory[label] } : { unread: true };
+  if (pane === null) return memory[label] === undefined ? { unread: true } : { unread: true, raised: memory[label] };
   const dialog = isLimitMenu(pane) ? null : readDialog(pane);
   if (dialog === null) return {};
   const signature = dialogSignature(dialog);
   if (memory[label] === signature) return { raised: signature };
   const owner = dialogOwner(label);
-  if (orderSent({ label, owner, dialog, order, report })) return { raised: signature, sent: { label, owner, dialog } };
-  return label in memory ? { refused: true, raised: memory[label] } : { refused: true };
+  if (isOrderSent({ label, owner, dialog, order, report })) return { raised: signature, sent: { label, owner, dialog } };
+  return memory[label] === undefined ? { refused: true } : { refused: true, raised: memory[label] };
 }
 
-function orderSent({ label, owner, dialog, order, report }: { label: string; owner: string; dialog: Dialog; order: (owner: string, text: string) => boolean; report: (line: string) => void; }): boolean {
+function isOrderSent({ label, owner, dialog, order, report }: OrderSentSeams): boolean {
   try {
     return order(owner, dialogOrder({ label, owner, dialog }));
-  } catch (err) {
-    report(`PANE DIALOG ${label}: the order to ${owner} could not be sent (${String((err as Error)?.message ?? err).split("\n")[0].slice(0, 160)}); it is tried again next tick.`);
+  } catch (error) {
+    report(`PANE DIALOG ${label}: the order to ${owner} could not be sent (${String((error as Error)?.message ?? error).split("\n", 1)[0].slice(0, 160)}); it is tried again next tick.`);
     return false;
   }
 }
@@ -124,7 +114,7 @@ function orderSent({ label, owner, dialog, order, report }: { label: string; own
  * @param order.dialog the question and the choices read from the pane
  * @returns the order's text
  */
-export function dialogOrder({ label, owner, dialog }: { label: string; owner: string; dialog: Dialog }): string {
+export function dialogOrder({ label, owner, dialog }: DialogOrderParts): string {
   const read = `\`herdr --session org agent read ${herdrAgentName(label)} --source recent\``;
   return `Class: ${TOOL_DRIFT_KIND}\n\n`
     + `INCIDENT: ${label} is showing a menu or dialog that is waiting for a choice, and nobody is answering it (${homeProjectDeclaration().tracker[0].repo}#4437: an agent session never meets a dialog).\n`
@@ -145,7 +135,7 @@ export function dialogOrder({ label, owner, dialog }: { label: string; owner: st
  * @returns the seat the order goes to
  */
 export function dialogOwner(label: string): string {
-  return isWorkerSession(label) || /^reviewer-/.test(label) ? DEFAULT_ANSWERER : label;
+  return isWorkerSession(label) || label.startsWith('reviewer-') ? DEFAULT_ANSWERER : label;
 }
 
 /**

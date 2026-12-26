@@ -48,8 +48,8 @@ const EXEMPT: Readonly<Record<string, string>> = {
 /** A program started by its literal name. One held in a variable is not seen: `ROUTED` names those that are known. */
 const STARTS = /\b(?:execFile|execFileSync|execFileAsync|exec|spawn|spawnSync|guardedRunner)\(\s*["'`](?:\/usr\/bin\/|\/bin\/)?(?:systemctl|launchctl)["'`]/;
 
-const sources = (dir: string): string[] => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
-  const path = join(dir, entry.name);
+const sources = (directory: string): string[] => readdirSync(join(ROOT, directory), { withFileTypes: true }).flatMap((entry) => {
+  const path = join(directory, entry.name);
   if (entry.isDirectory()) return entry.name === "node_modules" ? [] : sources(path);
   return entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts") ? [path] : [];
 });
@@ -58,7 +58,7 @@ const textOf = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
 test("no source starts launchctl or systemctl by name outside the routed modules and the listed ones", () => {
   const starting = [...sources("src"), ...sources("plugins")].filter((path) => STARTS.test(textOf(path)));
-  assert.deepEqual(starting.filter((path) => !ROUTED.includes(path) && !(path in EXEMPT)), []);
+  assert.deepEqual(starting.filter((path) => !ROUTED.includes(path) && !Object.hasOwn(EXEMPT, path)), []);
   assert.deepEqual(Object.keys(EXEMPT).filter((path) => !starting.includes(path)), [], "a listed module that starts no manager is a stale entry");
 });
 
@@ -74,14 +74,14 @@ test("the exported callers refuse in a test run", async () => {
   assert.throws(() => disableTimerNow(NO_SUCH_UNIT), /HEY-373/);
   await assert.rejects(liveUnitSeams().stop(NO_SUCH_UNIT), /HEY-373/);
   const said: string[] = [];
-  restartLongRunning([NO_SUCH_UNIT], { out: { log: (line: string) => said.push(line), error: (line: string) => said.push(line) } });
+  restartLongRunning([NO_SUCH_UNIT], { out: { log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(line); } } });
   assert.match(said.join("\n"), /HEY-373/);
 });
 
 test("the crash recovery and the kernel reboot refuse before anything is started", () => {
   const started: string[] = [];
-  const spawn = (file: string, args: string[]) => {
-    started.push([file, ...args].join(" "));
+  const spawn = (file: string, commandArguments: string[]) => {
+    started.push([file, ...commandArguments].join(" "));
     return "";
   };
   assert.throws(() => resetFailedUnits(spawn), /HEY-373/);
@@ -91,27 +91,28 @@ test("the crash recovery and the kernel reboot refuse before anything is started
 
 test("the monitoring install and its update refresh refuse before anything is started", () => {
   const started: string[] = [];
-  const spawn = (file: string, args: string[]) => void started.push([file, ...args].join(" "));
+  const spawn = (file: string, commandArguments: string[]) => { started.push([file, ...commandArguments].join(" ")); };
   const change = ["--user", "restart", "monitoring-vector.service"];
   assert.throws(() => runShown("systemctl", change, spawn), /HEY-373/);
   assert.throws(() => runQuietly("systemctl", change, spawn), /HEY-373/);
   assert.deepEqual(started, []);
 });
 
+const failing = (): never => {
+  throw Object.assign(new Error("Command failed"), { stdout: "bad file", stderr: "line 3" });
+};
+
 test("the monitoring runners start any other program as before, and the refresh's failure keeps what it printed", () => {
   const started: unknown[] = [];
-  const spawn = (file: string, args: string[], options: object) => void started.push([file, args, options]);
+  const spawn = (file: string, commandArguments: string[], options: object) => { started.push([file, commandArguments, options]); };
   runShown("docker", ["compose"], spawn);
   runQuietly("vector", ["validate"], spawn);
   assert.deepEqual(started, [["docker", ["compose"], { stdio: "inherit" }], ["vector", ["validate"], { encoding: "utf8", stdio: "pipe" }]]);
-  const failing = () => {
-    throw Object.assign(new Error("Command failed"), { stdout: "bad file", stderr: "line 3" });
-  };
   assert.throws(() => runQuietly("vector", ["validate"], failing), { message: "Command failed\nbad file\nline 3" });
 });
 
 test("the service commands' own runner refuses in this process's environment", () => {
-  const args = ["--user", "stop", NO_SUCH_UNIT];
-  assert.match(defaultRun("systemctl", args).stderr, /HEY-373/);
-  assert.match(runWithin("systemctl", args, 1_000).stderr, /HEY-373/);
+  const commandArguments = ["--user", "stop", NO_SUCH_UNIT];
+  assert.match(defaultRun("systemctl", commandArguments).stderr, /HEY-373/);
+  assert.match(runWithin("systemctl", commandArguments, 1_000).stderr, /HEY-373/);
 });

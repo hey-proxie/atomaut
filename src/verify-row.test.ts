@@ -6,12 +6,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fileVerifyRow, liveReadingItems, notBeforeFor, verifyMarker, type BuildRow, type VerifyEffects } from "./verify-row.ts";
+import { fileVerifyRow, liveReadingItems, notBeforeFor, verifyMarker } from "./verify-row.ts";
+import type { BuildRow, VerifyEffects } from "./verify-row.types.ts";
 import { fileVerifyRowsFor, verifyOutcomeLine } from "./close-rows-for-merged-pr.ts";
 
 const MERGED = "2026-10-09T21:00:00Z";
 const CTX = { pr: "#900", mergedAt: MERGED };
-const bodyWith = (doneWhen: string, extra = "") => `## Region\n\nsrc/foo.ts\n\n## Done-when\n\n${doneWhen}\n\n${extra}`;
+const bodyWith = (doneWhen: string) => `## Region\n\nsrc/foo.ts\n\n## Done-when\n\n${doneWhen}\n\n`;
 const build = (over: Partial<BuildRow> = {}): BuildRow => ({ number: 4000, title: "Count the worktrees", labels: ["in-progress", "lane:any", "out-of-release", "priority"],
   milestone: "Out of release", parent: 3900, body: bodyWith("1. The tests pass.\n2. The worktree count is read on 2026-10-11 and posted."), ...over });
 const LIVE = build();
@@ -31,7 +32,8 @@ function recorder(over: Partial<VerifyEffects> = {}) {
 
 test("1. a build row with NO live reading files nothing (the control for the cases below)", () => {
   const { calls, effects } = recorder();
-  assert.deepEqual(fileVerifyRow(build({ body: bodyWith("1. The tests pass.\n2. The README names the flag.") }), CTX, effects), { kind: "none" });
+  const outcome = fileVerifyRow(build({ body: bodyWith("1. The tests pass.\n2. The README names the flag.") }), CTX, effects);
+  assert.deepEqual(outcome, { kind: "none" });
   assert.deepEqual(calls, []);
   assert.ok(liveReadingItems(LIVE.body, new Date(MERGED)).length > 0, "the population the control is the negative of is not empty");
 });
@@ -82,7 +84,7 @@ test("5. a failed create is `failed`; a failed link is reported BESIDE the filed
 test("6. a build with no epic adds no sub-issue; a `Not-before:` on the BUILD does not hide its reading", () => {
   const orphan = recorder();
   fileVerifyRow(build({ parent: null }), CTX, orphan.effects);
-  assert.ok(!orphan.calls.some((call) => call.startsWith("sub ")));
+  assert.ok(orphan.calls.every((call) => !call.startsWith("sub ")));
   const gated = recorder();
   const outcome = fileVerifyRow(build({ body: `${LIVE.body}Not-before: 2026-10-01T00:00:00Z\n` }), CTX, gated.effects);
   assert.equal(outcome.kind, "filed", "the build's own Not-before gates its START, not the reading");
@@ -94,22 +96,28 @@ test("7. only a `future-time` or `live-check` item is a reading: a seat's act an
   }
 });
 
+/**
+ * The `Not-before:` stamp a bare phrase is placed at, from the merge.
+ * @param evidence the phrase the item is placed by
+ */
+const notBeforeAt = (evidence: string) => notBeforeFor({ text: evidence, kind: "future-time", evidence, rows: [] }, MERGED);
+
 test("8. Not-before is PLACED from the item's words, from the merge; an unplaceable phrase falls back to a day after the merge", () => {
-  const at = (evidence: string) => notBeforeFor({ text: evidence, kind: "future-time", evidence, rows: [] }, MERGED);
-  assert.deepEqual(at("on day 3"), { stamp: "2026-10-12T21:00:00Z", placed: true });
-  assert.deepEqual(at("in three days"), { stamp: "2026-10-12T21:00:00Z", placed: true });
-  assert.deepEqual(at("two weeks after"), { stamp: "2026-10-23T21:00:00Z", placed: true });
-  assert.deepEqual(at("tomorrow"), { stamp: "2026-10-10T21:00:00Z", placed: true });
-  assert.deepEqual(at("next monday"), { stamp: "2026-10-12T00:00:00Z", placed: true });
-  assert.deepEqual(at("2026-10-11T19:00Z"), { stamp: "2026-10-11T19:00:00Z", placed: true });
-  assert.deepEqual(at("sometime"), { stamp: "2026-10-10T21:00:00Z", placed: false });
+  assert.deepEqual(notBeforeAt("on day 3"), { stamp: "2026-10-12T21:00:00Z", placed: true });
+  assert.deepEqual(notBeforeAt("in three days"), { stamp: "2026-10-12T21:00:00Z", placed: true });
+  assert.deepEqual(notBeforeAt("two weeks after"), { stamp: "2026-10-23T21:00:00Z", placed: true });
+  assert.deepEqual(notBeforeAt("tomorrow"), { stamp: "2026-10-10T21:00:00Z", placed: true });
+  assert.deepEqual(notBeforeAt("next monday"), { stamp: "2026-10-12T00:00:00Z", placed: true });
+  assert.deepEqual(notBeforeAt("2026-10-11T19:00Z"), { stamp: "2026-10-11T19:00:00Z", placed: true });
+  assert.deepEqual(notBeforeAt("sometime"), { stamp: "2026-10-10T21:00:00Z", placed: false });
 });
 
 test("9. fileVerifyRowsFor: files per closed row, names a row it could not file, says NOT CHECKED for one it could not read, and prints nothing for a row with no reading", () => {
   const said: string[] = [];
   const { calls, effects } = recorder();
-  const rows = new Map<number, BuildRow | null>([[4000, LIVE], [4001, build({ number: 4001, body: bodyWith("1. Tests pass.") })], [4002, null]]);
-  const lost = fileVerifyRowsFor([4000, 4001, 4002], { prNumber: "900", mergedAt: MERGED }, { read: (n) => rows.get(n) ?? null, effects, say: (line) => said.push(line) });
+  const unlive = build({ number: 4001, body: bodyWith("1. Tests pass.") });
+  const rows = new Map<number, BuildRow | null>([[4000, LIVE], [4001, unlive], [4002, null]]);
+  const lost = fileVerifyRowsFor([4000, 4001, 4002], { prNumber: "900", mergedAt: MERGED }, { read: (n) => rows.get(n) ?? null, effects, say: (line) => { said.push(line); } });
   assert.deepEqual(lost, [], "an unreadable row is said, not failed: most rows name no reading");
   assert.equal(calls.filter((call) => call.startsWith("create")).length, 1);
   assert.equal(said.length, 2);
@@ -159,8 +167,10 @@ test("13. a build whose only reading-shaped item is a seat's act says it filed n
   const outcome = fileVerifyRow(seat, CTX, effects);
   assert.equal(outcome.kind, "none");
   assert.deepEqual(calls, []);
-  assert.match(verifyOutcomeLine(4000, outcome) ?? "", /^VERIFY-ROW: #4000 NONE FILED -- Not taken: "ceo approves the wording\." \(a seat's act: `ceo approves`\) -- no engineer can finish it/);
-  assert.equal(verifyOutcomeLine(4000, fileVerifyRow(build({ body: bodyWith("1. The tests pass.") }), CTX, effects)), null);
+  const line = verifyOutcomeLine(4000, outcome) ?? "";
+  assert.match(line, /^VERIFY-ROW: #4000 NONE FILED -- Not taken: "ceo approves the wording\." \(a seat's act: `ceo approves`\) -- no engineer can finish it/);
+  const plain = fileVerifyRow(build({ body: bodyWith("1. The tests pass.") }), CTX, effects);
+  assert.equal(verifyOutcomeLine(4000, plain), null);
 });
 
 test("14. a filed row that left a seat's act behind names it beside the filing", () => {

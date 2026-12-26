@@ -2,6 +2,7 @@
  * The bounded, waited re-reads the auto-arm sweep makes of the API before it believes an arm, a merge or a failed read, the blocking sleep those re-reads use, and the lines a re-read settles with.
  */
 import { attempt } from "../lib/attempt.ts";
+import type { ReadRound, RetryReadInput } from "./sweep-read-retries.types.ts";
 
 /**
  * The bounded, waited re-read itself, shared by `mergedMeanwhile` and `confirmArmed`: the same race, asked of a different field. It believes the first `true`. A throw is logged with its cause and counts as `false` for that attempt, never short-circuiting the loop, because not knowing why a read failed is not the same as knowing the thing it was asking about is false.
@@ -17,27 +18,19 @@ import { attempt } from "../lib/attempt.ts";
  * @param given.log writes a line for each read that failed
  * @returns whether any read said `true`
  */
-export function retryRead({ number, repo, label, reads, waitMs, waitFor, read, sleep, log }: {
-        number: string; repo: string; label: string; reads: number; waitMs: number;
-        waitFor: (realMs: number) => number;
-        read: (number: string, repo: string) => boolean; sleep: (ms: number) => void;
-        log: (line: string) => void;
-    }): boolean {
+export function hasReadSaidTrue({ number, repo, label, reads, waitMs, waitFor, read, sleep, log }: RetryReadInput): boolean {
   for (let round = 1; round <= reads; round += 1) {
-    if (readSaysTrue({ number, repo, label, round, reads, read, log })) return true;
+    if (didReadSayTrue({ number, repo, label, round, reads, read, log })) return true;
     if (round < reads) sleep(waitFor(waitMs));
   }
   return false;
 }
 
-function readSaysTrue({ number, repo, label, round, reads, read, log }: {
-        number: string; repo: string; label: string; round: number; reads: number;
-        read: (number: string, repo: string) => boolean; log: (line: string) => void;
-    }): boolean {
+function didReadSayTrue({ number, repo, label, round, reads, read, log }: ReadRound): boolean {
   const answer = attempt(() => read(number, repo));
   if (!answer.ok) {
     log(`SWEEP: #${number} ${label} read ${round}/${reads} FAILED -- `
-      + `${answer.error instanceof Error ? answer.error.message : answer.error}`);
+      + `${Error.isError(answer.error) ? answer.error.message : answer.error}`);
   }
   return answer.ok && answer.value;
 }

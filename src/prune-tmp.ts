@@ -1,27 +1,24 @@
-// @ts-check
+/* eslint-disable-line unicorn/name-replacements -- the file name is stored: the host timer's ExecStart, the CLI name in commands.ts and the removal-log caller text all say prune-tmp.ts */ // @ts-check
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: classify every /tmp entry this host leaks, and remove only the ones an authority calls dead
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { queueFor, topEntries } from "./prune-tmp/candidate-paths.ts";
-import type { Family } from "./prune-tmp/family-names.ts";
-import type { PruneDeps } from "./prune-tmp/run-options.ts";
-import { formatAppliedReport, formatDryRunReport, type PruneReport } from "./prune-tmp/report-text.ts";
+import { formatAppliedReport, formatDryRunReport } from "./prune-tmp/report-text.ts";
 import { startRun, sweepAll } from "./prune-tmp/sweep-run.ts";
-
+import { pathToFileURL } from "node:url";
+import type { Family, PruneDependencies, PruneReport } from "./prune-tmp/index.types.ts";
 export { ACTIVITY_WINDOW_MS, FIXTURE_WINDOW_MS, MAX_EXAMINED_PER_RUN, MAX_REMOVALS_PER_RUN, MAX_RUN_MS, PAUSE_BETWEEN_REMOVALS_MS, RemovalBudget } from "./prune-tmp/run-options.ts";
 export { agedFamilyOf, DOOMED_PREFIX, FIXTURE_PREFIXES, familyOf, REVIEW_PREFIXES, SCRATCHPAD_ROOT } from "./prune-tmp/family-names.ts";
-export type { Family } from "./prune-tmp/family-names.ts";
 export { newestMtimeMs } from "./prune-tmp/entry-age-and-owner.ts";
-export type { PathStatus } from "./prune-tmp/entry-age-and-owner.ts";
 export { heldEntries, processStrings, selfSessions } from "./prune-tmp/process-holds.ts";
 export { openPullRequests } from "./prune-tmp/open-pull-requests.ts";
 export { classifyEntry } from "./prune-tmp/verdicts.ts";
-export type { Authorities, Verdict } from "./prune-tmp/verdicts.ts";
-export { removeFromLeaves, removePath } from "./prune-tmp/tree-removal.ts";
+export { removePath, isRemovedFromLeaves as removeFromLeaves } from "./prune-tmp/tree-removal.ts";
 export { formatAppliedReport, formatDryRunReport } from "./prune-tmp/report-text.ts";
-export type { PruneReport } from "./prune-tmp/report-text.ts";
 export { agedPaths, doomedPaths, fixturePaths, sweepablePaths } from "./prune-tmp/candidate-paths.ts";
+export type { Family, PathStatus, Authorities, Verdict, PruneReport } from "./prune-tmp/index.types.ts";
+
 
 /**
  * A command named like a report is run to look at, on a host with live sessions, so the default is the listing.
@@ -32,12 +29,12 @@ export { agedPaths, doomedPaths, fixturePaths, sweepablePaths } from "./prune-tm
 export async function main() {
   refuseUnknownFlags(["--apply", "--tmp", "--fixtures-only", "--timer"],
     { entry: import.meta.url, command: "node packages/agent-org/src/prune-tmp.ts" });
-  const dryRun = !process.argv.includes("--apply");
-  const tmpRoot = process.argv.find((a) => a.startsWith("--tmp="))?.slice("--tmp=".length) ?? "/tmp";
-  if (!existsSync(tmpRoot)) throw new Error(`prune-tmp: ${tmpRoot} does not exist -- nothing was read or written`);
+  const isDryRun = !process.argv.includes("--apply");
+  const temporaryRoot = process.argv.find((a) => a.startsWith("--tmp="))?.slice("--tmp=".length) ?? "/tmp";
+  if (!existsSync(temporaryRoot)) throw new Error(`prune-tmp: ${temporaryRoot} does not exist -- nothing was read or written`);
   const families = cliFamilies(process.argv);
-  const report = pruneTmp(tmpRoot, { dryRun, families });
-  process.stdout.write((dryRun ? formatDryRunReport(report) : formatAppliedReport(report)) + "\n");
+  const report = pruneTemporary(temporaryRoot, { dryRun: isDryRun, families });
+  process.stdout.write((isDryRun ? formatDryRunReport(report) : formatAppliedReport(report)) + "\n");
 }
 
 /**
@@ -69,37 +66,35 @@ export function cliFamilies(argv: string[]): Family["family"][] | undefined {
  * The pull request list is read only when a review leftover is reached, since a timer that sweeps fixtures must not spend the GraphQL pool every minute.
  * An entry's own mtime is a lower bound on its newest write, so a young one is refused by a single lstat and costs nothing against the read cap, which an old entry behind young ones would never reach.
  *
- * @param tmpRoot the directory to sweep
- * @param deps the run's options, each one optional
- * @param deps.dryRun when true, nothing is removed
- * @param deps.now the time of the run, in milliseconds
- * @param deps.windowMs how long a session path stays in use after its newest write, in milliseconds
- * @param deps.fixtureWindowMs how long a test fixture stays in use after its newest write, in milliseconds
- * @param deps.env the environment, read for the sweeping session's own uuid
- * @param deps.run the runner that asks the code host for open pull requests
- * @param deps.procRoot where the process table is read from
- * @param deps.remove removes one tree and answers `false` when it stopped before the end, and anything else when it finished
- * @param deps.claim reads the claim on each worktree inside a path
- * @param deps.record writes the removal log's line
- * @param deps.pause the pause between removals
- * @param deps.maxRemovals the removals one run may make
- * @param deps.maxExamined the paths one run may read
- * @param deps.maxMs the run's wall-clock limit, in milliseconds
- * @param deps.families the families the walk covers, all of them when omitted
- * @param deps.uid the user whose entries the aged family may remove, the process's own by default
- * @param deps.owner says whose a path is and on which device, `lstat` by default
+ * @param temporaryRoot the directory to sweep
+ * @param dependencies the run's options, each one optional
+ * @param dependencies.dryRun when true, nothing is removed
+ * @param dependencies.now the time of the run, in milliseconds
+ * @param dependencies.windowMs how long a session path stays in use after its newest write, in milliseconds
+ * @param dependencies.fixtureWindowMs how long a test fixture stays in use after its newest write, in milliseconds
+ * @param dependencies.env the environment, read for the sweeping session's own uuid
+ * @param dependencies.run the runner that asks the code host for open pull requests
+ * @param dependencies.procRoot where the process table is read from
+ * @param dependencies.remove removes one tree and answers `false` when it stopped before the end, and anything else when it finished
+ * @param dependencies.claim reads the claim on each worktree inside a path
+ * @param dependencies.record writes the removal log's line
+ * @param dependencies.pause the pause between removals
+ * @param dependencies.maxRemovals the removals one run may make
+ * @param dependencies.maxExamined the paths one run may read
+ * @param dependencies.maxMs the run's wall-clock limit, in milliseconds
+ * @param dependencies.families the families the walk covers, all of them when omitted
+ * @param dependencies.uid the user whose entries the aged family may remove, the process's own by default
+ * @param dependencies.owner says whose a path is and on which device, `lstat` by default
  */
-export function pruneTmp(tmpRoot: string, deps: PruneDeps = {}): PruneReport {
-  const { now = Date.now() } = deps;
-  const topRead = topEntries(tmpRoot);
-  const queue = queueFor(tmpRoot, topRead, deps);
-  const run = startRun({ tmpRoot, now, topRead, queue, deps });
+export function pruneTemporary(temporaryRoot: string, dependencies: PruneDependencies = {}): PruneReport {
+  const { now = Date.now() } = dependencies;
+  const topRead = topEntries(temporaryRoot);
+  const queue = queueFor(temporaryRoot, topRead, dependencies);
+  const run = startRun({ tmpRoot: temporaryRoot, now, topRead, queue, deps: dependencies });
   sweepAll(queue, run);
   return run.report;
 }
 
-import { pathToFileURL } from "node:url";
-import { realpathSync } from "node:fs";
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  main();
+  await main();
 }

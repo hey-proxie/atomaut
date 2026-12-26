@@ -8,8 +8,10 @@ import { isHeldRed, isWaitingRed } from "../../../pulls/red-pr.ts";
 import { CONFLICT_STATE, conflictStateOf } from "../../pr-state.ts";
 import { subjectMention, subjectRef } from "../../../review/review-attribution.ts";
 import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
-import { DEAD_OWNER_FALLBACK, capitalised, deadOwnerBasis, nobodyBasis, ownerOfPr, type PrOwner } from "./pr-owner-ladder.ts";
+import { DEAD_OWNER_FALLBACK, capitalised, deadOwnerBasis, nobodyBasis, ownerOfPr } from "./pr-owner-ladder.ts";
+import type { PrOwner } from "./pr-owner-ladder.types.ts";
 import { MS_PER_MINUTE, failingRunStartedAt, redOnlyBySupersededRun, reviewGateOf } from "./pr-check-readings.ts";
+import type { BaseTipRead, DeadOwnerPromptInput, FailingBoundInput, FailingChecksOptions, FailingChecksOrderBound, FailingPromptInput, OrderableRedInput, RedChecksClock, RefailedCheck } from "./checks-failing-order.types.ts";
 
 /**
  * agent-org#1185: the machinery flag behind which a re-fail at the same head is its own order. Its switch is `machinery:flag`; `decide` reads it (`sameHeadRefailFlagOn`, in
@@ -17,7 +19,7 @@ import { MS_PER_MINUTE, failingRunStartedAt, redOnlyBySupersededRun, reviewGateO
  */
 export const SAME_HEAD_REFAIL_FLAG = "checks.sameHeadRefail";
 /** A run that REPORTED a failure. `CANCELLED` is not one: a run superseded in its group (a push, or a rerun of a sibling run of the same head) is cancelled, and that is not the check failing. */
-const REPORTED_FAILURES = ["FAILURE", "TIMED_OUT"];
+const REPORTED_FAILURES = new Set(["FAILURE", "TIMED_OUT"]);
 
 /**
  * A pull request whose checks have SETTLED RED, and nobody is fixing it.
@@ -56,30 +58,25 @@ const REPORTED_FAILURES = ["FAILURE", "TIMED_OUT"];
  * @param options.baseTip the base branch's tip when it was read, or null
  * @param options.sameHeadRefail whether a re-fail at the same head is its own order
  */
-export function failingChecksOrder(pr: any, { required = null, baseTip = null, sameHeadRefail = false }: { required?: string[] | null; baseTip?: { sha: string; date: string; } | null; sameHeadRefail?: boolean } = {}) {
+export function failingChecksOrder(pr: any, { required = null, baseTip = null, sameHeadRefail = false }: FailingChecksOptions = {}) {
   const bound = failingBoundOf({ pr, required, baseTip, sameHeadRefail });
   return bound === null ? null : failingChecksOrderOf(bound);
 }
 
-/** What the `pr-checks-failing` order is built from: the owner, the pull request, its short head, the blocking checks, the base tip, whether it conflicts, the re-failed checks and the re-fail count. */
-type FailingChecksOrderBound = Readonly<{ session: string; pr: any; shortHead: string; blocking: any[]; baseTip: { sha: string; date: string; } | null; conflicting: boolean; refailed: { name: string; earlier: number }[]; refails: number; }>;
-
-function failingBoundOf({ pr, required, baseTip, sameHeadRefail }: { pr: any; required: string[] | null; baseTip: { sha: string; date: string; } | null; sameHeadRefail: boolean; }): FailingChecksOrderBound | null {
+function failingBoundOf({ pr, required, baseTip, sameHeadRefail }: FailingBoundInput): FailingChecksOrderBound | null {
   const onHead = newestPerName(pr.statusCheckRollup ?? []);
   const blocking = blockingChecks(onHead, required);
   const head = String(pr.headRefOid ?? "");
-  if (!isOrderableRed({ pr, required, onHead, blocking }) || !head) return null;
+  if (!head || !isOrderableRed({ pr, required, onHead, blocking })) return null;
   const { session } = ownerOfPr(pr);
-  const conflicting = conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING;
+  const isConflicting = conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING;
   const refailed = sameHeadRefail ? earlierFailuresOnHead(pr.statusCheckRollup ?? [], blocking) : [];
   const refails = Math.max(0, ...refailed.map(({ earlier }) => earlier));
-  return { session, pr, shortHead: head.slice(0, 8), blocking, baseTip, conflicting, refailed, refails };
+  return { session, pr, shortHead: head.slice(0, 8), blocking, baseTip, conflicting: isConflicting, refailed, refails };
 }
 
-function isOrderableRed({ pr, required, onHead, blocking }: { pr: any; required: string[] | null; onHead: any[]; blocking: any[]; }): boolean {
-  if (checksSettledGreen(blocking) !== false) return false;
-  if (redOnlyBySupersededRun(blocking, onHead)) return false;
-  if (reviewGateOf(pr, required) !== null) return false;
+function isOrderableRed({ pr, required, onHead, blocking }: OrderableRedInput): boolean {
+  if ((checksSettledGreen(blocking) !== false) || redOnlyBySupersededRun(blocking, onHead) || (reviewGateOf(pr, required) !== null)) return false;
   return !redOnlyFromAHold(pr) && !redWhileWaiting(pr);
 }
 
@@ -127,8 +124,8 @@ function redWhileWaiting(pr: any) {
  * Runs are told apart by their job URL (a rerun is a new job), so one run listed twice counts once. Two workflows that each have a job of the same name are one name here,
  * as `newestPerName` already reads them.
  */
-function earlierFailuresOnHead(rollup: any[], blocking: any[]): { name: string; earlier: number }[] {
-  const earlierRuns = (newest: any) => new Set(rollup.filter((c) => c !== newest && c?.name === newest.name && REPORTED_FAILURES.includes(conclusionOf(c)))
+function earlierFailuresOnHead(rollup: any[], blocking: any[]): RefailedCheck[] {
+  const earlierRuns = (newest: any) => new Set(rollup.filter((c) => c !== newest && c?.name === newest.name && REPORTED_FAILURES.has(conclusionOf(c)))
     .map((c, at) => (typeof c.detailsUrl === "string" && c.detailsUrl !== "" ? c.detailsUrl : `entry-${at}`))).size;
   return blocking.filter((c) => checksSettledGreen([c]) === false).map((c) => ({ name: String(c.name), earlier: earlierRuns(c) })).filter(({ earlier }) => earlier > 0);
 }
@@ -160,7 +157,7 @@ function failingChecksOrderOf({ session, pr, shortHead, blocking, baseTip, confl
  * @param order.session the label of the session that no longer exists
  * @param order.conflicting whether the pull request also conflicts with `main`
  */
-function deadOwnerPrompt({ pr, head8, session, conflicting }: { pr: any; head8: string; session: string; conflicting: boolean; }) {
+function deadOwnerPrompt({ pr, head8, session, conflicting }: DeadOwnerPromptInput) {
   return `${subjectMention(pr)} at \`${head8}\` has FAILING checks${conflicting ? " and also CONFLICTS with `main`" : ""}, and the session that owns it, `
     + `\`${session}\`, NO LONGER EXISTS (no workspace carries that label), so nobody is fixing it and this order reached you instead. The fix is NOT yours. `
     + `Read why it is red (\`gh pr checks\` on it) and re-lane it by putting the label of a session that can fix it (\`${SESSION_PREFIX}<name>\`) on the pull request, `
@@ -180,7 +177,7 @@ const CONFLICTING_RED_SENTENCE = "IT ALSO CONFLICTS with `main` (GitHub reports 
  * one thing that cannot: the failing assertion, read from the job's log, is added to the order by the wake tick (`withCiFailureClass`).
  * @param refailed the checks that failed again, each with how many earlier runs failed
  */
-const sameHeadRefailSentence = (refailed: { name: string; earlier: number }[]) => `${refailed.map(({ name }) => `\`${name}\``).join(", ")} FAILED AGAIN at this same head: `
+const sameHeadRefailSentence = (refailed: RefailedCheck[]) => `${refailed.map(({ name }) => `\`${name}\``).join(", ")} FAILED AGAIN at this same head: `
   + `${refailed.map(({ name, earlier }) => `${earlier} earlier run${earlier === 1 ? "" : "s"} of \`${name}\``).join(", ")} failed here and a rerun did not clear it, so rerunning it again will not either. `
   + "Read the failing assertion and fix it, or push the change that does. ";
 
@@ -203,7 +200,7 @@ const sameHeadRefailSentence = (refailed: { name: string; earlier: number }[]) =
  * @param opts.nowMs the clock the run's age is measured against
  * @param opts.refailed the checks that failed again at this head
  */
-function failingChecksPrompt({ pr, head8, blocking, baseTip, conflicting, nowMs, refailed = [] }: { pr: any; head8: string; blocking: any[]; baseTip: { sha: string; date: string; } | null; conflicting: boolean; nowMs: number; refailed?: { name: string; earlier: number }[]; }) {
+function failingChecksPrompt({ pr, head8, blocking, baseTip, conflicting, nowMs, refailed = [] }: FailingPromptInput) {
   return `${subjectMention(pr)} at \`${head8}\` has FAILING checks and is blocked. `
     + (refailed.length > 0 ? sameHeadRefailSentence(refailed) : "")
     + (conflicting ? CONFLICTING_RED_SENTENCE : "")
@@ -228,7 +225,7 @@ function failingFixChoiceText(): string {
  * @param opts.blocking the checks that can hold the pull request
  * @param opts.nowMs the clock the run's age is measured against
  */
-function ownershipSentence(pr: any, { blocking, nowMs }: { blocking: any[]; nowMs: number; }) {
+function ownershipSentence(pr: any, { blocking, nowMs }: RedChecksClock) {
   const { source } = ownerOfPr(pr);
   return source === "ceo" ? unownedSentence(pr, { blocking, nowMs }) : ownedSentenceOf(pr, source);
 }
@@ -275,7 +272,7 @@ function routedSentenceOf(pr: any, source: "dependency-bot" | "owner-gone" | "au
  * @param opts.blocking the checks that can hold the pull request
  * @param opts.nowMs the clock the run's age is measured against
  */
-function unownedSentence(pr: any, { blocking, nowMs }: { blocking: any[]; nowMs: number; }) {
+function unownedSentence(pr: any, { blocking, nowMs }: RedChecksClock) {
   const names = blocking.filter((c) => checksSettledGreen([c]) === false).map((c) => String(c?.name ?? c?.context)).join(", ");
   const started = failingRunStartedAt(blocking);
   const age = started === null ? "for an UNKNOWN time (no check carried a start time)"
@@ -291,7 +288,7 @@ function unownedSentence(pr: any, { blocking, nowMs }: { blocking: any[]; nowMs:
  * @param startedAt when the failing run started, or null when no check carried one
  * @param baseTip the base branch's tip when it was read, or null
  */
-function baseMovedSentence(startedAt: string | null, baseTip: { sha: string; date: string; } | null) {
+function baseMovedSentence(startedAt: string | null, baseTip: BaseTipRead | null) {
   if (startedAt === null) {
     return "The failing check carried no start time, so whether `main` has moved since it ran is UNKNOWN.";
   }
@@ -302,7 +299,7 @@ function baseMovedSentence(startedAt: string | null, baseTip: { sha: string; dat
   return baseTipMovedText(startedAt, baseTip);
 }
 
-function baseTipMovedText(startedAt: string, baseTip: { sha: string; date: string; }): string {
+function baseTipMovedText(startedAt: string, baseTip: BaseTipRead): string {
   const tip = `\`main\`'s tip \`${baseTip.sha.slice(0, 8)}\` is dated ${baseTip.date}`;
   return Date.parse(baseTip.date) > Date.parse(startedAt)
     ? `The failing run started at ${startedAt}; \`main\` has MOVED since (${tip}, after that start), so the `

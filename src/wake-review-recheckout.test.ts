@@ -25,6 +25,7 @@ import { repointedForReviewer } from "./wake/reviewer-tokens-and-checkouts.ts";
 import { promptOrQueue, STANCE, EXIT } from "./sessions/prompt-session.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
 import { INSIDE } from "./review/review-trust.ts";
+import type { LinkedPath } from "./wake-review-recheckout.types.ts";
 
 const REVIEW_ROOT = "/reviews-root";
 const PRIMARY = "/primary";
@@ -48,8 +49,8 @@ function fakeCheckout({ failFetch = false } = {}) {
   const trees = new Map<string, string>();
   const gen = new Map<number, number>();
   const events: string[] = [];
-  const git = (_cmd: string, args: string[]) => {
-    const line = args.join(" ");
+  const git = (_command: string, arguments_: string[]) => {
+    const line = arguments_.join(" ");
     events.push(`git ${line}`);
     const pr = Number(/pr-(\d+)/.exec(line)?.[1] ?? 0);
     if (line.includes(" fetch ")) {
@@ -57,19 +58,20 @@ function fakeCheckout({ failFetch = false } = {}) {
       return "";
     }
     if (line.includes("rev-parse --verify")) return `${headOf(pr, gen.get(pr) ?? 1)}\n`;
-    if (line.includes("worktree add")) { trees.set(args[args.length - 2], args[args.length - 1]); return ""; }
-    if (line.includes(" checkout ")) { trees.set(args[1], args[args.length - 1]); return ""; }
-    if (line.endsWith("rev-parse HEAD")) return `${trees.get(args[1])}\n`;
+    if (line.includes("worktree add")) { trees.set(arguments_.at(-2) ?? "", arguments_.at(-1) ?? ""); return ""; }
+    if (line.includes(" checkout ")) { trees.set(arguments_[1], arguments_.at(-1) ?? ""); return ""; }
+    if (line.endsWith("rev-parse HEAD")) return `${trees.get(arguments_[1])}\n`;
     throw new Error(`unexpected git ${line}`);
   };
-  const link = ({ path }: { path: string }) => { events.push(`link ${path}`); return null; };
+  const link = ({ path }: LinkedPath) => { events.push(`link ${path}`); return null; };
   return { trees, events, push: (pr: number) => gen.set(pr, (gen.get(pr) ?? 1) + 1),
     seams: { git, link, exists: (path: string) => trees.has(path), root: REVIEW_ROOT, repoRoot: PRIMARY } };
 }
 
 /** The first order, as the tick generates it, brings the instance up at the FIRST head. */
 /** A fake checkout with the reviewer of `pr` at its first head, and the pull request's head pushed. */
-function checkoutAtFirstHead(pr: number) {
+function checkoutAtFirstHead() {
+  const pr = 2754;
   const co = fakeCheckout();
   reviewerAtFirstHead(pr, co);
   co.push(pr);
@@ -80,7 +82,7 @@ function reviewerAtFirstHead(pr: number, co: ReturnType<typeof fakeCheckout>) {
   const sent: string[][] = [];
   const pane = startedPanes();
   const out = deliver([{ session: `reviewer-${pr}`, cause: "draft-awaiting-verdict",
-    causeKey: `reviewer-${pr}/draft-awaiting-verdict/pr-${pr}/abc12345`, prompt: `Draft #${pr} is green.`, trust: INSIDE }], { agents: agents({}), roster: [] }, { run: (args) => { sent.push(args); return pane(args) ?? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" },
+    causeKey: `reviewer-${pr}/draft-awaiting-verdict/pr-${pr}/abc12345`, prompt: `Draft #${pr} is green.`, trust: INSIDE }], { agents: agents({}), roster: [] }, { run: (arguments_) => { sent.push(arguments_); return pane(arguments_) ?? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" },
       workspace: { workspace_id: "wB" } } }); }, checkout: co.seams, reviewerEnv: {}, registerReviewer: () => {} });
   assert.equal(out.refused.length, 0, out.refused.join(";"));
   assert.equal(treeOf(co, pr), headOf(pr, 1), "the spawn is the one path that already pointed the tree");
@@ -99,25 +101,25 @@ test("#2771 (1a): a tick-delivered order about an ALREADY-LIVE reviewer's own pu
 function assertRepointsOnPush(co: ReturnType<typeof fakeCheckout>, prompts: string[], push: number) {
   co.push(2754);
   const out = deliver([{ session: "reviewer-2754", cause: "pr-checks-failing", causeKey: `reviewer-2754/pr-checks-failing/pr-2754/push${push}`,
-    prompt: "Re-review at the new head.", trust: INSIDE }], { agents: agents({ "reviewer-2754": "idle" }), roster: [] }, { run: (args) => { prompts.push(args[args.length - 1]); return "{}"; }, checkout: co.seams });
+    prompt: "Re-review at the new head.", trust: INSIDE }], { agents: agents({ "reviewer-2754": "idle" }), roster: [] }, { run: (arguments_) => { prompts.push(arguments_.at(-1) ?? ""); return "{}"; }, checkout: co.seams });
   assert.deepEqual(out.refused, []);
   assert.equal(treeOf(co, 2754), headOf(2754, push), `after push ${push} the tree is at that head, not the first`);
 }
 
 test("#2771 (1c) / #3031: a direct prompt that is QUEUED (the reviewer is mid-turn) moves no tree then; the tick delivers it once the "
   + "reviewer is idle, re-pointing first", () => {
-  const co = checkoutAtFirstHead(2754);
+  const co = checkoutAtFirstHead();
   const before = co.events.length;
-  const dir = mkdtempSync(join(tmpdir(), "recheckout-"));
+  const directory = mkdtempSync(join(tmpdir(), "recheckout-"));
   try {
-    assertQueuedMovesNothing(co, dir, before);
+    assertQueuedMovesNothing(co, directory, before);
     assertTickDeliversQueued(co);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
-function assertQueuedMovesNothing(co: ReturnType<typeof fakeCheckout>, dir: string, before: number) {
+function assertQueuedMovesNothing(co: ReturnType<typeof fakeCheckout>, directory: string, before: number) {
   const code = promptOrQueue({ run: () => "{}", label: "reviewer-2754", text: "Pushed a fix.", agents: agents({ "reviewer-2754": "working" }),
-    path: join(dir, "queue"), stance: STANCE.UNDECLARED, sender: null, sleep: () => {}, checkout: co.seams });
+    path: join(directory, "queue"), stance: STANCE.UNDECLARED, sender: null, sleep: () => {}, checkout: co.seams });
   assert.equal(code, EXIT.QUEUED);
   assert.deepEqual(co.events.slice(before), [], "no git call while it is mid-turn: a running Acceptance keeps its files");
   assert.equal(treeOf(co, 2754), headOf(2754, 1));
@@ -126,31 +128,31 @@ function assertQueuedMovesNothing(co: ReturnType<typeof fakeCheckout>, dir: stri
 function assertTickDeliversQueued(co: ReturnType<typeof fakeCheckout>) {
   const typed: string[] = [];
   const id = handoffId("reviewer-2754", "Pushed a fix.");
-  const tick = deliverHandoffs([{ id, session: "reviewer-2754", prompt: "Pushed a fix.", queuedAt: Date.now() }], { agents: agents({ "reviewer-2754": "idle" }), roster: [] }, { run: (args) => { typed.push(args[args.length - 1]); return "{}"; }, sleep: () => {}, checkout: co.seams });
+  const tick = deliverHandoffs([{ id, session: "reviewer-2754", prompt: "Pushed a fix.", queuedAt: Date.now() }], { agents: agents({ "reviewer-2754": "idle" }), roster: [] }, { run: (arguments_) => { typed.push(arguments_.at(-1) ?? ""); return "{}"; }, sleep: () => {}, checkout: co.seams });
   assert.deepEqual(tick.refused, []);
   assert.deepEqual(tick.ids, [id]);
   assert.equal(treeOf(co, 2754), headOf(2754, 2), "delivered, and the tree is at the head the pull request is now at");
-  assert.match(typed[typed.length - 1], /re-pointed to the pull request's current head/);
+  assert.match(typed.at(-1) ?? "", /re-pointed to the pull request's current head/);
 }
 
 test("#2771 (1b): a DIRECT `prompt:session` to an idle reviewer re-points BEFORE the prompt is typed, so the text and the tree agree", () => {
-  const co = checkoutAtFirstHead(2754);
-  const dir = mkdtempSync(join(tmpdir(), "recheckout-"));
+  const co = checkoutAtFirstHead();
+  const directory = mkdtempSync(join(tmpdir(), "recheckout-"));
   try {
-    assertDirectPromptRepointsFirst(co, dir);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    assertDirectPromptRepointsFirst(co, directory);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
-function assertDirectPromptRepointsFirst(co: ReturnType<typeof fakeCheckout>, dir: string) {
+function assertDirectPromptRepointsFirst(co: ReturnType<typeof fakeCheckout>, directory: string) {
   const typed: string[] = [];
-  const run = (args: string[]) => { co.events.push(`herdr ${args.slice(2, 4).join(" ")}`); typed.push(args[args.length - 1]); return "{}"; };
+  const run = (arguments_: string[]) => { co.events.push(`herdr ${arguments_.slice(2, 4).join(" ")}`); typed.push(arguments_.at(-1) ?? ""); return "{}"; };
   const code = promptOrQueue({ run, label: "reviewer-2754", text: "Pushed a fix.", agents: agents({ "reviewer-2754": "idle" }),
-    path: join(dir, "queue"), stance: STANCE.UNDECLARED, sender: null, sleep: () => {}, checkout: co.seams });
+    path: join(directory, "queue"), stance: STANCE.UNDECLARED, sender: null, sleep: () => {}, checkout: co.seams });
   assert.equal(code, EXIT.OK);
   assert.equal(treeOf(co, 2754), headOf(2754, 2));
-  assert.ok(co.events.findIndex((e) => e.startsWith("git") && e.includes(" checkout ")) < co.events.indexOf("herdr agent prompt"),
+  assert.ok(co.events.findIndex((entry) => entry.startsWith("git") && entry.includes(" checkout ")) < co.events.indexOf("herdr agent prompt"),
     `the checkout precedes the prompt: ${co.events.join(" | ")}`);
-  assert.match(typed[typed.length - 1], /re-pointed to the pull request's current head/);
+  assert.match(typed.at(-1) ?? "", /re-pointed to the pull request's current head/);
 }
 
 test("#2771 (1d): a refused re-point does NOT swallow the order -- it goes with a warning that the tree may be stale", () => {
@@ -159,12 +161,12 @@ test("#2771 (1d): a refused re-point does NOT swallow the order -- it goes with 
   assert.match(prompt, /^Pushed a fix\./);
   assert.match(prompt, /YOUR CHECKOUT WAS NOT RE-POINTED .*couldn't find remote ref/);
   assert.match(prompt, /git rev-parse HEAD/);
-  assert.deepEqual([...co.trees.keys()], [], "nothing was made");
+  assert.deepEqual(co.trees.keys().toArray(), [], "nothing was made");
 });
 
 test("#2771 (2): NEGATIVE CONTROL -- an order for another pull request's reviewer, or for a session that is no reviewer, touches "
   + "no tree", () => {
-  const co = checkoutAtFirstHead(2754);
+  const co = checkoutAtFirstHead();
   const before = co.events.length;
   const out = deliver([{ session: "reviewer-2754", cause: "draft-awaiting-verdict", causeKey: "reviewer-2754/draft-awaiting-verdict/pr-2755/abc12345",
     prompt: "wrong PR" }], { agents: agents({ "reviewer-2754": "idle" }), roster: [] }, { run: () => "{}", checkout: co.seams });

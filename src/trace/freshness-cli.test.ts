@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { readStore } from "./store.ts";
 import { forgetActivation } from "../plugins/active.ts";
+import type { UnreadableSource } from "./freshness-cli.types.ts";
 import { MINUTE, turn, writeStore, message, setMtime } from "./freshness-fixture.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { PROJECT, HOST_FILE, GH_BIN, GH_CALLS, wakeRecord, blockRecord } from "./freshness-cli.test.support.ts";
@@ -23,16 +24,16 @@ type CliHome = ReturnType<typeof cliHome>;
 
 /** A scratch HOME for the CLI: a wake ledger, one transcript of one turn, and the places a run would write. */
 function cliHome() {
-  const dir = tmpDir("freshness-cli-home-");
-  mkdirSync(join(dir, ".cache", "atomaut"), { recursive: true });
-  writeFileSync(join(dir, ".cache", "atomaut", "wake-ledger"), "");
-  mkdirSync(join(dir, ".claude", "projects", "-proj"), { recursive: true });
-  const transcript = join(dir, ".claude", "projects", "-proj", "worker.jsonl");
+  const directory = temporaryDirectory("freshness-cli-home-");
+  mkdirSync(join(directory, ".cache", "atomaut"), { recursive: true });
+  writeFileSync(join(directory, ".cache", "atomaut", "wake-ledger"), "");
+  mkdirSync(join(directory, ".claude", "projects", "-proj"), { recursive: true });
+  const transcript = join(directory, ".claude", "projects", "-proj", "worker.jsonl");
   writeFileSync(transcript, `${[wakeRecord("2026-10-04T10:00:00.000Z", "worker-9001"), blockRecord("2026-10-04T10:00:04.000Z", "msg_w")].join("\n")}\n`);
-  const storePath = join(dir, "events.ndjson");
-  const env = { PATH: `${GH_BIN}:/usr/bin:/bin`, HOME: dir, ATOMAUT_HOST: HOST_FILE };
-  const run = (...flags: string[]) => inProcess(asProgram(TRACE, ["--", ...flags, "--store", storePath], () => mainOrReportStop()), env, PROJECT);
-  return { dir, transcript, storePath, run };
+  const storePath = join(directory, "events.ndjson");
+  const environment = { PATH: `${GH_BIN}:/usr/bin:/bin`, HOME: directory, ATOMAUT_HOST: HOST_FILE };
+  const run = (...flags: string[]) => inProcess(asProgram(TRACE, ["--", ...flags, "--store", storePath], () => mainOrReportStop()), environment, PROJECT);
+  return { dir: directory, transcript, storePath, run };
 }
 
 test("`--ingest` adds the turn, a second run adds nothing, it prints one report line and the duplicate-id line, renders nothing and calls no GitHub", async () => {
@@ -58,7 +59,8 @@ test("HEY-249: `--ingest` keeps its own peak memory for the next lease, and `--f
   const file = join(fakeHome.dir, ".cache", "atomaut", "trace-memory-ingest-indexed.json");
   await fakeHome.run("--freshness");
   assert.equal(existsSync(file), false);
-  assert.equal((await fakeHome.run("--ingest", "--since", "2026-10-01T00:00:00Z")).status, 0);
+  const ingest = await fakeHome.run("--ingest", "--since", "2026-10-01T00:00:00Z");
+  assert.equal(ingest.status, 0);
   const [bytes] = Object.values(JSON.parse(readFileSync(file, "utf8"))) as number[];
   assert.ok(bytes! > 10 * 1024 * 1024, `a node process holds more than 10 MB: ${bytes}`);
 });
@@ -84,8 +86,8 @@ test("`--ingest` counts and exits on a failure of ANY source: an unreadable `gh`
   assert.match(control.stdout, /^ingest: 1 transcripts read, 0 unchanged, \d+ events added, 0 failed.* level=info$/m);
 
   const unreadable = [
-    { source: "gh call ledger", path: (dir: string) => join(dir, "workers", "gh", "gh-calls.tsv") },
-    { source: "deferral log", path: (dir: string) => join(dir, ".cache", "atomaut", DEFERRAL_LOG_FILE) },
+    { source: "gh call ledger", path: (directory: string) => join(directory, "workers", "gh", "gh-calls.tsv") },
+    { source: "deferral log", path: (directory: string) => join(directory, ".cache", "atomaut", DEFERRAL_LOG_FILE) },
   ];
   for (const failing of unreadable) await assertCountedAsFailed(failing, cliHome(), since);
 });
@@ -98,11 +100,12 @@ test("`--ingest` counts and exits on a failure of ANY source: an unreadable `gh`
  * @param fakeHome the scratch home the run is made in
  * @param since the `--since` flag and its value, as the run takes them
  */
-async function assertCountedAsFailed({ source, path }: { source: string; path: (dir: string) => string }, fakeHome: CliHome, since: string[]) {
+async function assertCountedAsFailed({ source, path }: UnreadableSource, fakeHome: CliHome, since: string[]) {
   mkdirSync(path(fakeHome.dir), { recursive: true });
   const ran = await fakeHome.run("--ingest", ...since);
   assert.match(ran.stdout, /^ingest: 1 transcripts read, 0 unchanged, \d+ events added, 1 failed.* level=error$/m, `${source}: the failure is counted\n${ran.stdout}${ran.stderr}`);
-  assert.match(ran.stdout, new RegExp(`^ {2}failed: ${path(fakeHome.dir).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "m"), `${source}: and named`);
+  const namedPath = RegExp.escape(path(fakeHome.dir));
+  assert.match(ran.stdout, new RegExp(`^ {2}failed: ${namedPath}`, "m"), `${source}: and named`);
   assert.equal(ran.status, 1, `${source}: and the exit code says so, so a unit over it shows FAILED`);
 }
 

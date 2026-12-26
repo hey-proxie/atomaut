@@ -1,17 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { forgetMissing, GONE, isGone, postOnTicket, writeOnTicket, type Guard } from "./post.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { forgetMissing, GONE, isGone, postOnTicket, writeOnTicket } from "./post.ts";
+import type { Guard, PostOptions } from "./post.types.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 import { refusingWrite } from "./refusing-fixture.ts";
 import { loadMissing, missingTicketsPath } from "./record.ts";
 
 function world() {
   const lines: string[] = [];
-  const path = missingTicketsPath(tmpDir("missing-tickets-"));
+  const path = missingTicketsPath(temporaryDirectory("missing-tickets-"));
   const guard: Guard = { path, now: () => Date.UTC(2026, 11, 22), log: (line) => void lines.push(line) };
   const gone = refusingWrite();
-  const post = (key = "HEY-1", over: Guard = guard) => postOnTicket(over, key, () => gone.write(key)).catch(() => "thrown" as const);
+  const post = async ({ key = "HEY-1", guard: over = guard }: PostOptions = {}) => {
+    const answer = await attemptAsync(() => postOnTicket(over, key, () => gone.write(key)));
+    return answer.ok ? answer.value : ("thrown" as const);
+  };
   return { lines, path, guard, gone, post };
 }
 
@@ -29,9 +34,9 @@ test("HEY-272: three refusals, then no fourth call, one record and one log line"
 test("HEY-272: two posters of one ticket share the count, and a guard loaded anew, as after a restart, makes no call", async () => {
   const { post, gone, guard } = world();
   await post();
-  await writeOnTicket(guard, "HEY-1", () => gone.write("HEY-1")).catch(() => {});
+  await attemptAsync(() => writeOnTicket(guard, "HEY-1", () => gone.write("HEY-1")));
   await post();
-  assert.equal(await post("HEY-1", { ...guard }), GONE);
+  assert.equal(await post({ guard: { ...guard } }), GONE);
   assert.equal(gone.calls.length, 3);
 });
 

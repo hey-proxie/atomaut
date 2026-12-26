@@ -9,12 +9,13 @@
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-import { gitCommonDir } from "./merge-guard.ts";
+import { gitCommonDirectory } from "./merge-guard.ts";
 import { delegates } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { newestPerName } from "../ci/newest-check-run.ts";
 import type { QueuePull } from "../plugins/contracts/code-host-rows.ts";
+import type { CompareResult, LogAppend, LookupRead, MergeWantedInput, OrphanedCommits, PullToMerge, QueueAnswerInput, QueueIo, QueueRead, RollupCheck, RunMergeQueueInput } from "./merge-queue.types.ts";
 
 /**
  * The exit codes. 2 is not 0, since "could not ask" and "asked and found nothing" are never one answer, and 3 is not 1, since that pull request did merge.
@@ -30,7 +31,6 @@ export const EXIT = { DONE: 0, NOT_MERGEABLE: 1, CANNOT_TELL: 2, MERGED_THEN_STE
  * and the branch's deletion) is the code host's `rows` (A11-160, step 5), which a test substitutes; the plugin runs those with the git variables a hook sets taken off, so a `gh` started from a
  * worktree is not aimed at the wrong repository.
  */
-export type QueueIo = { append: (path: string, data: string) => void, logPath: () => string, out: (text: string) => void, err: (text: string) => void };
 
 const reads = delegates("openPullsForQueue", "mergeQueuedPull", "compareWithMain", "deleteBranchOf");
 
@@ -60,23 +60,23 @@ function main() {
  * @returns one of `EXIT`
  */
 export function runMergeQueue({ argv, append = appendFileSync, logPath = orphanedBranchLogPath,
-  out = (text) => { process.stdout.write(text); }, err = (text) => { process.stderr.write(text); } }: { argv: string[]; } & Partial<QueueIo>): number {
+  out = (text) => { process.stdout.write(text); }, err: error = (text) => { process.stderr.write(text); } }: RunMergeQueueInput): number {
   const wanted = wantedPrNumber(argv);
-  const read = readOpenPulls(err);
+  const read = readOpenPulls(error);
   if (read === null) return EXIT.CANNOT_TELL;
-  return queueAnswer({ prs: read.prs, wanted, io: { append, logPath, out, err } });
+  return queueAnswer({ prs: read.prs, wanted, io: { append, logPath, out, err: error } });
 }
 
-function readOpenPulls(err: QueueIo["err"]): Readonly<{ prs: QueuePull[] }> | null {
+function readOpenPulls(error_: QueueIo["err"]): QueueRead | null {
   try {
     return { prs: reads.openPullsForQueue() };
   } catch (error) {
-    err(`could not ask GitHub for the queue: ${(error as Error).message}\n`);
+    error_(`could not ask GitHub for the queue: ${(error as Error).message}\n`);
     return null;
   }
 }
 
-function queueAnswer({ prs, wanted, io }: Readonly<{ prs: QueuePull[]; wanted: string | null; io: QueueIo }>): number {
+function queueAnswer({ prs, wanted, io }: QueueAnswerInput): number {
   if (prs.length === 0) {
     io.err("INCONCLUSIVE: no open PRs. An empty queue and an unread one are different.\n");
     return EXIT.CANNOT_TELL;
@@ -93,8 +93,8 @@ function listPulls(prs: QueuePull[], out: QueueIo["out"]): number {
   return EXIT.DONE;
 }
 
-function mergeWanted({ prs, wanted, io }: Readonly<{ prs: QueuePull[]; wanted: string; io: QueueIo }>): number {
-  const pr = prs.find((p: { number: number; }) => String(p.number) === wanted);
+function mergeWanted({ prs, wanted, io }: MergeWantedInput): number {
+  const pr = prs.find((p) => String(p.number) === wanted);
   if (!pr) {
     io.err(`#${wanted} is not an open PR. The queue is the open PRs; nothing else merges.\n`);
     return EXIT.NOT_MERGEABLE;
@@ -127,17 +127,14 @@ function mergeIfReady(pr: QueuePull, io: QueueIo): number {
  * @param pr.isDraft whether the pull request is a draft
  * @param pr.statusCheckRollup the checks on its head, superseded runs included
  */
-export function refusalFor(pr: {
-        number: number; mergeable: string; mergeStateStatus: string; isDraft: boolean;
-        statusCheckRollup?: { conclusion?: string; name?: string; }[] | null;
-    }): string | null {
+export function refusalFor(pr: Pick<QueuePull, "number" | "mergeable" | "mergeStateStatus" | "isDraft" | "statusCheckRollup">): string | null {
   if (pr.isDraft) return "draft";
   if (pr.mergeable === "CONFLICTING") return "conflicts with main — its OWNER rebases it, not the dispatcher";
   if (pr.mergeable === "UNKNOWN") return "GitHub has not computed mergeability yet — ask again in a moment";
   return checksRefusal(pr.statusCheckRollup ?? []);
 }
 
-function checksRefusal(rollup: { conclusion?: string; name?: string; }[]): string | null {
+function checksRefusal(rollup: RollupCheck[]): string | null {
   const checks = newestPerName(rollup);
   if (checks.length === 0) return "no checks have run — a PR with no run is not a green PR";
   const bad = checks.filter((c) => c.conclusion && !["SUCCESS", "NEUTRAL", "SKIPPED"].includes(c.conclusion));
@@ -165,14 +162,14 @@ function checksRefusal(rollup: { conclusion?: string; name?: string; }[]): strin
  * @param argv the command line, as `process.argv` gives it
  */
 export function wantedPrNumber(argv: string[]): string | null {
-  const equalsForm = argv.find((arg) => arg.startsWith("--merge="));
+  const equalsForm = argv.find((argument) => argument.startsWith("--merge="));
   if (equalsForm) return equalsForm.slice("--merge=".length);
   const spaceIndex = argv.indexOf("--merge");
   return spaceIndex === -1 ? null : (argv[spaceIndex + 1] ?? null);
 }
 
 export function orphanedBranchLogPath() {
-  return `${gitCommonDir()}/orphaned-branch-log.jsonl`;
+  return `${gitCommonDirectory()}/orphaned-branch-log.jsonl`;
 }
 
 /**
@@ -188,17 +185,17 @@ export function orphanedBranchLogPath() {
  * @param io the injected reads, writes and output
  * @returns the exit code
  */
-function mergeAndCheckOrphans(pr: { number: number; headRefName: string; }, io: QueueIo): number {
+function mergeAndCheckOrphans(pr: PullToMerge, io: QueueIo): number {
   io.out(reads.mergeQueuedPull({ number: pr.number }));
   return checkOrphansOrReport(pr, io);
 }
 
-function checkOrphansOrReport(pr: { number: number; headRefName: string; }, io: QueueIo): number {
+function checkOrphansOrReport(pr: PullToMerge, io: QueueIo): number {
   try {
     return checkOrphansAfterMerge(pr, io);
-  } catch (cause) {
+  } catch (error) {
     io.err(`#${pr.number} MERGED -- \`gh pr merge\` succeeded, and that is not undone -- but the step after it failed: `
-      + `${(cause as Error).message}. The orphaned-branch record for \`${pr.headRefName}\` was NOT written, `
+      + `${(error as Error).message}. The orphaned-branch record for \`${pr.headRefName}\` was NOT written, `
       + "and the branch was NOT checked for commits the merge left behind, or deleted. Check it by hand: "
       + `gh api repos/${REPO}/compare/main...${pr.headRefName} --jq .ahead_by\n`);
     return EXIT.MERGED_THEN_STEP_FAILED;
@@ -215,7 +212,7 @@ function checkOrphansOrReport(pr: { number: number; headRefName: string; }, io: 
  * @param io.logPath the path of the orphaned-branch log
  * @param io.err where warnings and errors are written
  */
-function checkOrphansAfterMerge(pr: { number: number; headRefName: string; }, { append, logPath, err }: QueueIo): number {
+function checkOrphansAfterMerge(pr: PullToMerge, { append, logPath, err }: QueueIo): number {
   const orphaned = orphanedAfterMerge(pr);
   appendJsonl(logPath(), orphanRecord(pr, orphaned), append);
   if (orphaned === null || orphaned.count > 0) return keepBranch(pr, orphaned, err);
@@ -223,24 +220,24 @@ function checkOrphansAfterMerge(pr: { number: number; headRefName: string; }, { 
   return EXIT.DONE;
 }
 
-function orphanedAfterMerge(pr: { number: number; headRefName: string; }): ReturnType<typeof orphanedCommitsFrom> {
+function orphanedAfterMerge(pr: PullToMerge): ReturnType<typeof orphanedCommitsFrom> {
   const compareResult = lookup(() => reads.compareWithMain({ repo: REPO, branch: pr.headRefName }));
   return orphanedCommitsFrom(compareResult);
 }
 
-function orphanRecord(pr: { number: number; headRefName: string; }, orphaned: ReturnType<typeof orphanedCommitsFrom>) {
+function orphanRecord(pr: PullToMerge, orphaned: ReturnType<typeof orphanedCommitsFrom>) {
   return {
     prNumber: pr.number, branch: pr.headRefName, at: new Date().toISOString(),
     orphanedCommitCount: orphaned?.count ?? null,
   };
 }
 
-function keepBranch(pr: { number: number; headRefName: string; }, orphaned: ReturnType<typeof orphanedCommitsFrom>, err: QueueIo["err"]): number {
+function keepBranch(pr: PullToMerge, orphaned: ReturnType<typeof orphanedCommitsFrom>, error: QueueIo["err"]): number {
   if (orphaned === null) {
-    err(`could not verify \`${pr.headRefName}\` was fully absorbed by #${pr.number} -- `
+    error(`could not verify \`${pr.headRefName}\` was fully absorbed by #${pr.number} -- `
       + "leaving the branch undeleted rather than guessing.\n");
   } else {
-    err(`WARNING: \`${pr.headRefName}\` has ${orphaned.count} commit(s) beyond what `
+    error(`WARNING: \`${pr.headRefName}\` has ${orphaned.count} commit(s) beyond what `
       + `#${pr.number} just merged. NOT deleting it -- someone pushed to this branch after its own PR, `
       + "and that work needs its own PR before the branch goes away:\n"
       + orphaned.commits.map((c) => `  ${c.sha.slice(0, 10)} ${c.message}`).join("\n") + "\n");
@@ -248,11 +245,11 @@ function keepBranch(pr: { number: number; headRefName: string; }, orphaned: Retu
   return EXIT.DONE;
 }
 
-function deleteBranchOrReport(pr: { number: number; headRefName: string; }, err: QueueIo["err"]): void {
+function deleteBranchOrReport(pr: PullToMerge, error_: QueueIo["err"]): void {
   try {
     reads.deleteBranchOf({ repo: REPO, branch: pr.headRefName });
   } catch (error) {
-    err(`merged #${pr.number} cleanly, but could not delete \`${pr.headRefName}\`: `
+    error_(`merged #${pr.number} cleanly, but could not delete \`${pr.headRefName}\`: `
       + `${(error as Error).message}\n`);
   }
 }
@@ -263,7 +260,7 @@ function deleteBranchOrReport(pr: { number: number; headRefName: string; }, err:
  * @param entry the record, written as one JSON line
  * @param append the appender, `appendFileSync` by default
  */
-function appendJsonl(path: string, entry: object, append: (path: string, data: string) => void = appendFileSync) {
+function appendJsonl(path: string, entry: object, append: LogAppend = appendFileSync) {
   try {
     append(path, `${JSON.stringify(entry)}\n`);
   } catch (error) {
@@ -292,12 +289,12 @@ function appendJsonl(path: string, entry: object, append: (path: string, data: s
  * @param compareResult the compare answer from GitHub, or null when it could not be read
  * @returns null means INCONCLUSIVE
  */
-export function orphanedCommitsFrom(compareResult: { ahead_by?: number; commits?: { sha: string; commit?: { message?: string; }; }[]; } | null): { count: number; commits: { sha: string; message: string; }[]; } | null {
+export function orphanedCommitsFrom(compareResult: CompareResult | null): OrphanedCommits | null {
   if (!compareResult || typeof compareResult.ahead_by !== "number") return null;
   return {
     count: compareResult.ahead_by,
     commits: (compareResult.commits ?? []).map((c) => (
-      { sha: c.sha, message: String(c.commit?.message ?? "").split("\n")[0] }
+      { sha: c.sha, message: String(c.commit?.message ?? "").split("\n", 1)[0] }
     )),
   };
 }
@@ -305,11 +302,11 @@ export function orphanedCommitsFrom(compareResult: { ahead_by?: number; commits?
 /**
  * Each lookup returns null on failure rather than an empty answer -- "could not ask" is not "found nothing".
  * @template T
- * @param fn the read to attempt
+ * @param function_ the read to attempt
  */
-function lookup<T>(fn: () => T): T | null {
+function lookup<T>(function_: LookupRead<T>): T | null {
   try {
-    return fn();
+    return function_();
   } catch (error) {
     void error;
     return null;

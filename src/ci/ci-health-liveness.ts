@@ -10,6 +10,9 @@ import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { homeHostConfig, primarySettingsOf } from "../host/host-config.ts";
 import { READY_LABEL } from "../claims/claim-labels.ts";
 import { rows } from "../plugins/rows.ts";
+import type {
+  Attempt, DeclaredTracker, DeclaredTrackers, Declared, HealthOrder, LivenessFacts, NoRunCase, Reading, ReadThunk, RepositoryReading, Run, RunCase, Slot,
+} from "./ci-health-liveness.types.ts";
 
 /**
  * CANNOT TELL is never reported as healthy: a rate limit must not read as "nothing to see here", and the gate raises no order for it, so the tick prints it instead.
@@ -34,12 +37,6 @@ const MS_PER_DAY = 24 * MS_PER_HOUR;
 const DAYS_PER_WEEK = 7;
 const PAGE_SIZE = 100;
 
-/** a cron slot in UTC; weekday 0 is Sunday */
-export type Slot = { minute: number, hour: number, weekday: number };
-export type Run = { id: number, event: string, created_at: string, conclusion?: string | null, status?: string | null };
-/** one tracker's repository to look in; `key` is the tracker's (#4080), absent for a flag-named one */
-export type Declared = { repo: string, workflow: string, issue: number, key?: string };
-
 /**
  * @param date the instant whose UTC day is read
  * @returns the UTC day as `YYYY-MM-DD`
@@ -52,8 +49,6 @@ const dayOf = (date: Date): string => date.toISOString().slice(0, "YYYY-MM-DD".l
  */
 export const commentHeading = (date: string) => `## CI health, week of ${date}`;
 
-export type Reading = { verdict: string, slotAt: string | null, graceEndsAt: string | null, heading: string | null, runId: number | null, detail: string };
-
 /**
  * @param unread what could not be read, so the line says WHICH half is unknown
  */
@@ -62,47 +57,47 @@ const cannotTell = (unread: string[]): Reading => ({ verdict: VERDICT.CANNOT_TEL
 
 /**
  * `gh`, as this reading runs it: stdin ignored, a buffer for 32 pages of `PAGE_SIZE` KiB, and what it prints on stderr kept to the failure's message. The code host starts the program, when a read first needs it.
- * @param args the arguments to `gh`
+ * @param commandArguments the arguments to `gh`
  */
-const gh = (args: string[]): string => rows().runnerWith({ maxBuffer: 32 * PAGE_SIZE * 1024, echo: false })(args);
+const gh = (commandArguments: string[]): string => rows().runnerWith({ maxBuffer: 32 * PAGE_SIZE * 1024, echo: false })(commandArguments);
 
 function main() {
   refuseUnknownFlags(["--repo=", "--workflow=", "--issue="], { entry: import.meta.url, command: "node src/ci/ci-health-liveness.ts" });
   const readings = readCiHealthAll(declaredByFlags(), new Date());
-  const several = readings.length > 1;
-  for (const { repo, reading } of readings) logReading(reading, several ? repo : "");
+  const isSeveral = readings.length > 1;
+  for (const { repo, reading } of readings) logReading(reading, isSeveral ? repo : "");
   process.exit(exitFor(readings.map(({ reading }) => reading)));
 }
 
 function logReading(reading: Reading, named: string) {
   console.log(readingLine(reading, named));
-  for (const order of ciHealthOrders(reading, named)) console.log(`gate offer to ${order.session} [${order.causeKey}]: ${order.prompt.split("\n")[0]}`);
+  for (const order of ciHealthOrders(reading, named)) console.log(`gate offer to ${order.session} [${order.causeKey}]: ${order.prompt.split("\n", 1)[0]}`);
 }
 
 /**
  * The three flags together override the declaration, so a live reading needs no edit to the project's declaration.
  */
-function declaredByFlags(): { declared: Declared[]; } | { refusal: string; } {
-  const [repo, workflow, issue] = ["repo", "workflow", "issue"].map((name) => flagValue(process.argv.slice(2), name));
-  if (repo === undefined && workflow === undefined && issue === undefined) return declaredByProject();
-  const isMissingFlag = !repo || !workflow || !/^[1-9]\d*$/.test(issue ?? "");
+function declaredByFlags(): DeclaredTrackers {
+  const [repository, workflow, issue] = ["repo", "workflow", "issue"].map((name) => flagValue(process.argv.slice(2), name));
+  if (repository === undefined && workflow === undefined && issue === undefined) return declaredByProject();
+  const isMissingFlag = !repository || !workflow || !/^[1-9]\d*$/.test(issue ?? "");
   if (isMissingFlag) return { refusal: "the flags (--repo, --workflow and --issue must be given together, the issue a positive integer)" };
-  return { declared: [{ repo, workflow, issue: Number(issue) }] };
+  return { declared: [{ repo: repository, workflow, issue: Number(issue) }] };
 }
 
 /** The project's declaration, from the host's primary project's settings root (its checkout unless the host keeps them apart). */
-function declaredByProject(): { declared: Declared[]; } | { refusal: string; } {
+function declaredByProject(): DeclaredTrackers {
   const host = homeHostConfig();
   const checkout = primarySettingsOf(host);
   if (!checkout) return { refusal: `the project declaration (the host names no checkout for its primary project ${host.primary})` };
   return declarationAt(checkout);
 }
 
-function declarationAt(checkout: string): { declared: Declared[]; } | { refusal: string; } {
+function declarationAt(checkout: string): DeclaredTrackers {
   try {
     return declarationFrom(readFileSync(join(checkout, ".agent-org", "project.json"), "utf8"));
-  } catch (cause) {
-    return { refusal: `the project declaration (${cause instanceof Error ? cause.message : String(cause)})` };
+  } catch (error) {
+    return { refusal: `the project declaration (${Error.isError(error) ? error.message : String(error)})` };
   }
 }
 
@@ -111,7 +106,7 @@ function declarationAt(checkout: string): { declared: Declared[]; } | { refusal:
  * `units.ciHealthIssue`, looked for in the repository of EVERY declared tracker, each answering for itself. An absent or malformed declaration is a reason, never a default.
  * @param text the project's `.agent-org/project.json`
  */
-export function declarationFrom(text: string): { declared: Declared[]; } | { refusal: string; } {
+export function declarationFrom(text: string): DeclaredTrackers {
   const parsed: any = parseJsonOrUndefined(text);
   if (parsed === undefined) return { refusal: "the project declaration (it is not valid JSON)" };
   const trackers: any[] = Array.isArray(parsed?.tracker) ? parsed.tracker : [];
@@ -120,7 +115,7 @@ export function declarationFrom(text: string): { declared: Declared[]; } | { ref
     return { refusal: "the project declaration (it does not declare a `repo` for every entry of `tracker`)" };
   }
   if (typeof workflow !== "string" || workflow === "") return { refusal: "the project declaration (it does not declare units.ciHealthWorkflow, the workflow file name)" };
-  if (!Number.isInteger(issue) || issue <= 0) return { refusal: "the project declaration (it does not declare units.ciHealthIssue, the report issue as a positive integer)" };
+  if (!Number.isSafeInteger(issue) || issue <= 0) return { refusal: "the project declaration (it does not declare units.ciHealthIssue, the report issue as a positive integer)" };
   return { declared: trackers.map((tracker) => ({ key: typeof tracker.key === "string" ? tracker.key : "", repo: tracker.repo, workflow, issue })) };
 }
 
@@ -140,8 +135,13 @@ function parseJsonOrUndefined(text: string): unknown {
 export function exitFor(readings: Reading[]): number {
   const code = { [VERDICT.PRESENT]: EXIT.PRESENT, [VERDICT.NOT_YET]: EXIT.NOT_YET, [VERDICT.SILENT]: EXIT.SILENT,
     [VERDICT.NO_COMMENT]: EXIT.NO_COMMENT, [VERDICT.CANNOT_TELL]: EXIT.CANNOT_TELL };
-  const rank = [EXIT.PRESENT, EXIT.NOT_YET, EXIT.CANNOT_TELL, EXIT.SILENT];
-  return readings.map((reading) => code[(reading.verdict as keyof typeof code)]).reduce((worst, next) => (rank.indexOf(next) > rank.indexOf(worst) ? next : worst), EXIT.PRESENT);
+  const rank: number[] = [EXIT.PRESENT, EXIT.NOT_YET, EXIT.CANNOT_TELL, EXIT.SILENT];
+  let worst: number = EXIT.PRESENT;
+  for (const reading of readings) {
+    const next = code[(reading.verdict as keyof typeof code)];
+    if (rank.indexOf(next) > rank.indexOf(worst)) worst = next;
+  }
+  return worst;
 }
 
 /**
@@ -151,13 +151,13 @@ export function exitFor(readings: Reading[]): number {
  * @param now the instant the readings are taken at
  * @returns one reading per tracker; `repo` is `""` for a refusal, which belongs to no tracker
  */
-export function readCiHealthAll(where: { declared: Declared[]; } | { refusal: string; }, now: Date): { repo: string; reading: Reading; }[] {
+export function readCiHealthAll(where: DeclaredTrackers, now: Date): RepositoryReading[] {
   if ("refusal" in where) return [{ repo: "", reading: readCiHealth(where, now) }];
   return where.declared.map((declared) => {
     try {
       return { repo: declared.repo, reading: readCiHealth({ declared }, now) };
-    } catch (cause) {
-      return { repo: declared.repo, reading: cannotTell([`the lookup in ${declared.repo} (${cause instanceof Error ? cause.message.split("\n")[0] : String(cause)})`]) };
+    } catch (error) {
+      return { repo: declared.repo, reading: cannotTell([`the lookup in ${declared.repo} (${Error.isError(error) ? error.message.split("\n", 1)[0] : String(error)})`]) };
     }
   });
 }
@@ -167,7 +167,7 @@ export function readCiHealthAll(where: { declared: Declared[]; } | { refusal: st
  * @param where the declared facts, or the refusal that stands in for them
  * @param now the instant the reading is taken at
  */
-export function readCiHealth(where: { declared: Declared; } | { refusal: string; }, now: Date): Reading {
+export function readCiHealth(where: DeclaredTracker, now: Date): Reading {
   if ("refusal" in where) return cannotTell([where.refusal]);
   return ciHealthLiveness({ now, ...readFacts(where.declared, now) });
 }
@@ -195,18 +195,19 @@ export function readFacts({ repo, workflow, issue }: Declared, now: Date) {
   };
 }
 
+const isNumericField = (field: string): boolean => /^\d{1,2}$/.test(field);
+
 /**
  * The one cron of a workflow file, as a UTC slot. `null` when there is not exactly one numeric `m h * * d` cron, because a slot
  * this cannot name is not one to guess: the verdict for it is CANNOT TELL.
  * @param workflowText the workflow file's text
  */
 export function slotFromWorkflow(workflowText: string): Slot | null {
-  const crons = [...workflowText.matchAll(/^\s*-\s*cron:\s*["']([^"'\n]+)["']/gm)].map((m) => m[1]);
+  const crons = workflowText.matchAll(/^\s*-\s*cron:\s*["']([^"'\n]+)["']/gm).map((m) => m[1]).toArray();
   if (crons.length !== 1) return null;
   const fields = crons[0].trim().split(/\s+/);
   const [minute, hour, dayOfMonth, month, weekday] = fields;
-  const numeric = (field: string) => /^\d{1,2}$/.test(field);
-  const isUnsupportedCron = fields.length !== 5 || dayOfMonth !== "*" || month !== "*" || ![minute, hour, weekday].every(numeric);
+  const isUnsupportedCron = fields.length !== 5 || dayOfMonth !== "*" || month !== "*" || ![minute, hour, weekday].every(isNumericField);
   if (isUnsupportedCron) return null;
   const slot = { minute: Number(minute), hour: Number(hour), weekday: Number(weekday) % DAYS_PER_WEEK };
   return slot.minute < 60 && slot.hour < 24 && Number(weekday) <= DAYS_PER_WEEK ? slot : null;
@@ -218,11 +219,11 @@ export function slotFromWorkflow(workflowText: string): Slot | null {
  * @param what names the read, for the failure line
  * @param read the lookup to run
  */
-function attempt<T>(what: string, read: () => T): { value: T | null; why: string | null; } {
+function attempt<T>(what: string, read: ReadThunk<T>): Attempt<T> {
   try {
     return { value: read(), why: null };
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message.split("\n")[0] : String(cause);
+  } catch (error) {
+    const message = Error.isError(error) ? error.message.split("\n", 1)[0] : String(error);
     return { value: null, why: `${what} (${message})` };
   }
 }
@@ -258,10 +259,7 @@ export function latestSlot(now: Date, { minute, hour, weekday }: Slot): Date {
  * @param facts.graceHours how many hours a run may come late before the week counts as missing
  * @param facts.unread the descriptions of the reads that failed
  */
-export function ciHealthLiveness({ now, slot, runs, comments, workflowState = null, graceHours = GRACE_HOURS, unread = [] }: {
-        now: Date; slot: Slot | null; runs: Run[] | null; comments: string[] | null; workflowState?: string | null;
-        graceHours?: number; unread?: string[];
-    }): Reading {
+export function ciHealthLiveness({ now, slot, runs, comments, workflowState = null, graceHours = GRACE_HOURS, unread = [] }: LivenessFacts): Reading {
   const missing = unread.length > 0 ? unread : missingList(slot, runs, comments);
   if (slot === null || runs === null || comments === null) return cannotTell(missing);
 
@@ -269,19 +267,16 @@ export function ciHealthLiveness({ now, slot, runs, comments, workflowState = nu
   const graceEndsAt = new Date(slotAt.getTime() + graceHours * MS_PER_HOUR);
   const run = scheduledRunInSlot(runs, slotAt);
 
-  if (run === null) return noRunReading({ slotAt, graceEndsAt, graceHours, stillInGrace: now < graceEndsAt, comments, workflowState });
+  if (run === null) return noRunReading({ slotAt, graceEndsAt, graceHours, stillInGrace: now < graceEndsAt, comments, workflowState: workflowState ?? "unread" });
   return runReading({ run, slotAt, graceEndsAt, stillInGrace: now < graceEndsAt, comments });
 }
 
 function scheduledRunInSlot(runs: Run[], slotAt: Date): Run | null {
   const slotEnd = new Date(slotAt.getTime() + DAYS_PER_WEEK * MS_PER_DAY);
   const forSlot = runs.filter((r) => r.event === "schedule" && new Date(r.created_at) >= slotAt && new Date(r.created_at) < slotEnd)
-    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    .toSorted((a, b) => a.created_at.localeCompare(b.created_at));
   return forSlot[0] ?? null;
 }
-
-/** What the reading of a slot with a `schedule` run needs: the run, the slot's times, whether the grace still stands and the comments. */
-type RunCase = { run: Run; slotAt: Date; graceEndsAt: Date; stillInGrace: boolean; comments: string[]; };
 
 function runReading({ run, slotAt, graceEndsAt, stillInGrace, comments }: RunCase): Reading {
   const base = { slotAt: slotAt.toISOString(), graceEndsAt: graceEndsAt.toISOString() };
@@ -305,19 +300,21 @@ function missingList(slot: Slot | null, runs: Run[] | null, comments: string[] |
     runs === null && "the workflow's `schedule` runs", comments === null && "the report issue's comments"].filter((m) => typeof m === "string");
 }
 
-/** What the no-run reading needs: the slot's times, the grace, whether it still stands, the comments and the workflow state. */
-type NoRunCase = { slotAt: Date; graceEndsAt: Date; graceHours: number; stillInGrace: boolean; comments: string[]; workflowState: string | null; };
-
 /**
  * The reading for a slot with no `schedule` run: NOT_YET while the grace stands, SILENT once it has passed, each naming the workflow state and any CI-health comment.
  * @param need the slot's times, the grace, the comments and the workflow state
+ * @param need.slotAt the slot's start
+ * @param need.graceEndsAt the instant the grace ends
+ * @param need.graceHours the grace, in hours
+ * @param need.stillInGrace whether the grace still stands
+ * @param need.comments the report issue's comment bodies
+ * @param need.workflowState the workflow's state, or null
  * @returns the reading
  */
-function noRunReading(need: NoRunCase): Reading {
-  const { slotAt, graceEndsAt, graceHours, stillInGrace, comments, workflowState } = need;
+function noRunReading({ slotAt, graceEndsAt, graceHours, stillInGrace, comments, workflowState }: NoRunCase): Reading {
   const base = { slotAt: slotAt.toISOString(), graceEndsAt: graceEndsAt.toISOString() };
   const anyComment = comments.some((body) => body.startsWith("## CI health, week of "));
-  const beside = `workflow state: ${workflowState ?? "unread"}${anyComment ? "; a CI-health comment exists, but no `schedule` run produced one for this slot" : ""}`;
+  const beside = `workflow state: ${workflowState}${anyComment ? "; a CI-health comment exists, but no `schedule` run produced one for this slot" : ""}`;
   return stillInGrace
     ? { ...base, verdict: VERDICT.NOT_YET, heading: null, runId: null, detail: `no \`schedule\` run yet; grace ends ${graceEndsAt.toISOString()} (${beside})` }
     : { ...base, verdict: VERDICT.SILENT, heading: null, runId: null, detail: `no \`schedule\` run of the ${slotAt.toISOString()} slot, ${graceHours} h grace over (${beside})` };
@@ -330,16 +327,17 @@ function noRunReading(need: NoRunCase): Reading {
  */
 export function headingForRun(runCreatedAt: string) {
   const runDay = new Date(`${dayOf(new Date(runCreatedAt))}T00:00:00Z`);
-  return commentHeading(dayOf(new Date(runDay.getTime() - DAYS_PER_WEEK * MS_PER_DAY)));
+  const weekBefore = new Date(runDay.getTime() - DAYS_PER_WEEK * MS_PER_DAY);
+  return commentHeading(dayOf(weekBefore));
 }
 
 /**
  * One line a person or a tick log can read. `repo` names the tracker's repository when more than one is read, so two lines are told apart; with one it is left out.
  * @param reading the reading the line states
- * @param repo the tracker's repository, or `""` when only one is read
+ * @param repository the tracker's repository, or `""` when only one is read
  */
-export function readingLine(reading: Reading, repo: string = "") {
-  return `ci-health liveness${repo === "" ? "" : ` (${repo})`}: ${reading.verdict}${reading.slotAt ? ` -- slot ${reading.slotAt}` : ""}: ${reading.detail}`;
+export function readingLine(reading: Reading, repository: string = "") {
+  return `ci-health liveness${repository === "" ? "" : ` (${repository})`}: ${reading.verdict}${reading.slotAt ? ` -- slot ${reading.slotAt}` : ""}: ${reading.detail}`;
 }
 
 /**
@@ -351,24 +349,24 @@ export function readingLine(reading: Reading, repo: string = "") {
  * KEYED ON THE SLOT AND THE VERDICT, so a settled question is the same string and the wake ledger does not re-ask it, while a
  * SILENT week that becomes NO COMMENT (or a new week) is a new question.
  * @param reading the reading the offer is made from
- * @param repo the tracker's repository, or `""` when only one is read
+ * @param repository the tracker's repository, or `""` when only one is read
  */
-export function ciHealthOrders(reading: Reading, repo: string = ""): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
+export function ciHealthOrders(reading: Reading, repository: string = ""): HealthOrder[] {
   if (reading.verdict !== VERDICT.SILENT && reading.verdict !== VERDICT.NO_COMMENT) return [];
-  const discriminator = `${repo === "" ? "" : `${repo}/`}${reading.slotAt}/${reading.verdict.replace(" ", "-").toLowerCase()}`;
+  const discriminator = `${repository === "" ? "" : `${repository}/`}${reading.slotAt}/${reading.verdict.replace(" ", "-").toLowerCase()}`;
   return [{
     session: "product-manager",
     cause: "ci-health-missing",
     subject: "ci-health",
     discriminator,
-    prompt: ciHealthOrderPrompt(reading, repo),
+    prompt: ciHealthOrderPrompt(reading, repository),
     causeKey: `product-manager/ci-health-missing/${discriminator}`,
   }];
 }
 
-function ciHealthOrderPrompt(reading: Reading, repo: string): string {
+function ciHealthOrderPrompt(reading: Reading, repository: string): string {
   const half = reading.verdict === VERDICT.SILENT ? "the `schedule` run" : "the comment on the report issue";
-  return `The week's CI-health report did not arrive: ${half} is missing (${reading.verdict}).\n${readingLine(reading, repo)}\n`
+  return `The week's CI-health report did not arrive: ${half} is missing (${reading.verdict}).\n${readingLine(reading, repository)}\n`
     + `A finding is a row: file it \`${READY_LABEL}\` with the cause named (a schedule GitHub disabled after 60 days without activity, a run that failed, `
     + "a comment the script refused) and its owner. THIS ORDER DOES NOT FIX THE SCHEDULE, and it is not raised again for the same slot and verdict.";
 }

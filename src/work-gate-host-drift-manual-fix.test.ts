@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hostDriftOrders } from "./work-gate.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
 
 const STALE = { unit: "a11ign-board-report.service", problem: "STALE", detail: "the installed copy differs from the one in the repository." };
 /** The manualFix fixtures copy the shape host-units.ts gives a finding, because this file may not import that module: the acceptance job has no git history and that module reaches it. host:check still reports every manualFix finding, and host-units.test.ts pins that, so it goes red if the detector drops the field. */
@@ -22,7 +23,7 @@ test("#3703 CONTROL: a set holding one finding host:install CAN clear still orde
   assert.deepEqual(rest, [], "one order for the whole set");
   assert.equal(order.session, "orchestrator");
   assert.equal(order.cause, "host-units-stale");
-  assert.equal(order.causeKey, `orchestrator/host-units-stale/${[MANUAL_LOGIN, STALE].map((f) => `${f.unit}:${f.problem}`).sort().join(".")}`);
+  assert.equal(order.causeKey, `orchestrator/host-units-stale/${[MANUAL_LOGIN, STALE].map((f) => `${f.unit}:${f.problem}`).toSorted(compareCodeUnits).join(".")}`);
   assert.match(order.prompt, /2 finding\(s\)/, "the manual finding is still listed beside the one the remedy clears");
   assert.match(order.prompt, /THIS IS A DETECTOR, NOT AN INSTALLER/);
   assert.match(order.prompt, /SO READ BEFORE YOU RUN/, "the second-reading procedure is intact");

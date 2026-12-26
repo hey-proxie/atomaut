@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attempt } from "../lib/attempt.ts";
-import type { Rec } from "../ticket-mode/outcomes/jsonl-records.ts";
+import type { EmptyStateInput, IngestState, LoadStateInput, LoadedState, PlanReadInput, ReadPlan } from "./ingest-state.types.ts";
 
 /**
  * Raise this when a fix to what a turn carries must reach turns already stored: another version's state is a cold start, which reads every transcript from byte 0, and
@@ -12,24 +12,6 @@ export const STATE_VERSION = 7;
 
 /** The first bytes hashed to tell a rewritten file from a grown one. Small, so that checking a grown file costs next to nothing. */
 export const HEAD_BYTES = 256;
-
-/** The last message of a thread: its window, its output, the tools it called and the command head of each `Bash` call, and whether only tool results followed it in the read */
-export type Previous = { window: number; output: number; tools: string[]; commands: string[]; clean: boolean };
-/**
- * What the reader needs to resume in the MIDDLE of a conversation: the session's name, the wake in force at the offset (a turn takes its row from the wake before it, so without
- * this the first turn after the offset has `row: null`), the time of the last record (a turn's wall-clock runs from the record before it), and the ledger lines already paired.
- */
-export type Carry = {
-  session: string | null; owner: { at: number; id: string; row: number | null; pr: number | null; repo: string | null; rows?: number[]; prs?: number[]; cause: string | null; causeKey: string | null } | null;
-  lastAt: number | null; used: { at: number; key: string }[]; previous?: { main: Previous | null; side: Previous | null };
-  /** the last assistant record and the user records after it, bare: what times the call before a reply that a later read holds */
-  sinceCall?: Rec[];
-};
-export type FileState = { offset: number; size: number; mtimeMs: number; headBytes: number; headHash: string; firstReadAt: number; settleAt: number | null; carry: Carry };
-/**
- * Per transcript, the byte offset already read with its size, mtime and head hash at that read. `lastRekeyAt` is when a run last settled wake outcomes; absent means never, so the next run does. It keeps its name from when that run also re-keyed the stored `gh` calls, so that an older release reads it.
- */
-export type IngestState = { version: number; firstRunAt: number; firstRunSince: number; storeBytes: number; files: Record<string, FileState>; lastRekeyAt?: number };
 
 /**
  * The state file of a store: beside it, named for it, so a scratch `--store` has a scratch state. It holds what the ingest has read, so `trace` re-reads only the bytes a transcript gained.
@@ -50,7 +32,7 @@ const parseStateFile = (statePath: string) => attempt<any>(() => JSON.parse(read
  * @param options.now the time of this run
  * @param options.since the first day this run reports
  */
-export function loadState({ statePath, storePath, now, since }: { statePath: string; storePath: string; now: number; since: number; }): { state: IngestState; coldStart: string | null; } {
+export function loadState({ statePath, storePath, now, since }: LoadStateInput): LoadedState {
   const read = trustedState(statePath, storePath);
   return typeof read === "string" ? { state: emptyState({ now, since }), coldStart: read } : { state: read, coldStart: null };
 }
@@ -73,7 +55,7 @@ function trustedState(statePath: string, storePath: string): IngestState | strin
   return parsed;
 }
 
-export function emptyState({ now, since }: { now: number; since: number; }): IngestState {
+export function emptyState({ now, since }: EmptyStateInput): IngestState {
   return { version: STATE_VERSION, firstRunAt: now, firstRunSince: since, storeBytes: 0, files: {} };
 }
 
@@ -109,15 +91,14 @@ export function saveState(statePath: string, state: IngestState) {
  * @param options the transcript's state, its stat, the time, and a check of its first bytes
  * @param options.entry the transcript's state, if it has one
  * @param options.stat the transcript's size and mtime now
- * @param options.stat.size the transcript's size in bytes now
- * @param options.stat.mtimeMs the transcript's modification time now, in milliseconds
  * @param options.now the time of this run
  * @param options.headMatches whether the transcript's first bytes are unchanged
  */
-export function planRead({ entry, stat, now, headMatches }: { entry: FileState | undefined; stat: { size: number; mtimeMs: number; }; now: number; headMatches: () => boolean; }): { action: "skip" | "resume" | "from-zero"; reason: string | null; } {
+export function planRead({ entry, stat, now, headMatches }: PlanReadInput): ReadPlan {
   if (!entry) return { action: "from-zero", reason: null };
-  const unchanged = stat.size === entry.size && stat.mtimeMs === entry.mtimeMs;
-  if (unchanged && !(entry.settleAt !== null && now >= entry.settleAt)) return { action: "skip", reason: null };
+  const isUnchanged = stat.size === entry.size && stat.mtimeMs === entry.mtimeMs;
+  const isSettled = entry.settleAt !== null && now >= entry.settleAt;
+  if (isUnchanged && !isSettled) return { action: "skip", reason: null };
   if (stat.size < entry.size) return { action: "from-zero", reason: `shrank from ${entry.size} to ${stat.size} bytes` };
   if (!headMatches()) return { action: "from-zero", reason: "its first bytes changed" };
   return { action: "resume", reason: null };

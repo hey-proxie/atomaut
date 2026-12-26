@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createBoard } from "../server.ts";
@@ -19,12 +19,12 @@ const pool = { tick: done, stop: noop, close: done, dismiss: done, remove: done,
   watchFeedback: noop, releaseReviewers: noop, retargetStacked: noop, rebaseStacked: done, applyEdit: done, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop, answer: async () => ({ written: true as const, delivered: false }) };
 
 test("HEY-272: the board's comment route clears the gone-ticket record its posters read", async () => {
-  const dir = tmpDir("missing-tickets-server-");
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { port: 4747 } });
+  const directory = temporaryDirectory("missing-tickets-server-");
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { port: 4747 } });
   const guard = boardGuard(settings.stateDir, () => 7);
   saveMissing(guard.path, { tickets: { "NBF-9": { refusals: 3, goneAt: "2026-12-22T00:00:00.000Z" } } });
   const source = createFakeTracker([fakeTicket("NBF-9")]);
-  const { api } = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool, now: () => 7 });
+  const { api } = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, now: () => 7 });
 
   await api("POST", "/api/tracker/NBF-9/comment", { body: { body: "restored", confirm: true } });
 

@@ -1,22 +1,24 @@
 /** The rules a worker's run obeys, read from the `tickets` block: the commands it may not run, its preflight commands, its review-comment matchers, its plugins and its terminal's address. */
-import type { ReviewCommentMatcher } from "../../plugins/contracts/review-comments.ts";
-import { DEFAULT_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS, type Preflight } from "../pool/preflight.ts";
+import type { ReviewCommentMatcher } from "../../plugins/contracts/review-comments.types.ts";
+import { DEFAULT_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS } from "../pool/preflight.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
-import type { DenyRule } from "./settings-types.ts";
+import type { DenyRule } from "./index.types.ts";
+import type { DenyRuleFields } from "./run-rule-readers.types.ts";
 import { isObject, refuseUnlessRegularExpression } from "./value-readers.ts";
+import type { Preflight } from "../pool/preflight.types.ts";
 
 const DENY_RULE_SHAPE = "{ \"pattern\": \"<regular expression>\", \"reason\": \"<why>\" }";
 
 const PREFLIGHT_SHAPE = `must be a list of { "name": "<shown on the board>", "run": "<a shell command that exits 0 when work may start>", "timeoutSeconds": "<optional, 1 to ${MAX_TIMEOUT_SECONDS}, ${DEFAULT_TIMEOUT_SECONDS} by default>" }`;
 
 /** Whether `value` is a whole number of seconds a preflight command may be given. */
-const isTimeLimit = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_TIMEOUT_SECONDS;
+const isTimeLimit = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= MAX_TIMEOUT_SECONDS;
 
 const REVIEW_COMMENT_SHAPE = "{ \"author\": \"<login>\", \"startsWith\": \"<text>\" }";
 
 export function pluginList(value: unknown): readonly string[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || !value.every((name) => typeof name === "string" && /^[\w.-]+@[\w.-]+$/.test(name))) {
+  if (!Array.isArray(value) || value.some((name) => !(typeof name === "string" && /^[\w.-]+@[\w.-]+$/.test(name)))) {
     throw new TicketSettingsRefusal("tickets.plugins", "must be a list of installed plugins as \"name@marketplace\", such as [\"nbl-ui@applied-ai\"]");
   }
   return Object.freeze([...value]);
@@ -87,9 +89,10 @@ export function denyRules(value: unknown): readonly DenyRule[] {
   return Object.freeze(value.map((rule: unknown, index) => denyRuleOf(rule, `tickets.deny[${index}]`)));
 }
 
+const isDenyRule = (candidate: unknown): candidate is DenyRuleFields => isObject(candidate) && typeof candidate.pattern === "string"
+  && candidate.pattern !== "" && typeof candidate.reason === "string" && candidate.reason !== "";
+
 function denyRuleOf(rule: unknown, field: string): DenyRule {
-  const isDenyRule = (candidate: unknown): candidate is { pattern: string; reason: string } => isObject(candidate) && typeof candidate.pattern === "string"
-    && candidate.pattern !== "" && typeof candidate.reason === "string" && candidate.reason !== "";
   if (!isDenyRule(rule)) {
     throw new TicketSettingsRefusal(field, `must be ${DENY_RULE_SHAPE}`);
   }

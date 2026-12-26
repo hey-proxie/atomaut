@@ -30,6 +30,8 @@ import { claimRow, CLAIM_LABEL, STARTED_LABEL } from "../row-claim.ts";
 import { REPO } from "../project/project-identity.ts";
 import { startedPanes } from "./started-pane.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { DeliverTo, HostMember, Restore, RowsRequest, SessionsFile } from "./wake-spare-family.test.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
@@ -39,9 +41,9 @@ const noSettle = () => {};
  * A transcript root that holds nothing: a per-row instance's order reads its own transcripts to decide `/compact`, and the default root is the host's real `~/.claude/projects`, so the verdict would depend on who has been working on the host.
  */
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-3549-no-transcripts");
-const deliver: typeof settlingDeliver = (...args) => {
-  const [orders, { agents, roster }, deps] = args;
-  return settlingDeliver(orders, { agents, roster }, { ...deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
+const deliver: typeof settlingDeliver = (...arguments_) => {
+  const [orders, { agents, roster }, dependencies] = arguments_;
+  return settlingDeliver(orders, { agents, roster }, { ...dependencies, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
 };
 
 const agents = (spec: Record<string, string>) =>
@@ -65,11 +67,11 @@ const SESSIONS_JSON = join(HOME_CHECKOUT, ".agent-org/roles/sessions.json");
 function recordingHerdr() {
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    const answered = pane(args);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    const answered = pane(arguments_);
     if (answered !== null) return answered;
-    if (args.join(" ").includes("workspace create")) {
+    if (arguments_.join(" ").includes("workspace create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
     return "{}";
@@ -161,8 +163,8 @@ test("#2403 ACCEPTANCE (2): the family predicate accepts every number from 4 and
   assert.equal(familyNumber("worker-3"), null);
   assert.ok(LIVE_SESSIONS.every((s) => isLiveSession(s)));
   assert.ok(!isLiveSession("dispatcher"));
-  const file = JSON.parse(readFileSync(SESSIONS_JSON, "utf8")) as { live: { family?: unknown }[] };
-  assert.equal(file.live.filter((e) => e.family !== undefined).length, SPARE_FAMILIES.length);
+  const file = JSON.parse(readFileSync(SESSIONS_JSON, "utf8")) as SessionsFile;
+  assert.equal(file.live.filter((entry) => entry.family !== undefined).length, SPARE_FAMILIES.length);
 });
 
 const armed = (label: string) => {
@@ -188,9 +190,9 @@ function armRowFor(label: string) {
   return pull;
 }
 
-function captureConsoleErrors(errors: string[]): () => void {
+function captureConsoleErrors(errors: string[]): Restore {
   const original = console.error;
-  console.error = (line: string) => { errors.push(String(line)); };
+  console.error = (line: string) => { errors.push(line); };
   return () => { console.error = original; };
 }
 
@@ -236,39 +238,43 @@ test("#2403 ACCEPTANCE (2), reader 4 -- runnerReason compares the label to the a
 });
 
 test("#2403: pr-open labels a PR opened from a family member's tree, and not one from a non-member's", () => {
-  const args = ["--head", "agent/x-2403"];
-  assert.deepEqual(labelAfterCreate("create", args, { owner: "worker-9" }),
+  const arguments_ = ["--head", "agent/x-2403"];
+  assert.deepEqual(labelAfterCreate("create", arguments_, { owner: "worker-9" }),
     [["fake-label", "session:worker-9", "", "--head", "agent/x-2403"]], "the label step the code host builds for `session:<name>` (its real argument list is plugins/github/rows/pulls/pullwork-rows.test.ts)");
-  assert.deepEqual(labelAfterCreate("create", args, { owner: "worker-3" }), []);
+  assert.deepEqual(labelAfterCreate("create", arguments_, { owner: "worker-3" }), []);
 });
+
+/**
+ * A run function that must never be called: a claim that reaches GitHub through its run fails the test.
+ * @param command the command the claim tried to run
+ */
+const noGh = (command: string): string => { throw new Error(`a claim reached \`${command}\` through its run: GitHub is the code host's`); };
 
 test("#2403: `row-claim` creates `session:worker-<n>` before adding it, so the first use of an address never fails", () => {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
   host.rowsWorld.rows.set(2403, fakeRow(host.rowsWorld, 2403, { title: "A row", labels: [], body: "## Region\n\nNo file declared here.\n\n## Acceptance\n\n```bash\ntrue\n```\n\n## Open-check\n\nTRUE ALREADY\n", onBoard: true }));
   const asked: string[] = [];
-  const watched = Object.fromEntries(Object.entries(host.rows!).map(([name, member]) => typeof member !== "function" ? [name, member]
-    : [name, (...args: unknown[]) => {
-      const request = (args[0] ?? {}) as { name?: string; labels?: readonly string[] };
+  const watched = Object.fromEntries(Object.entries(host.rows!).map(([name, member]) => [name, typeof member === "function" ? (...arguments_: unknown[]) => {
+      const request = (arguments_[0] ?? {}) as RowsRequest;
       if (name === "ensureLabelIn" && request.name === "session:worker-12") asked.push("created");
       if (name === "setRowLabels" && request.labels?.includes("session:worker-12")) asked.push("added");
-      return (member as (...given: unknown[]) => unknown).apply(host.rows, args);
-    }]));
+      return (member as HostMember).apply(host.rows, arguments_);
+    } : member]));
   substituteCodeHost({ ...host, rows: watched as unknown as typeof host.rows });
-  const noGh = (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); };
   const got = claimRow(2403, "worker-12", { run: noGh as never, moveStatus: () => ({ moved: true }), branch: "agent/x-2403" });
   assert.equal(got.claimed, true);
   assert.deepEqual(asked, ["created", "added"], "created, then added");
   assert.ok(host.rowsWorld.labelsCreated.includes("session:worker-12"), "and created for the row's repository");
-  assert.deepEqual([...host.rowsWorld.rows.get(2403)!.labels].sort(), [CLAIM_LABEL, "session:worker-12", STARTED_LABEL].sort(), "the row carries the claim, the session's label and started");
+  assert.deepEqual([...host.rowsWorld.rows.get(2403)!.labels].toSorted(compareCodeUnits), [CLAIM_LABEL, "session:worker-12", STARTED_LABEL].toSorted(compareCodeUnits), "the row carries the claim, the session's label and started");
 });
 
 const T0 = Date.UTC(2026, 8, 24, 12, 0, 0);
 const HOUR = 3_600_000;
 
-function assertFamilyEndsLikeFour(dir: string): void {
-  const fourCycle = endedCycle("worker-4", join(dir, "four"));
-  const elevenCycle = endedCycle("worker-11", join(dir, "eleven"));
+function assertFamilyEndsLikeFour(directory: string): void {
+  const fourCycle = endedCycle("worker-4", join(directory, "four"));
+  const elevenCycle = endedCycle("worker-11", join(directory, "eleven"));
   assert.equal(fourCycle.closed.length, 1);
   assert.equal(elevenCycle.closed.length, 1, "the family member's workspace is closed");
   assert.deepEqual(elevenCycle.got.ended.map((c) => c.role), ["worker-11"]);
@@ -277,7 +283,7 @@ function assertFamilyEndsLikeFour(dir: string): void {
 function assertLedgersAlike(four: string, eleven: string): void {
   const [lineFour] = readSpareCycles(four);
   const [lineEleven] = readSpareCycles(eleven);
-  assert.deepEqual(Object.keys(lineEleven).sort(), Object.keys(lineFour).sort(), "the same fields");
+  assert.deepEqual(Object.keys(lineEleven).toSorted(compareCodeUnits), Object.keys(lineFour).toSorted(compareCodeUnits), "the same fields");
   assert.deepEqual(JSON.parse(JSON.stringify(lineEleven).replaceAll("worker-11", "worker-4")), lineFour,
     "and the same values apart from the address, which the `why` names too");
   assert.deepEqual(consecutiveClean(readSpareCycles(eleven)), { run: 1, empty: false });
@@ -293,8 +299,8 @@ function assertLedgersAlike(four: string, eleven: string): void {
 function endedCycle(label: string, ledger: string) {
   const listed = agents({ [label]: "idle", "worker-tooling": "idle" });
   const closed: string[] = [];
-  const run = (args: string[]) => {
-    const said = args.join(" ");
+  const run = (arguments_: string[]) => {
+    const said = arguments_.join(" ");
     if (said.endsWith("workspace list")) {
       return JSON.stringify({ result: { workspaces: listed.map((a, i) => ({ label: a.label,
         workspace_id: `w${i}`, agent_status: a.status })) } });
@@ -311,25 +317,25 @@ function endedCycle(label: string, ledger: string) {
 }
 
 test("#2403 ACCEPTANCE (3): `endFinishedSpares` ends worker-11 as it ends worker-4, and both ledger lines read back alike", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-family-"));
+  const directory = mkdtempSync(join(tmpdir(), "wake-family-"));
   try {
-    assertFamilyEndsLikeFour(dir);
-    assertLedgersAlike(join(dir, "four"), join(dir, "eleven"));
+    assertFamilyEndsLikeFour(directory);
+    assertLedgersAlike(join(directory, "four"), join(directory, "eleven"));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 test("#2403 (3) POSITIVE CONTROL: a standing engineer and a number below the family are never ended", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-family-"));
+  const directory = mkdtempSync(join(tmpdir(), "wake-family-"));
   try {
-    const ledger = join(dir, "ledger");
+    const ledger = join(directory, "ledger");
     for (const label of ["worker-tooling", "worker-3"]) {
       const got = endedCycle(label, ledger);
       assert.deepEqual([got.closed, got.got.ended], [[], []], `${label} is not a spare`);
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -337,7 +343,7 @@ test("#2403 (3) POSITIVE CONTROL: a standing engineer and a number below the fam
  * Whether `deliverTo` made herdr see a `/compact` while `$HOME` holds that transcript.
  * @param deliverTo runs one delivery against the herdr run function it is given
  */
-function compactsFromHostTranscript(deliverTo: (run: (args: string[]) => string) => unknown): boolean {
+function compactsFromHostTranscript(deliverTo: DeliverTo): boolean {
   const home = overThresholdHome();
   const realHome = swapHome(home);
   const calls = callsDuringDelivery(deliverTo, home, realHome);
@@ -350,10 +356,10 @@ function swapHome(home: string): string | undefined {
   return realHome;
 }
 
-function callsDuringDelivery(deliverTo: (run: (args: string[]) => string) => unknown, home: string, realHome: string | undefined): string[] {
+function callsDuringDelivery(deliverTo: DeliverTo, home: string, realHome: string | undefined): string[] {
   const calls: string[] = [];
   try {
-    deliverTo((args) => { calls.push(args.join(" ")); return "{}"; });
+    deliverTo((arguments_) => { calls.push(arguments_.join(" ")); return "{}"; });
     return calls;
   } finally {
     process.env.HOME = realHome;
@@ -374,8 +380,11 @@ function overThresholdHome(): string {
 }
 
 
+/** The live seats of a standing crew, with the spare `worker-2403` idle among them. */
+const seatsWithIdleSpare = () => agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2403": "idle" });
+
 test("#3549 THE WRAPPER DOES NOT READ THE HOST'S TRANSCRIPTS: an over-threshold transcript under $HOME is not acted on, and IS through the default", () => {
-  assert.equal(compactsFromHostTranscript((run) => deliver([ROW_ORDER], { agents: agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2403": "idle" }), roster: REAL_ROSTER }, { run })), false, "the wrapper's empty root: nothing to compact");
-  assert.equal(compactsFromHostTranscript((run) => settlingDeliver([ROW_ORDER], { agents: agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2403": "idle" }), roster: REAL_ROSTER }, { run, sleep: noSettle })), true,
+  assert.equal(compactsFromHostTranscript((run) => deliver([ROW_ORDER], { agents: seatsWithIdleSpare(), roster: REAL_ROSTER }, { run })), false, "the wrapper's empty root: nothing to compact");
+  assert.equal(compactsFromHostTranscript((run) => settlingDeliver([ROW_ORDER], { agents: seatsWithIdleSpare(), roster: REAL_ROSTER }, { run, sleep: noSettle })), true,
     "POSITIVE CONTROL: the default root WOULD have read it, so the line above is the wrapper's doing and not an unreadable fixture");
 });

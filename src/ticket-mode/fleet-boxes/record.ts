@@ -4,23 +4,13 @@
  * board lists every entry. The whole reading of the shape is here, so a renamed field is a change to this file alone.
  */
 import { parsedStatus } from "../wait-on/wait-read.ts";
-
-/** Why a box is listed: the control plane cannot reach it, or it is ready but off the fleet's build. */
-export type BoxCondition = "unreachable" | "off-build";
-
-/** What a check of the control plane's other than its build sweep found: the check's name and its own words. */
-export type CheckFinding = Readonly<{ check: string; reason: string }>;
-
-/** One box the record lists: its name, why, and since when (ms). `finding` is there when a check other than the build sweep listed it, since `off-build` is then only the nearest condition the record has. */
-export type BoxAlert = Readonly<{ box: string; condition: BoxCondition; since: number; finding?: CheckFinding }>;
-
-/** What a read of the record found: the entries that read, and a line naming each that was malformed. */
-export type BoxRecord = Readonly<{ alerts: readonly BoxAlert[]; skipped: readonly string[] }>;
+import type { BoxAlert, BoxCondition, BoxRecord, CheckFinding } from "./record.types.ts";
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
 const boxOf = (value: unknown): string | null => {
   if (typeof value === "string") return value.trim() === "" ? null : value.trim();
+  // eslint-disable-next-line unicorn/prefer-number-is-safe-integer -- Number.isSafeInteger would also refuse the integers past 2^53 that this read keeps as they are
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? String(value) : null;
 };
 
@@ -64,6 +54,6 @@ function alertOf(entry: unknown): BoxAlert | null {
 function findingOf(entry: Record<string, unknown>): CheckFinding | null {
   const { check, reason } = entry;
   if (typeof check !== "string" || typeof reason !== "string" || check === BUILD_SWEEP) return null;
-  const words = reason.replace(/\s+/g, " ").trim().slice(0, REASON_MAX);
-  return check.trim() === "" || words === "" ? null : { check: check.trim(), reason: words };
+  const words = reason.replaceAll(/\s+/g, " ").trim().slice(0, REASON_MAX);
+  return words === "" || check.trim() === "" ? null : { check: check.trim(), reason: words };
 }

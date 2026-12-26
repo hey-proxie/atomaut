@@ -1,12 +1,16 @@
 // @ts-check
 import { isParked } from "../board-view/pull-status-and-notes.ts";
-import { completedEarly, settledByPulls } from "../board-view/pull-settled.ts";
-import { afterDeclaredMerge, afterMergeOf, loopPullsOf, mergedPartOf, mergedUrlsOf, recordedBefore, rangeCounting, repeatingStepOf, stepAfterDeclaration, stepBranchOf, stepNamed, type MergedStep, type PlanStep, type StepBase } from "../board-view/plan-steps.ts";
+import { isCompletedEarly, settledByPulls } from "../board-view/pull-settled.ts";
+import { afterDeclaredMerge, afterMergeOf, loopPullsOf, mergedPartOf, mergedUrlsOf, recordedBefore, rangeCounting, repeatingStepOf, stepAfterDeclaration, stepBranchOf, stepNamed } from "../board-view/plan-steps.ts";
+import type { MergedStep, PlanStep } from "../board-view/plan-steps.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { pullsOf, RESULT_KINDS, type ViewEntry } from "../board-view/view-types-and-filters.ts";
-import { find, replace, SETTLED, type Continues, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
+import { pullsOf, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
+import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { find, replace, SETTLED } from "./queue-entries-and-outcomes.ts";
+import type { Continues, Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { idlePassOf, loopDoneStep, nextPassWords } from "./queue-pass-ending.ts";
-import { logEvent, type RequeueWhy } from "./run-log.ts";
+import { logEvent } from "./run-log.ts";
+import type { Continuation, NextStepRun, NextPartRun, CountedStep, MergedStepRef, QueuedContinuation, QueuedNextStep, NextStepStart, MergedWork } from "./queue-next-step.types.ts";
 
 /**
  * The finished runs whose partial pull requests merged and whose next plan step the board queues itself: declared partial, with the merged bodies read, not parked (a parked `needs-human` run is released first), whose pull requests have all
@@ -15,22 +19,26 @@ import { logEvent, type RequeueWhy } from "./run-log.ts";
  * A plan with numbered steps ships one pull request for each, so each merged step queues the next.
  * @param queue the queue whose finished runs are read
  */
-export function nextStepRuns(queue: Queue): { entry: Entry; step: MergedStep }[] {
-  return queue.entries.flatMap((entry) => {
+export function nextStepRuns(queue: Queue): NextStepRun[] {
+  const runs: NextStepRun[] = [];
+  for (const entry of queue.entries) {
     const after = isParked(entry) ? null : afterMergeOf(entry);
-    return after === null || !("next" in after) ? [] : [{ entry, step: mergedStepOf(entry, after.next) }];
-  });
+    if (after !== null && "next" in after) runs.push({ entry, step: mergedStepOf(entry, after.next) });
+  }
+  return runs;
 }
 
 /**
  * The finished runs whose merged pull requests were only a part of a step, which the board queues again (HEY-353), each with what the run for the next part continues. Not parked, as {@link nextStepRuns}. PURE.
  * @param queue the queue whose finished runs are read
  */
-export function nextPartRuns(queue: Queue): { entry: Entry; part: PlanStep; continues: Continues }[] {
-  return queue.entries.flatMap((entry) => {
+export function nextPartRuns(queue: Queue): NextPartRun[] {
+  const runs: NextPartRun[] = [];
+  for (const entry of queue.entries) {
     const after = isParked(entry) ? null : afterMergeOf(entry);
-    return after === null || !("again" in after) ? [] : [{ entry, part: after.again, continues: partContinuation(entry, entry.partial!, after.again) }];
-  });
+    if (after !== null && "again" in after) runs.push({ entry, part: after.again, continues: partContinuation(entry, entry.partial!, after.again) });
+  }
+  return runs;
 }
 
 /** What the next part of the step `part` continues from the run `entry`: every part merged so far, and the `words` of the last one. PURE. */
@@ -41,13 +49,10 @@ const partContinuation = (entry: ViewEntry, words: string, part: PlanStep): Cont
  * @param entry the finished run
  * @param next the step that follows the one that finished
  */
-export const mergedStepOf = (entry: ViewEntry, next: PlanStep & Readonly<{ counted?: true }>): MergedStep => {
-  const cleared = entry.outcome?.kind === "needs-human";
-  return { step: next.step - 1, of: next.of, prs: loopPullsOf(entry), ...(next.counted ? { counted: true as const } : {}), ...(cleared ? { cleared: true as const } : {}) };
+export const mergedStepOf = (entry: ViewEntry, next: PlanStep & CountedStep): MergedStep => {
+  const isCleared = entry.outcome?.kind === "needs-human";
+  return { step: next.step - 1, of: next.of, prs: loopPullsOf(entry), ...(next.counted ? { counted: true as const } : {}), ...(isCleared ? { cleared: true as const } : {}) };
 };
-
-/** What a person's Queue does with a finished run whose partial pull requests merged: `step` is a numbered step of the plan left to queue; `remains` is work queued with the declaration's words (no step the board can count, or, with `part`, a further part of that step); `refused` is why nothing is queued. */
-export type Continuation = Readonly<{ step: MergedStep } | Continues | { refused: string }>;
 
 /**
  * The sentence that points a person at Queue for `entry`, a merged partial run it can continue ({@link continuationOf}), or null when Queue would not continue it. PURE.
@@ -61,7 +66,7 @@ export function queueToContinue(entry: ViewEntry): string | null {
 }
 
 /** What queuing `next` starts, as {@link queueToContinue} names it. PURE. */
-const startedBy = (next: Readonly<{ step: MergedStep }> | Continues): string => {
+const startedBy = (next: MergedStepRef | Continues): string => {
   if ("step" in next) return `step ${next.step.step + 1} of ${next.step.of}`;
   return next.part === undefined ? next.remains : `step ${next.part.step} of ${next.part.of}`;
 };
@@ -152,7 +157,7 @@ function refusalToContinue(entry: ViewEntry): string | null {
  * @param queue the queue to change
  * @param queued the ticket key, the `continues` the brief reads, the time `now`, and the `why` the log records
  */
-export function queueContinuation(queue: Queue, queued: Readonly<{ key: string; continues: Continues; now: number; why?: RequeueWhy }>): Queue {
+export function queueContinuation(queue: Queue, queued: QueuedContinuation): Queue {
   const { key, continues, now, why = "continue" } = queued;
   const replaced = replace(queue, key, (entry) => (entry.phase === "finished" ? { ...nextStepRun(entry, { step: null, base: undefined }, now), continues } : entry));
   return find(queue, key)?.phase === "finished" ? logEvent(replaced, key, { at: now, body: { kind: "requeued", why } }) : replaced;
@@ -168,7 +173,7 @@ export function queueContinuation(queue: Queue, queued: Readonly<{ key: string; 
  * @param options.now the time the step is queued
  * @param options.base the step before it, when this step is stacked on that step's open pull request
  */
-export function queueNextStep(queue: Queue, key: string, { step, now, base }: { step: MergedStep; now: number; base?: StepBase }): Queue {
+export function queueNextStep(queue: Queue, key: string, { step, now, base }: QueuedNextStep): Queue {
   const queued = replace(queue, key, (entry) => (entry.phase === "finished" ? nextStepRun(entry, { step, base }, now) : entry));
   return find(queue, key)?.phase === "finished" ? logEvent(queued, key, { at: now, body: { kind: "requeued", why: "next-step" } }) : queued;
 }
@@ -182,13 +187,13 @@ export function queueNextStep(queue: Queue, key: string, { step, now, base }: { 
  * @param next the step that finished, and its `base` when it is stacked on the open pull request of the one before it: the step then works on a branch of its own, `<ticket branch>-step-<n>` ({@link stepBranchOf}), made from the lower step's branch, and records the lower pull request as its `stepBase`
  * @param now the time the run is queued
  */
-function nextStepRun(entry: Entry, next: Readonly<{ step: MergedStep | null; base: StepBase | undefined }>, now: number): Entry {
+function nextStepRun(entry: Entry, next: NextStepStart, now: number): Entry {
   const { step, base } = next;
   const { ticket: own, repos, model, effort, planned, paths, stepPaths, plannedRepo, projectRepo, planSteps, brokenBlockers } = entry;
   const steps = step === null ? (entry.steps ?? []) : withStepRecorded(entry.steps ?? [], step);
   const ticket = base === undefined || step === null ? own : { ...own, branch: stepBranchOf(base.branch, step.step + 1) };
-  return { ticket, repos, model, effort, ...(base === undefined ? {} : { stepBase: base }), ...(planned ? { planned } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(paths ? { paths } : {}), ...(stepPaths ? { stepPaths } : {}), ...(plannedRepo !== undefined ? { plannedRepo } : {}),
-    ...(projectRepo !== undefined ? { projectRepo } : {}), ...(planSteps !== undefined ? { planSteps } : {}), steps, phase: "queued", queuedAt: now };
+  return { ticket, repos, model, effort, ...(base === undefined ? {} : { stepBase: base }), ...(planned ? { planned } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(paths ? { paths } : {}), ...(stepPaths ? { stepPaths } : {}), ...(plannedRepo === undefined ? {} : { plannedRepo }),
+    ...(projectRepo === undefined ? {} : { projectRepo }), ...(planSteps === undefined ? {} : { planSteps }), steps, phase: "queued", queuedAt: now };
 }
 
 /**
@@ -210,10 +215,10 @@ export const clearPartial = (queue: Queue, key: string): Queue => replace(queue,
 
 /**
  * The finished runs whose ticket the tracker completed while their work was partial, and which no person is known to have completed: the runs the board asks the tracker to put back, on every sweep
- * until it has, so a refused or unanswered ask is tried again. They are put back before their next step is queued. See {@link completedEarly}. PURE.
+ * until it has, so a refused or unanswered ask is tried again. They are put back before their next step is queued. See {@link isCompletedEarly}. PURE.
  * @param queue the queue whose finished runs are read
  */
-export const earlyCompletions = (queue: Queue): Entry[] => queue.entries.filter(completedEarly);
+export const earlyCompletions = (queue: Queue): Entry[] => queue.entries.filter(isCompletedEarly);
 
 /**
  * The pull requests of `entry` that merged, as the board names them. PURE.
@@ -241,14 +246,14 @@ export function earlyCompletionComment(entry: Entry): string {
  * Otherwise it is the last step already merged on the run (`steps`): a later step the integration completed the ticket under, which is still open or has just been queued. PURE.
  * @param entry the finished run
  */
-function mergedWork(entry: Entry): Readonly<{ prs: string[]; step: PlanStep | null; remaining: string }> {
+function mergedWork(entry: Entry): MergedWork {
   const { partial, steps = [] } = entry;
   const last = steps.at(-1);
   if (partial !== undefined && settledByPulls(entry) === "completed") return partialMergedWork(entry, partial, steps);
   return { prs: (last?.prs ?? []).map(pullLabel), step: last ?? null, remaining: last === undefined ? "the rest of the plan" : stepsFrom(last.step + 1, last.of) };
 }
 
-function partialMergedWork(entry: Entry, partial: string, steps: readonly MergedStep[]): Readonly<{ prs: string[]; step: PlanStep | null; remaining: string }> {
+function partialMergedWork(entry: Entry, partial: string, steps: readonly MergedStep[]): MergedWork {
   const after = afterDeclaredMerge({ partial, part: mergedPartOf(entry) }, steps, entry.planSteps);
   if ("again" in after) return { prs: mergedLabels(entry), step: null, remaining: stepsFrom(after.again.step, after.again.of) };
   const step = "next" in after ? { step: after.next.step - 1, of: after.next.of } : stepNamed(partial);

@@ -4,12 +4,11 @@ import { readFileSync } from "node:fs";
 import { latestOutcomes, outcomesPath, readOutcomes } from "./outcome-record.ts";
 import { PRICED_AT, PRICES_KEY, pricesOf } from "./prices-config.ts";
 import { ticketsBlock } from "../settings/settings.ts";
-import { type OutcomeWindow, rollupOf } from "./rollup.ts";
+import { rollupOf } from "./rollup.ts";
+import type { OutcomeWindow } from "./rollup.types.ts";
+import type { OutcomesReads, RollupRead } from "./route.types.ts";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
-/** What the route reads: the board's state folder, the host file and the clock. */
-export type OutcomesReads = Readonly<{ stateDir: string; hostPath: string; now: number }>;
 
 /**
  * The answer to `GET /api/outcomes`: 200 with the rollups, 400 naming a query that is not a window, or 500 naming the log or the host file that could not be read.
@@ -29,16 +28,17 @@ export function outcomesAnswer({ stateDir, hostPath, now }: OutcomesReads, query
 function windowOrError(query: URLSearchParams, now: number): OutcomeWindow | string {
   try {
     return windowOf(query, now);
-  } catch (err) {
-    return (err as Error).message;
+  } catch (error) {
+    return (error as Error).message;
   }
 }
 
-function rollupAnswer({ stateDir, hostPath, window }: { stateDir: string; hostPath: string; window: OutcomeWindow }): [number, unknown] {
+function rollupAnswer({ stateDir: stateDirectory, hostPath, window }: RollupRead): [number, unknown] {
   try {
-    return [200, rollupOf(latestOutcomes(readOutcomes(outcomesPath(stateDir))), window, { prices: pricesNow(hostPath), pricedAt: PRICED_AT })];
-  } catch (err) {
-    return [500, { error: (err as Error).message }];
+    const records = readOutcomes(outcomesPath(stateDirectory));
+    return [200, rollupOf(latestOutcomes(records), window, { prices: pricesNow(hostPath), pricedAt: PRICED_AT })];
+  } catch (error) {
+    return [500, { error: (error as Error).message }];
   }
 }
 
@@ -50,8 +50,8 @@ function pricesNow(hostPath: string): ReturnType<typeof pricesOf> {
 function readHostFile(hostPath: string): unknown {
   try {
     return JSON.parse(readFileSync(hostPath, "utf8"));
-  } catch (err) {
-    throw new Error(`the host file ${hostPath}, which ${PRICES_KEY} is read from, could not be read (${(err as Error).message})`);
+  } catch (error) {
+    throw new Error(`the host file ${hostPath}, which ${PRICES_KEY} is read from, could not be read (${(error as Error).message})`);
   }
 }
 

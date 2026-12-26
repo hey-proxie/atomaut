@@ -9,6 +9,8 @@ import assert from "node:assert/strict";
 import { orgHealthNow, readMilestoneMoves } from "../work-gate/org-health.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { BoardRow, OrderPrompt, OrderSubject } from "./index.types.ts";
+import type { ClosedPull, TickInputs, TrackerEvent } from "./milestone-clock-exact-start.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -26,18 +28,16 @@ const PRIMARY = { number: 10, title: "v3 — Ready for a first outside adopter",
 const ADOPTER_REGION = "## Region\n\n```\npackages/cli/src/example.ts\n```\n";
 const withRegion = (body: string) => (body === "" ? ADOPTER_REGION : `${body}\n\n${ADOPTER_REGION}`);
 
-type Row = Record<string, unknown> & { number: number };
-const row = (number: number, labels: string[], createdMinutesAgo: number): Row => ({
+const row = (number: number, labels: string[], createdMinutesAgo: number): BoardRow => ({
   number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: withRegion(""), milestone: PRIMARY, createdAt: iso(ago(createdMinutesAgo)), updatedAt: iso(ago(1)), blockedBy: { nodes: [] },
 });
 /** Three unclaimed rows, the newest opened `idle` minutes ago. */
-const threeRows = (idle: number): Row[] => [row(101, ["parked", "lane:any"], idle + 300), row(102, ["backlog", "lane:any"], idle + 200), row(103, ["backlog", "lane:any"], idle)];
+const threeRows = (idle: number): BoardRow[] => [row(101, ["parked", "lane:any"], idle + 300), row(102, ["backlog", "lane:any"], idle + 200), row(103, ["backlog", "lane:any"], idle)];
 
-const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 
-type Moves = { at: number | null } | null | "throws";
-function assertNoExtraRead(what: string, args: Parameters<typeof tick>[0]) {
-  const { asked, clock } = tick({ ...args });
+function assertNoExtraRead(what: string, arguments_: Parameters<typeof tick>[0]) {
+  const { asked, clock } = tick({ ...arguments_ });
   assert.equal(asked.length, 0, `${what}: no extra call`);
   assert.deepEqual(clock, [], what);
 }
@@ -50,16 +50,16 @@ function assertNoExtraRead(what: string, args: Parameters<typeof tick>[0]) {
  * @param given.lastMerge minutes since the last merge, or null when the merge cannot be read
  * @param given.moves what the exact-start read answers: a move time, null, or "throws"
  */
-function tick({ rows, lastMerge = 600, moves = { at: null } }: { rows: Row[] | null; lastMerge?: number | null; moves?: Moves }) {
+function tick({ rows, lastMerge = 600, moves = { at: null } }: TickInputs) {
   const said: string[] = [];
   const asked: unknown[] = [];
   const orders = orgHealthNow(
-    { prsRead: [], readyRead: [], openRowsRead: rows, decideArgs, decided: [] } as never,
-    { now: NOW, lastMergedAt: () => (lastMerge === null ? null : ago(lastMerge)), log: (line: string) => said.push(line), 
+    { prsRead: [], readyRead: [], openRowsRead: rows, decideArgs: decideArguments, decided: [] } as never,
+    { now: NOW, lastMergedAt: () => (lastMerge === null ? null : ago(lastMerge)), log: (line: string) => { said.push(line); }, 
       readCaptures: (() => ({ captures24h: 3, lastCaptureAt: ago(10) })) as never, readLabJobs: () => [], readWaits: (() => null) as never, teamAccess: () => undefined,
       readMilestoneMoves: ((input: unknown) => { asked.push(input); if (moves === "throws") throw new Error("gh refused"); return moves; }) as never },
   );
-  return { clock: orders.filter((order: { subject: string }) => order.subject === SUBJECT), orders, said, asked };
+  return { clock: orders.filter((order: OrderSubject) => order.subject === SUBJECT), orders, said, asked };
 }
 
 test("POSITIVE CONTROL: nothing newer than the merge still TRIPS at 121 minutes, and the extra read was asked once", () => {
@@ -78,7 +78,8 @@ test("a pull request closed unmerged 30 minutes ago is CLEAR; the same read answ
   assert.deepEqual(tick({ rows: threeRows(121), lastMerge: 180, moves: { at: ago(30) } }).clock, []);
   const late = tick({ rows: threeRows(200), lastMerge: 300, moves: { at: ago(130) } }).clock;
   assert.equal(late.length, 1);
-  assert.match(late[0].prompt, new RegExp(`since ${iso(ago(130)).replace(/\.\d+Z$/, "Z")}`), "the order's start is the move, not the merge");
+  const since = iso(ago(130)).replace(/\.\d+Z$/, "Z");
+  assert.match(late[0].prompt, new RegExp(`since ${since}`), "the order's start is the move, not the merge");
 });
 
 test("a merge NEWER than the move wins: the later of the two starts the clock", () => {
@@ -90,9 +91,9 @@ test("a clear milestone makes ZERO extra calls: a merge 30 minutes ago, rows new
   const claimed = threeRows(121);
   claimed[2] = row(103, ["in-progress", "session:worker-103"], 121);
   const unmarked = threeRows(121).map((r) => ({ ...r, milestone: { ...PRIMARY, description: "Out of release." } }));
-  for (const [what, args] of [["recent merge", { rows: threeRows(121), lastMerge: 30 }], ["rows 119 minutes old", { rows: threeRows(119), lastMerge: 600 }],
+  for (const [what, arguments_] of [["recent merge", { rows: threeRows(121), lastMerge: 30 }], ["rows 119 minutes old", { rows: threeRows(119), lastMerge: 600 }],
     ["a claimed row", { rows: claimed, lastMerge: 600 }], ["no primary milestone", { rows: unmarked, lastMerge: 600 }], ["merge read refused", { rows: threeRows(121), lastMerge: null }],
-    ["open rows unread", { rows: null, lastMerge: 600 }]] as const) assertNoExtraRead(what, args);
+    ["open rows unread", { rows: null, lastMerge: 600 }]] as const) assertNoExtraRead(what, arguments_);
 });
 
 
@@ -108,23 +109,21 @@ function assertUnknownRead(moves: null | "throws") {
 
 test("the other orders' `ALSO TRIPPED` line stops naming the clock when the exact start clears it, and keeps it when it still trips", () => {
   const stillTripped = tick({ rows: threeRows(121), lastMerge: 600, moves: { at: null } });
-  const others = stillTripped.orders.filter((order: { subject: string }) => order.subject !== SUBJECT);
+  const others = stillTripped.orders.filter((order: OrderSubject) => order.subject !== SUBJECT);
   assert.ok(others.length > 0, "POSITIVE CONTROL: another signal (`idle-with-open-rows`, which reads the same unclaimed rows) trips beside the clock");
-  assert.ok(others.every((order: { prompt: string }) => order.prompt.includes(SUBJECT)), "while the clock trips, every other order names it");
+  assert.ok(others.every((order: OrderPrompt) => order.prompt.includes(SUBJECT)), "while the clock trips, every other order names it");
   assert.match(stillTripped.clock[0].prompt, /ALSO TRIPPED \(\d+\): [^\n]*idle-with-open-rows/, "and the clock's own order names them");
   const cleared = tick({ rows: threeRows(121), lastMerge: 600, moves: { at: ago(30) } });
   assert.deepEqual(cleared.clock, []);
-  const clearedOthers = cleared.orders.filter((order: { subject: string }) => order.subject !== SUBJECT);
+  const clearedOthers = cleared.orders.filter((order: OrderSubject) => order.subject !== SUBJECT);
   assert.equal(clearedOthers.length, others.length, "the other orders are still there");
-  assert.ok(clearedOthers.every((order: { prompt: string }) => !order.prompt.includes(SUBJECT)), "but none names a clock that no longer trips");
+  assert.ok(clearedOthers.every((order: OrderPrompt) => !order.prompt.includes(SUBJECT)), "but none names a clock that no longer trips");
 });
 
-type Event = { at: string; event: string; label?: string; milestone?: number; pr?: boolean };
-type Pull = { at: string; closedAt: string; body: string };
 const OPEN_ROWS = [101, 102, 103];
 const SINCE = ago(120);
-const event = (minutes: number, over: Partial<Event> = {}): Event => ({ at: iso(ago(minutes)), event: "unlabeled", label: "session:worker-101", milestone: 10, pr: false, ...over });
-const pull = (minutes: number, body = "Closes a11ign/a11ign#102"): Pull => ({ at: iso(ago(minutes)), closedAt: iso(ago(minutes)), body });
+const event = (minutes: number, over: Partial<TrackerEvent> = {}): TrackerEvent => ({ at: iso(ago(minutes)), event: "unlabeled", label: "session:worker-101", milestone: 10, pr: false, ...over });
+const pull = (minutes: number, body = "Closes a11ign/a11ign#102"): ClosedPull => ({ at: iso(ago(minutes)), closedAt: iso(ago(minutes)), body });
 
 const read = (gh: ReturnType<typeof fakeGh>, repos = ["a11ign/agent-org"]) =>
   readMilestoneMoves({ primary: 10, openRows: OPEN_ROWS, since: SINCE }, { run: gh.run, tracker: "a11ign/a11ign", repos });
@@ -136,34 +135,39 @@ const read = (gh: ReturnType<typeof fakeGh>, repos = ["a11ign/agent-org"]) =>
  * @param given.pulls the closed pull requests, keyed by repository
  * @param given.refuse the read that fails, `events` or `pulls`, or empty for none
  */
-function fakeGh({ events = [] as Event[], pulls = {} as Record<string, Pull[]>, refuse = "" }) {
+function fakeGh({ events = [] as TrackerEvent[], pulls = {} as Record<string, ClosedPull[]>, refuse = "" }) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.gate.issueEvents = events;
   world.gate.closedPulls = [];
   world.gate.closedPullsByRepo = new Map(Object.entries(pulls));
   if (refuse === "events") world.failures.set("issueEventsPage", new Error("HTTP 403"));
-  if (refuse === "pulls") world.failures.set("closedPullsPage", new Error("HTTP 403"));
+  else if (refuse === "pulls") world.failures.set("closedPullsPage", new Error("HTTP 403"));
   substituteCodeHost(host);
   const refused = (): never => { throw new Error("the fake code host acts on its own state: no gh is run"); };
   return { run: refused, calls: world.calls };
 }
 
 test("the read: a claim label coming off a milestone row, and a milestone row closing, are moves; the newest wins", () => {
-  assert.deepEqual(read(fakeGh({ events: [event(10, { event: "closed", label: "" }), event(30), event(90)] })), { at: ago(10) });
-  assert.deepEqual(read(fakeGh({ events: [event(30, { label: "in-progress" }), event(90)] })), { at: ago(30) });
+  const closingEvents = [event(10, { event: "closed", label: "" }), event(30), event(90)];
+  assert.deepEqual(read(fakeGh({ events: closingEvents })), { at: ago(10) });
+  const unclaimingEvents = [event(30, { label: "in-progress" }), event(90)];
+  assert.deepEqual(read(fakeGh({ events: unclaimingEvents })), { at: ago(30) });
 });
 
 test("the read: events that are NOT moves are ignored (another milestone, a pull request, an unrelated label, a label added, a move older than the window)", () => {
   const events = [event(5, { milestone: 7 }), event(6, { pr: true }), event(7, { label: "ready" }), event(8, { event: "labeled" }), event(9, { milestone: 0 }), event(200)];
-  assert.deepEqual(read(fakeGh({ events: [...events, event(121, { event: "unlabeled" })] })), { at: null }, "nothing in the window");
-  assert.deepEqual(read(fakeGh({ events: [...events, event(40)] })), { at: ago(40) }, "and the one real move among them is found");
+  const withOldMove = [...events, event(121, { event: "unlabeled" })];
+  assert.deepEqual(read(fakeGh({ events: withOldMove })), { at: null }, "nothing in the window");
+  const withRealMove = [...events, event(40)];
+  assert.deepEqual(read(fakeGh({ events: withRealMove })), { at: ago(40) }, "and the one real move among them is found");
 });
 
 test("the read: a pull request closed UNMERGED that declares it closes an open row of the milestone is a move; one closing another row, or `Closes: none`, is not", () => {
   const pulls = { "a11ign/agent-org": [pull(20, "Closes a11ign/a11ign#555"), pull(25, "Closes: none -- docs"), pull(30), pull(200)] };
   assert.deepEqual(read(fakeGh({ pulls })), { at: ago(30) });
-  assert.deepEqual(read(fakeGh({ pulls: { "a11ign/agent-org": [pull(20, "Closes a11ign/a11ign#555"), pull(25, "Closes: none -- docs")] } })), { at: null });
+  const pullsNotClosingRows = { "a11ign/agent-org": [pull(20, "Closes a11ign/a11ign#555"), pull(25, "Closes: none -- docs")] };
+  assert.deepEqual(read(fakeGh({ pulls: pullsNotClosingRows })), { at: null });
 });
 
 test("the read: each declared repository is asked, and a bare `Closes #102` on another repository closes ITS row 102, not the tracker's", () => {

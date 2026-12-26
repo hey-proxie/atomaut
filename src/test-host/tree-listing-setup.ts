@@ -5,7 +5,7 @@
  */
 import { expect } from "@rstest/core";
 import { answerListingsFrom } from "../region-paths/recorded-listings.ts";
-import { RUN_ROOT_ENV } from "./private-tmp.ts";
+import { RUN_ROOT_ENV } from "./private-temporary.ts";
 import { isEndToEnd } from "./test-spawn-limit.ts";
 import { recordIn } from "./tree-listing.ts";
 

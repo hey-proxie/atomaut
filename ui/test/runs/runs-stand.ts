@@ -1,27 +1,22 @@
-import { emptyChecks, seedChecks, type ListedRun } from "../../../src/ticket-mode/after-merge/checks.ts";
+import { emptyChecks, seedChecks } from "../../../src/ticket-mode/after-merge/checks.ts";
+import type { ListedRun } from "../../../src/ticket-mode/after-merge/checks.types.ts";
 import { afterMergeChecks as afterMergeChecksOf } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { ViewEntry } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { QueueView } from "../../src/api/types.ts";
-import { PERSONAL, queueingConfig, type Failure, type Stand } from "../fixtures.ts";
+import { PERSONAL, queueingConfig } from "../fixtures.ts";
+import type { Stand } from "../fixtures.types.ts";
+import type { FinishedRunBase, QueuedRunOptions, QueueWithOptions, RunBase, RunFields, RunsStandOptions } from "./runs-stand.types.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-/**
- * A run as the queue sends it: the board's functions read these fields.
- * The shell's stand-in holds only bare phases, so `runStatus`, `repoLabel`, the notes and the actions are the backend's own over these fields.
- */
-export type RunFields = Readonly<Record<string, unknown>>;
-
-const pullUrl = (repo: string, number: number): string => `https://github.com/${repo}/pull/${number}`;
-
-type Base = Readonly<{ key: string; title: string; startedAgo: number; tookMinutes?: number; repos?: readonly string[]; tokens?: Readonly<{ input: number; output: number }> }>;
+const pullUrl = (repository: string, number: number): string => `https://github.com/${repository}/pull/${number}`;
 
 /**
  * A run whose plan is being written: it carries the planning run's choice.
  * @param base the run's ticket key, title and start time, with any other fields it has
  */
-export const planning = (base: Base & RunFields): RunFields => working({ plan: { model: "opus", effort: "high" }, planned: false, ...base });
+export const planning = (base: RunBase & RunFields): RunFields => working({ plan: { model: "opus", effort: "high" }, planned: false, ...base });
 
 /**
  * A run still at work: running, with the repositories it works in.
@@ -32,11 +27,9 @@ export const planning = (base: Base & RunFields): RunFields => working({ plan: {
  * @param run.repos the repositories it works in, `agent-org` by default
  * @param run.more the other fields of the run, as they came
  */
-export function working({ key, title, startedAgo, repos = ["agent-org"], ...more }: Base & RunFields): RunFields {
+export function working({ key, title, startedAgo, repos = ["agent-org"], ...more }: RunBase & RunFields): RunFields {
   return { ticket: { key, title, url: `https://linear.app/a11ign/issue/${key}` }, phase: "running", model: "sonnet", effort: "high", planned: true, repos, queuedAt: Date.now() - startedAgo - MINUTE, startedAt: Date.now() - startedAgo, ...more };
 }
-
-type Finished = Base & Readonly<{ prs?: readonly (readonly [string, number])[]; afterMerge?: number }> & RunFields;
 
 /**
  * A run waiting for a worker slot.
@@ -45,7 +38,7 @@ type Finished = Base & Readonly<{ prs?: readonly (readonly [string, number])[]; 
  * @param options how long ago the run was queued, and the other fields of the run
  * @param options.queuedAgo how long ago the run was queued, in milliseconds
  */
-export const queuedRun = (key: string, title: string, { queuedAgo = 3 * MINUTE, ...more }: RunFields & Readonly<{ queuedAgo?: number }> = {}): RunFields =>
+export const queuedRun = (key: string, title: string, { queuedAgo = 3 * MINUTE, ...more }: QueuedRunOptions = {}): RunFields =>
   ({ ticket: { key, title, url: `https://linear.app/a11ign/issue/${key}` }, phase: "queued", model: "sonnet", effort: "high", queuedAt: Date.now() - queuedAgo, ...more });
 
 /**
@@ -59,7 +52,7 @@ export const queuedRun = (key: string, title: string, { queuedAgo = 3 * MINUTE, 
  * @param options.terminal the terminal the config names, or null
  * @param options.post what the instance answers a POST with
  */
-export function runsStand({ runs = boardRuns(), paused = false, max = 10, queueFails, terminal = null, post }: Readonly<{ runs?: readonly RunFields[]; paused?: boolean; max?: number; queueFails?: Failure; terminal?: string | null; post?: (path: string, body: unknown) => unknown }> = {}): Stand {
+export function runsStand({ runs = boardRuns(), paused = false, max = 10, queueFails, terminal = null, post }: RunsStandOptions = {}): Stand {
   return {
     connections: [PERSONAL],
     instances: { personal: { config: queueingConfig({ terminal } as never), queue: queueWith(runs, { paused, max }), ...(queueFails === undefined ? {} : { queueFails }), ...(post === undefined ? {} : { post }) } },
@@ -76,7 +69,7 @@ export function runsStand({ runs = boardRuns(), paused = false, max = 10, queueF
  * @param options.pulls the review line the pool read of each pull request, by its address
  * @param options.org what the pool bar says of the org's own checks, or nothing
  */
-export function queueWith(runs: readonly RunFields[], { paused = false, max = 10, pulls = {}, org }: Readonly<{ paused?: boolean; max?: number; pulls?: Readonly<Record<string, string>>; org?: Readonly<{ open: number; stale: number }> }> = {}): QueueView {
+export function queueWith(runs: readonly RunFields[], { paused = false, max = 10, pulls = {}, org }: QueueWithOptions = {}): QueueView {
   const now = Date.now();
   const planned = new Map((runs as unknown as ListedRun[]).map((run) => [run.ticket.key, (run.afterMerge ?? []).map(({ line }) => ({ line, runner: "person" as const, escalation: "outward", evidence: "the person's word" }))]));
   const afterMergeChecks = afterMergeChecksOf(seedChecks(emptyChecks(), runs as unknown as ListedRun[], { now, planned }));
@@ -122,9 +115,9 @@ function completedBoardRuns(): RunFields[] {
  * @param run.tokens the tokens it used, when it has a count
  * @param run.more the other fields of the run, as they came
  */
-export function completed({ key, title, startedAgo, tookMinutes = 10, repos = ["agent-org"], prs = [["a11ign/agent-org", 1836]], afterMerge = 0, tokens, ...more }: Finished): RunFields {
+export function completed({ key, title, startedAgo, tookMinutes = 10, repos = ["agent-org"], prs = [["a11ign/agent-org", 1836]], afterMerge = 0, tokens, ...more }: FinishedRunBase): RunFields {
   const startedAt = Date.now() - startedAgo;
-  const pulls = prs.map(([repo, number]) => ({ repo, url: pullUrl(repo, number) }));
+  const pulls = prs.map(([repository, number]) => ({ repo: repository, url: pullUrl(repository, number) }));
   return {
     ticket: { key, title, url: `https://linear.app/a11ign/issue/${key}` }, phase: "finished", model: "sonnet", effort: "high", planned: true, repos, queuedAt: startedAt - MINUTE, startedAt, finishedAt: startedAt + tookMinutes * MINUTE,
     trackerState: "completed", outcome: { kind: "ready-pr", prs: pulls }, pullStates: Object.fromEntries(pulls.map(({ url }) => [url, "merged"])),
@@ -144,7 +137,7 @@ export function completed({ key, title, startedAgo, tookMinutes = 10, repos = ["
  * @param run.tokens the tokens it used, when it has a count
  * @param run.more the other fields of the run, as they came
  */
-export function ready({ key, title, startedAgo, tookMinutes = 14, repos = ["lab"], tokens, ...more }: Base & RunFields): RunFields {
+export function ready({ key, title, startedAgo, tookMinutes = 14, repos = ["lab"], tokens, ...more }: RunBase & RunFields): RunFields {
   const startedAt = Date.now() - startedAgo;
   const pull = { repo: "a11ign/lab", url: pullUrl("a11ign/lab", 150) };
   return {
@@ -163,7 +156,7 @@ export function ready({ key, title, startedAgo, tookMinutes = 14, repos = ["lab"
  * @param run.repos the repositories it works in, `agent-org` by default
  * @param run.more the other fields of the run, as they came
  */
-export function checked({ key, title, startedAgo, tookMinutes = 6, repos = ["agent-org"], ...more }: Base & RunFields): RunFields {
+export function checked({ key, title, startedAgo, tookMinutes = 6, repos = ["agent-org"], ...more }: RunBase & RunFields): RunFields {
   const startedAt = Date.now() - startedAgo;
   return {
     ticket: { key, title, url: `https://linear.app/a11ign/issue/${key}` }, phase: "finished", model: "sonnet", effort: "high", planned: true, repos, queuedAt: startedAt - MINUTE, startedAt, finishedAt: startedAt + tookMinutes * MINUTE,

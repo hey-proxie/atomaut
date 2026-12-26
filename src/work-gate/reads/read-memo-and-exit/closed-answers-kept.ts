@@ -1,5 +1,6 @@
 /** The closed rows and pull requests that still owe an answer, kept for a few minutes between ticks when the conditional reads are on. */
-import { type ConditionalReads } from "./conditional-reads.ts";
+import type { ConditionalReads } from "./conditional-reads.types.ts";
+import type { ReadAnswers } from "./closed-answers-kept.types.ts";
 import { readKept, saveKept } from "./kept-reads-store.ts";
 
 /**
@@ -9,11 +10,11 @@ import { readKept, saveKept } from "./kept-reads-store.ts";
  * `read` is what the gate always made; a `null` (refused) is never kept, and a flag off, or a run that is not `gh`, is `read()` as it was.
  */
 export const KEPT_ANSWERS_MAX_AGE_MS = 5 * 60_000;
-export function keptClosedAnswers(signature: string, read: () => any[] | null, conditional: ConditionalReads | null): any[] | null {
+export function keptClosedAnswers(signature: string, read: ReadAnswers, conditional: ConditionalReads | null): any[] | null {
   if (conditional === null) return read();
   const { dir, now, repo } = conditional;
   const kept = readKept(dir)[repo]?.answers;
-  const isKeptAnswers = kept !== undefined && Array.isArray(kept.rows) && kept.signature === signature && now - kept.readAt >= 0 && now - kept.readAt < KEPT_ANSWERS_MAX_AGE_MS;
+  const isKeptAnswers = kept !== undefined && Array.isArray(kept.rows) && kept.signature === signature && now >= kept.readAt && now - kept.readAt < KEPT_ANSWERS_MAX_AGE_MS;
   if (isKeptAnswers) return kept.rows;
   const rows = read();
   if (rows !== null) {

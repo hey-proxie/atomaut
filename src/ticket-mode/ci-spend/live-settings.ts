@@ -6,25 +6,24 @@
  */
 import { readFileSync } from "node:fs";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { HostWithTickets, SaySettingsProblem } from "./live-settings.types.ts";
 import { ciLimitsOf, hostFilePath, ticketsBlock } from "../settings/settings.ts";
-
-/** The budget in weighted minutes (0 for none), and whether a run that works only in public repositories is held too. */
-export type CiSettings = Readonly<{ budget: number; holdPublic: boolean }>;
+import type { CiSettings } from "./index.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /** The last values read whole, by pool. */
 const lastGood = new WeakMap<PoolContext, CiSettings>();
 
-/** The settings the host file of `ctx` says now, or the last good ones when it cannot say, with `say` told why. */
-export function liveCiSettings(ctx: PoolContext, say: (problem: string) => void): CiSettings {
-  const path = ctx.hostFile ?? hostFilePath();
+/** The settings the host file of `context` says now, or the last good ones when it cannot say, with `say` told why. */
+export function liveCiSettings(context: PoolContext, say: SaySettingsProblem): CiSettings {
+  const path = context.hostFile ?? hostFilePath();
   const read = attempt(() => ciSettingsOf(readFileSync(path, "utf8")));
   if (read.ok) {
-    lastGood.set(ctx, read.value);
+    lastGood.set(context, read.value);
     return read.value;
   }
   say(`the host file ${path} was not read for the CI budget, so the last one stands: ${messageOf(read.error)}`);
-  return lastGood.get(ctx) ?? { budget: ctx.settings.ciBudgetMinutes, holdPublic: ctx.settings.ciHoldPublic === true };
+  return lastGood.get(context) ?? { budget: context.settings.ciBudgetMinutes, holdPublic: context.settings.ciHoldPublic === true };
 }
 
 /** The CI settings `text`, a host file, holds. THROWS for a text that is not JSON, a `tickets` that is no object and a bad value, naming it. PURE. */
@@ -36,6 +35,6 @@ export function ciSettingsOf(text: string): CiSettings {
 }
 
 /** Whether `value` is a JSON object. */
-function isObject(value: unknown): value is { tickets?: unknown } {
+function isObject(value: unknown): value is HostWithTickets {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

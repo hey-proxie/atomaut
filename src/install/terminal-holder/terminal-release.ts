@@ -11,7 +11,10 @@
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { agentOrgHome, type Env } from "../paths.ts";
+import { agentOrgHome } from "../paths.ts";
+import type { Environment } from "../paths.types.ts";
+import type { PathExists, PluginFiles, PluginRelease } from "./index.types.ts";
+import type { ReleaseLocation } from "./terminal-release.types.ts";
 
 /** What a release must hold to run: the server and the browser client it serves. */
 const RELEASE_FILES = ["ovis-server", join("dist", "index.html")] as const;
@@ -25,23 +28,17 @@ const PLUGIN_BUILD = ["node_modules", "dist"] as const;
 /** A folder a copy is made in before it is renamed into place, named for the process that makes it. */
 const STAGE_PREFIX = ".stage-";
 
-/** The release a plugin runs: its folder, that folder's name, such as `0.5.16-615f970e`, and whether it holds a launcher. */
-export type PluginRelease = Readonly<{ directory: string; name: string; launcher: boolean }>;
+const serverDirectory = (root: string) => join(root, ".ovis", "server");
 
-/** What finding a release asks of the machine: whether a path exists, and its real path, or null when nothing is there. The default real path is this machine's; a stand-in for the files brings its own. */
-export type PluginFiles = Readonly<{ exists: (path: string) => boolean; realpath?: (path: string) => string | null }>;
+const isFromSource = (root: string, exists: PathExists): boolean => exists(join(serverDirectory(root), "from-source"));
 
-const serverDir = (root: string) => join(root, ".ovis", "server");
-
-const runsFromSource = (root: string, exists: (path: string) => boolean): boolean => exists(join(serverDir(root), "from-source"));
-
-const hasLauncher = (directory: string, exists: (path: string) => boolean): boolean => exists(join(directory, LAUNCHER));
+const hasLauncher = (directory: string, exists: PathExists): boolean => exists(join(directory, LAUNCHER));
 
 /** Whether `directory` holds everything a release needs to run, each asked of `exists`. */
-export const isWholeRelease = (directory: string, exists: (path: string) => boolean): boolean => RELEASE_FILES.every((file) => exists(join(directory, file)));
+export const isWholeRelease = (directory: string, exists: PathExists): boolean => RELEASE_FILES.every((file) => exists(join(directory, file)));
 
 /** The folders of a source build that the plugin at `root` does not have, each asked of `exists`. */
-export const missingSourceBuild = (root: string, exists: (path: string) => boolean): readonly string[] => PLUGIN_BUILD.filter((folder) => !exists(join(root, folder)));
+export const missingSourceBuild = (root: string, exists: PathExists): readonly string[] => PLUGIN_BUILD.filter((folder) => !exists(join(root, folder)));
 
 /** What the plugin at `root` lacks to run, asked of `files`: nothing when it has a release, else what a source build would be missing. */
 export const missingPluginBuild = (root: string, files: PluginFiles): readonly string[] => (pluginRelease(root, files) === null ? missingSourceBuild(root, files.exists) : []);
@@ -49,8 +46,8 @@ export const missingPluginBuild = (root: string, files: PluginFiles): readonly s
 /** The release the plugin at `root` runs, asked of `files`: the whole folder under `releases/` that its `bin` link names, or null when it has none. */
 export function pluginRelease(root: string, files: PluginFiles): PluginRelease | null {
   const { exists, realpath = realpathOrNull } = files;
-  const releases = realpath(join(serverDir(root), "releases"));
-  const directory = realpath(join(serverDir(root), "bin"));
+  const releases = realpath(join(serverDirectory(root), "releases"));
+  const directory = realpath(join(serverDirectory(root), "bin"));
   if (releases === null || directory === null || !isRunnable(root, { releases, directory }, exists)) return null;
   return { directory, name: basename(directory), launcher: hasLauncher(directory, exists) };
 }
@@ -65,23 +62,29 @@ function realpathOrNull(path: string): string | null {
 }
 
 /** Whether the plugin at `root` runs `directory`, asked of `exists`: a whole release in its `releases` folder, and not set aside for its source. */
-const isRunnable = (root: string, { releases, directory }: Readonly<{ releases: string; directory: string }>, exists: (path: string) => boolean): boolean =>
-  !runsFromSource(root, exists) && dirname(directory) === releases && isWholeRelease(directory, exists);
+const isRunnable = (root: string, { releases, directory }: ReleaseLocation, exists: PathExists): boolean =>
+  !isFromSource(root, exists) && dirname(directory) === releases && isWholeRelease(directory, exists);
 
-const stagedReleases = (env: Env, home: string) => join(agentOrgHome(env, home), "terminal", "releases");
+const stagedReleases = (environment: Environment, home: string) => join(agentOrgHome(environment, home), "terminal", "releases");
 
-/** Where the terminal service's copy of the release called `name` is, under the agent-org home that `env` and `home` name. */
-export const stagedReleaseDir = (env: Env, home: string, name: string): string => join(stagedReleases(env, home), name);
+/**
+ * Where the terminal service's copy of the release called `name` is, under the agent-org home that `environment` and `home` name.
+ * @param environment the environment that names the agent-org home
+ * @param home the person's home directory
+ * @param name the release's folder name
+ * @returns the copy's folder
+ */
+export const stagedReleaseDirectory = (environment: Environment, home: string, name: string): string => join(stagedReleases(environment, home), name);
 
 /**
  * Makes the terminal's copy of `release` when it is not there whole, and drops the copies no unit needs: all but this one and the one used before it, which a server not yet restarted still runs.
  * @param release the plugin's release to copy
- * @param env the environment that names the agent-org home
+ * @param environment the environment that names the agent-org home
  * @param home the person's home directory
  * @returns the copy's folder
  */
-export function stageRelease(release: PluginRelease, env: Env, home: string): string {
-  const staged = stagedReleaseDir(env, home, release.name);
+export function stageRelease(release: PluginRelease, environment: Environment, home: string): string {
+  const staged = stagedReleaseDirectory(environment, home, release.name);
   if (!isWholeCopy(staged, release)) {
     copyIntoPlace(release.directory, staged);
     prune(dirname(staged), release.name);
@@ -141,7 +144,7 @@ function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "EPERM";
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
   }
 }

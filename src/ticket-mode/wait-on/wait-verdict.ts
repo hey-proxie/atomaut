@@ -1,11 +1,8 @@
 import { ciLine } from "./ci-run-judge.ts";
-import { type Reading, type Wait, askCut, failedWord, heldWords, oneLine, subjectOf } from "./wait-types.ts";
-
-/** Where a wait stands, with the words for the prompt: `lines` has one per item (the failures first, then the rest), `reason` is the first failure's, and `ended` the items that are over, which a repeat guard compares a new declaration to. */
-export type Verdict =
-  | Readonly<{ outcome: "pending"; lines: readonly string[]; ended: readonly Wait[] }>
-  | Readonly<{ outcome: "finished"; lines: readonly string[]; ended: readonly Wait[] }>
-  | Readonly<{ outcome: "failed"; reason: string; lines: readonly string[]; ended: readonly Wait[]; stuck?: readonly string[] }>;
+import { askCut, failedWord, heldWords, oneLine, subjectOf } from "./wait-types.ts";
+import type { Reading } from "./index.types.ts";
+import type { Verdict } from "./wait-verdict.types.ts";
+import type { StateRead, ResultRead, HeldRead, PullRead, JobRead } from "./wait-verdict.types.ts";
 
 /**
  * Where the wait stands, given the latest reading of every item. An empty list is pending: a wait with no items was never declared. A stuck run is not among the `ended`: it goes on, so declared again it is an ordinary wait and its end is still news. An item the board could not read counts as pending, so a flaky read never wakes a worker with a false alarm. PURE.
@@ -52,7 +49,7 @@ export function lineOf(reading: Reading): string {
  * @param reading the job reading
  * @returns the sentence
  */
-function jobLine(subject: string, reading: Extract<Reading, { job: unknown }>): string {
+function jobLine(subject: string, reading: Extract<Reading, JobRead>): string {
   const { job } = reading;
   if (reading.status === "finished") return `${subject} is done${job.results === null ? "" : `; its results are at ${job.results} (fleet job fetch ${reading.wait.id} --to <dir> copies them)`}`;
   if (reading.status === "failed") return `${subject} ${job.state === "cancelled" ? "was cancelled" : "failed"}: ${job.reason}`;
@@ -65,7 +62,7 @@ function jobLine(subject: string, reading: Extract<Reading, { job: unknown }>): 
  * @param reading the pull request reading
  * @returns the sentence
  */
-function pullLine(subject: string, reading: Extract<Reading, { pull: unknown }>): string {
+function pullLine(subject: string, reading: Extract<Reading, PullRead>): string {
   const { pull } = reading;
   if (pull.state === "MERGED") return `${subject} was merged`;
   if (pull.state === "CLOSED") return `${subject} was closed without merging`;
@@ -79,7 +76,7 @@ function pullLine(subject: string, reading: Extract<Reading, { pull: unknown }>)
  * @param reading the lease reading
  * @returns the sentence
  */
-function leaseLine(subject: string, reading: Extract<Reading, { held: unknown }>): string {
+function leaseLine(subject: string, reading: Extract<Reading, HeldRead>): string {
   const { wait } = reading;
   if (reading.status === "finished") return wait.kind === "fleetLease" ? `no fleet lease is held by ${wait.name}` : "the fleet is free: no capture or maintain lease is held";
   return `${subject} is not over: ${heldWords(reading.held)}`;
@@ -91,7 +88,7 @@ function leaseLine(subject: string, reading: Extract<Reading, { held: unknown }>
  * @param reading the answer reading
  * @returns the sentence
  */
-function resultLine(subject: string, reading: Extract<Reading, { result: unknown }>): string {
+function resultLine(subject: string, reading: Extract<Reading, ResultRead>): string {
   return reading.result === null ? `${subject} has not answered yet` : `the person's session answered "${askCut(reading.wait.ask)}": ${oneLine(reading.result)}`;
 }
 
@@ -101,9 +98,7 @@ function resultLine(subject: string, reading: Extract<Reading, { result: unknown
  * @param reading the state reading
  * @returns the sentence
  */
-function stateLine(subject: string, reading: Extract<Reading, { stateType: string }>): string {
-  return `${subject} is ${reading.status === "finished" ? "done" : reading.status === "failed" ? failedWord(reading.stateType) : `not done (${reading.stateType})`}`;
+function stateLine(subject: string, reading: Extract<Reading, StateRead>): string {
+  return `${subject} is ${reading.status === "finished" ? "done" : (reading.status === "failed" ? failedWord(reading.stateType) : `not done (${reading.stateType})`)}`;
 }
 
-/** The latest completed reading of a note's declared wait: what it judged, when the read STARTED (a reading must have started at or after a deadline to say what was pending then), and the card's line for it. */
-export type Judged = Readonly<{ verdict: Verdict; readAt: number; text: string }>;

@@ -1,4 +1,5 @@
-import { reads, type Run } from "./code-host-reads.ts";
+import { reads } from "./code-host-reads.ts";
+import type { ArmedReadInput, PullRead, PullReadWithError, PullView, UnreadPrInput } from "./pr-reads.types.ts";
 
 /**
  * Pure: is there anything left to arm on a PR in this state?
@@ -23,11 +24,11 @@ export const { settledReason } = reads;
  * @param args.repo the repository it lives in
  * @param args.run the caller's `gh` runner, or absent when the code host runs it
  */
-export function prState({ number, repo, run }: { number: string; repo: string; run?: Run; }): string | null {
+export function prState({ number, repo, run }: PullRead): string | null {
   try {
     return reads.pullStateOf({ repo, number, run });
-  } catch (cause) {
-    console.error(`arm-pr: could not read #${number}'s state: ${(cause as Error).message}`);
+  } catch (error) {
+    console.error(`arm-pr: could not read #${number}'s state: ${(error as Error).message}`);
     return null;
   }
 }
@@ -50,12 +51,12 @@ export function prState({ number, repo, run }: { number: string; repo: string; r
  * @param args.run the caller's `gh` runner, or absent when the code host runs it
  * @param args.error the seam a read failure is said through
  */
-export function armedAlready({ number, repo, run, error = console.error }: { number: string; repo: string; run?: Run; error?: (line: string) => void; }): string | null {
+export function armedAlready({ number, repo, run, error = console.error }: ArmedReadInput): string | null {
   try {
     return reads.armedReasonOf({ repo, number, run });
-  } catch (cause) {
+  } catch (error_) {
     error(`arm-pr: could not read whether #${number} is already armed: `
-      + `${(cause as Error).message}`);
+      + `${(error_ as Error).message}`);
     return null;
   }
 }
@@ -74,19 +75,16 @@ export function armedAlready({ number, repo, run, error = console.error }: { num
  * @param args.run the caller's `gh` runner, or absent when the code host runs it
  * @param args.error the seam a read failure is said through
  */
-export function readPr({ number, repo, run, error }: { number: string; repo: string; run?: Run; error: (line: string) => void; }): {
-    labels: string[] | null; prBody: string | null; state: string | null; author?: string | null;
-    failure: string | null;
-} {
+export function readPr({ number, repo, run, error }: PullReadWithError): PullView {
   try {
     const view = reads.readPullForArming({ repo, number, run });
     return { labels: view.labels, prBody: view.body, state: view.state, author: view.author, failure: null };
-  } catch (cause) {
-    return unreadPr({ number, failure: (cause as Error).message, error });
+  } catch (error_) {
+    return unreadPr({ number, failure: (error_ as Error).message, error });
   }
 }
 
-function unreadPr({ number, failure, error }: { number: string; failure: string; error: (line: string) => void; }): ReturnType<typeof readPr> {
+function unreadPr({ number, failure, error }: UnreadPrInput): PullView {
   error(`arm-pr: could not read #${number}'s labels: ${failure}`);
   return { labels: null, prBody: null, state: null, author: null, failure };
 }

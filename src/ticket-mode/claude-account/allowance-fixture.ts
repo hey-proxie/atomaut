@@ -4,6 +4,7 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
+import type { ClockNow, Role, SaidLine } from "./allowance-fixture.types.ts";
 
 export const MIN = 60_000;
 /** 13:00 UTC: the board's clock when the worker is refused. */
@@ -20,8 +21,6 @@ export const MENU = [
 /** One transcript line as Claude Code writes it: a reply of `role` saying `text` at `at`. */
 const line = (role: "user" | "assistant", text: string, at: number): string =>
   JSON.stringify({ type: role, isSidechain: false, timestamp: new Date(at).toISOString(), message: { role, content: [{ type: "text", text }] } });
-
-type Role = "user" | "assistant";
 
 /** NBF-1 refused at 13:00 with the reset at 14:00 as its last reply, its agent idle, and the board's next pass made. */
 export async function refusedIdle() {
@@ -61,11 +60,11 @@ export async function liveRuns(keys: readonly string[], max: number) {
     await made.pool.tick();
     await nextTurn();
   };
-  const prompts = () => made.herdr.calls.filter((args) => args[3] === "prompt" || args[3] === "send-keys");
+  const prompts = () => made.herdr.calls.filter((arguments_) => arguments_[3] === "prompt" || arguments_[3] === "send-keys");
   return { ...made, say, write, status: (key: string, value: string) => made.status.set(herdrName(key), value), advance, prompts, now: () => clock, set: (at: number) => { clock = at; } };
 }
 
-async function tickedPool(keys: readonly string[], max: number, now: () => number) {
+async function tickedPool(keys: readonly string[], max: number, now: ClockNow) {
   const made = poolFixture({ keys, max, now });
   await made.pool.tick();
   const started = keys.filter((key) => made.entry(key).phase === "running");
@@ -74,28 +73,28 @@ async function tickedPool(keys: readonly string[], max: number, now: () => numbe
   return { made, started };
 }
 
-function transcriptsOf(root: string, now: () => number, started: readonly string[]) {
-  const dir = join(root, "transcripts", "-ticket-folder");
-  mkdirSync(dir, { recursive: true });
-  const say = transcriptSayer(dir, now);
+function transcriptsOf(root: string, now: ClockNow, started: readonly string[]) {
+  const directory = join(root, "transcripts", "-ticket-folder");
+  mkdirSync(directory, { recursive: true });
+  const say = transcriptSayer(directory, now);
   for (const key of started) {
     say(key, "user", { text: "Read the brief and follow it." });
     say(key, "assistant", { text: "Reading the brief." });
   }
-  return { say, write: (key: string, text: string) => writeStamped(transcriptFileOf(dir, key), text, now()) };
+  return { say, write: (key: string, text: string) => writeStamped(transcriptFileOf(directory, key), text, now()) };
 }
 
-function transcriptSayer(dir: string, now: () => number) {
+function transcriptSayer(directory: string, now: ClockNow) {
   const lines = new Map<string, string[]>();
-  return (key: string, role: Role, { text, at = now() }: { text: string; at?: number }) => {
+  return (key: string, role: Role, { text, at = now() }: SaidLine) => {
     const said = [...(lines.get(key) ?? []), line(role, text, at)];
     lines.set(key, said);
-    writeStamped(transcriptFileOf(dir, key), `${said.join("\n")}\n`, at);
+    writeStamped(transcriptFileOf(directory, key), `${said.join("\n")}\n`, at);
   };
 }
 
-function transcriptFileOf(dir: string, key: string): string {
-  return join(dir, `session-${herdrName(key)}.jsonl`);
+function transcriptFileOf(directory: string, key: string): string {
+  return join(directory, `session-${herdrName(key)}.jsonl`);
 }
 
 function writeStamped(file: string, text: string, at: number): void {

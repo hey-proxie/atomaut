@@ -1,13 +1,14 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions over hand-made outcome records and run logs, and the checked-in check result; no model is asked
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { OutcomeRecord } from "../outcomes/outcome-record.ts";
-import type { RunEvent } from "../queue/run-log.ts";
-import { checkPaths, historiesOf, LINK_RATIO, linkOf, MAX_SET, MIN_PER_GROUP, pickSet, publicResultOf, verdictOf, type CheckedTicket, type CheckResult, type PublicResult } from "./readiness-check.ts";
+import type { OutcomeRecord } from "../outcomes/index.types.ts";
+import { checkPaths, historiesOf, LINK_RATIO, linkOf, MAX_SET, MIN_PER_GROUP, pickSet, publicResultOf, verdictOf } from "./readiness-check.ts";
 import { SCHEMA } from "../config-schema/config-schema.ts";
-import { DEFAULT_READINESS, parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings, IS_READINESS_ON_BY_DEFAULT } from "../settings/settings.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import type { CheckedTicket, CheckResult, PublicResult, RecordOptions, TicketOptions } from "./readiness-check.types.ts";
+import assert from "node:assert/strict";
 
 /**
  * A run's latest record, its run started at `since`: `rounds` rounds, `needsYou` of them handed to a person, written at `at`.
@@ -18,7 +19,7 @@ import { DEFAULT_READINESS, parseTicketSettings } from "../settings/settings.ts"
  * @param options.needsYou how many of them were handed to a person
  * @param options.at when the record was written
  */
-const record = (ticket: string, since: number, { rounds, needsYou = 0, at = since + 1 }: Readonly<{ rounds: number; needsYou?: number; at?: number }>): OutcomeRecord => ({
+const record = (ticket: string, since: number, { rounds, needsYou = 0, at = since + 1 }: RecordOptions): OutcomeRecord => ({
   v: 1, run: `${ticket}@${since}`, ticket, at, model: "opus", effort: "high", repos: ["agent-org"], labels: [],
   rounds: Array.from({ length: rounds }, (_, index) => ({ startedAt: since + index, endedAt: since + index + 1, outcome: "reviewed" })),
   final: "reviewed", needsYou, wallMs: 1, tokens: {},
@@ -34,7 +35,7 @@ const nextStep: RunEvent = { kind: "requeued", why: "next-step", at: 2 };
  * @param options the rounds of its one run and the fields that differ from the defaults
  * @param options.rounds the rounds of its one run
  */
-const ticket = (key: string, score: number | null, { rounds, ...extra }: Readonly<{ rounds: number } & Partial<CheckedTicket>>): CheckedTicket => ({ ticket: key, runs: 1, rounds, needsYou: 0, replans: 0, score, ...extra });
+const ticket = (key: string, score: number | null, { rounds, ...extra }: TicketOptions): CheckedTicket => ({ ticket: key, runs: 1, rounds, needsYou: 0, replans: 0, score, ...extra });
 
 test("A11-443: a ticket's history adds up the rounds and Needs-you of each run's latest record, and counts its re-plans from the run log", () => {
   const records = [record("A11-1", 100, { rounds: 1 }), record("A11-1", 100, { rounds: 3, needsYou: 1, at: 500 }), record("A11-1", 900, { rounds: 2 }), record("A11-2", 200, { rounds: 1 })];
@@ -103,7 +104,7 @@ test("A11-443: the key is on by default exactly when the stored check meets the 
   assert.deepEqual(stored.score, linkOf(stored.tickets), "the stored score is its tickets' score");
   assert.ok(stored.verdict.startsWith(verdictOf(stored.score)), "the stored verdict is its score's");
   assert.ok(stored.tickets.length <= MAX_SET, "the set is within the grill's cap");
-  assert.equal(DEFAULT_READINESS, stored.score.meetsBar, "the default follows the check");
+  assert.equal(IS_READINESS_ON_BY_DEFAULT, stored.score.meetsBar, "the default follows the check");
   assert.equal(parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" } }, { home: "/home/me" }).readiness, stored.score.meetsBar, "a host file with no tickets.readiness reads the default");
   assert.equal(SCHEMA.find(({ key }) => key === "tickets.readiness")?.default, String(stored.score.meetsBar), "the Settings page shows the same default");
 });

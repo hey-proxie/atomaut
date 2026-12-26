@@ -21,6 +21,8 @@ import { CHAIRMAN_LOGINS } from "./work-gate/vocabulary.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import type { Comment, Row } from "./work-gate-chairman-answered.types.ts";
+import type { OrderCause, OrderCauseKey } from "./work-gate.types.ts";
 
 const T0 = "2026-10-03T14:05:56Z";
 const T1 = "2026-10-04T10:17:05Z";
@@ -28,9 +30,6 @@ const T2 = "2026-10-04T11:00:00Z";
 const EARLIER = "2026-10-03T09:00:00Z";
 const CHAIRMAN = CHAIRMAN_LOGINS[0];
 const PROVENANCE_LINE = "Chairman answered via Telegram, verified id, message 4417, 2026-10-04T10:15:00Z: A (Yes)";
-
-type Comment = { author: string, at: string, body: string };
-type Row = { number: number, labelled: string[], comments: Comment[] };
 
 afterEach(() => forgetActivation());
 
@@ -43,7 +42,7 @@ const answeredOrders = (rows: Row[]) => {
   const chairmanBlocked = readChairmanBlocked();
   assert.ok(chairmanBlocked, "the fixture's read must not be refused");
   return decide({ prs: [], readyRows: [], chairmanBlocked, nowMs: 0 })
-    .filter((order: { cause: string }) => order.cause === "chairman-answered");
+    .filter((order: OrderCause) => order.cause === "chairman-answered");
 };
 
 /**
@@ -120,7 +119,7 @@ test("(7) a refused read yields no orders and is REPORTED as refused, never as a
   const chairmanBlocked = readChairmanBlocked();
   assert.ok(chairmanBlocked, "the label list itself was read; only the row's timeline was refused");
   assert.deepEqual(chairmanReadsRefused(chairmanBlocked), [3228]);
-  assert.deepEqual(decide({ prs: [], readyRows: [], chairmanBlocked, nowMs: 0 }).filter((o: { cause: string }) => o.cause === "chairman-answered"), []);
+  assert.deepEqual(decide({ prs: [], readyRows: [], chairmanBlocked, nowMs: 0 }).filter((o: OrderCause) => o.cause === "chairman-answered"), []);
   fakeWorld(rows, { listRefused: true });
   assert.equal(readChairmanBlocked(), null, "and a refused LIST stays null, which is not []");
   fakeWorld(rows);
@@ -136,8 +135,8 @@ test("(8) the property: every row whose newest chairman event is newer than its 
     { number: 5, labelled: [T0], comments: [by("a11ign-bot", T1)] },
     { number: 6, labelled: [], comments: [by(CHAIRMAN, T1)] },
   ];
-  const named = answeredOrders(rows).map((o: { causeKey: string }) => Number(/row-(\d+)\//.exec(o.causeKey)?.[1]));
-  assert.deepEqual(named.sort(), [1, 4], "row 6 has no label time to compare with: it is refused, not guessed");
+  const named = answeredOrders(rows).map((o: OrderCauseKey) => Number(/row-(\d+)\//.exec(o.causeKey)?.[1]));
+  assert.deepEqual(named.toSorted((a, b) => a - b), [1, 4], "row 6 has no label time to compare with: it is refused, not guessed");
   fakeWorld(rows);
   assert.deepEqual(chairmanReadsRefused(readChairmanBlocked()!), [6], "and it is REPORTED, so the silence is not mistaken for 'not answered'");
 });
@@ -145,5 +144,5 @@ test("(8) the property: every row whose newest chairman event is newer than its 
 test("rows read without a timeline (every older caller of `decide`) yield no chairman-answered order", () => {
   const bare = [{ number: 63, title: "row 63", updatedAt: T0 }];
   const orders = decide({ prs: [], readyRows: [], chairmanBlocked: bare, nowMs: 0 });
-  assert.deepEqual(orders.filter((o: { cause: string }) => o.cause === "chairman-answered"), []);
+  assert.deepEqual(orders.filter((o: OrderCause) => o.cause === "chairman-answered"), []);
 });

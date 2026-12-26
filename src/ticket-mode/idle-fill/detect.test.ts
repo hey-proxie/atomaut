@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { chooseFill, inFillOrder, isOpenBlocker, notReadyReason } from "./detect.ts";
@@ -41,17 +41,26 @@ test("A11-559: tickets are taken by priority (urgent, high, medium, low, none), 
 
 const regionOf = (key: string, file: string): Ticket => ready(key, { description: `## Region\n\n\`agent-org:${file}\`\n\n${SECTIONS}` });
 const request = (tickets: Ticket[], room: number, queue = resumeQueue(emptyQueue(5))) => ({ ready: tickets, room, queue, clones: ["agent-org"], choice, now: 1 });
+/** The keys of `tickets`, in their order. */
+const keysIn = (tickets: readonly Ticket[]): string[] => tickets.map(({ key }) => key);
+const choose = (tickets: Ticket[], room: number, queue?: Queue) => chooseFill(request(tickets, room, queue));
 
 test("A11-559: two tickets whose files overlap are not both taken as disjoint: the second comes after a disjoint third", () => {
-  const taken = chooseFill(request([regionOf("A11-1", "src/a.ts"), regionOf("A11-2", "src/a.ts"), regionOf("A11-3", "src/b.ts")], 2));
-  assert.deepEqual(taken.map(({ key }) => key), ["A11-1", "A11-3"]);
-  assert.deepEqual(chooseFill(request([regionOf("A11-1", "src/a.ts"), regionOf("A11-2", "src/a.ts")], 2)).map(({ key }) => key), ["A11-1", "A11-2"], "an overlapping ticket is still taken when no disjoint one is left");
-  assert.deepEqual(chooseFill(request([regionOf("A11-1", "src/a.ts")], 0)), [], "no room, none taken");
+  const overlapping = [regionOf("A11-1", "src/a.ts"), regionOf("A11-2", "src/a.ts"), regionOf("A11-3", "src/b.ts")];
+  assert.deepEqual(keysIn(choose(overlapping, 2)), ["A11-1", "A11-3"]);
+  const pair = [regionOf("A11-1", "src/a.ts"), regionOf("A11-2", "src/a.ts")];
+  assert.deepEqual(keysIn(choose(pair, 2)), ["A11-1", "A11-2"], "an overlapping ticket is still taken when no disjoint one is left");
+  const single = [regionOf("A11-1", "src/a.ts")];
+  assert.deepEqual(choose(single, 0), [], "no room, none taken");
 });
 
 test("A11-559: a ticket whose Region overlaps a run at work comes after one that does not, and a ticket with no Region overlaps a run in its project's repository", () => {
-  const busy = markRunning(markStarting(recordPaths(resumeQueue(enqueue(emptyQueue(5), [ready("A11-90")], { choice, now: 0 })), new Map([["A11-90", ["agent-org:src/a.ts"]]])), "A11-90", { now: 1 }), "A11-90", { workspace: "w", pane: "w:p" });
-  assert.deepEqual(chooseFill(request([regionOf("A11-1", "src/a.ts"), regionOf("A11-2", "src/b.ts")], 1, busy)).map(({ key }) => key), ["A11-2"]);
+  const queued = enqueue(emptyQueue(5), [ready("A11-90")], { choice, now: 0 });
+  const recorded = recordPaths(resumeQueue(queued), new Map([["A11-90", ["agent-org:src/a.ts"]]]));
+  const busy = markRunning(markStarting(recorded, "A11-90", { now: 1 }), "A11-90", { workspace: "w", pane: "w:p" });
+  const twoRegions = [regionOf("A11-1", "src/a.ts"), regionOf("A11-2", "src/b.ts")];
+  assert.deepEqual(keysIn(choose(twoRegions, 1, busy)), ["A11-2"]);
   const wide = ready("A11-3", { projectSummary: "github.com/a11ign/agent-org" });
-  assert.deepEqual(chooseFill(request([wide, regionOf("A11-4", "docs/x.md")], 1, busy)).map(({ key }) => key), ["A11-4"]);
+  const wideAndDocuments = [wide, regionOf("A11-4", "docs/x.md")];
+  assert.deepEqual(keysIn(choose(wideAndDocuments, 1, busy)), ["A11-4"]);
 });

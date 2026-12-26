@@ -15,6 +15,7 @@ import { MERGE_QUEUE_WAIT_PHRASE } from "../session-endings.ts";
 import { trackerRepositoryOf } from "../fyi-queue.ts";
 import { rowComments } from "../merge-queue-wait.ts";
 import { attempt } from "../../lib/attempt.ts";
+import type { B4HoldOptions, BlockedHoldOptions, ChairmanRowOptions, ClaimabilityInput, ClaimCheck, ClaimHold, ClaimHoldOptions, ClaimRefusalOptions, MergeQueueOptions, OpenPrsReader, OpenPrsReaderOptions, OrderCause, OverlapHoldInput, OverlapOfInput, PrOverlap, PullRequestNumber, PullRequestRepository, ReadOpenPrsAtInput, SpawnClaimabilityOptions } from "./spawn-claimability-and-refusals.types.ts";
 /**
  * The FIRST tracker's row an order is about, or `null` -- for another tracker's row too, deliberately: its number alone names the wrong
  * row (`multi-board-gate.test.ts` pins `other#7` is not row 7). A caller that can act on a keyed row asks {@link rowRefOfOrder}.
@@ -22,16 +23,10 @@ import { attempt } from "../../lib/attempt.ts";
  * @param order the order whose cause names the row
  * @param order.causeKey the cause the order names, ending in the row's number
  */
-export function rowOfOrder(order: { causeKey: string; }): number | null {
+export function rowOfOrder(order: OrderCause): number | null {
   const ref = rowRefOfOrder(order);
   return ref !== null && ref.key === "" ? ref.number : null;
 }
-
-/**
- * THE KEY A ROUTE IS FILED UNDER (a11ign/agent-org#756): the bare number for the first tracker's row, `agent-org#7` for another's, so a keyed row never takes the route of the
- * first tracker's row of the same number. The first tracker's stays a number, as every reader of the routes already has it.
- */
-export type RouteKey = number | string;
 
 /**
  * SPAWN ONLY FOR A ROW THAT WOULD PASS THE CLAIM (`ceo`, #1950 ruling d): the answer to "would the claim refuse
@@ -53,7 +48,7 @@ export type RouteKey = number | string;
  * A CHAIRMAN ROW'S REFUSAL IS WRITTEN ON THE ROW (#4524, `startFresh`): the journal line above is the only place anyone is told, and
  * on 2026-10-09 four ticks of `UNDELIVERED ... #4629 would be refused at the claim by the file-overlap check (B4)` were read by the
  * chairman as the pass serving plain orders first. It is written ONCE per cause ({@link sayOnChairmanRow}), through `post`, which is
- * leak-guarded and is the one write here. When the pull request in the way is IN THE MERGE QUEUE ({@link inMergeQueue}) the claim
+ * leak-guarded and is the one write here. When the pull request in the way is IN THE MERGE QUEUE ({@link isInMergeQueue}) the claim
  * would refuse today and clear by itself, so the answer is a WAIT that names the PR ({@link MERGE_QUEUE_WAIT_PHRASE}), not a refusal.
  * B4 is not bypassed either way: a wait and a refusal both leave the row unstarted. Open pull requests are read once per tracker, because `Closes #7` in a pull request names the row of the tracker the row lives in. A keyed chairman row is not written on, since `sayOnChairmanRow` and the merge-queue read name the first tracker's issue, and a comment on another repository's row is worse than the journal line it replaces; the refusal is still said there.
  *
@@ -65,30 +60,29 @@ export type RouteKey = number | string;
  * @returns why the claim would refuse, or `null`
  */
 export function spawnClaimability({ run = defaultGh, post = guardedGh, repos,
-  warn = (line) => { process.stderr.write(`${line}\n`); } }: { run?: (args: string[]) => string; post?: (args: string[]) => string; warn?: (line: string) => void;
-    repos?: readonly { key: string; repo: string; }[]; } = {}): (order: { causeKey: string; startFresh?: boolean; }) => string | null {
+  warn = (line) => { process.stderr.write(`${line}\n`); } }: SpawnClaimabilityOptions = {}): ClaimCheck {
   const readOpenPrs = openPrsReader({ run, warn, repos });
   return (order) => claimabilityOf({ order, run, post, warn, readOpenPrs, repos });
 }
 
-function claimabilityOf({ order, run, post, warn, readOpenPrs, repos }: { order: { causeKey: string; startFresh?: boolean; }; run: (args: string[]) => string; post: (args: string[]) => string; warn: (line: string) => void; readOpenPrs: (trackerRepo?: string) => ReturnType<typeof lookupOpenPrFiles>; repos?: readonly { key: string; repo: string; }[]; }): string | null {
+function claimabilityOf({ order, run, post, warn, readOpenPrs, repos }: ClaimabilityInput): string | null {
   const ref = rowRefOfOrder(order);
   if (ref === null) return `cannot tell which row "${order.causeKey}" is about, so cannot ask the claim's checks`;
-  const repo = ref.key === "" ? undefined : trackerRepositoryOf(ref.key);
-  if (repo === null) return `cannot tell which tracker "${ref.key}" is in "${order.causeKey}": the project declares no tracker with that key, so cannot ask the claim's checks (#4685)`;
-  const chairman = order.startFresh === true && ref.key === "";
-  const hold = claimHold(ref, { run, warn, readOpenPrs, chairman, repos, repo });
+  const repository = ref.key === "" ? undefined : trackerRepositoryOf(ref.key);
+  if (repository === null) return `cannot tell which tracker "${ref.key}" is in "${order.causeKey}": the project declares no tracker with that key, so cannot ask the claim's checks (#4685)`;
+  const isChairman = order.startFresh === true && ref.key === "";
+  const hold = claimHold(ref, { run, warn, readOpenPrs, chairman: isChairman, repos, repo: repository });
   if (hold === null) return null;
-  if (chairman) sayOnChairmanRow(ref.number, hold, { run, post, warn });
+  if (isChairman) sayOnChairmanRow(ref.number, hold, { run, post, warn });
   return hold.reason;
 }
 
-function openPrsReader({ run, warn, repos }: { run: (args: string[]) => string; warn: (line: string) => void; repos?: readonly { key: string; repo: string; }[]; }): (trackerRepo?: string) => ReturnType<typeof lookupOpenPrFiles> {
+function openPrsReader({ run, warn, repos }: OpenPrsReaderOptions): OpenPrsReader {
   const openPrsOf = new Map<string, ReturnType<typeof lookupOpenPrFiles>>();
-  return (trackerRepo) => readOpenPrsAt({ openPrsOf, trackerRepo, run, warn, repos });
+  return (trackerRepository) => readOpenPrsAt({ openPrsOf, trackerRepo: trackerRepository, run, warn, repos });
 }
 
-function readOpenPrsAt({ openPrsOf, trackerRepo, run, warn, repos }: { openPrsOf: Map<string, ReturnType<typeof lookupOpenPrFiles>>; trackerRepo: string | undefined; run: (args: string[]) => string; warn: (line: string) => void; repos?: readonly { key: string; repo: string; }[]; }): ReturnType<typeof lookupOpenPrFiles> {
+function readOpenPrsAt({ openPrsOf, trackerRepo, run, warn, repos }: ReadOpenPrsAtInput): ReturnType<typeof lookupOpenPrFiles> {
   const at = trackerRepo ?? "";
   if (!openPrsOf.has(at)) {
     const read = (r: typeof run) => lookupOpenPrFiles({ run: r, log: warn, repos, ...(trackerRepo === undefined ? {} : { trackerRepo }) });
@@ -96,9 +90,6 @@ function readOpenPrsAt({ openPrsOf, trackerRepo, run, warn, repos }: { openPrsOf
   }
   return openPrsOf.get(at) as ReturnType<typeof lookupOpenPrFiles>;
 }
-
-/** Why the claim would not take a row now: the line the journal prints, and `key`, which names the CAUSE so a row is told of it once. */
-type ClaimHold = { reason: string; key: string; waits: boolean; };
 
 /**
  * The claim's own checks for a row, in the claim's order: #1886's `blockedBy` edge, then B4. `null` when neither would refuse, or could not ask
@@ -114,11 +105,11 @@ type ClaimHold = { reason: string; key: string; waits: boolean; };
  * @param options.repos the repositories the trackers name, when given
  * @param options.repo the row's own repository, when it is keyed
  */
-function claimHold(ref: RowRef, { run, warn, readOpenPrs, chairman, repos, repo }: { run: (args: string[]) => string; warn: (line: string) => void; readOpenPrs: (trackerRepo?: string) => ReturnType<typeof lookupOpenPrFiles>; chairman: boolean; repos?: readonly { key: string; repo: string; }[]; repo?: string; }): ClaimHold | null {
+function claimHold(ref: RowRef, { run, warn, readOpenPrs, chairman, repos, repo }: ClaimHoldOptions): ClaimHold | null {
   return blockedHoldOf(ref, { run, repo }) ?? b4HoldOf(ref, { run, warn, readOpenPrs, chairman, repos, repo });
 }
 
-function blockedHoldOf(ref: RowRef, { run, repo }: { run: (args: string[]) => string; repo?: string; }): ClaimHold | null {
+function blockedHoldOf(ref: RowRef, { run, repo }: BlockedHoldOptions): ClaimHold | null {
   const row = ref.number;
   const name = rowMention(ref);
   const where = repo === undefined ? {} : { repo };
@@ -130,7 +121,7 @@ function blockedHoldOf(ref: RowRef, { run, repo }: { run: (args: string[]) => st
   return null;
 }
 
-function b4HoldOf(ref: RowRef, { run, warn, readOpenPrs, chairman, repos, repo }: { run: (args: string[]) => string; warn: (line: string) => void; readOpenPrs: (trackerRepo?: string) => ReturnType<typeof lookupOpenPrFiles>; chairman: boolean; repos?: readonly { key: string; repo: string; }[]; repo?: string; }): ClaimHold | null {
+function b4HoldOf(ref: RowRef, { run, warn, readOpenPrs, chairman, repos, repo }: B4HoldOptions): ClaimHold | null {
   const row = ref.number;
   const name = rowMention(ref);
   const where = repo === undefined ? {} : { repo };
@@ -141,7 +132,7 @@ function b4HoldOf(ref: RowRef, { run, warn, readOpenPrs, chairman, repos, repo }
   return overlapHold({ name, overlap, chairman, run, warn, repos });
 }
 
-function overlapOf({ mine, row, repo, readOpenPrs, warn, name }: { mine: string[]; row: number; repo?: string; readOpenPrs: (trackerRepo?: string) => ReturnType<typeof lookupOpenPrFiles>; warn: (line: string) => void; name: string; }): ReturnType<typeof firstOverlap> {
+function overlapOf({ mine, row, repo, readOpenPrs, warn, name }: OverlapOfInput): PrOverlap | null {
   const openPrs = readOpenPrs(repo);
   if (openPrs === null) {
     warn(`wake: could not read the open pull requests -- offering ${name} a spawn anyway (B4 fails open).`);
@@ -150,9 +141,9 @@ function overlapOf({ mine, row, repo, readOpenPrs, warn, name }: { mine: string[
   return firstOverlap(mine, openPrs, row);
 }
 
-function overlapHold({ name, overlap, chairman, run, warn, repos }: { name: string; overlap: NonNullable<ReturnType<typeof firstOverlap>>; chairman: boolean; run: (args: string[]) => string; warn: (line: string) => void; repos?: readonly { key: string; repo: string; }[]; }): ClaimHold {
+function overlapHold({ name, overlap, chairman, run, warn, repos }: OverlapHoldInput): ClaimHold {
   const named = prLabel(overlap.pr);
-  if (chairman && inMergeQueue(overlap.pr, { run, warn, repos })) {
+  if (chairman && isInMergeQueue(overlap.pr, { run, warn, repos })) {
     return { key: `queue:${named}`, waits: true,
       reason: `${name} waits for ${named}, ${MERGE_QUEUE_WAIT_PHRASE}: B4 (no two open pull requests touch the same file) clears when it merges, and the next tick starts a fresh engineer for it` };
   }
@@ -168,7 +159,7 @@ function overlapHold({ name, overlap, chairman, run, warn, repos }: { name: stri
  * @param openPrs the open pull requests to compare with, each with its files
  * @param row the row's number
  */
-function firstOverlap(mine: string[], openPrs: NonNullable<ReturnType<typeof lookupOpenPrFiles>>, row: number) {
+function firstOverlap(mine: string[], openPrs: NonNullable<ReturnType<typeof lookupOpenPrFiles>>, row: number): PrOverlap | null {
   for (const pr of openPrs) {
     const { reason } = fileOverlapReason(mine, [pr], { rowNumber: row });
     if (reason) return { pr, reason };
@@ -182,8 +173,8 @@ function firstOverlap(mine: string[], openPrs: NonNullable<ReturnType<typeof loo
  * @param pr the pull request, which names its repository when it is not the first tracker's
  * @param pr.number the pull request's number
  */
-function prLabel(pr: { number: number; }): string {
-  const { repo } = pr as { repo?: string; };
+function prLabel(pr: PullRequestNumber): string {
+  const { repo } = pr as PullRequestRepository;
   return repo === undefined ? `#${pr.number}` : `#${pr.number} in ${repo}`;
 }
 
@@ -198,13 +189,13 @@ function prLabel(pr: { number: number; }): string {
  * @param options.warn where a warning line goes
  * @param options.repos the repositories the trackers name, when given
  */
-function inMergeQueue(pr: { number: number; }, { run, warn, repos }: { run: (args: string[]) => string; warn: (line: string) => void; repos?: readonly { key: string; repo: string; }[]; }): boolean {
-  const { repo } = pr as { repo?: string; };
+function isInMergeQueue(pr: PullRequestNumber, { run, warn, repos }: MergeQueueOptions): boolean {
+  const { repo } = pr as PullRequestRepository;
   const slug = repo ?? (repos ?? homeProjectDeclaration().code).find((r) => r.key === "")?.repo ?? REPO;
   try {
     return rows().isPullQueued({ repo: slug, number: pr.number, run });
-  } catch (err) {
-    warn(`wake: could not read whether ${slug}#${pr.number} is in the merge queue (${firstLine(err)}) -- reporting the overlap as a refusal, not a wait.`);
+  } catch (error) {
+    warn(`wake: could not read whether ${slug}#${pr.number} is in the merge queue (${firstLine(error)}) -- reporting the overlap as a refusal, not a wait.`);
     return false;
   }
 }
@@ -221,7 +212,7 @@ function inMergeQueue(pr: { number: number; }, { run, warn, repos }: { run: (arg
  * @param options.post the writer of a comment on the row
  * @param options.warn where a warning line goes
  */
-function sayOnChairmanRow(row: number, hold: ClaimHold, { run, post, warn }: { run: (args: string[]) => string; post: (args: string[]) => string; warn: (line: string) => void; }) {
+function sayOnChairmanRow(row: number, hold: ClaimHold, { run, post, warn }: ChairmanRowOptions) {
   const marker = `<!-- chairman-row-hold:${row}:${hold.key} -->`;
   const written = attempt(() => {
     if (rowComments(row, marker, run).some((c) => c.marked)) return;
@@ -244,11 +235,10 @@ function sayOnChairmanRow(row: number, hold: ClaimHold, { run, post, warn }: { r
  * @param options.post the writer of a comment on the row, `guardedGh` by default
  * @param options.warn where a warning line goes
  */
-export function sayClaimRefusal({ run = defaultGh, post = guardedGh, warn = (line) => { process.stderr.write(`${line}\n`); } }: {
-  run?: (args: string[]) => string; post?: (args: string[]) => string; warn?: (line: string) => void; } = {}): ClaimRefused {
+export function sayClaimRefusal({ run = defaultGh, post = guardedGh, warn = (line) => { process.stderr.write(`${line}\n`); } }: ClaimRefusalOptions = {}): ClaimRefused {
   return (order, refusal) => {
     const ref = rowRefOfOrder(order);
-    if (order.startFresh !== true || ref === null || ref.key !== "") return;
+    if (ref === null || order.startFresh !== true || ref.key !== "") return;
     const key = `claim:${createHash("sha256").update(refusal).digest("hex").slice(0, 8)}`;
     sayOnChairmanRow(ref.number, { reason: refusal, waits: false, key }, { run, post, warn });
   };

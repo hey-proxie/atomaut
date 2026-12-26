@@ -4,8 +4,8 @@
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
-import type { CodeHostRepositories } from "../contracts/code-host.ts";
-import type { FakeRepositories } from "./code-host-fake-state.ts";
+import type { CodeHostRepositories } from "../contracts/code-host.types.ts";
+import type { FakeRepositories } from "./code-host-fake-state.types.ts";
 
 const GITHUB_REMOTE = /^(?:(?:git\+)?(?:https?|ssh|git):\/\/(?:[^@/]+@)?github\.com(?::\d+)?\/|(?:[^@/\s]+@)?github\.com:)([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i;
 
@@ -62,7 +62,7 @@ function cloneOf(state: FakeRepositories, calls: string[]): Pick<CodeHostReposit
 function cloneInto(state: FakeRepositories, fullName: string, path: string): string | null {
   const failure = state.cloneFailures.get(fullName);
   if (failure !== undefined) return failure;
-  if (holdsSomething(path)) return `destination path '${path}' already exists and is not an empty directory.`;
+  if (isNonEmptyDirectory(path)) return `destination path '${path}' already exists and is not an empty directory.`;
   mkdirSync(dirname(path), { recursive: true });
   makeCheckout(fullName, path);
   state.cloned.push({ fullName, path });
@@ -70,7 +70,7 @@ function cloneInto(state: FakeRepositories, fullName: string, path: string): str
 }
 
 /** Whether `path` is a directory with something in it. One that cannot be listed holds nothing: the clone makes it. */
-function holdsSomething(path: string): boolean {
+function isNonEmptyDirectory(path: string): boolean {
   const listed = attempt(() => readdirSync(path));
   return listed.ok && listed.value.length > 0;
 }

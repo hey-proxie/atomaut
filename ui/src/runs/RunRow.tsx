@@ -1,28 +1,13 @@
 import { runChoiceLabel, safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import { pullsOf, type PullRef, type RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
-import { publishable, repoLabel, shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-import type { QueueView, RunAction } from "../api/types.ts";
+import { pullsOf } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { PullRef } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import { isPublishable, repositoryLabel, shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { runHref } from "../shell/routes.ts";
 import { actionsOf } from "./run-actions.ts";
 import { ActionIcon, MessageIcon, PullIcon, StatusIcon, STATUS_TONE } from "./icons.tsx";
 import { MESSAGE_TITLE } from "./publish-model.ts";
-import { autoAnswerLineOf, ciLineOf, labelOf, noteOf, timingOf, tokensOf, type AutoAnswerLine as AutoAnswerView, type NoteContext, type RunEntry } from "./runs-model.ts";
-
-/** The ticks of a machine with a publisher: the keys ticked for Publish, and the press that ticks or unticks one. */
-export type Ticks = Readonly<{ picked: readonly string[]; toggle: (key: string) => void }>;
-
-/** What a row needs of the page: the queue it is a row of, the machine's publisher, the time, and what the row's buttons do. */
-export type RowContext = Readonly<{
-  queue: QueueView;
-  publisher: NoteContext["publisher"];
-  now: number;
-  busy: ReadonlySet<string>;
-  /** True while the instance cannot be reached: the rows are the last known ones, and nothing on them is pressed. */
-  disabled: boolean;
-  press: (entry: RunEntry, verb: RunAction) => void;
-  /** The tick column, drawn only on a machine with a publisher: null draws none, as the boards of a machine without one. */
-  ticks: Ticks | null;
-}>;
+import { autoAnswerLineOf, ciLineOf, labelOf, noteOf, timingOf, tokensOf } from "./runs-model.ts";
+import type { EntryContextProps, EntryNowProps, EntryProps, EntryStatusProps, AutoSourcesProps, PullLinkProps, PullPillProps, RunMainProps, TickProps } from "./RunRow.types.ts";
 
 /**
  * The number a pull request's address ends in.
@@ -36,18 +21,18 @@ const numberOf = (pull: PullRef): string => pull.url.split("/").pop() ?? "";
  * @param props.entry the run the row shows
  * @param props.context what the page gives the row: the queue, the publisher, the time, and what its buttons do
  */
-export function RunRow({ entry, context }: Readonly<{ entry: RunEntry; context: RowContext }>) {
+export function RunRow({ entry, context }: EntryContextProps) {
   const { key } = entry.ticket;
-  const picked = context.ticks?.picked.includes(key) === true;
+  const isPicked = context.ticks?.picked.includes(key) === true;
   return (
-    <div className={picked ? "run-row run-row-picked" : "run-row"} id={`run-${key}`}>
+    <div className={isPicked ? "run-row run-row-picked" : "run-row"} id={`run-${key}`}>
       {context.ticks === null ? null : <Tick entry={entry} context={context} ticks={context.ticks} />}
       <RunContent entry={entry} context={context} />
     </div>
   );
 }
 
-function RunContent({ entry, context }: Readonly<{ entry: RunEntry; context: RowContext }>) {
+function RunContent({ entry, context }: EntryContextProps) {
   const status = shownStatus(entry, context.queue.publish, context.queue.entries);
   return (
     <>
@@ -65,11 +50,11 @@ function RunContent({ entry, context }: Readonly<{ entry: RunEntry; context: Row
  * @param props.context the row's context
  * @param props.ticks the page's ticks and the press that changes them
  */
-function Tick({ entry, context, ticks }: Readonly<{ entry: RunEntry; context: RowContext; ticks: Ticks }>) {
+function Tick({ entry, context, ticks }: TickProps) {
   const { key } = entry.ticket;
   return (
     <div className="run-tick">
-      {publishable(entry, context.queue.publish, context.queue.publishWhen) ? (
+      {isPublishable(entry, context.queue.publish, context.queue.publishWhen) ? (
         <label className="tick">
           <input type="checkbox" checked={ticks.picked.includes(key)} disabled={context.disabled} onChange={() => ticks.toggle(key)} aria-label={`Select ${key} to publish`} />
         </label>
@@ -78,7 +63,7 @@ function Tick({ entry, context, ticks }: Readonly<{ entry: RunEntry; context: Ro
   );
 }
 
-function RunMain({ entry, context, status }: Readonly<{ entry: RunEntry; context: RowContext; status: RunStatus }>) {
+function RunMain({ entry, context, status }: RunMainProps) {
   const note = noteOf(entry, { queue: context.queue, publisher: context.publisher, now: context.now });
   return (
     <div className="run-main">
@@ -91,7 +76,7 @@ function RunMain({ entry, context, status }: Readonly<{ entry: RunEntry; context
   );
 }
 
-function RunTitle({ entry }: Readonly<{ entry: RunEntry }>) {
+function RunTitle({ entry }: EntryProps) {
   const { key, title } = entry.ticket;
   return (
     <a className="run-title" href={runHref(key)}>
@@ -101,12 +86,12 @@ function RunTitle({ entry }: Readonly<{ entry: RunEntry }>) {
   );
 }
 
-function RunMeta({ entry, status }: Readonly<{ entry: RunEntry; status: RunStatus }>) {
+function RunMeta({ entry, status }: EntryStatusProps) {
   return (
     <div className="run-meta">
       <span className={`run-state ${STATUS_TONE[status]}`}>{labelOf(status)}</span>
       <span aria-hidden="true">·</span>
-      <span>{repoLabel(entry)}</span>
+      <span>{repositoryLabel(entry)}</span>
       <span aria-hidden="true">·</span>
       <span>{runChoiceLabel(entry)}</span>
       <RunTokens entry={entry} />
@@ -114,7 +99,7 @@ function RunMeta({ entry, status }: Readonly<{ entry: RunEntry; status: RunStatu
   );
 }
 
-function RunTokens({ entry }: Readonly<{ entry: RunEntry }>) {
+function RunTokens({ entry }: EntryProps) {
   const tokens = tokensOf(entry);
   return tokens === null ? null : (
     <>
@@ -130,7 +115,7 @@ function RunTokens({ entry }: Readonly<{ entry: RunEntry }>) {
  * @param props the line's content
  * @param props.entry the run whose automatic answer is drawn
  */
-function AutoAnswerLine({ entry }: Readonly<{ entry: RunEntry }>) {
+function AutoAnswerLine({ entry }: EntryProps) {
   const line = autoAnswerLineOf(entry);
   if (line === null) return null;
   return (
@@ -141,7 +126,7 @@ function AutoAnswerLine({ entry }: Readonly<{ entry: RunEntry }>) {
   );
 }
 
-function AutoSources({ sources }: Readonly<{ sources: AutoAnswerView["sources"] }>) {
+function AutoSources({ sources }: AutoSourcesProps) {
   return sources.length === 0 ? null : <> · from {sources.map(({ label, href }, at) => (
     <span key={label}>
       {at === 0 ? "" : ", "}
@@ -155,13 +140,13 @@ function AutoSources({ sources }: Readonly<{ sources: AutoAnswerView["sources"] 
  * @param props the line's content
  * @param props.entry the run whose CI line is drawn
  */
-function CiLine({ entry }: Readonly<{ entry: RunEntry }>) {
+function CiLine({ entry }: EntryProps) {
   const line = ciLineOf(entry);
   if (line === null) return null;
   return <div className={line.tone === "warn" ? "run-ci tone-warn" : "run-ci"}>{line.text}</div>;
 }
 
-function RunRight({ entry, context }: Readonly<{ entry: RunEntry; context: RowContext }>) {
+function RunRight({ entry, context }: EntryContextProps) {
   return (
     <div className="run-right">
       <Timing entry={entry} now={context.now} />
@@ -176,7 +161,7 @@ function RunRight({ entry, context }: Readonly<{ entry: RunEntry; context: RowCo
  * @param props.entry the run whose pull requests and timing are drawn
  * @param props.now the time the timing is counted from
  */
-function Timing({ entry, now }: Readonly<{ entry: RunEntry; now: number }>) {
+function Timing({ entry, now }: EntryNowProps) {
   const { timing, started } = timingOf(entry, now);
   return (
     <div className="run-side">
@@ -187,7 +172,7 @@ function Timing({ entry, now }: Readonly<{ entry: RunEntry; now: number }>) {
   );
 }
 
-function PullsRow({ entry }: Readonly<{ entry: RunEntry }>) {
+function PullsRow({ entry }: EntryProps) {
   const pulls = pullsOf(entry);
   return (
     <div className="run-pulls">
@@ -202,7 +187,7 @@ function PullsRow({ entry }: Readonly<{ entry: RunEntry }>) {
  * @param props the pill's content
  * @param props.pull the pull request the pill shows
  */
-function PullPill({ pull }: Readonly<{ pull: PullRef }>) {
+function PullPill({ pull }: PullPillProps) {
   const href = safeHref(pull.url);
   const label = `#${numberOf(pull)}`;
   const title = `Open ${pull.repo ?? "the pull request"} ${label} on GitHub`;
@@ -213,7 +198,7 @@ function PullPill({ pull }: Readonly<{ pull: PullRef }>) {
   );
 }
 
-function PullLink({ href, pull, label, title }: Readonly<{ href: string; pull: PullRef; label: string; title: string }>) {
+function PullLink({ href, pull, label, title }: PullLinkProps) {
   return (
     <a className="pr-pill" href={href} target="_blank" rel="noreferrer" title={title}>
       <PullIcon />
@@ -228,7 +213,7 @@ function PullLink({ href, pull, label, title }: Readonly<{ href: string; pull: P
  * @param props the link's content
  * @param props.entry the run whose message is linked
  */
-function MessageLink({ entry }: Readonly<{ entry: RunEntry }>) {
+function MessageLink({ entry }: EntryProps) {
   const href = safeHref(entry.published?.link ?? "");
   if (href === "") return null;
   return (
@@ -245,7 +230,7 @@ function MessageLink({ entry }: Readonly<{ entry: RunEntry }>) {
  * @param props.entry the run whose buttons are drawn
  * @param props.context the row's context
  */
-function Buttons({ entry, context }: Readonly<{ entry: RunEntry; context: RowContext }>) {
+function Buttons({ entry, context }: EntryContextProps) {
   const held = context.busy.has(entry.ticket.key);
   return (
     <div className="run-actions">

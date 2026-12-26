@@ -8,7 +8,7 @@ import { checkRound, finish } from "./queue-transitions.ts";
 import { plannerDecided, recordRereview, settleStandoff, standoffRound, workerRoundEnded } from "./queue-standoff.ts";
 import { interventionsView } from "./interventions.ts";
 import { logOf, REREVIEW_REASONS_MAX } from "./run-log.ts";
-import type { Standoff } from "./standoff-types.ts";
+import type { Standoff } from "./queue-standoff.types.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1933";
 const ticket = { key: "A11-270", title: "t", description: "", url: "u", branch: "b", status: "s", statusOrder: 0, team: "A11", project: null, priority: 0 };
@@ -62,7 +62,8 @@ test("A11-290: a round starts only from the stage it may: the planner's from ope
   const finished = { ...decided, entries: [{ ...entryOf(decided), phase: "finished" as const }] };
   assert.equal(entryOf(standoffRound(finished, "A11-270", { stage: "planner", feedback: "x", now: 200 })).phase, "finished", "the planner has decided: no second planner round");
   assert.equal(entryOf(standoffRound(finished, "A11-270", { stage: "worker", feedback: "x", now: 200 })).standoff?.stage, "worker");
-  assert.equal(standoffRound(run({ phase: "running", standoff: { ...(entryOf(open).standoff as Standoff) } }), "A11-270", { stage: "worker", feedback: "x", now: 200 }).entries[0].phase, "running");
+  const runWithStanding = run({ phase: "running", standoff: { ...(entryOf(open).standoff as Standoff) } });
+  assert.equal(standoffRound(runWithStanding, "A11-270", { stage: "worker", feedback: "x", now: 200 }).entries[0].phase, "running");
   const done = workerRoundEnded({ ...finished, entries: [{ ...entryOf(finished), standoff: { ...(entryOf(finished).standoff as Standoff), stage: "worker" } }] }, "A11-270");
   assert.equal(entryOf(done).standoff?.stage, "done");
   assert.equal(entryOf(standoffRound(done, "A11-270", { stage: "worker", feedback: "x", now: 300 })).phase, "finished", "a stand-off is routed once for each head");

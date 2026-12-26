@@ -4,9 +4,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { updatePrimary } from "../update-primary.ts";
 import { buildablePrimary } from "./update-primary-fixture.ts";
+import type { DistributionOptions, PrimaryBody } from "./update-primary-build-skip.types.ts";
 
 /**
  * #3566 -- THE BUILD RAN ON EVERY TICK, WHETHER OR NOT THE PRIMARY MOVED.
@@ -19,13 +20,13 @@ const SHA = "abc123";
 const STAMP = join(".git", "primary-build-stamp.json");
 
 /**
- * Runs `body` with a primary checkout made by `primaryWithDist`, and removes it.
+ * Runs `body` with a primary checkout made by `primaryWithDistribution`, and removes it.
  * @param body the steps of the test, given the checkout's root
- * @param given the options `primaryWithDist` is made with
+ * @param given the options `primaryWithDistribution` is made with
  * @param given.dist whether the built package's output is written, true by default
  */
-function inPrimaryWithDist(body: (root: string) => void, given: { dist?: boolean } = {}) {
-  const root = primaryWithDist(given);
+function inPrimaryWithDistribution(body: PrimaryBody, given: DistributionOptions = {}) {
+  const root = primaryWithDistribution(given);
   try {
     body(root);
   } finally {
@@ -38,10 +39,10 @@ function inPrimaryWithDist(body: (root: string) => void, given: { dist?: boolean
  * @param given the options
  * @param given.dist whether the built package's output is written, true by default
  */
-function primaryWithDist({ dist = true } = {}) {
+function primaryWithDistribution({ dist: hasDistribution = true }: DistributionOptions = {}) {
   const root = mkdtempSync(join(tmpdir(), "a11y-primary-skip-"));
   buildablePrimary(root);
-  if (dist) {
+  if (hasDistribution) {
     mkdirSync(join(root, "packages", "cli", "dist"), { recursive: true });
     writeFileSync(join(root, "packages", "cli", "dist", "index.js"), "x");
   }
@@ -68,11 +69,11 @@ function tick(root: string, { before = SHA, failBuild = false } = {}) {
 /** A `run` that answers `before` to the first `rev-parse HEAD` (the checkout before the move) and `SHA` to everything else. */
 function gitAnswering(before: string) {
   let heads = 0;
-  return (args: string[]) => (args[0] === "rev-parse" && args[1] === "HEAD" && heads++ === 0 ? `${before}\n` : `${SHA}\n`);
+  return (arguments_: string[]) => (arguments_[0] === "rev-parse" && arguments_[1] === "HEAD" && heads++ === 0 ? `${before}\n` : `${SHA}\n`);
 }
 
 test("#3566 ACCEPTANCE: a second update at the SAME sha does not build again", () => {
-  inPrimaryWithDist((root) => {
+  inPrimaryWithDistribution((root) => {
     assert.equal(tick(root), 1, "the first tick at a sha builds: nothing is recorded yet");
     assert.equal(tick(root), 0, "the second changed nothing, and 12 s of wall and 28 s of CPU were the price of finding out");
     assert.equal(tick(root), 0, "and so is the third");
@@ -80,7 +81,7 @@ test("#3566 ACCEPTANCE: a second update at the SAME sha does not build again", (
 });
 
 test("#3566 CONTROL: a FAILED build leaves no stamp, so the next tick builds again -- a loud failure never goes quiet", () => {
-  inPrimaryWithDist((root) => {
+  inPrimaryWithDistribution((root) => {
     assert.equal(tick(root, { failBuild: true }), 1);
     assert.ok(!existsSync(join(root, STAMP)), "no stamp for a build that did not succeed");
     assert.equal(tick(root), 1, "HEAD is already at the target, and the build is still retried");
@@ -89,7 +90,7 @@ test("#3566 CONTROL: a FAILED build leaves no stamp, so the next tick builds aga
 });
 
 test("#3566 CONTROL: a MOVED sha builds, and the stamp follows it", () => {
-  inPrimaryWithDist((root) => {
+  inPrimaryWithDistribution((root) => {
     assert.equal(tick(root), 1);
     assert.equal(tick(root, { before: "old999" }), 1, "HEAD moved: the source is not the one the stamp names");
     assert.equal(tick(root), 0, "the stamp now names the new sha");
@@ -97,14 +98,14 @@ test("#3566 CONTROL: a MOVED sha builds, and the stamp follows it", () => {
 });
 
 test("#3566 CONTROL: a stamp for ANOTHER sha does not license a skip", () => {
-  inPrimaryWithDist((root) => {
+  inPrimaryWithDistribution((root) => {
     writeFileSync(join(root, STAMP), JSON.stringify({ sha: "someone-else", outputs: [join("packages", "cli", "dist")] }));
     assert.equal(tick(root), 1);
   });
 });
 
 test("#3566 CONTROL: a stamp that names the sha but whose `dist` is GONE builds -- a stamp cannot see a deleted output", () => {
-  inPrimaryWithDist((root) => {
+  inPrimaryWithDistribution((root) => {
     assert.equal(tick(root), 1);
     rmSync(join(root, "packages", "cli", "dist"), { recursive: true });
     assert.equal(tick(root), 1, "stamp present, output missing: the silent-stale case `buildAt` forbids");
@@ -114,14 +115,14 @@ test("#3566 CONTROL: a stamp that names the sha but whose `dist` is GONE builds 
 });
 
 test("#3566 CONTROL: a build that left NO output records none, and never licenses a skip", () => {
-  inPrimaryWithDist((root) => {
+  inPrimaryWithDistribution((root) => {
     assert.equal(tick(root), 1);
     assert.equal(tick(root), 1, "nothing to see, so nothing to trust");
   }, { dist: false });
 });
 
 test("#3566 CONTROL: an unreadable or unusable stamp builds, and is replaced by a good one", () => {
-  inPrimaryWithDist((root) => {
+  inPrimaryWithDistribution((root) => {
     for (const junk of ["not json", "null", JSON.stringify({ sha: SHA }), JSON.stringify({ sha: SHA, outputs: [7] })]) {
       writeFileSync(join(root, STAMP), junk);
       assert.equal(tick(root), 1, `stamp ${junk}`);
@@ -131,11 +132,11 @@ test("#3566 CONTROL: an unreadable or unusable stamp builds, and is replaced by 
 });
 
 test("#3566 the stamp lives inside .git: it is not a tracked file and `git status` cannot report it", () => {
-  inPrimaryWithDist((root) => {
-    execFileSync("git", ["init", "-q"], { cwd: root, env: sandboxGitEnv() });
+  inPrimaryWithDistribution((root) => {
+    execFileSync("git", ["init", "-q"], { cwd: root, env: sandboxGitEnvironment() });
     tick(root);
     assert.ok(existsSync(join(root, STAMP)));
-    assert.equal(execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: root, env: sandboxGitEnv(), encoding: "utf8" })
+    assert.equal(execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: root, env: sandboxGitEnvironment(), encoding: "utf8" })
       .split("\n").filter((line) => line.includes("primary-build-stamp")).length, 0);
   });
 });

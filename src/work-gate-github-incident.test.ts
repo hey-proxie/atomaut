@@ -5,6 +5,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { holdForGithubIncident, githubIncidentOf, githubIncidentOrder } from "./work-gate/causes/org-health-github-incident.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
@@ -12,11 +13,10 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import type { FakeJob } from "./plugins/fakes/code-host-gate.ts";
 import { summary } from "./work-gate-github-incident.test.support.ts";
+import type { GateOrder, HoldOptions, SeenPulls, HoldResult, ReplyKind, StatusReading } from "./work-gate-github-incident.types.ts";
 
 afterEach(() => forgetActivation());
 
-type Incident = ReturnType<typeof githubIncidentOf>;
-type Order = { session: string, cause: string, subject: string, discriminator: string, causeKey: string, prompt: string };
 
 const NOW = Date.parse("2026-10-05T21:00:00Z");
 const MINUTE = 60_000;
@@ -31,19 +31,19 @@ const prOf = (over: Record<string, unknown> = {}) => ({
   author: { login: "a11ign-ai-workers" }, isCrossRepository: false, closingIssuesReferences: [], comments: [], reviews: [], reviewDecision: "APPROVED", statusCheckRollup: [check("gate")], ...over,
 });
 /** The pull requests the last `ordersOf` made orders from: what `holdForGithubIncident` is handed to find the one an order names. */
-let seen: object[] = [];
-const ordersOf = (...prs: object[]) => { seen = prs; return decide({ prs, readyRows: [], nowMs: NOW }) as Order[]; };
+const seen: SeenPulls = { prs: [] };
+const ordersOf = (...prs: object[]) => { seen.prs = prs; return decide({ prs, readyRows: [], nowMs: NOW }) as GateOrder[]; };
 
 const INCIDENT = githubIncidentOf({ status: 200, body: summary() });
-const CLEAR = githubIncidentOf({ status: 200, body: summary("operational", { incidents: [] }) });
+const CLEAR = githubIncidentOf({ status: 200, body: summary({ actions: "operational", extra: { incidents: [] } }) });
 
 /** What GitHub holds for a job id or a run id; anything else is a refusal, which no order may be held on. */
 const NEVER_STARTED = { conclusion: "cancelled", runner_name: "", steps: 0 };
 const RAN = { conclusion: "failure", runner_name: "GitHub Actions 1000051907", steps: 12 };
 
-const hold = ({ orders, incident, answers, extra = {}, asked = [] }: { orders: Order[]; incident: Incident; answers: Record<string, unknown>; extra?: Record<string, unknown>; asked?: string[] }) => {
+const hold = ({ orders, incident, answers, extra = {}, asked = [] }: HoldOptions) => {
   const world = hostHolding(answers);
-  const held = holdForGithubIncident(orders, incident, { prs: seen, nowMs: NOW, ...extra }) as { orders: Order[], held: { subject: string, session: string, why: string }[] };
+  const held = holdForGithubIncident(orders, incident, { prs: seen.prs, nowMs: NOW, ...extra }) as HoldResult;
   asked.push(...world.calls.filter((call) => call.startsWith("actionsJobOf ")).map((call) => call.slice("actionsJobOf ".length)));
   return held;
 };
@@ -65,7 +65,7 @@ function hostHolding(answers: Record<string, unknown>) {
   return host.rowsWorld;
 }
 
-function replyKindOf(path: string): { kind: "job" | "runJobs" | "runs" | "other"; id: string } {
+function replyKindOf(path: string): ReplyKind {
   const job = /^actions\/jobs\/(\d+)$/.exec(path)?.[1];
   if (job !== undefined) return { kind: "job", id: job };
   const runJobs = /^actions\/runs\/(\d+)\/jobs$/.exec(path)?.[1];
@@ -84,15 +84,15 @@ const JOBS = { "actions/jobs/111": NEVER_STARTED, "actions/jobs/222": NEVER_STAR
 
 test("control: without an incident each fixture IS an order -- or every hold below is vacuous", () => {
   const orders = ordersOf(cancelledRed(), timedOutRed(), queuedPastBound());
-  assert.deepEqual(orders.map((o) => [o.cause, o.subject]).sort(), [["pr-checks-failing", "pr-3709"], ["pr-checks-failing", "pr-3710"], ["pr-checks-failing", "pr-3711"]]);
+  assert.deepEqual(orders.map((o) => [o.cause, o.subject]).toSorted((left, right) => compareCodeUnits(left.join(","), right.join(","))), [["pr-checks-failing", "pr-3709"], ["pr-checks-failing", "pr-3710"], ["pr-checks-failing", "pr-3711"]]);
 });
 
 test("DONE-WHEN 1: under an incident a job cancelled with no steps, a check that timed out unstarted and a PR queued past its bound send NO order, and ONE signal names the incident", () => {
   const orders = ordersOf(cancelledRed(), timedOutRed(), queuedPastBound());
   const { orders: kept, held } = hold({ orders, incident: INCIDENT, answers: JOBS });
   assert.deepEqual(kept, []);
-  assert.deepEqual(held.map((h) => h.subject).sort(), ["pr-3709", "pr-3710", "pr-3711"]);
-  const signals = githubIncidentOrder(INCIDENT, held) as Order[];
+  assert.deepEqual(held.map((h) => h.subject).toSorted(compareCodeUnits), ["pr-3709", "pr-3710", "pr-3711"]);
+  const signals = githubIncidentOrder(INCIDENT, held) as GateOrder[];
   assert.equal(signals.length, 1, "one signal, not one per row");
   assert.equal(signals[0].cause, "org-health", "no new order kind: an existing cause carries it");
   assert.equal(signals[0].subject, "github-incident");
@@ -140,7 +140,8 @@ test("DONE-WHEN 6: a failure the gate cannot classify is NOT held -- an unreadab
   assert.deepEqual(hold({ orders: noLink, incident: INCIDENT, answers: JOBS }).orders, noLink, "not an Actions job: nothing to read steps from");
   const ejected = ordersOf(ejectedPr()).filter((o) => o.cause === "pr-checks-failing");
   assert.deepEqual(hold({ orders: ejected, incident: INCIDENT, answers: { "actions/runs?event=merge_group": [] }, extra: { prs: [ejectedPr()] } }).orders, ejected, "no run found for the ejection");
-  const hanging = ordersOf(prOf({ statusCheckRollup: [check("gate", { status: "IN_PROGRESS", conclusion: "", startedAt: ago(75), completedAt: null })] }));
+  const running = check("gate", { status: "IN_PROGRESS", conclusion: "", startedAt: ago(75), completedAt: null });
+  const hanging = ordersOf(prOf({ statusCheckRollup: [running] }));
   assert.equal(hanging.length, 1, "control: a hung check is an order");
   assert.deepEqual(hold({ orders: hanging, incident: INCIDENT, answers: {} }).orders, hanging, "IN_PROGRESS ran: a hang is the owner's");
 });
@@ -153,27 +154,29 @@ test("a job that never started needs both: steps AND no runner -- a cancelled jo
 
 test("only the three orders of the row are touched: another cause under the incident goes out unchanged", () => {
   const other = [{ session: "ceo", cause: "answer-owed", subject: "row-7", discriminator: "7", prompt: "x", causeKey: "ceo/answer-owed/row-7" }];
-  assert.deepEqual(hold({ orders: other as Order[], incident: INCIDENT, answers: {} }).orders, other);
+  assert.deepEqual(hold({ orders: other as GateOrder[], incident: INCIDENT, answers: {} }).orders, other);
 });
 
-function assertUnreadingHoldsNothing(envelope: unknown, orders: Order[]) {
+function assertUnreadingHoldsNothing(envelope: unknown, orders: GateOrder[]) {
   const reading = githubIncidentOf(envelope as never);
-  assert.equal((reading as { state: string }).state, "unknown", JSON.stringify(envelope));
+  assert.equal((reading as StatusReading).state, "unknown", JSON.stringify(envelope));
   assert.deepEqual(hold({ orders, incident: reading, answers: JOBS }).orders, orders);
   assert.deepEqual(githubIncidentOrder(reading, []), []);
 }
 
 test("DONE-WHEN 3: a fetch that timed out, returned non-JSON, an HTTP error or a status the gate does not know is UNKNOWN: no signal, nothing held", () => {
   const unreadings = [{ error: "TimeoutError" }, { status: 200, body: "<html>bad gateway</html>" }, { status: 503, body: summary() },
-    { status: 200, body: summary("on_fire") }, { status: 200, body: JSON.stringify({ components: [] }) }, { status: 200, body: "null" }, null, undefined];
+    { status: 200, body: summary({ actions: "on_fire" }) }, { status: 200, body: JSON.stringify({ components: [] }) }, { status: 200, body: "null" }, null, undefined];
   const orders = ordersOf(cancelledRed());
   for (const envelope of unreadings) assertUnreadingHoldsNothing(envelope, orders);
-  assert.equal((INCIDENT as { state: string }).state, "incident", "control: the same parser does read an incident");
+  assert.equal((INCIDENT as StatusReading).state, "incident", "control: the same parser does read an incident");
 });
 
+const body = (components: object[]) => JSON.stringify({ components, incidents: [] });
+
+const state = (components: object[]) => (githubIncidentOf({ status: 200, body: body(components) }) as StatusReading).state;
+
 test("a degraded component beside an unknown status is still an incident; any of the row's three components counts, and Copilot does not", () => {
-  const body = (components: object[]) => JSON.stringify({ components, incidents: [] });
-  const state = (components: object[]) => (githubIncidentOf({ status: 200, body: body(components) }) as { state: string }).state;
   assert.equal(state([{ name: "Actions", status: "operational" }, { name: "API Requests", status: "partial_outage" }, { name: "Git Operations", status: "operational" }]), "incident");
   assert.equal(state([{ name: "Actions", status: "operational" }, { name: "API Requests", status: "operational" }, { name: "Git Operations", status: "major_outage" }]), "incident");
   assert.equal(state([{ name: "Actions", status: "degraded_performance" }, { name: "API Requests", status: "weird" }, { name: "Git Operations", status: "operational" }]), "incident");

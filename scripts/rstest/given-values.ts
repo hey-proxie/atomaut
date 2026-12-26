@@ -4,8 +4,7 @@
  * @module
  */
 import ts from "typescript";
-
-export interface Given { values: ts.Expression[]; complete: boolean }
+import type { Given } from "./given-values.types.ts";
 
 const NOTHING_KNOWN: Given = { values: [], complete: false };
 
@@ -14,18 +13,21 @@ const NOTHING_KNOWN: Given = { values: [], complete: false };
  * the array a callback runs over. `complete` says nothing else can fill it: the function is not exported, and every use of its name is a call.
  */
 export function givenTo(checker: ts.TypeChecker, declaration: ts.ParameterDeclaration): Given {
-  const fn = declaration.parent;
-  const place = fn.parameters.indexOf(declaration);
+  const function_ = declaration.parent;
+  const place = function_.parameters.indexOf(declaration);
   const fallback = declaration.initializer === undefined ? [] : [declaration.initializer];
-  const found = fromCalls(checker, fn, place);
+  const found = fromCalls(checker, function_, place);
   const complete = found.complete && declaration.dotDotDotToken === undefined;
   return { values: [...fallback, ...found.values], complete };
 }
 
-/** The expressions the function `fn` answers: an arrow's body, or each `return` in its block (not a nested function's). */
-export function returnedBy(fn: ts.FunctionLikeDeclaration): ts.Expression[] {
-  if (fn.body === undefined) return [];
-  return ts.isBlock(fn.body) ? returnedIn(fn.body) : [fn.body];
+/**
+ * The expressions the function `function_` answers: an arrow's body, or each `return` in its block (not a nested function's).
+ * @param function_ the function whose answers these are
+ */
+export function returnedBy(function_: ts.FunctionLikeDeclaration): ts.Expression[] {
+  if (function_.body === undefined) return [];
+  return ts.isBlock(function_.body) ? returnedIn(function_.body) : [function_.body];
 }
 
 /** The expression of each `return` at or under `node`. */
@@ -37,21 +39,29 @@ function returnedIn(node: ts.Node): ts.Expression[] {
   return found;
 }
 
-/** What fills the parameter at `place` of `fn`, as `checker` reads it. */
-function fromCalls(checker: ts.TypeChecker, fn: ts.SignatureDeclaration, place: number): Given {
-  const name = nameOf(fn);
+/**
+ * What fills the parameter at `place` of `function_`, as `checker` reads it.
+ * @param checker the type checker that reads the calls
+ * @param function_ the function the parameter belongs to
+ * @param place the position of the parameter
+ */
+function fromCalls(checker: ts.TypeChecker, function_: ts.SignatureDeclaration, place: number): Given {
+  const name = nameOf(function_);
   if (name !== undefined) return argumentsOfEveryCall(checker, name, place);
-  const call = fn.parent;
+  const call = function_.parent;
   if (!ts.isCallExpression(call)) return NOTHING_KNOWN;
-  const helper = calledParameter(checker, call, fn);
+  const helper = calledParameter(checker, call, function_);
   if (helper !== undefined) return argumentsOfEveryCall(checker, helper, place);
   return { values: ts.isPropertyAccessExpression(call.expression) ? [call.expression.expression] : [], complete: false };
 }
 
-/** The name `fn` is called by: a declaration's own, or the `const` it is bound to. */
-function nameOf(fn: ts.SignatureDeclaration): ts.Identifier | undefined {
-  if (ts.isFunctionDeclaration(fn)) return fn.name;
-  const bound = ts.isVariableDeclaration(fn.parent) ? fn.parent.name : undefined;
+/**
+ * The name `function_` is called by: a declaration's own, or the `const` it is bound to.
+ * @param function_ the declaration or call whose name is read
+ */
+function nameOf(function_: ts.SignatureDeclaration): ts.Identifier | undefined {
+  if (ts.isFunctionDeclaration(function_)) return function_.name;
+  const bound = ts.isVariableDeclaration(function_.parent) ? function_.parent.name : undefined;
   return bound !== undefined && ts.isIdentifier(bound) ? bound : undefined;
 }
 
@@ -74,15 +84,15 @@ function argumentsOfEveryCall(checker: ts.TypeChecker, name: ts.Identifier, plac
   const symbol = checker.getSymbolAtLocation(name);
   const uses = usesOf(name.getSourceFile(), name).filter((use) => checker.getSymbolAtLocation(use) === symbol);
   const calls = uses.map((use) => use.parent).filter((parent, at): parent is ts.CallExpression => isPlainCallOf(parent, uses[at]));
-  const complete = symbol !== undefined && !isExported(name) && calls.length > 0 && calls.length === uses.length;
-  return { values: calls.flatMap((call) => call.arguments.slice(place, place + 1)), complete };
+  const isComplete = symbol !== undefined && !isExported(name) && calls.length > 0 && calls.length === uses.length;
+  return { values: calls.flatMap((call) => call.arguments.slice(place, place + 1)), complete: isComplete };
 }
 
 const isPlainCallOf = (node: ts.Node, callee: ts.Node): boolean => ts.isCallExpression(node) && node.expression === callee && !node.arguments.some(ts.isSpreadElement);
 
 /** Every identifier at or under `node` spelled as `name` is, other than `name` itself. */
 function usesOf(node: ts.Node, name: ts.Identifier): ts.Identifier[] {
-  const found: ts.Identifier[] = ts.isIdentifier(node) && node !== name && node.text === name.text ? [node] : [];
+  const found: ts.Identifier[] = node !== name && ts.isIdentifier(node) && node.text === name.text ? [node] : [];
   ts.forEachChild(node, (child) => void found.push(...usesOf(child, name)));
   return found;
 }

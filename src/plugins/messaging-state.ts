@@ -2,13 +2,16 @@
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../lib/attempt.ts";
-import { MessagingConfigRefusal, parseTicketHostMessaging, readMessagingConfig } from "../messaging/config.ts";
-import { loadMessagingModule, messagingPluginDeps, pluginSettingsOf } from "../messaging/providers/plugin.ts";
+import {  parseTicketHostMessaging, readMessagingConfig } from "../messaging/config.ts";
+export {MessagingConfigRefusal} from "../messaging/config.ts";
+import { loadMessagingModule, messagingPluginDependencies, pluginSettingsOf } from "../messaging/providers/plugin.ts";
 import { isObject } from "../ticket-mode/settings-view/json-value.ts";
 import { projectPathOf } from "../ticket-mode/settings-view/settings-read.ts";
 import { hasBareShape, hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
-import type { PluginCheck } from "./manifest.ts";
-import { HOST_MESSAGING, type MessagingState } from "./view.ts";
+import type { PluginCheck } from "./manifest.types.ts";
+import { HOST_MESSAGING } from "./view.ts";
+import type { MessagingState } from "./view.types.ts";
+import type { MessagingContext } from "./messaging-state.types.ts";
 
 /**
  * The messaging state for the host file at `hostPath`: a host file that cannot be read says so.
@@ -72,12 +75,12 @@ function stateOfProjectFile(path: string): MessagingState {
  * @param hostPath the host file the messaging key is read from
  * @param context the environment, the home directory and the fetch the plugin's checks may use
  */
-export async function messagingChecksOfFile(hostPath: string, context: Readonly<{ env: Readonly<Record<string, string | undefined>>; home: string; fetch?: typeof fetch }>): Promise<readonly PluginCheck[]> {
+export async function messagingChecksOfFile(hostPath: string, context: MessagingContext): Promise<readonly PluginCheck[]> {
   const host: unknown = JSON.parse(readFileSync(hostPath, "utf8"));
   const config = await configOfHostFile(hostPath, host, context.home);
   if (!config.enabled) return [];
   const { module } = await loadMessagingModule(config.provider);
-  return module.doctorChecks(pluginSettingsOf(config), messagingPluginDeps(context));
+  return module.doctorChecks(pluginSettingsOf(config), messagingPluginDependencies(context));
 }
 
 /** What the messaging key of the machine says: for the parsed host file `host` at `hostPath`, a ticket-only host's `tickets.messaging`, or the primary project's `messaging`, and off for a machine that declares no project; `home` anchors the secret directory. */
@@ -87,4 +90,4 @@ async function configOfHostFile(hostPath: string, host: unknown, home: string): 
   return path === null ? { enabled: false } : readMessagingConfig(dirname(dirname(path)), { home });
 }
 
-export { MessagingConfigRefusal };
+

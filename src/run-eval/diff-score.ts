@@ -1,10 +1,9 @@
 // @ts-check
+import { byText } from "../lib/by-text.ts";
+import type { DiffReadState, ReadDiff } from "./diff-score.types.ts";
 
 /** The folders whose files are named by their author, compared by folder. */
 const AUTHOR_NAMED = [".changeset/", ".acceptance/"];
-
-/** A diff, read: each file it changes (as compared, see `comparedPath`) with its changed lines, `+text` or `-text`, trimmed. */
-export type ReadDiff = ReadonlyMap<string, readonly string[]>;
 
 /**
  * The path a `diff --git a/x b/y` header names: the new side, which a rename moves to and a deletion keeps. A path git quotes (`"b/with space"`) is read inside its quotes. The
@@ -29,9 +28,6 @@ export function readDiff(diff: string): ReadDiff {
   for (const line of diff.split("\n")) state = readDiffLine(files, state, line);
   return files;
 }
-
-/** Where the reading of a diff stands: the changed lines of the file the last header named, and whether a hunk is open. */
-type DiffReadState = { lines: string[] | null; inHunk: boolean; };
 
 function readDiffLine(files: Map<string, string[]>, state: DiffReadState, line: string): DiffReadState {
   if (line.startsWith("diff --git ")) return { lines: openFileOfHeader(files, line), inHunk: false };
@@ -77,7 +73,8 @@ export function similarity(worker: ReadDiff, merged: ReadDiff): number | null {
   const mergedLines = lineCounts(merged);
   let shared = 0;
   let either = 0;
-  for (const key of new Set([...workerLines.keys(), ...mergedLines.keys()])) {
+  const keys = new Set([...workerLines.keys(), ...mergedLines.keys()]);
+  for (const key of keys) {
     shared += Math.min(workerLines.get(key) ?? 0, mergedLines.get(key) ?? 0);
     either += Math.max(workerLines.get(key) ?? 0, mergedLines.get(key) ?? 0);
   }
@@ -102,5 +99,5 @@ function lineCounts(read: ReadDiff): Map<string, number> {
  * @param merged the merged pull request's diff, read
  */
 export function filesOutside(worker: ReadDiff, merged: ReadDiff): string[] {
-  return [...worker.keys()].filter((file) => !merged.has(file)).sort();
+  return worker.keys().filter((file) => !merged.has(file)).toArray().toSorted(byText);
 }

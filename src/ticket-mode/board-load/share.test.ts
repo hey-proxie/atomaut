@@ -4,8 +4,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { type BoardShare, CAUSE_BYTES_PER_SECOND, causedBy, SHARE_WINDOW_MS, ShareWindow } from "./share.ts";
-import type { Usage } from "./usage.ts";
+import { CAUSE_BYTES_PER_SECOND, causedBy, SHARE_WINDOW_MS, ShareWindow } from "./share.ts";
+import type { BoardShare } from "./share.types.ts";
+import type { Usage } from "./usage.types.ts";
 
 const MB = 1_000_000;
 

@@ -2,17 +2,30 @@
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";
 import { recording } from "./recording-run.test.support.ts";
+
+/**
+ * A `gh` runner that is refused with the message given.
+ * @param message the message of the refusal
+ */
+const refusingRun = (message: string) => recording(new Error(message)).run;
 
 /**
  * Each operation builds the argument list the wake built before the move, because the ledger's lines and the tick's call census depend on it.
  */
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const REPO = "a11ign/agent-org";
-const refused = () => recording(new Error("HTTP 502")).run;
+const refused = () => refusingRun("HTTP 502");
+
+/** A `gh` answering nothing, which the test never asks for. */
+const emptyRun = () => "";
+/** A `gh` answering "ran", as the bounded runner the test builds does. */
+const ranRun = () => "ran";
+/** The helpers of the rows read the rows library, as the code host is handed them. */
+const readHelpers = () => rowsReadHelpers() as unknown as RowsHelpers;
 
 test("an escalated row's title and comments are read with `issue view --json title,comments`; a missing list of comments is none", () => {
   const read = recording({ title: "Fix the thing", comments: [{ body: "claimed", createdAt: "2026-10-01T00:00:00Z" }] });
@@ -76,7 +89,7 @@ test("a row's comments are read with who wrote each and whether it carries the m
   const read = recording('[11,"the-ceo","2026-10-01T00:00:00Z",true]\n\n[12,"someone","2026-10-02T00:00:00Z",false]\n');
   assert.deepEqual(rows().markedCommentsOf({ number: 7, marker: '<!-- hold:"7" -->', run: read.run }), [
     { id: 11, login: "the-ceo", at: Date.parse("2026-10-01T00:00:00Z"), marked: true }, { id: 12, login: "someone", at: Date.parse("2026-10-02T00:00:00Z"), marked: false }]);
-  assert.deepEqual(read.asked, [["api", "--paginate", "repos/{owner}/{repo}/issues/7/comments", "--jq", '.[] | [.id, .user.login, .created_at, (.body | contains("<!-- hold:\\"7\\" -->"))] | @json']]);
+  assert.deepEqual(read.asked, [["api", "--paginate", "repos/{owner}/{repo}/issues/7/comments", "--jq", String.raw`.[] | [.id, .user.login, .created_at, (.body | contains("<!-- hold:\"7\" -->"))] | @json`]]);
   assert.throws(() => rows().markedCommentsOf({ number: 7, marker: "m", run: refused() }), /HTTP 502/);
 });
 
@@ -104,7 +117,7 @@ test("an issue or pull request is read from the REST issue: open or not and its 
   assert.deepEqual(rows().issueStateAndLabelsOf({ repo: REPO, number: 7, run: recording({ state: "closed", labels: [] }).run }), { open: false, labels: [] });
   const notFound = Object.assign(new Error("Command failed: gh api"), { stderr: "gh: Not Found (HTTP 404)" });
   assert.equal(rows().issueStateAndLabelsOf({ repo: REPO, number: 99999, run: recording(notFound).run }), null);
-  assert.equal(rows().issueStateAndLabelsOf({ repo: REPO, number: 99999, run: recording(new Error("HTTP 404: Not Found")).run }), null);
+  assert.equal(rows().issueStateAndLabelsOf({ repo: REPO, number: 99999, run: refusingRun("HTTP 404: Not Found") }), null);
   assert.throws(() => rows().issueStateAndLabelsOf({ repo: REPO, number: 7, run: refused() }), /HTTP 502/);
   assert.throws(() => rows().issueStateAndLabelsOf({ repo: REPO, number: 7, run: recording("not json").run }), SyntaxError);
 });
@@ -127,8 +140,7 @@ test("a REST read is `gh api` with the arguments given, its answer parsed; an an
 
 test("the runner with a bound is the plugin's own `gh` cut at the bound named; rows built with none refuse it by name", () => {
   const bounds: number[] = [];
-  const within = (timeoutMs: number): RowsRun => { bounds.push(timeoutMs); return () => "ran"; };
-  const withRunner = createRows(() => rowsReadHelpers() as unknown as RowsHelpers, { own: () => "", queue: () => "", within });
+  const withRunner = createRows(readHelpers, { own: emptyRun, queue: emptyRun, within: (timeoutMs) => { bounds.push(timeoutMs); return ranRun; } });
   assert.equal(withRunner.ownRunWithin(120_000)(["api", "x"]), "ran");
   assert.deepEqual(bounds, [120_000]);
   assert.throws(() => rows().ownRunWithin(120_000), /no runner of their own/);

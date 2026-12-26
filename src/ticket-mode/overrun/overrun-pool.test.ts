@@ -14,12 +14,14 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import { MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { OverrunSetup } from "./overrun-pool.types.ts";
 
 afterEach(wokenPassFinished);
 
 const MINUTE = 60_000;
 const START = Date.parse("2026-12-22T15:17:47Z");
 const REPOSITORY = "hey-proxie/atomaut";
+const duplicate = (job: number): string => `https://github.com/${REPOSITORY}/actions/runs/51093527999/job/${job}`;
 const URL = fakePullUrl(REPOSITORY, 2572);
 const KEY = "HEY-272";
 const HEAD = "8e702f39".padEnd(40, "0");
@@ -41,7 +43,7 @@ const runningUi = (attempt: number, startedAt: number): Partial<PullFeedback> =>
 const failedUi = (attempt: number, failedAt: number): Partial<PullFeedback> => ({ ...NOTHING_ON_HEAD, failing: ["gate"], failures: [{ name: "ui", detailsUrl: jobAt(attempt) }, { name: "gate", detailsUrl: GATE }], failedAt });
 
 /** The board over the ticket finished on pull request #2572, on a paused queue so that a round stays queued. `known` is the record its head already has, `standing` what else the host says of the pull request, and `usual` how long `ui` took before. `watch` is one watch some minutes later with the head showing what it is given, `round` the round the board queued or null, and `reruns` every attempt it made to run the check again, by either way it reruns. */
-function world({ known, standing = {}, usual = USUAL }: { known?: CheckHead; standing?: Partial<PullFeedback>; usual?: readonly number[] } = {}) {
+function world({ known, standing = {}, usual = USUAL }: OverrunSetup = {}) {
   const clock = { ms: START };
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPOSITORY, 2572, { head: HEAD, feedback: standing });
@@ -89,10 +91,10 @@ async function overrunAgain(board: World): Promise<void> {
 }
 
 /** Ends the round of `board` with nothing pushed, `asked` minutes after it began. */
-function endRound(board: World, asked: number): void {
+function endRound(board: World): void {
   const startedAt = board.clock.ms;
   const { clock } = board;
-  clock.ms += asked * MINUTE;
+  clock.ms += 5 * MINUTE;
   board.change({ phase: "finished", startedAt, finishedAt: clock.ms, outcome: { kind: "ready-pr", prs: [{ repo: "atomaut", url: URL }] } } as Partial<Entry>);
 }
 
@@ -125,7 +127,7 @@ test("HEY-278: a check that hangs twice is stopped twice and rerun once, and the
   assert.match(round, /Find what does not end, and push a fix\. The board will not run it again at this commit\..*`Blocked-by:`/);
   assert.match(round, /\n {2}ui:test stopped itself after 10 min/);
   assert.doesNotMatch(round, /orphan process|operation was canceled/, "the runner's clean-up is not the job's log");
-  endRound(board, 5);
+  endRound(board);
   for (const minutes of [1, 20]) await board.watch(minutes, CANCELLED);
   assert.deepEqual([board.checks.cancels, board.reruns(), board.round()], [[[jobAt(1)], [jobAt(2)]], [[jobAt(1)]], null]);
 });
@@ -135,7 +137,7 @@ test("HEY-278: an approved, armed pull request whose gate the board cancelled ge
   await overrunOnce(board);
   assert.deepEqual(board.checks.runReruns, []);
   await overrunAgain(board);
-  endRound(board, 5);
+  endRound(board);
   await board.watch(1, CANCELLED);
   assert.deepEqual([board.checks.runReruns, board.checks.reruns.length], [[], 1]);
 });
@@ -147,7 +149,7 @@ test("HEY-278: a reply that calls the failure unrelated gets no rerun at a head 
   assert.match(board.round() ?? "", /ui failed on the head commit/, "the rerun failed by itself: the worker is asked");
   assert.doesNotMatch(board.round() ?? "", /the board then reruns the failed jobs/, "and is not offered a rerun the board will not make");
   const failedAt = board.clock.ms;
-  endRound(board, 5);
+  endRound(board);
   board.host.pullAt(URL)!.replies = [{ author: "worker-bot", at: board.clock.ms - MINUTE, url: `${URL}#issuecomment-1`, text: "This failure is unrelated to my change." }];
   await board.watch(1, failedUi(2, failedAt));
   assert.equal(board.reruns().length, 1);
@@ -375,7 +377,6 @@ test("HEY-278: a rerun cancelled by its own time limit, with the gate red behind
 
 test("HEY-278: a duplicate run's cancelled check says nothing of the rerun that passed: it is a flake, and the duplicate's gate is rerun", async () => {
   const board = world({ standing: { verdictAtHead: "approved", reviewDecision: "approved", armed: true, blocked: true } });
-  const duplicate = (job: number): string => `https://github.com/${REPOSITORY}/actions/runs/51093527999/job/${job}`;
   await overrunOnce(board);
   const passed = { ...NOTHING_ON_HEAD, cancelled: [{ name: "ui", detailsUrl: duplicate(1) }, { name: "gate", detailsUrl: duplicate(2) }], cancelledRequired: [{ name: "gate", detailsUrl: duplicate(2) }] };
   await board.watch(5, passed);

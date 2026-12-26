@@ -1,6 +1,7 @@
 // @ts-check
 /** How memory and a run are said, on the card, in `board_status` and in the watchdog's log (HEY-141). PURE. */
-import type { HostMemory } from "./reading.ts";
+import type { HostMemory } from "./reading.types.ts";
+import type { UnitNamed } from "./words.types.ts";
 
 const BYTES_PER_GB = 1024 ** 3;
 
@@ -15,10 +16,10 @@ export const amountWords = (memory: HostMemory): string =>
   `${inGb(memory.availableBytes)} of ${gbWords(memory.totalBytes)} free, swap ${inGb(memory.swapTotalBytes - memory.swapFreeBytes)} of ${gbWords(memory.swapTotalBytes)}`;
 
 /** What `run` is called where no queue says which it is: its ticket's key, else its unit. PURE. */
-export const runLabel = (run: Readonly<{ unit: string }>): string => ticketKeyOf(run) ?? run.unit;
+export const runLabel = (run: UnitNamed): string => ticketKeyOf(run) ?? run.unit;
 
 /** The ticket's key a run's `unit` holds, with `_` for `-` (`scope.ts`'s `runUnitName`), or null for a unit that holds none, as of a run of the board's own. PURE. */
-export function ticketKeyOf({ unit }: Readonly<{ unit: string }>): string | null {
+export function ticketKeyOf({ unit }: UnitNamed): string | null {
   const ticket = /^agent-org-run-([A-Z][A-Z0-9]*)_(\d+)$/.exec(unit);
   return ticket === null ? null : `${ticket[1]}-${ticket[2]}`;
 }

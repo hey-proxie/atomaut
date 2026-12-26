@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ServerResponse } from "node:http";
 import { gunzipSync } from "node:zlib";
-import { sendJsonFor, takesGzip } from "./local-http.ts";
+import { doesTakeGzip, sendJsonFor } from "./local-http.ts";
+import type { RecordedAnswer } from "./local-http.types.ts";
 
 function assertPlainAnswer(request: ReturnType<typeof asking>, value: unknown): void {
   const plain = recorder();
@@ -15,7 +16,7 @@ function assertPlainAnswer(request: ReturnType<typeof asking>, value: unknown): 
 
 /** A response that keeps its head and the bytes it was ended with. */
 function recorder() {
-  const sent: { status?: number; headers?: Record<string, string>; body?: Buffer | string } = {};
+  const sent: RecordedAnswer = {};
   const response = { writeHead: (status: number, headers: Record<string, string>) => { sent.status = status; sent.headers = headers; }, end: (body: Buffer | string) => { sent.body = body; } } as unknown as ServerResponse;
   return { response, sent };
 }
@@ -23,8 +24,8 @@ function recorder() {
 const asking = (encoding?: string) => ({ headers: encoding === undefined ? {} : { "accept-encoding": encoding } });
 
 test("A11-270: a request takes gzip when it names it among its encodings and does not refuse it", () => {
-  for (const offered of ["gzip", "gzip, deflate, br", "deflate, GZIP;q=0.8", "br;q=1.0, gzip;q=0.5"]) assert.equal(takesGzip(asking(offered)), true, offered);
-  for (const offered of [undefined, "", "identity", "deflate, br", "gzip;q=0", "gzip; q=0.0", "xgzip"]) assert.equal(takesGzip(asking(offered)), false, String(offered));
+  for (const offered of ["gzip", "gzip, deflate, br", "deflate, GZIP;q=0.8", "br;q=1.0, gzip;q=0.5"]) assert.equal(doesTakeGzip(asking(offered)), true, offered);
+  for (const offered of [undefined, "", "identity", "deflate, br", "gzip;q=0", "gzip; q=0.0", "xgzip"]) assert.equal(doesTakeGzip(asking(offered)), false, String(offered));
 });
 
 test("A11-270: a long answer is gzipped for a client that takes gzip and is the same text when unpacked, and a short one, or one for a client that does not, is plain", () => {

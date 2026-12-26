@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stateEntryPath } from "../host/host-config.ts";
+import type { FixtureProject, GateOrder, JournalOptions, TickLines } from "./repeating-lines.test.support.types.ts";
 
 const GATE_ENTRY = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
 const STUB_MODE = 0o755;
@@ -23,11 +24,11 @@ const pad = (n: number) => String(n).padStart(2, "0");
  * A journal of `perTick` entries, one array of raw lines per tick.
  *
  * @param perTick one array of raw lines per tick
- * @param opts the options
- * @param opts.lastFinished false leaves the last tick unfinished
+ * @param options how the journal's last tick is read
+ * @param options.lastFinished false leaves the last tick unfinished
  */
-export const journal = (perTick: string[][], opts?: { lastFinished?: boolean }) =>
-  perTick.map((lines, i) => tickText(i, lines, { finished: i < perTick.length - 1 || opts?.lastFinished !== false })).join("\n");
+export const journal = (perTick: string[][], options?: JournalOptions) =>
+  perTick.map((lines, i) => tickText(i, lines, { finished: i < perTick.length - 1 || options?.lastFinished !== false })).join("\n");
 /**
  * One tick's `journalctl -o short-iso` text: systemd's start line, the lines, systemd's finish line. `finished: false` is the tick still running.
  *
@@ -50,7 +51,7 @@ function tickText(index: number, lines: string[], { finished = true } = {}) {
  * @param count how many ticks to make
  * @param make the lines of the tick at index i
  */
-export const run = (count: number, make: (i: number) => string[]) => Array.from({ length: count }, (_, i) => make(i));
+export const run = (count: number, make: TickLines) => Array.from({ length: count }, (_, i) => make(i));
 
 /**
  * The real gate as a process, with `gh` returning empty lists and `journalctl` printing `journalText`. #5050: the label lists are connection reads over `gh api graphql`
@@ -64,29 +65,29 @@ export const run = (count: number, make: (i: number) => string[]) => Array.from(
  * @param journalText what the stub `journalctl` prints
  */
 export function gateWithJournal(journalText: string) {
-  const dir = mkdtempSync(join(tmpdir(), "repeating-gate-"));
+  const directory = mkdtempSync(join(tmpdir(), "repeating-gate-"));
   try {
-    return runGateInDirectory(dir, journalText);
+    return runGateInDirectory(directory, journalText);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function runGateInDirectory(dir: string, journalText: string) {
-  writeGateStubs(dir, journalText);
-  switchPacingOn(dir);
-  const { project, host } = layFixtureProject(dir);
-  const ran = spawnSync(process.execPath, [GATE_ENTRY], { cwd: project, encoding: "utf8", env: { ...process.env, HOME: dir, ATOMAUT_HOST: host, PATH: `${dir}:${process.env.PATH ?? ""}` } });
-  const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as { cause: string; session: string; prompt: string });
+function runGateInDirectory(directory: string, journalText: string) {
+  writeGateStubs(directory, journalText);
+  switchPacingOn(directory);
+  const { project, host } = layFixtureProject(directory);
+  const ran = spawnSync(process.execPath, [GATE_ENTRY], { cwd: project, encoding: "utf8", env: { ...process.env, HOME: directory, ATOMAUT_HOST: host, PATH: `${directory}:${process.env.PATH ?? ""}` } });
+  const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as GateOrder);
   return { ran, orders };
 }
 
-function layFixtureProject(dir: string): { project: string; host: string } {
-  const project = join(dir, "project");
+function layFixtureProject(directory: string): FixtureProject {
+  const project = join(directory, "project");
   cpSync(fileURLToPath(new URL("./fixtures/org-health/project", import.meta.url)), project, { recursive: true });
-  const host = join(dir, "host.json");
-  writeFileSync(host, JSON.stringify({ schema: 1, home: dir, binDir: join(dir, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: project }],
-    gh: { workers: join(dir, "workers"), leads: join(dir, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
+  const host = join(directory, "host.json");
+  writeFileSync(host, JSON.stringify({ schema: 1, home: directory, binDir: join(directory, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: project }],
+    gh: { workers: join(directory, "workers"), leads: join(directory, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
   return { project, host };
 }
 
@@ -96,14 +97,14 @@ function switchPacingOn(home: string): void {
   writeFileSync(stateEntryPath("machinery-canary.json", host), JSON.stringify({ flags: { "gate.graphqlPacing": { on: true } }, samples: [], memo: {} }));
 }
 
-function writeGateStubs(dir: string, journalText: string): void {
+function writeGateStubs(directory: string, journalText: string): void {
   const emptyConnection = `{"data":{"repository":{"issues":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}`;
-  const lowPool = "HTTP/2.0 200 OK\\nX-Ratelimit-Limit: 5000\\nX-Ratelimit-Remaining: 100\\nX-Ratelimit-Resource: graphql\\n\\n{}";
-  writeFileSync(join(dir, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"pr list\"*|\"issue list\"*) printf '%s' '[]' ;;\n"
+  const lowPool = String.raw`HTTP/2.0 200 OK\nX-Ratelimit-Limit: 5000\nX-Ratelimit-Remaining: 100\nX-Ratelimit-Resource: graphql\n\n{}`;
+  writeFileSync(join(directory, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"pr list\"*|\"issue list\"*) printf '%s' '[]' ;;\n"
     + `  "api graphql"*"viewer { login } } -i") printf '${lowPool}' ;;\n`
     + `  "api graphql"*'labels:[$label]'*|"api graphql"*'issues(states:CLOSED,first:$first'*) printf '%s' '${emptyConnection}' ;;\n  *) exit 1 ;;\nesac\n`);
-  writeFileSync(join(dir, "journal.txt"), journalText);
-  writeFileSync(join(dir, "journalctl"), `#!/bin/sh\ncat "${join(dir, "journal.txt")}"\n`);
-  chmodSync(join(dir, "gh"), STUB_MODE);
-  chmodSync(join(dir, "journalctl"), STUB_MODE);
+  writeFileSync(join(directory, "journal.txt"), journalText);
+  writeFileSync(join(directory, "journalctl"), `#!/bin/sh\ncat "${join(directory, "journal.txt")}"\n`);
+  chmodSync(join(directory, "gh"), STUB_MODE);
+  chmodSync(join(directory, "journalctl"), STUB_MODE);
 }

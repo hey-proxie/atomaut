@@ -1,11 +1,11 @@
 // @ts-check
 import { WAITS_ON_REVIEW, workStatus } from "../board-view/pull-status-and-notes.ts";
 import { isStaleBlockNote } from "../board-view/stale-block.ts";
-import type { PullHead } from "../board-view/view-types-and-filters.ts";
 import { find, replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { logEvent, logOf, shortReason, type RunEvent } from "./run-log.ts";
+import { logEvent, logOf, shortReason } from "./run-log.ts";
 import { settleStandoff } from "./queue-standoff.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { NoteWrite, OutcomeHeadsMove, PullHeadsAt, NoteAt, HandedBackNoteAt, VerdictEvent } from "./queue-pull-heads.types.ts";
 
 /**
  * Record the commit each open pull request of a finished run was at when it ended, by URL (A11-153). Kept on top of what is there, so a URL not read keeps its head.
@@ -37,7 +37,7 @@ export function recordOutcomeBlocks(queue: Queue, key: string, blocks: Readonly<
  * @param options.from the commit the branch was at before the merge
  * @param options.to the commit the branch is at after the merge
  */
-export function moveOutcomeHeads(queue: Queue, key: string, { from, to }: { from: string; to: string }): Queue {
+export function moveOutcomeHeads(queue: Queue, key: string, { from, to }: OutcomeHeadsMove): Queue {
   return replace(queue, key, (entry) => {
     if (entry.outcomeHeads === undefined) return entry;
     return { ...entry, outcomeHeads: Object.fromEntries(Object.entries(entry.outcomeHeads).map(([url, head]) => [url, head === from ? to : head])) };
@@ -54,13 +54,14 @@ export function moveOutcomeHeads(queue: Queue, key: string, { from, to }: { from
  * @param options.heads the head and review state of each open pull request, by URL
  * @param options.now the time the heads were read, when known
  */
-export function recordPullHeads(queue: Queue, key: string, { heads, now }: { heads: Readonly<Record<string, PullHead>>; now?: number }): Queue {
+export function recordPullHeads(queue: Queue, key: string, { heads, now }: PullHeadsAt): Queue {
   const recorded = replace(queue, key, (entry) => (entry.phase === "finished" ? { ...entry, pullHeads: heads } : entry));
   if (find(queue, key)?.phase !== "finished") return recorded;
-  const logged = Object.entries(heads).reduce<Queue>((next, [url, { head, review }]) => {
+  let logged = recorded;
+  for (const [url, { head, review }] of Object.entries(heads)) {
     const verdict = review === "approved" || review === "changes-requested" ? review : null;
-    return verdict === null || sameVerdict(lastVerdict(next, key, url), head, verdict) ? next : logEvent(next, key, { at: now, body: { kind: "verdict", url, head, review: verdict } });
-  }, recorded);
+    logged = verdict === null || isSameVerdict(lastVerdict(logged, key, url), head, verdict) ? logged : logEvent(logged, key, { at: now, body: { kind: "verdict", url, head, review: verdict } });
+  }
   return settleStandoff(logged, key, now);
 }
 
@@ -70,10 +71,10 @@ export function recordPullHeads(queue: Queue, key: string, { heads, now }: { hea
  * @param key the ticket key of the run
  * @param url the address of the pull request
  */
-const lastVerdict = (queue: Queue, key: string, url: string): Extract<RunEvent, { kind: "verdict" }> | undefined =>
-  logOf(queue, key).findLast((event): event is Extract<RunEvent, { kind: "verdict" }> => event.kind === "verdict" && event.url === url);
+const lastVerdict = (queue: Queue, key: string, url: string): VerdictEvent | undefined =>
+  logOf(queue, key).findLast((event): event is VerdictEvent => event.kind === "verdict" && event.url === url);
 
-const sameVerdict = (last: Extract<RunEvent, { kind: "verdict" }> | undefined, head: string, review: string): boolean => last?.head === head && last.review === review;
+const isSameVerdict = (last: VerdictEvent | undefined, head: string, review: string): boolean => last?.head === head && last.review === review;
 
 /**
  * The board started a round for the pull requests' stale blocks at these heads (A11-352): it asks the worker once for each head. Kept across the rounds it starts. PURE.
@@ -94,7 +95,7 @@ export const recordBlockAsked = (queue: Queue, key: string, asked: Readonly<Reco
  * @param options.note the board's note, or null to clear the one it wrote
  * @param options.now the time of the pass, when known
  */
-export const recordStaleBlock = (queue: Queue, key: string, { note, now }: { note: string | null; now?: number }): Queue => recordHandedBackNote(queue, key, { note, isOwn: isStaleBlockNote, now });
+export const recordStaleBlock = (queue: Queue, key: string, { note, now }: NoteAt): Queue => recordHandedBackNote(queue, key, { note, isOwn: isStaleBlockNote, now });
 
 /**
  * A board note written as a finished run's `handedBack` and recognised by its sentence form (`isOwn`): a null note clears a `handedBack` that is this note and no other, and a note is written only over a run that waits on a
@@ -106,12 +107,10 @@ export const recordStaleBlock = (queue: Queue, key: string, { note, now }: { not
  * @param options.isOwn whether a `handedBack` text is a note of this kind
  * @param options.now the time of the pass, when known
  */
-export function recordHandedBackNote(queue: Queue, key: string, { note, isOwn, now }: { note: string | null; isOwn: (text: string | undefined) => boolean; now?: number }): Queue {
+export function recordHandedBackNote(queue: Queue, key: string, { note, isOwn, now }: HandedBackNoteAt): Queue {
   const noted = withNote({ queue, key, note, isOwn });
   return note !== null && find(noted, key)?.handedBack === note && find(queue, key)?.handedBack !== note ? logEvent(noted, key, { at: now, body: { kind: "needs-you", reason: shortReason(note) ?? note } }) : noted;
 }
-
-type NoteWrite = Readonly<{ queue: Queue; key: string; note: string | null; isOwn: (text: string | undefined) => boolean }>;
 
 /**
  * The queue with the `note` written over the run, or cleared by `null`: see {@link recordHandedBackNote}. PURE.
@@ -127,8 +126,8 @@ function noteOnEntry(entry: Entry, { note, isOwn }: NoteWrite): Entry {
     const rest = withoutKeys(entry, "handedBack");
     return isOwn(entry.handedBack) ? rest : entry;
   }
-  const other = entry.handedBack !== undefined && !isOwn(entry.handedBack);
+  const isOther = entry.handedBack !== undefined && !isOwn(entry.handedBack);
   const without = withoutKeys(entry, "handedBack");
-  if (other || !WAITS_ON_REVIEW.has(workStatus(without))) return entry;
+  if (isOther || !WAITS_ON_REVIEW.has(workStatus(without))) return entry;
   return { ...entry, handedBack: note };
 }

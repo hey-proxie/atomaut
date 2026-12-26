@@ -1,5 +1,6 @@
 // @ts-check
-import { hasDecisionsSection, linesOf, sectionEnd, type Line } from "../decisions/ticket-decisions.ts";
+import { hasDecisionsSection, linesOf, sectionEnd } from "../decisions/ticket-decisions.ts";
+import type { Line } from "../decisions/ticket-decisions.types.ts";
 
 const SECTION_HEADING = /^##\s+ticket decisions\b/i;
 /** How the defect of a plan that states a conflict with a decision begins. */
@@ -9,7 +10,7 @@ const CONFLICT_DEFECT = "the plan conflicts with a decision of the ticket";
  * Whether `defect`, as {@link ticketDecisionsDefect} gave it, is the plan's own statement that it conflicts with a decision: a person's to settle, unlike a missing section, which the planner adds. PURE.
  * @param defect the defect text ticketDecisionsDefect gave
  */
-export const statesConflict = (defect: string): boolean => defect.startsWith(CONFLICT_DEFECT);
+export const isConflictDefect = (defect: string): boolean => defect.startsWith(CONFLICT_DEFECT);
 
 /** A bullet that states a conflict: `Conflicts:` followed by something other than "none". */
 const CONFLICTS_BULLET = /^\s*[-*]\s+(?:\*\*)?conflicts:\**\s*(?!(?:none|no|n\/a|nothing)\b)[^\s*]/i;

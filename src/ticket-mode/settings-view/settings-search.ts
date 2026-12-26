@@ -1,14 +1,10 @@
 // @ts-check
 /**
  * The Settings page's search: which rows a query leaves in each group, matching the key or the explanation, ignoring case.
- * It imports nothing and uses no Node API, because `ui-server.ts` serves this file to the browser with its types stripped.
+ * It imports only types, which are erased, and uses no Node API, because `ui-server.ts` serves this file to the browser with its types stripped.
  */
 
-/** The part of a settings row a search reads: its name and what it says. */
-export type Searchable = Readonly<{ key: string; explanation: string }>;
-
-/** A group of settings rows, as the Settings page draws it. */
-export type Searched<T extends Searchable> = Readonly<{ group: string; rows: readonly T[] }>;
+import type { Searchable, Searched } from "./settings-search.types.ts";
 
 /**
  * The groups as the query leaves them, in their order: every group stays, holding only the rows that match.

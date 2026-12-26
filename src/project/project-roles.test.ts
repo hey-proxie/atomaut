@@ -4,12 +4,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { persistentEntries, persistentRoles } from "./project-roles.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 
-const scratch = tmpDirForFile("roles-4740-");
-let files = 0;
+const scratch = temporaryDirectoryForFile("roles-4740-");
 function assertBadFieldRefused(fields: object, field: string): void {
   const path = roster([{ name: "liaison", persistent: true, brief: "b.md", ...fields }]);
   const [entry] = persistentEntries(path);
@@ -18,7 +18,7 @@ function assertBadFieldRefused(fields: object, field: string): void {
 }
 
 function roster(live: object[]): string {
-  const path = join(scratch, `sessions-${files++}.json`);
+  const path = join(scratch, `sessions-${randomUUID()}.json`);
   writeFileSync(path, JSON.stringify({ live }));
   return path;
 }

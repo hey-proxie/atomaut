@@ -8,8 +8,10 @@ import { shellPreflight } from "./preflight.ts";
 test("shellPreflight: exit status and output of a real shell command, in the instance's own environment", async () => {
   assert.deepEqual(await shellPreflight("true", 5000), { status: 0, timedOut: false, output: "" });
   assert.deepEqual(await shellPreflight("echo hello; exit 3", 5000), { status: 3, timedOut: false, output: "hello\n" });
-  assert.equal((await shellPreflight("echo oops >&2; exit 1", 5000)).output, "oops\n", "what a command prints on stderr is read too");
-  assert.equal((await shellPreflight("echo $PREFLIGHT_PROBE", 5000)).output, "\n", "a variable the instance does not have is empty");
+  const stderrRun = await shellPreflight("echo oops >&2; exit 1", 5000);
+  assert.equal(stderrRun.output, "oops\n", "what a command prints on stderr is read too");
+  const probeRun = await shellPreflight("echo $PREFLIGHT_PROBE", 5000);
+  assert.equal(probeRun.output, "\n", "a variable the instance does not have is empty");
 });
 
 test("shellPreflight: a command that outlives its time is stopped and says it timed out", async () => {

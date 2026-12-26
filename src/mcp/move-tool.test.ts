@@ -6,17 +6,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
-import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
+import { fakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 import { moveTools } from "./move-tool.ts";
+import type { SchemaWithRequired } from "./tool-arguments.types.ts";
 import { OWN_TOOL_NAMES } from "./tool-names.ts";
 
 const FILED = { key: "B-9", url: "https://tracker.example.invalid/B-9", board: "atomaut" };
 const ROUTES: Routes = { "POST /api/tracker/X-1/move": { key: "X-1", filed: FILED, state: "Canceled", done: ["comment", "decision", "state", "remove"] } };
 
-async function call(args: Record<string, unknown>, routes: Routes = ROUTES) {
+async function call(commandArguments: Record<string, unknown>, routes: Routes = ROUTES) {
   const board = fakeBoard(routes);
   const [tool] = moveTools({ board });
-  return { tool, ...(await tool.call(args)), calls: board.calls };
+  return { tool, ...(await tool.call(commandArguments)), calls: board.calls };
 }
 
 test("HEY-138: a confirmed move posts the ticket's move route and says where it went", async () => {
@@ -33,8 +35,8 @@ test("HEY-138: a repository, a state and a name given are sent", async () => {
 testEach("without confirm: true the board is sent nothing", [
   { name: "no confirm", args: { key: "X-1" } },
   { name: "confirm: false", args: { key: "X-1", confirm: false } },
-], async ({ args }) => {
-  const { text, isError, calls } = await call(args);
+], async ({ args: commandArguments }) => {
+  const { text, isError, calls } = await call(commandArguments);
   assert.deepEqual({ text, isError, calls }, { text: "refused: moving X-1 to another board needs confirm: true, so it is never done by a default or a guess", isError: true, calls: [] });
 });
 
@@ -58,6 +60,6 @@ test("HEY-138: the board's refusal is the tool's answer unchanged", async () => 
 test("HEY-138: the tool cancels and removes, needs the key and confirm, and is refused to a run under any server name", async () => {
   const { tool } = await call({});
   assert.deepEqual(tool.annotations, { readOnlyHint: false, destructiveHint: true, openWorldHint: true });
-  assert.deepEqual((tool.inputSchema as { required: string[] }).required, ["key", "confirm"]);
+  assert.deepEqual((tool.inputSchema as SchemaWithRequired).required, ["key", "confirm"]);
   assert.ok(OWN_TOOL_NAMES.includes("move_ticket"));
 });

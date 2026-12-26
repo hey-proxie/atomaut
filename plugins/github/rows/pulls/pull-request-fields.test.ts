@@ -15,7 +15,9 @@ test("#1649 (3) THE READ of GitHub asks for the state, the head and the verdict-
   const { run, asked } = recording({ state: "OPEN", headRefOid: HEAD, comments: [], reviews: [] });
   assert.deepEqual(pullRequestFieldsOf({ repo: "a11ign/a11ign", number: 1655, fields: "state,headRefOid,comments,reviews", run }), { state: "OPEN", headRefOid: HEAD, comments: [], reviews: [] });
   assert.deepEqual(asked, [["pr", "view", "1655", "--repo", "a11ign/a11ign", "--json", "state,headRefOid,comments,reviews"]]);
-  assert.equal(pullRequestFieldsOf({ repo: "a11ign/a11ign", number: 1655, fields: "state", run: recording(new Error("HTTP 502")).run }), null);
+  const refused = recording(new Error("HTTP 502")).run;
+  assert.equal(pullRequestFieldsOf({ repo: "a11ign/a11ign", number: 1655, fields: "state", run: refused }), null);
+
 });
 
 test("an answer that does not parse is null as a refused read is: absence is not proof", () => {

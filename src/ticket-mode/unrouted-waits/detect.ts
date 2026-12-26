@@ -1,12 +1,14 @@
 // @ts-check
-import { escalationItem, type EscalationItem } from "../decisions/escalation.ts";
+import { escalationItem } from "../decisions/escalation.ts";
+import type { EscalationItem } from "../decisions/escalation.types.ts";
 import { verdictNote, workStatus } from "../board-view/pull-status-and-notes.ts";
 import { holderMove, waitTarget } from "../board-view/long-waits.ts";
-import type { QueueHead } from "../board-view/queue-head.ts";
+import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { REVIEW_BLOCKED_PREFIX } from "../review-blocks/block.ts";
-import type { WaitingRun } from "../session-asks/session-answers.ts";
+import type { FiringWait, WaitCase } from "./detect.types.ts";
+import type { WaitingRun } from "../session-asks/session-answers.types.ts";
 
 /** The health signal's name: one name, so the pool bar and the health page show the same thing. */
 export const UNROUTED_WAIT_SIGNAL = "unrouted-human-wait";
@@ -26,14 +28,6 @@ export const KIND_WORDS: Readonly<Record<WaitKind, string>> = {
   "held-by-unpushed-run": "a queued ticket held by a run that has no pushed branch and cannot move by itself",
   "needs-you-off-list": "a Needs-you card whose question names no item of the escalation list",
 };
-
-/**
- * One wait on a person: its kind, a stable id, the ticket it is on, what waits, why, and since when (null when the board records no start). The id is stable, so the sweep can remember when it first saw the case. Where the board records when a wait began (`waitSince`, `unmergedSince`, a later `armAskedAt`, a working note's `at`), that is `since`; otherwise the sweep's own first sight stands in for it.
- */
-export type WaitCase = Readonly<{ kind: WaitKind; id: string; ticket: string; what: string; why: string; since: number | null }>;
-
-/** A case that has lasted past the limit, with the time it began. */
-export type FiringWait = WaitCase & Readonly<{ since: number }>;
 
 const keyOf = (entry: Entry): string => entry.ticket.key;
 
@@ -105,7 +99,7 @@ function heldByUnpushedRun(entries: readonly Entry[], unanswered: readonly Waiti
     const holder = entries.find((each) => each.ticket.key === target.key && each.phase !== "queued");
     if (holder === undefined || holder.pushed !== undefined) return [];
     const move = holderMove(target.key, entries);
-    if (move.moves || waitsRouted(target.key, entries, unanswered)) return [];
+    if (move.moves || hasRoutedWait(target.key, entries, unanswered)) return [];
     return [{ kind: "held-by-unpushed-run", id: `held-by-unpushed-run:${keyOf(entry)}:${target.key}`, ticket: keyOf(entry), what: `${keyOf(entry)}, queued behind ${target.key}'s files`, why: `${target.key}'s run holds the files and has no pushed branch: ${move.words}`, since: entry.waitSince.since }];
   });
 }
@@ -117,7 +111,7 @@ function heldByUnpushedRun(entries: readonly Entry[], unanswered: readonly Waiti
  * @param entries the runs of the queue
  * @param unanswered the asks of the person's session with no answer
  */
-function waitsRouted(holder: string, entries: readonly Entry[], unanswered: readonly WaitingRun[]): boolean {
+function hasRoutedWait(holder: string, entries: readonly Entry[], unanswered: readonly WaitingRun[]): boolean {
   const runs = entries.filter((entry) => keyOf(entry) === holder);
   const current = runs.find(({ phase }) => phase !== "finished") ?? runs[0];
   return unanswered.some((run) => run.keys.includes(holder) && isRoutedAsk(run)) || (current !== undefined && isRoutedStop(current, entries));

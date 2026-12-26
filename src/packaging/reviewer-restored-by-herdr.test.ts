@@ -8,35 +8,34 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { basename, join } from "node:path";
-import { answeringProgramsSync, type StandIn } from "../lib/stand-in-programs.test.support.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { answeringProgramsSync } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { endFinishedReviewers, restoredReviewers, tearDownReviewers } from "../wake/seat-reset.ts";
 import { reviewerPathsFrom } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { promptOnScreen, readPromptPanes, panePromptOrdersNow, PROMPT_SCREENS } from "../wake.ts";
 import { panePromptReading } from "../org-health/overdue-readings.ts";
 import { PANE_PROMPT_MINUTES, SIGNALS } from "../org-health/thresholds.ts";
 import { REPO } from "../project/project-identity.ts";
+import type { FakeHerdr, HerdrWorkspace, LiveStatuses, PaneStall, SaidAnswer, TearDownRun } from "./reviewer-restored-by-herdr.types.ts";
 
 const T0 = 1_791_000_000_000;
 const RESTORED = "reviewer-agent-org-36";
-
-type Live = Record<string, string>;
 
 /**
  * One teardown pass with the seams recorded: `given.states` answers each `repo-key/number` it is asked about, and a missing one is "could not read".
  * @param live the live workspaces, each label mapped to its agent status
  * @param given the options of the pass
- * @param given.registry the registry the pass starts from
  * @param given.states the answer for each `repo-key/number` the pass asks about
  */
-function sweep(live: Live, { registry = {}, states = { "agent-org/36": "closed" } as Record<string, string | null> } = {}) {
+function sweep(live: LiveStatuses, { states = { "agent-org/36": "closed" } as Record<string, string | null> } = {}) {
   const asked: string[] = [];
   const closed: string[] = [];
   const removed: string[] = [];
   const lines: Record<string, unknown>[] = [];
   const warns: string[] = [];
-  const run = (args: string[]) => {
-    const said = args.join(" ");
+  const run = (commandArguments: string[]) => {
+    const said = commandArguments.join(" ");
     if (said.endsWith("workspace list")) {
       return JSON.stringify({ result: { workspaces: Object.entries(live).map(([label, agent_status], i) => ({ label, agent_status, workspace_id: `w${i}` })) } });
     }
@@ -44,10 +43,10 @@ function sweep(live: Live, { registry = {}, states = { "agent-org/36": "closed" 
     return "{}";
   };
   const got = endFinishedReviewers(Object.entries(live).map(([label, status]) => ({ label, status })), {
-    registry, now: T0, run,
+    registry: {}, now: T0, run,
     prState: (pr: number, key: string) => { asked.push(`${key}/${pr}`); return states[`${key}/${pr}`] ?? null; },
     removeCheckout: (session: string, pr: number, key: string) => { removed.push(`${session}:${pr}:${key}`); return null; },
-    record: (line: object) => lines.push(line as Record<string, unknown>), warn: (line: string) => warns.push(line),
+    record: (line: object) => { lines.push(line as Record<string, unknown>); }, warn: (line: string) => { warns.push(line); },
   } as never);
   return { got, asked, closed, removed, lines, warns };
 }
@@ -91,8 +90,8 @@ test("#3458 a restored workspace that is WORKING is left; one at a prompt (idle,
 test("#3458 two workspaces under ONE label are BOTH closed, by id (#3482 reversed #3458's \"left and said\": the label is the instance's, so every workspace under it goes)", () => {
   const closed: string[] = [];
   const warns: string[] = [];
-  const run = (args: string[]) => {
-    const said = args.join(" ");
+  const run = (commandArguments: string[]) => {
+    const said = commandArguments.join(" ");
     if (said.endsWith("workspace list")) {
       return JSON.stringify({ result: { workspaces: [{ label: RESTORED, workspace_id: "wA" }, { label: RESTORED, workspace_id: "wB" }] } });
     }
@@ -100,68 +99,66 @@ test("#3458 two workspaces under ONE label are BOTH closed, by id (#3482 reverse
     return "{}";
   };
   const got = endFinishedReviewers([{ label: RESTORED, status: "idle" }, { label: RESTORED, status: "unknown" }], {
-    registry: {}, now: T0, run, prState: () => "closed", removeCheckout: () => null, record: () => undefined, warn: (line: string) => warns.push(line),
+    registry: {}, now: T0, run, prState: () => "closed", removeCheckout: () => null, record: () => undefined, warn: (line: string) => { warns.push(line); },
   } as never);
   assert.deepEqual([got.ended, closed], [[RESTORED], ["--session org workspace close wA", "--session org workspace close wB"]]);
   assert.match(warns.join("\n"), /held 2 workspaces \(wA, wB\); 2 closed/);
 });
 
-type Tick = { dir: string; ledger: string; said: string[] };
-
-function assertTickEntrySweepsTheRestoredReviewer(dir: string): void {
-  const tick = runTickOverRestoredReviewer(dir);
+function assertTickEntrySweepsTheRestoredReviewer(directory: string): void {
+  const tick = runTickOverRestoredReviewer(directory);
   assertOnlyRestoredReviewerClosed(tick);
   assertEndingRecorded(tick);
   assertNoPullRequestAskedWithoutRestored(tick);
 }
 
-function runTickOverRestoredReviewer(dir: string): Tick {
-  const ledger = join(dir, "wake-ledger");
+function runTickOverRestoredReviewer(directory: string): TearDownRun {
+  const ledger = join(directory, "wake-ledger");
   const live = { ceo: "working", orchestrator: "working", "reviewer-36": "unknown", "reviewer-2": "idle" };
   const said: string[] = [];
-  answeringProgramsSync(stubs(dir, live), () => tearDownReviewers(Object.entries(live).map(([label, status]) => ({ label, status })), ledger, (line) => said.push(line)));
-  return { dir, ledger, said };
+  answeringProgramsSync(stubs(directory, live), () => tearDownReviewers(Object.entries(live).map(([label, status]) => ({ label, status })), ledger, (line) => { said.push(line); }));
+  return { directory, ledger, said };
 }
 
 /**
- * `herdr` (a fixed listing), `gh` (every pull request is closed) and `git` (every call succeeds), answered here, each call logged in `dir`.
- * @param dir the directory the calls are logged in
+ * `herdr` (a fixed listing), `gh` (every pull request is closed) and `git` (every call succeeds), answered here, each call logged in `directory`.
+ * @param directory the directory the calls are logged in
  * @param listing the workspaces `herdr` lists, each label mapped to its agent status
  */
-function stubs(dir: string, listing: Live): StandIn {
+function stubs(directory: string, listing: LiveStatuses): StandIn {
   const body = JSON.stringify({ result: { workspaces: Object.entries(listing).map(([label, agent_status], i) => ({ label, agent_status, workspace_id: `w${i}` })) } });
-  const answers: Record<string, (said: string) => string> = {
+  const answers: Record<string, SaidAnswer> = {
     herdr: (said) => (said.endsWith("workspace list") ? body : "{}"), gh: () => "closed\n", git: () => "" };
   return ({ file, args }) => {
     const name = basename(file);
-    if (!(name in answers)) return undefined;
-    appendFileSync(join(dir, `${name}-calls`), `${args.join(" ")}\n`);
+    if (!Object.hasOwn(answers, name)) return undefined;
+    appendFileSync(join(directory, `${name}-calls`), `${args.join(" ")}\n`);
     return { stdout: answers[name]!(args.join(" ")) };
   };
 }
 
-function assertOnlyRestoredReviewerClosed({ dir, said }: Tick): void {
+function assertOnlyRestoredReviewerClosed({ directory, said }: TearDownRun): void {
   assert.deepEqual(said.filter((line) => line.startsWith("ENDED")), ["ENDED reviewer-36: its pull request is no longer open\n"], said.join(""));
-  assert.match(readFileSync(join(dir, "herdr-calls"), "utf8"), /workspace close w2/, "the restored workspace was closed, by its own id");
-  assert.doesNotMatch(readFileSync(join(dir, "herdr-calls"), "utf8"), /workspace close w3/, "and `reviewer-2` was not");
-  assert.match(readFileSync(join(dir, "gh-calls"), "utf8"), new RegExp(`repos/${REPO}/pulls/36`), "the state was asked of the project's own repository");
+  assert.match(readFileSync(join(directory, "herdr-calls"), "utf8"), /workspace close w2/, "the restored workspace was closed, by its own id");
+  assert.doesNotMatch(readFileSync(join(directory, "herdr-calls"), "utf8"), /workspace close w3/, "and `reviewer-2` was not");
+  assert.match(readFileSync(join(directory, "gh-calls"), "utf8"), new RegExp(`repos/${REPO}/pulls/36`), "the state was asked of the project's own repository");
 }
 
-function assertEndingRecorded({ ledger }: Tick): void {
+function assertEndingRecorded({ ledger }: TearDownRun): void {
   const paths = reviewerPathsFrom(ledger);
   const [line] = readFileSync(paths.endings, "utf8").trim().split("\n").map((text) => JSON.parse(text));
   assert.deepEqual([line.session, line.pr, line.state, line.workspace], ["reviewer-36", 36, "closed", "closed"]);
   assert.ok(existsSync(paths.registry), "the registry is written back (still empty)");
 }
 
-function assertNoPullRequestAskedWithoutRestored({ dir, ledger, said }: Tick): void {
-  rmSync(join(dir, "herdr-calls")); rmSync(join(dir, "gh-calls"));
-  answeringProgramsSync(stubs(dir, {}), () => tearDownReviewers([{ label: "ceo", status: "working" }, { label: "reviewer-2", status: "idle" }], ledger, (line) => said.push(line)));
-  assert.equal(existsSync(join(dir, "gh-calls")), false, "no pull request was asked about");
+function assertNoPullRequestAskedWithoutRestored({ directory, ledger, said }: TearDownRun): void {
+  rmSync(join(directory, "herdr-calls")); rmSync(join(directory, "gh-calls"));
+  answeringProgramsSync(stubs(directory, {}), () => tearDownReviewers([{ label: "ceo", status: "working" }, { label: "reviewer-2", status: "idle" }], ledger, (line) => { said.push(line); }));
+  assert.equal(existsSync(join(directory, "gh-calls")), false, "no pull request was asked about");
 }
 
 test("#3458 THE TICK'S ENTRY reaches the sweep with an EMPTY registry -- the incident's shape, and the early return that used to hide it", () => {
-  assertTickEntrySweepsTheRestoredReviewer(tmpDir("restored-reviewer-3458-"));
+  assertTickEntrySweepsTheRestoredReviewer(temporaryDirectory("restored-reviewer-3458-"));
 });
 
 const MINUTE = 60_000;
@@ -208,10 +205,8 @@ test("#3458 the read: a working pane is not read at all, a failed read skips tha
   assert.deepEqual(readPromptPanes(herdr([]).run), [], "an answered, empty org is [] and not null");
 });
 
-type Stall = { dir: string; ledger: string; log: string[]; stuck: ReturnType<typeof herdr> };
-
-function assertThePanePromptOrderOverTime(dir: string): void {
-  const stall: Stall = { dir, ledger: join(dir, "wake-ledger"), log: [], stuck: herdr([{ id: "w2", label: RESTORED, status: "unknown", screen: CODEX_PICKER }]) };
+function assertThePanePromptOrderOverTime(directory: string): void {
+  const stall: PaneStall = { directory, ledger: join(directory, "wake-ledger"), log: [], stuck: herdr([{ id: "w2", label: RESTORED, status: "unknown", screen: CODEX_PICKER }]) };
   assertFirstSightingOnlyStartsTheClock(stall);
   assertCeoIsToldOnceOverTheBound(stall);
   assertAnsweredAndUnreadPanes(stall);
@@ -221,29 +216,29 @@ function assertThePanePromptOrderOverTime(dir: string): void {
  * herdr's answers: each workspace has one pane, and a read of that pane returns its screen or throws the error it holds.
  * @param workspaces the workspaces herdr lists, each with its id, label, agent status and screen
  */
-function herdr(workspaces: { id: string; label: string; status: string; screen: string | Error }[]) {
+function herdr(workspaces: HerdrWorkspace[]): FakeHerdr {
   const reads: string[] = [];
-  const run = (args: string[]) => {
-    const said = args.join(" ");
+  const run = (commandArguments: string[]) => {
+    const said = commandArguments.join(" ");
     if (said.endsWith("workspace list")) return JSON.stringify({ result: { workspaces: workspaces.map((w) => ({ workspace_id: w.id, label: w.label })) } });
     if (said.endsWith("pane list")) return JSON.stringify({ result: { panes: workspaces.map((w) => ({ pane_id: `${w.id}:p1`, workspace_id: w.id, agent_status: w.status })) } });
     const read = /pane read (\S+) --source visible/.exec(said);
     if (read === null) throw new Error(`unexpected herdr call: ${said}`);
     reads.push(read[1]);
     const screen = workspaces.find((w) => `${w.id}:p1` === read[1])?.screen;
-    if (screen instanceof Error) throw screen;
+    if (Error.isError(screen)) throw screen;
     return String(screen);
   };
   return { run, reads };
 }
 
-function assertFirstSightingOnlyStartsTheClock({ dir, ledger, log, stuck }: Stall): void {
-  assert.deepEqual(panePromptOrdersNow({ ledgerPath: ledger, now: T0, run: stuck.run, log: (line) => log.push(line) }), [], "first seen NOW: no age yet");
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, "pane-prompts"), "utf8")), { [`${RESTORED}/w2:p1`]: T0 });
+function assertFirstSightingOnlyStartsTheClock({ directory, ledger, log, stuck }: PaneStall): void {
+  assert.deepEqual(panePromptOrdersNow({ ledgerPath: ledger, now: T0, run: stuck.run, log: (line) => { log.push(line); } }), [], "first seen NOW: no age yet");
+  assert.deepEqual(readPaneRecord(directory), { [`${RESTORED}/w2:p1`]: T0 });
   assert.deepEqual(panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 15 * MINUTE, run: stuck.run }), [], "at the bound: still not over it");
 }
 
-function assertCeoIsToldOnceOverTheBound({ ledger, stuck }: Stall): void {
+function assertCeoIsToldOnceOverTheBound({ ledger, stuck }: PaneStall): void {
   const orders = panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 16 * MINUTE, run: stuck.run });
   assert.equal(orders.length, 1);
   assert.deepEqual([orders[0].session, orders[0].cause, orders[0].subject], ["ceo", "org-health", SIGNALS.PANE_AT_PROMPT]);
@@ -253,15 +248,20 @@ function assertCeoIsToldOnceOverTheBound({ ledger, stuck }: Stall): void {
   assert.equal(sameAgain[0].causeKey, orders[0].causeKey, "one stuck pane is one cause however many ticks it lasts");
 }
 
-function assertAnsweredAndUnreadPanes({ dir, ledger, log }: Stall): void {
+function assertAnsweredAndUnreadPanes({ directory, ledger, log }: PaneStall): void {
   const answered = herdr([{ id: "w2", label: RESTORED, status: "idle", screen: HEALTHY_IDLE }]);
   assert.deepEqual(panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 20 * MINUTE, run: answered.run }), []);
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, "pane-prompts"), "utf8")), {}, "the record is rewritten from what THIS tick saw");
-  const refused = panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 22 * MINUTE, run: () => { throw new Error("no"); }, log: (line) => log.push(line) });
+  assert.deepEqual(readPaneRecord(directory), {}, "the record is rewritten from what THIS tick saw");
+  const refused = panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 22 * MINUTE, run: () => { throw new Error("no"); }, log: (line) => { log.push(line); } });
   assert.deepEqual(refused, []);
   assert.match(log.join(""), /pane-stopped-at-a-prompt UNKNOWN -- herdr's panes could not be read; it is not read as clear/);
 }
 
+/** The pane record a tick leaves in `directory`: when each stuck pane was first seen, by session and pane. */
+function readPaneRecord(directory: string): unknown {
+  return JSON.parse(readFileSync(join(directory, "pane-prompts"), "utf8"));
+}
+
 test("#3458 THE ORDER: the first sighting starts the clock and raises nothing; sixteen minutes later `ceo` is told once; a pane that answered drops out of the record", () => {
-  assertThePanePromptOrderOverTime(tmpDir("pane-prompt-3458-"));
+  assertThePanePromptOrderOverTime(temporaryDirectory("pane-prompt-3458-"));
 });

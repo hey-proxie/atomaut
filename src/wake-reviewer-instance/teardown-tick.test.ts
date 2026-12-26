@@ -5,12 +5,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
-import { answeringProgramsSync, type StandIn } from "../lib/stand-in-programs.test.support.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
+import { answeringProgramsSync } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
-const home = tmpDir("wake-tick-reviewer-");
-Object.assign(process.env, { HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir() });
+const home = temporaryDirectory("wake-tick-reviewer-");
+Object.assign(process.env, { HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory() });
 const { tickHere } = await import("../work-tick-cost/tick-in-process.test.support.ts");
 const { PROCESS_HANDS } = await import("../work-tick.ts");
 const { reviewerPathsFrom } = await import("../wake/reviewer-tokens-and-checkouts.ts");
@@ -40,9 +41,9 @@ function ghSaid(said: string) {
   return said.includes("pulls/9001") ? { stdout: "closed" } : { status: 1 };
 }
 
-function gitSaid(args: string[]) {
-  if (args.includes("rev-parse")) return { stdout: `${HEAD}\n` };
-  if (args.includes("worktree") && args.includes("remove")) rmSync(args.at(-1)!, { recursive: true, force: true });
+function gitSaid(arguments_: string[]) {
+  if (arguments_.includes("rev-parse")) return { stdout: `${HEAD}\n` };
+  if (arguments_.includes("worktree") && arguments_.includes("remove")) rmSync(arguments_.at(-1)!, { recursive: true, force: true });
   return { stdout: "" };
 }
 

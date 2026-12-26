@@ -7,19 +7,25 @@ import { DEFAULT_INCIDENT_CONFIG, ciPermissionEvents, fleetDownEvents, fleetDrif
 import { TICK_INTERVAL_MS } from "./stall.ts";
 import { MINUTE, HOUR, NOW, iso, messenger, trunkRun, driftReading } from "./incidents-fixture.ts";
 
-describe("trunk red, held down for 30 minutes (done-when 1)", () => {
-  async function observedAfter(...minutes: number[]) {
-    const run = messenger();
-    const red = [trunkRun("failure", NOW), trunkRun("success", NOW - HOUR)];
-    for (const minute of minutes) {
-      run.set(NOW + minute * MINUTE);
-      await run.tick(trunkRedEvents(red, NOW + minute * MINUTE));
-    }
-    return run;
+/**
+ * A messenger that ticks over the trunk-red events at each minute given, the run being red from NOW.
+ * @param minutes the minutes after NOW at which it ticks
+ */
+async function observedAfter(...minutes: number[]) {
+  const run = messenger();
+  const red = [trunkRun("failure", NOW), trunkRun("success", NOW - HOUR)];
+  for (const minute of minutes) {
+    run.set(NOW + minute * MINUTE);
+    await run.tick(trunkRedEvents(red, NOW + minute * MINUTE));
   }
+  return run;
+}
+
+describe("trunk red, held down for 30 minutes (done-when 1)", () => {
 
   test("red for 29 minutes sends NOTHING", async () => {
-    assert.equal((await observedAfter(0, 10, 20, 29)).provider.sent.length, 0);
+    const held = await observedAfter(0, 10, 20, 29);
+    assert.equal(held.provider.sent.length, 0);
   });
 
   test("red for 31 minutes sends ONE message, however many ticks see it", async () => {
@@ -215,7 +221,8 @@ describe("a box off the pins manifest, from control's hourly record (A11-205)", 
 
   test("more than five boxes says how many more rather than naming them all", () => {
     const differences = Array.from({ length: 8 }, (_, index): [string, string, string, string] => [`a11y-worker-${index}`, "Edge", "1", "2"]);
-    assert.match(String(fleetDriftEvents(driftReading(differences), NOW, config)[0].text), /8 boxes.*and 3 more\./);
+    const [drift] = fleetDriftEvents(driftReading(differences), NOW, config);
+    assert.match(String(drift.text), /8 boxes.*and 3 more\./);
   });
 
   test("the text names boxes and fields and no address", () => {
@@ -242,7 +249,8 @@ describe("a box off the pins manifest, from control's hourly record (A11-205)", 
     assert.equal(event.resolved, false);
     assert.equal(event.firstSeenAt, NOW - HOUR);
     assert.equal(event.text, "The fleet is not on its pins manifest: the previous drift record could not be read, so what a11y-worker-9, a11y-worker-4 last read as is lost and they are not known to be on the manifest.");
-    assert.match(String(fleetDriftEvents(driftReading([], { carryLost: ["a11y-worker-9"], firstSeenAt: NOW - HOUR }), NOW, config)[0].text), /last read as is lost and it is not known/);
+    const [lost] = fleetDriftEvents(driftReading([], { carryLost: ["a11y-worker-9"], firstSeenAt: NOW - HOUR }), NOW, config);
+    assert.match(String(lost.text), /last read as is lost and it is not known/);
     assert.equal(fleetDriftEvents(driftReading([]), NOW, config)[0].resolved, true, "NEGATIVE CONTROL: with nothing lost the same record clears");
   });
 
@@ -302,11 +310,18 @@ describe("a box off the pins manifest: what a clear claims, and how old a readin
   });
 });
 
+/**
+ * A failed CI run, concluded at the given minute, with the annotation messages it carries.
+ * @param name the workflow the run belongs to
+ * @param concluded the minute the run concluded
+ * @param messages the annotation messages it carries
+ */
+const ciRun = (name: string, concluded: number, messages: string[]) => ({
+  name, status: "completed", conclusion: "failure", html_url: `https://example.test/${name}/${concluded}`,
+  created_at: iso(concluded - 5 * MINUTE), updated_at: iso(concluded), annotations: messages.map((message) => ({ message })),
+});
+
 describe("CI permission failures (done-when 5)", () => {
-  const ciRun = (name: string, concluded: number, messages: string[]) => ({
-    name, status: "completed", conclusion: "failure", html_url: `https://example.test/${name}/${concluded}`,
-    created_at: iso(concluded - 5 * MINUTE), updated_at: iso(concluded), annotations: messages.map((message) => ({ message })),
-  });
   const REFUSED = ["Resource not accessible by integration"];
 
   test("a run whose annotation reads `Resource not accessible` produces the event, dated from the first such run", () => {
@@ -361,8 +376,8 @@ describe("a reader that cannot read yields cannot-ask and NO event (done-when 4)
 
   test("POSITIVE CONTROL: with every read working all five incidents come back, unresolved", async () => {
     const lines: string[] = ([]);
-    const seen = await observeIncidents({ now: () => NOW, log: (line) => lines.push(line), readers: good });
-    assert.deepEqual(seen.events.map((event) => event.key).sort(), ["incident:ci-permission", "incident:fleet-down", "incident:fleet-drift", "incident:gate-crash", "incident:trunk-red"]);
+    const seen = await observeIncidents({ now: () => NOW, log: (line) => { lines.push(line); }, readers: good });
+    assert.deepEqual(seen.events.map((event) => event.key).toSorted((a, b) => a.localeCompare(b)), ["incident:ci-permission", "incident:fleet-down", "incident:fleet-drift", "incident:gate-crash", "incident:trunk-red"]);
     assert.ok(seen.events.every((event) => event.resolved === false));
     assert.deepEqual([seen.cannotAsk, lines], [[], []]);
   });
@@ -371,13 +386,13 @@ describe("a reader that cannot read yields cannot-ask and NO event (done-when 4)
     test(`${name} throwing: that kind has no event (not even a resolved one), one cannot-ask line, and the others still answer`, async () => {
       const lines: string[] = ([]);
       const readers = { ...good, [name]: () => { throw new Error("gh: HTTP 502"); } };
-      const seen = await observeIncidents({ now: () => NOW, log: (line) => lines.push(line), readers });
+      const seen = await observeIncidents({ now: () => NOW, log: (line) => { lines.push(line); }, readers });
       assert.equal(seen.events.length, 4);
       assert.equal(seen.cannotAsk.length, 1);
       assert.match(lines[0], /^cannot-ask incident:[a-z-]+: .*HTTP 502/);
       const run = messenger();
       await run.tick(seen.events);
-      assert.ok(run.provider.sent.every((message) => !/^Cleared/.test(message.text)), "a failed read is never a clear");
+      assert.ok(run.provider.sent.every((message) => !message.text.startsWith("Cleared")), "a failed read is never a clear");
     });
   }
 

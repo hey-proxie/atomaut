@@ -1,20 +1,22 @@
 /**
  * What a run reads of GitHub for the merged rows and pull requests, the open rows, the moves and the subjects the wakes name, within the call budget.
  */
-import { MOVES, type Move, type TrackerClass } from "./aggregate.ts";
-import { type ProjectDeclaration, toolRepoIn } from "../project/project-config.ts";
-import { type PullRequest, rowsClosedBy } from "../readings/wakes-per-row.ts";
-import { type TraceEvent, subjectOf, subjectsOf as subjectsOfKey } from "./store.ts";
+import { MOVES } from "./aggregate.ts";
+import type { Move, TrackerClass } from "./aggregate.ts";
+import { toolRepositoryIn } from "../project/project-config.ts";
+import type { PullRequest } from "../readings/wakes-per-row.ts";
+import { rowsClosedBy } from "../readings/wakes-per-row.ts";
+import type { TraceEvent } from "./store.ts";
+import { subjectOf, subjectsOf as subjectsOfKey } from "./store.ts";
 import { declaredRegionFiles } from "../specs/region-paths.ts";
 import { readGithubEvents } from "./github-events.ts";
 import { rowTracker } from "../row-tracker.ts";
-import { BUDGET_SPENT, budgetedGh, isSpent } from "./github-budget.ts";
+import { BUDGET_SPENT, isSpent } from "./github-budget.ts";
+import type { ProjectDeclaration } from "../project/project-config.types.ts";
+import type { KeptValidators, ListedRowsInput, PagedList, ListingsInput, ListingStop, MergedInput, MergedPullsInput, MergedReading, MovesInput, NamedEventsInput, NamedFailure, NamedFailureInput, NamedOutcome, NamedPath, NamedRead, Named, OpenRowsInput, PagedListInput, Pending, PendingPullInput, PendingRowsInput, PendingSink, PullEventsInput, PullRead, ReplayOptions, TrackersInput } from "./github-merged-reads.types.ts";
 
 const LIST_PAGE = 100;
 export const LIST_MAX_PAGES = 30;
-
-/** `Named` is a row, or a pull request of the primary repository (`repo` null) or of a keyed one (its short name). */
-type Named = { number: number; isPull: boolean; repo: string | null; };
 
 /**
  * Which row or pull request, as one string: the form `githubEventsOfMerged` keeps its `merged` set in.
@@ -23,6 +25,7 @@ type Named = { number: number; isPull: boolean; repo: string | null; };
  * @param named.isPull whether it is a pull request
  * @param named.repo its repository's short name, or null for the primary repository
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a repository of null is the primary one, and a parameter default would not replace null
 const nameOf = ({ number, isPull, repo }: Named) => (isPull ? `${repo ?? "primary"}#${number}` : `row ${number}`);
 
 /**
@@ -32,10 +35,10 @@ const nameOf = ({ number, isPull, repo }: Named) => (isPull ? `${repo ?? "primar
  * @param replay.reply the reply already got for that read
  * @param replay.gh the function that makes every other read
  */
-const replaying = ({ path, reply, gh }: { path: string; reply: any; gh: (args: string[]) => any; }) => (args: string[]) => (args.length === 1 && args[0] === path ? reply : gh(args));
+const replaying = ({ path, reply, gh }: ReplayOptions) => (commandArguments: string[]) => (commandArguments.length === 1 && commandArguments[0] === path ? reply : gh(commandArguments));
 
 /** What of GitHub's reading of a subject a run may take as read: `unchanged(path)` is true when the run got a 304 for it, `forget(path)` drops the validator of a subject whose reading did not finish. */
-const NO_VALIDATORS = { unchanged: (_path: string) => false, forget: (_path: string) => {} };
+const NO_VALIDATORS: KeptValidators = { unchanged: (_path: string) => false, forget: (_path: string) => {} };
 
 /**
  * The repository a named subject lives in: the row repository unless the wake named another of the owner's.
@@ -43,7 +46,7 @@ const NO_VALIDATORS = { unchanged: (_path: string) => false, forget: (_path: str
  * @param asked.subject the row or pull request named
  * @param asked.rowRepo the repository of the rows, as owner/name
  */
-const repoOfNamed = ({ subject, rowRepo }: { subject: Named; rowRepo: string; }) => (subject.repo === null ? rowRepo : `${rowRepo.split("/")[0]}/${subject.repo}`);
+const repositoryOfNamed = ({ subject, rowRepo }: NamedPath) => (subject.repo === null ? rowRepo : `${rowRepo.split("/", 1)[0]}/${subject.repo}`);
 
 /**
  * The path of the record a subject's reading starts from, which is the key its validator is kept under: `pulls/N` for a pull request, `issues/N` for a row.
@@ -51,13 +54,13 @@ const repoOfNamed = ({ subject, rowRepo }: { subject: Named; rowRepo: string; })
  * @param asked.subject the row or pull request named
  * @param asked.rowRepo the repository of the rows, as owner/name
  */
-const recordPathOf = ({ subject, rowRepo }: { subject: Named; rowRepo: string; }) => `repos/${repoOfNamed({ subject, rowRepo })}/${subject.isPull ? "pulls" : "issues"}/${subject.number}`;
+const recordPathOf = ({ subject, rowRepo }: NamedPath) => `repos/${repositoryOfNamed({ subject, rowRepo })}/${subject.isPull ? "pulls" : "issues"}/${subject.number}`;
 
 /**
  * The time each package's move row closed (#3967), from the row itself: one counted call each, made with `gh`. A stop of the budget leaves `at` null, printed `not held`, never a guess; any other failure is thrown.
  * The rows are those of the one project the packages left, which declares both of them in `code`. Any other project has no row of those numbers in `rowRepo`: nothing is asked and no move is reported (HEY-8).
  */
-export function readMoves({ rowRepo, code, gh }: { rowRepo: string; code: readonly { repo: string }[]; gh: (args: string[]) => any; }): Move[] {
+export function readMoves({ rowRepo, code, gh }: MovesInput): Move[] {
   const declaresBoth = MOVES.every((move) => code.some(({ repo }) => repo === move.repo));
   return (declaresBoth ? MOVES : []).map((move) => {
     try {
@@ -79,7 +82,7 @@ export function readMoves({ rowRepo, code, gh }: { rowRepo: string; code: readon
  * @param asked.declaration the project's declaration
  * @param asked.gh the reader of gh api answers
  */
-export function readTrackers(asked: { rows: number[]; rowRepo: string; declaration: ProjectDeclaration; gh: (args: string[]) => any; }): Map<number, TrackerClass> {
+export function readTrackers(asked: TrackersInput): Map<number, TrackerClass> {
   const trackerOf = new Map<number, TrackerClass>();
   fillTrackers(trackerOf, asked);
   return trackerOf;
@@ -97,7 +100,7 @@ function trackerClassOf(body: string | null | undefined, declaration: ProjectDec
   if (typeof body !== "string") return "unclassified";
   const { tracker, unreadable } = rowTracker(declaredRegionFiles(body), declaration, declaration.tracker);
   if (unreadable) return "unclassified";
-  return tracker.repo === toolRepoIn(declaration.tracker) ? "org" : "product";
+  return tracker.repo === toolRepositoryIn(declaration.tracker) ? "org" : "product";
 }
 
 /**
@@ -107,19 +110,17 @@ function trackerClassOf(body: string | null | undefined, declaration: ProjectDec
  * @param listing the repositories to list, the rows' repository, the window, the reader and the budget
  * @param listing.repos the code repositories whose pull requests are listed
  * @param listing.rowRepo the repository of the rows
- * @param listing.window the start and end of the merge window
- * @param listing.window.from the earliest merge time
- * @param listing.window.to the latest merge time
+ * @param listing.window the start and end of the merge window, in milliseconds: from the earliest merge time to the latest
  * @param listing.gh the budgeted gh reader
  * @param listing.budget the most calls the run may make
  */
-export function readListings({ repos, rowRepo, window, gh, budget }: { repos: string[]; rowRepo: string; window: { from: number; to: number; }; gh: ReturnType<typeof budgetedGh>; budget: number; }) {
+export function readListings({ repos, rowRepo, window, gh, budget }: ListingsInput) {
   try {
-    const pulls = repos.flatMap((repo) => listMergedPulls({ repo, window, gh }));
+    const pulls = repos.flatMap((repository) => listMergedPulls({ repo: repository, window, gh }));
     return { pulls, openRows: openRowsWithin({ rowRepo, gh }) };
-  } catch (cause) {
-    if (!isSpent(cause)) throw cause;
-    throw listingStopped({ gh, budget, cause });
+  } catch (error) {
+    if (!isSpent(error)) throw error;
+    throw listingStopped({ gh, budget, cause: error });
   }
 }
 
@@ -131,13 +132,11 @@ export function readListings({ repos, rowRepo, window, gh, budget }: { repos: st
  * The list is in update order, which moves between two runs, so the sort fixes the order of tied lines.
  * @param listing the repository to list, the window, and the reader
  * @param listing.repo the repository whose pull requests are listed
- * @param listing.window the start and end of the merge window
- * @param listing.window.from the earliest merge time
- * @param listing.window.to the latest merge time
+ * @param listing.window the start and end of the merge window, in milliseconds: from the earliest merge time to the latest
  * @param listing.gh the budgeted gh reader
  */
-export function listMergedPulls({ repo, window, gh }: { repo: string; window: { from: number; to: number; }; gh: (args: string[]) => any; }): PullRequest[] {
-  const { items, reached } = pagedList({ gh, path: `repos/${repo}/pulls`, params: ["state=closed", "sort=updated", "direction=desc"], done: (page) => page.some((pull) => Date.parse(pull.updated_at) < window.from) });
+export function listMergedPulls({ repo, window, gh }: MergedPullsInput): PullRequest[] {
+  const { items, reached } = pagedList({ gh, path: `repos/${repo}/pulls`, parameters: ["state=closed", "sort=updated", "direction=desc"], done: (page) => page.some((pull) => Date.parse(pull.updated_at) < window.from) });
   if (!reached) throw new Error(`${repo} has more than ${LIST_MAX_PAGES * LIST_PAGE} closed pull requests updated since ${new Date(window.from).toISOString()}; a list cut short would print smaller weeks, so narrow --since`);
   const inWindow = items.filter((pull) => pull.merged_at && Date.parse(pull.merged_at) >= window.from && Date.parse(pull.merged_at) <= window.to);
   inWindow.sort((a, b) => Date.parse(a.merged_at) - Date.parse(b.merged_at) || a.number - b.number);
@@ -150,20 +149,20 @@ export function listMergedPulls({ repo, window, gh }: { repo: string; window: { 
  * @param list the list to read
  * @param list.gh the reader of gh api answers
  * @param list.path the REST path of the list
- * @param list.params the extra name=value parameters sent with each page
+ * @param list.parameters the extra name=value parameters sent with each page
  * @param list.done whether a page reached what was wanted, which stops the reading
  */
-export function pagedList({ gh, path, params = [], done = () => false }: { gh: (args: string[]) => any; path: string; params?: string[]; done?: (page: any[]) => boolean; }): { items: any[]; reached: boolean; } {
+export function pagedList({ gh, path, parameters = [], done = () => false }: PagedListInput): PagedList {
   const items: any[] = [];
   for (let page = 1; page <= LIST_MAX_PAGES; page += 1) {
-    const reply = appendPage(items, gh(["-X", "GET", path, ...params.flatMap((param) => ["-f", param]), "-f", `per_page=${LIST_PAGE}`, "-f", `page=${page}`]), path);
+    const reply = appendPage(items, gh(["-X", "GET", path, ...parameters.flatMap((parameter) => ["-f", parameter]), "-f", `per_page=${LIST_PAGE}`, "-f", `page=${page}`]), path);
     if (reply.length < LIST_PAGE || done(reply)) return { items, reached: true };
   }
   return { items, reached: false };
 }
 
 function appendPage(items: any[], reply: unknown, path: string): any[] {
-  if (!Array.isArray(reply)) throw new Error(`gh api ${path}: the reply carried no list where one was expected`);
+  if (!Array.isArray(reply)) throw new TypeError(`gh api ${path}: the reply carried no list where one was expected`);
   items.push(...reply);
   return reply;
 }
@@ -175,14 +174,14 @@ function appendPage(items: any[], reply: unknown, path: string): any[] {
  * @param stopped.budget the calls the run was given
  * @param stopped.cause the error the listing threw
  */
-function listingStopped({ gh, budget, cause }: { gh: ReturnType<typeof budgetedGh>; budget: number; cause: unknown; }) {
+function listingStopped({ gh, budget, cause }: ListingStop) {
   const reason = gh.stopped?.reason;
-  const why = reason === "floor" ? `stopped at the floor: ${gh.stopped?.message} to list the merged pull requests` : reason === "failure" ? `${gh.stopped?.message}, listing the merged pull requests` : `--calls ${budget} is too small to list the merged pull requests`;
-  const remedy = reason === "floor" ? "wait for the pool to refill" : reason === "failure" ? "run it again" : "raise --calls";
+  const why = reason === "floor" ? `stopped at the floor: ${gh.stopped?.message} to list the merged pull requests` : (reason === "failure" ? `${gh.stopped?.message}, listing the merged pull requests` : `--calls ${budget} is too small to list the merged pull requests`);
+  const remedy = reason === "floor" ? "wait for the pool to refill" : (reason === "failure" ? "run it again" : "raise --calls");
   return Object.assign(new Error(`${why} (${gh.calls} made): no week can be placed without that list, and a part of it would print smaller weeks; ${remedy}`, { cause }), { code: BUDGET_SPENT });
 }
 
-function openRowsWithin({ rowRepo, gh }: { rowRepo: string; gh: ReturnType<typeof budgetedGh>; }): number[] | null {
+function openRowsWithin({ rowRepo, gh }: OpenRowsInput): number[] | null {
   try {
     return listOpenRows({ rowRepo, gh });
   } catch (error) {
@@ -197,8 +196,8 @@ function openRowsWithin({ rowRepo, gh }: { rowRepo: string; gh: ReturnType<typeo
  * @param asked.rowRepo the repository of the rows, as owner/name
  * @param asked.gh the reader of gh api answers
  */
-export function listOpenRows({ rowRepo, gh }: { rowRepo: string; gh: (args: string[]) => any; }): number[] {
-  const { items, reached } = pagedList({ gh, path: `repos/${rowRepo}/issues`, params: ["state=open"] });
+export function listOpenRows({ rowRepo, gh }: ListedRowsInput): number[] {
+  const { items, reached } = pagedList({ gh, path: `repos/${rowRepo}/issues`, parameters: ["state=open"] });
   if (!reached) throw new Error(`gh api repos/${rowRepo}/issues: more than ${LIST_MAX_PAGES} pages; refusing to call a row open on part of the list`);
   return items.filter((item) => !item.pull_request).map((item) => item.number);
 }
@@ -214,17 +213,16 @@ export function listOpenRows({ rowRepo, gh }: { rowRepo: string; gh: (args: stri
  * @param merged.held the events the store holds
  * @param merged.gh the budgeted gh reader
  */
-export function githubEventsOfMerged({ pulls, rowRepo, held, gh }: { pulls: PullRequest[]; rowRepo: string; held: TraceEvent[]; gh: (args: string[]) => any; }) {
+export function githubEventsOfMerged({ pulls, rowRepo, held, gh }: MergedInput) {
   const merged = new Set(held.filter((event) => event.kind === "merged" && event.pr !== null).map((event) => `${event.repo ?? "primary"}#${event.pr}`));
   const closed = new Set(held.filter((event) => event.kind === "closed" && event.row !== null).map((event) => event.row));
   const events: TraceEvent[] = [];
   const unreadRows: number[] = [];
   const reading: MergedReading = { merged, closed, rowRepo, gh, events, unreadRows, stopped: false };
-  for (const pull of [...pulls].sort((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt))) readMergedPull(pull, reading);
+  const oldestFirst = pulls.toSorted((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt));
+  for (const pull of oldestFirst) readMergedPull(pull, reading);
   return { events, unreadRows };
 }
-
-type MergedReading = { merged: Set<string>; closed: Set<number | null>; rowRepo: string; gh: (args: string[]) => any; events: TraceEvent[]; unreadRows: number[]; stopped: boolean; };
 
 function readMergedPull(pull: PullRequest, reading: MergedReading) {
   const closes = rowsClosedBy(pull.body ?? "", reading.rowRepo);
@@ -234,17 +232,17 @@ function readMergedPull(pull: PullRequest, reading: MergedReading) {
 }
 
 function pendingOf(pull: PullRequest, closes: number[], { merged, closed, rowRepo }: MergedReading) {
-  return { pull: !merged.has(`${pull.repo === rowRepo ? "primary" : pull.repo.split("/")[1]}#${pull.number}`), rows: closes.filter((row) => !closed.has(row)) };
+  return { pull: !merged.has(`${pull.repo === rowRepo ? "primary" : pull.repo.split("/", 2)[1]}#${pull.number}`), rows: closes.filter((row) => !closed.has(row)) };
 }
 
-function readUntilSpent(pull: PullRequest, pending: { pull: boolean; rows: number[]; }, reading: MergedReading) {
+function readUntilSpent(pull: PullRequest, pending: Pending, reading: MergedReading) {
   const read = readPull({ pull, pending, rowRepo: reading.rowRepo, gh: reading.gh });
   reading.events.push(...read.events);
   Object.assign(reading, { stopped: isUnfinished(read.left) });
   return read.left;
 }
 
-function isUnfinished({ pull, rows }: { pull: boolean; rows: number[]; }) {
+function isUnfinished({ pull, rows }: Pending) {
   return pull || rows.length > 0;
 }
 
@@ -259,14 +257,14 @@ function isUnfinished({ pull, rows }: { pull: boolean; rows: number[]; }) {
  * @param asked.rowRepo the repository of the rows, as owner/name
  * @param asked.gh the budgeted gh reader
  */
-function readPull(asked: { pull: PullRequest; pending: { pull: boolean; rows: number[]; }; rowRepo: string; gh: (args: string[]) => any; }) {
+function readPull(asked: PullRead) {
   const events: TraceEvent[] = [];
   const left = { ...asked.pending };
   readPending(asked, { events, left });
   return { events, left };
 }
 
-function readPending({ pull, rowRepo, gh }: Parameters<typeof readPull>[0], { events, left }: { events: TraceEvent[]; left: { pull: boolean; rows: number[]; }; }) {
+function readPending({ pull, rowRepo, gh }: Parameters<typeof readPull>[0], { events, left }: PendingSink) {
   try {
     if (left.pull) readPendingPull({ pull, rowRepo, gh }, { events, left });
     if (left.rows.length > 0) readPendingRows({ rowRepo, gh }, { events, left });
@@ -275,12 +273,12 @@ function readPending({ pull, rowRepo, gh }: Parameters<typeof readPull>[0], { ev
   }
 }
 
-function readPendingPull({ pull, rowRepo, gh }: { pull: PullRequest; rowRepo: string; gh: (args: string[]) => any; }, { events, left }: { events: TraceEvent[]; left: { pull: boolean; rows: number[]; }; }) {
+function readPendingPull({ pull, rowRepo, gh }: PendingPullInput, { events, left }: PendingSink) {
   events.push(...pullEventsOf({ pull, rowRepo, gh }));
   Object.assign(left, { pull: false });
 }
 
-function readPendingRows({ rowRepo, gh }: { rowRepo: string; gh: (args: string[]) => any; }, { events, left }: { events: TraceEvent[]; left: { pull: boolean; rows: number[]; }; }) {
+function readPendingRows({ rowRepo, gh }: PendingRowsInput, { events, left }: PendingSink) {
   events.push(...readGithubEvents({ rows: left.rows, prs: [], repo: rowRepo, gh }));
   Object.assign(left, { rows: [] });
 }
@@ -288,15 +286,13 @@ function readPendingRows({ rowRepo, gh }: { rowRepo: string; gh: (args: string[]
 /**
  * One pull request's own events, tagged with its repository's short name when it is a keyed repository's (how the store keeps `repo`).
  * @param read the pull request and the repository of the rows
- * @param read.pull the pull request, its number and repository
- * @param read.pull.number its number
- * @param read.pull.repo its repository, as owner/name or its short name
+ * @param read.pull the pull request, its number and its repository, as owner/name or its short name
  * @param read.rowRepo the repository of the rows, as owner/name
  * @param read.gh the reader of gh api answers
  */
-function pullEventsOf({ pull, rowRepo, gh }: { pull: { number: number; repo: string; }; rowRepo: string; gh: (args: string[]) => any; }) {
+function pullEventsOf({ pull, rowRepo, gh }: PullEventsInput) {
   const events = readGithubEvents({ rows: [], prs: [pull.number], repo: pull.repo, gh });
-  return pull.repo === rowRepo ? events : events.map((event) => ({ ...event, repo: pull.repo.split("/")[1] }));
+  return pull.repo === rowRepo ? events : events.map((event) => ({ ...event, repo: pull.repo.split("/", 2)[1] }));
 }
 
 /**
@@ -313,13 +309,14 @@ function pullEventsOf({ pull, rowRepo, gh }: { pull: { number: number; repo: str
  * @param reading.gh the budgeted gh reader
  * @param reading.validators the kept validators
  */
-export function githubEventsOfNamed({ held, since, rowRepo, gh, validators = NO_VALIDATORS }: { held: TraceEvent[]; since: number; rowRepo: string; gh: ReturnType<typeof budgetedGh>; validators?: typeof NO_VALIDATORS; }) {
+export function githubEventsOfNamed({ held, since, rowRepo, gh, validators = NO_VALIDATORS }: NamedEventsInput) {
   const settled = settledIn(held);
   const filedRows = new Set(held.flatMap((event) => (event.source === "github" && event.kind === "filed" && typeof event.row === "number" ? [event.row] : [])));
   const events: TraceEvent[] = [];
   const unread: string[] = [];
-  const failed: { subject: string; message: string; }[] = [];
-  namedByWakes(held, since).filter((named) => !settled.has(nameOf(named))).forEach((subject) => readOneNamed(subject, { rowRepo, gh, filedRows, validators, events, unread, failed }));
+  const failed: NamedFailure[] = [];
+  const subjects = namedByWakes(held, since).filter((named) => !settled.has(nameOf(named)));
+  for (const subject of subjects) readOneNamed(subject, { rowRepo, gh, filedRows, validators, events, unread, failed });
   return { events, unread, failed };
 }
 
@@ -335,7 +332,7 @@ export function githubEventsOfNamed({ held, since, rowRepo, gh, validators = NO_
  * @param reading.unread the subjects not reached
  * @param reading.failed the subjects that could not be read, with the reason
  */
-function readOneNamed(subject: Named, { rowRepo, gh, filedRows, validators, events, unread, failed }: { rowRepo: string; gh: ReturnType<typeof budgetedGh>; filedRows: Set<number>; validators: typeof NO_VALIDATORS; events: TraceEvent[]; unread: string[]; failed: { subject: string; message: string; }[]; }) {
+function readOneNamed(subject: Named, { rowRepo, gh, filedRows, validators, events, unread, failed }: NamedOutcome) {
   try {
     if (gh.stopped) {
       unread.push(nameOf(subject));
@@ -357,7 +354,7 @@ function readOneNamed(subject: Named, { rowRepo, gh, filedRows, validators, even
  * @param reading.unread the subjects not reached
  * @param reading.failed the subjects that could not be read, with the reason
  */
-function recordNamedFailure(subject: Named, error: unknown, { rowRepo, validators, unread, failed }: { rowRepo: string; validators: typeof NO_VALIDATORS; unread: string[]; failed: { subject: string; message: string; }[]; }) {
+function recordNamedFailure(subject: Named, error: unknown, { rowRepo, validators, unread, failed }: NamedFailureInput) {
   validators.forget(recordPathOf({ subject, rowRepo }));
   if (isSpent(error)) unread.push(nameOf(subject));
   else failed.push({ subject: nameOf(subject), message: String((error as Error).message) });
@@ -373,8 +370,8 @@ function recordNamedFailure(subject: Named, error: unknown, { rowRepo, validator
  * @param reading.filedRows the rows whose filed event the store holds
  * @param reading.validators the kept validators
  */
-function readNamed({ subject, rowRepo, gh, filedRows, validators }: { subject: Named; rowRepo: string; gh: (args: string[]) => any; filedRows: Set<number>; validators: typeof NO_VALIDATORS; }) {
-  if (subject.isPull) return pullEventsOf({ pull: { number: subject.number, repo: repoOfNamed({ subject, rowRepo }) }, rowRepo, gh });
+function readNamed({ subject, rowRepo, gh, filedRows, validators }: NamedRead) {
+  if (subject.isPull) return pullEventsOf({ pull: { number: subject.number, repo: repositoryOfNamed({ subject, rowRepo }) }, rowRepo, gh });
   const path = recordPathOf({ subject, rowRepo });
   const reply = gh([path]);
   if (validators.unchanged(path) && filedRows.has(subject.number)) return [];
@@ -387,9 +384,15 @@ function readNamed({ subject, rowRepo, gh, filedRows, validators }: { subject: N
  * @param since the earliest wake time read
  */
 function namedByWakes(held: TraceEvent[], since: number) {
-  const wakes = held.filter((event) => event.kind === "wake" && event.causeKey && event.at >= since).sort((a, b) => a.at - b.at);
-  return [...new Map(wakes.flatMap((wake) => namedByKey(String(wake.causeKey))).map((subject) => [nameOf(subject), subject])).values()];
+  const wakes = held.filter((event) => event.kind === "wake" && event.causeKey && event.at >= since).toSorted((a, b) => a.at - b.at);
+  return new Map(wakes.flatMap((wake) => namedByKey(String(wake.causeKey))).map((subject) => [nameOf(subject), subject])).values().toArray();
 }
+
+/**
+ * The numbers in `list` that are numbers.
+ * @param list the values to keep the numbers of
+ */
+const numbers = (list: unknown[]) => list.filter((number) => typeof number === "number");
 
 /**
  * The rows and pull requests ONE ledger key names, the way `aggregate.ts` reads it, so what is read here is what a repeat is judged by. A key naming none (`ready-queue-empty`) names none.
@@ -397,7 +400,6 @@ function namedByWakes(held: TraceEvent[], since: number) {
  */
 function namedByKey(key: string): Named[] {
   const named = { ...subjectOf(key), ...subjectsOfKey(key) };
-  const numbers = (list: unknown[]) => list.filter((number) => typeof number === "number");
   return [
     ...numbers([named.row, ...(named.rows ?? [])]).map((number) => ({ number, isPull: false, repo: null })),
     ...numbers([named.pr, ...(named.prs ?? [])]).map((number) => ({ number, isPull: true, repo: named.repo ?? null })),
@@ -412,7 +414,8 @@ function settledIn(held: TraceEvent[]) {
   const github = held.filter((event) => event.source === "github");
   return new Set([
     ...github.flatMap(({ kind, row }) => (kind === "closed" && typeof row === "number" ? [nameOf({ number: row, isPull: false, repo: null })] : [])),
-    ...github.flatMap(({ kind, pr, repo }) => (settlesPull(kind) && typeof pr === "number" ? [nameOf({ number: pr, isPull: true, repo: repo ?? null })] : [])),
+    // eslint-disable-next-line unicorn/prefer-default-parameters -- an event with no repository is the primary one, and a parameter default would not turn a missing repository into null
+    ...github.flatMap(({ kind, pr, repo }) => (typeof pr === "number" && isSettlingEvent(kind) ? [nameOf({ number: pr, isPull: true, repo: repo ?? null })] : [])),
   ]);
 }
 
@@ -421,6 +424,6 @@ function settledIn(held: TraceEvent[]) {
  * @param kind the event's kind
  * @returns whether the event settles its pull request
  */
-function settlesPull(kind: string): boolean {
+function isSettlingEvent(kind: string): boolean {
   return kind === "merged" || kind === "closed";
 }

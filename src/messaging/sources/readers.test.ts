@@ -8,6 +8,7 @@ import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { HOST_SOURCES, assertReadOnlyGh, createGhReader, main, runWatch } from "../watch.ts";
 import { readWaitingRows, readTrunkRuns, readLastMerge } from "./readers.ts";
+import type { RedMainCase } from "./readers.types.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { REPO, MINUTE, NOW, iso, freshDirectory, fakeGithub, failingGithub, PULLS, TRUNK_RUNS, WAITING, closedPulls, trunkRun, waitingRow, stateFileAged, linesLoggedByWatch, healthy, readersFor } from "./readers/readers-fixture.test.support.ts";
@@ -21,7 +22,8 @@ describe("readLastMerge", () => {
 
   test("a failing call throws, and so does a window with no merge in it (no merge time is not 'a very old merge')", async () => {
     await assert.rejects(readLastMerge({ github: failingGithub(), repo: REPO }), /502/);
-    await assert.rejects(readLastMerge({ github: fakeGithub({ [PULLS]: closedPulls(null, null) }), repo: REPO }), /no merge time is known/);
+    const unmerged = fakeGithub({ [PULLS]: closedPulls(null, null) });
+    await assert.rejects(readLastMerge({ github: unmerged, repo: REPO }), /no merge time is known/);
     await assert.rejects(readLastMerge({ github: fakeGithub({ [PULLS]: { message: "Not Found" } }), repo: REPO }), /array was expected/);
   });
 });
@@ -63,7 +65,7 @@ describe("readTrunkRuns", () => {
   });
 });
 
-async function assertRedMainMessages({ redSince, minutes, trunk, expected }: { redSince: number; minutes: number; trunk: unknown[]; expected: number; }) {
+async function assertRedMainMessages({ redSince, minutes, trunk, expected }: RedMainCase) {
   let now = redSince + minutes * MINUTE;
   const { readers } = readersFor({ github: healthy({ trunk }) });
   const provider = createFakeProvider();
@@ -127,6 +129,14 @@ describe("the read-only gh allowlist covers `gh api`", () => {
   });
 });
 
+const ask = async (readers: Parameters<typeof runWatch>[0]["readers"]) => {
+  const logged: string[] = ([]);
+  const reads = { issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
+  const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => NOW });
+  const result = await runWatch({ github: reads, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: { at: "23:59", timezone: "UTC" }, log: (line) => { logged.push(line); } });
+  return { logged, result };
+};
+
 describe("what one run costs and what `main` does with the readers", () => {
   test("DONE-WHEN 4: a run with nothing failing makes TWO gh api calls on the core pool, one per reader that asks GitHub (A11-503: no stall sample or last-merge read)", async () => {
     const github = healthy({ waiting: [waitingRow(1)] });
@@ -147,14 +157,8 @@ describe("what one run costs and what `main` does with the readers", () => {
   });
 
   test("runWatch without readers does not ask the host sources, and with them it does (and a missing reader is cannot-ask, not a crash)", async () => {
-    const ask = async (readers: Parameters<typeof runWatch>[0]["readers"]) => {
-      const logged: string[] = ([]);
-      const reads = { issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
-      const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => NOW });
-      const result = await runWatch({ github: reads, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: { at: "23:59", timezone: "UTC" }, log: (line) => logged.push(line) });
-      return { logged, result };
-    };
-    assert.deepEqual((await ask(undefined)).logged, []);
+    const unwired = await ask(undefined);
+    assert.deepEqual(unwired.logged, []);
     const partial = await ask({});
     assert.deepEqual(partial.result.failures, []);
     assert.ok(partial.logged.some((line) => /cannot-ask incident:trunk-red: .*no reader named `readTrunkRuns`/.test(line)), partial.logged.join("\n"));
@@ -167,13 +171,13 @@ describe("what one run costs and what `main` does with the readers", () => {
     writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({
       tracker: [{ key: "", repo: REPO }], messaging: { provider: "telegram", tokenFile: "~/.config/agent-org/t", chairmanFile: "~/.config/agent-org/c" },
     }));
-    const err: string[] = ([]);
+    const error: string[] = ([]);
     const reads = { issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
-    const code = await main({ root, home: freshDirectory(), env: { GH_CONFIG_DIR: "/x/gh" }, github: reads, now: () => NOW, providers: { telegram: () => createFakeProvider() }, out: () => {}, err: (line) => err.push(line) });
+    const code = await main({ root, home: freshDirectory(), env: { GH_CONFIG_DIR: "/x/gh" }, github: reads, now: () => NOW, providers: { telegram: () => createFakeProvider() }, out: () => {}, err: (line) => { error.push(line); } });
     assert.equal(code, 0);
-    assert.deepEqual(err.filter((line) => /cannot-ask|work-tick unit/.test(line)), []);
+    assert.deepEqual(error.filter((line) => /cannot-ask|work-tick unit/.test(line)), []);
     const asked: string[] = ([]);
-    await main({ root, home: freshDirectory(), env: { GH_CONFIG_DIR: "/x/gh" }, github: reads, readers: {}, now: () => NOW, providers: { telegram: () => createFakeProvider() }, out: () => {}, err: (line) => asked.push(line) });
+    await main({ root, home: freshDirectory(), env: { GH_CONFIG_DIR: "/x/gh" }, github: reads, readers: {}, now: () => NOW, providers: { telegram: () => createFakeProvider() }, out: () => {}, err: (line) => { asked.push(line); } });
     assert.ok(asked.some((line) => /cannot-ask incident:trunk-red/.test(line)), "POSITIVE CONTROL: with readers handed over the host sources ARE asked");
   });
 });

@@ -2,14 +2,9 @@
  * The saved choice: the model and effort a ticket is queued with, planned with and written with, read from the choice file and kept to what the board offers.
  */
 import { existsSync, readFileSync } from "node:fs";
-import type { RunChoice } from "../queue/queue-entries-and-outcomes.ts";
+import type { SavedChoice } from "./saved-choice.types.ts";
 import { EFFORTS, MODELS } from "../settings-view/settings-read.ts";
 
-/**
- * The settings' choices: the model and effort a ticket queued from now on runs with, those a ticket planned first is planned with, and those a
- * new-ticket request is written with. The writer's are absent until one is chosen, and the host file's are in force then.
- */
-export type SavedChoice = RunChoice & Readonly<{ planModel: string; planEffort: string; writerModel?: string; writerEffort?: string }>;
 
 /** The saved choice at `path`. A saved value the board no longer offers falls back, so queueing with the settings is never refused. */
 export function readChoice(path: string): SavedChoice {

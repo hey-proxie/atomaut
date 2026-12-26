@@ -5,8 +5,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { allowedFor, type OperatorItem, sortItems, type Sorting } from "./items.ts";
-import { EMPTY_LEDGER, type Taken } from "./ledger.ts";
+import { allowedFor, sortItems } from "./items.ts";
+import { EMPTY_LEDGER } from "./ledger.ts";
+import type { OperatorItem, RunRecord, Taken } from "./index.types.ts";
+import type { Sorting } from "./items.types.ts";
 
 const item = (kind: OperatorItem["kind"], over: Partial<OperatorItem> = {}): OperatorItem => ({ kind, key: "A11-1", reason: "why", since: null, act: "no board action: a person decides", ...over });
 const PLAIN = { botPull: false, redPulls: 0 };
@@ -52,10 +54,17 @@ test("HEY-114: a long-wait item is routed to the chairman: the operator has no a
   assert.deepEqual(routed.map(({ kind, to }) => [kind, to]), [["long-wait", "chairman"]]);
 });
 
+/** An operator run that started `hoursAgo` hours before NOW, with `over` for its other fields. */
+const runHoursAgo = (hoursAgo: number, over: object) => ({ at: NOW - hoursAgo * HOUR, model: "haiku", offered: [], routed: [], actions: [], refused: [], state: "ok" as const, costUsd: 0, ...over });
+/** An operator run that started `hoursAgo` hours before NOW, with `actions` taken. */
+const runOfActions = (hoursAgo: number, actions: Taken[]) => ({ at: NOW - hoursAgo * HOUR, model: "haiku", offered: [], routed: [], actions, refused: [], state: "ok" as const, costUsd: 0 });
+
 test("a stalled pull request is offered rerun and rebase only when the bot read says a dependency bot opened it", async () => {
   const stalled = item("stalled", { key: null, target: "https://github.com/a11ign/lab/pull/7", act: "a person comments" });
-  assert.deepEqual((await sortItems([stalled], sorting({ isBotPull: async () => true }))).offered.map(({ allowed, pulls }) => [allowed, pulls]), [[["rerun", "rebase"], ["https://github.com/a11ign/lab/pull/7"]]]);
-  assert.deepEqual((await sortItems([stalled], sorting())).offered, []);
+  const bot = await sortItems([stalled], sorting({ isBotPull: async () => true }));
+  assert.deepEqual(bot.offered.map(({ allowed, pulls }) => [allowed, pulls]), [[["rerun", "rebase"], ["https://github.com/a11ign/lab/pull/7"]]]);
+  const human = await sortItems([stalled], sorting());
+  assert.deepEqual(human.offered, []);
 });
 
 test("a red pull request is offered rerun for the red pull requests of its run", async () => {
@@ -64,25 +73,27 @@ test("a red pull request is offered rerun for the red pull requests of its run",
 });
 
 test("an item acted on 3 hours ago is offered again, one acted on 1 hour ago waits, and a refusal by the board's tool counts as an attempt but an entry refused before it does not", async () => {
-  const run = (hoursAgo: number, over: object) => ({ at: NOW - hoursAgo * HOUR, model: "haiku", offered: [], routed: [], actions: [], refused: [], state: "ok" as const, costUsd: 0, ...over });
   const crashed = [item("crashed", { act: 'retry(key: "A11-1")' })];
   const tried = { refused: [{ kind: "crashed", key: "A11-1", do: "retry", why: "no", tried: true }] };
   const untried = { refused: [{ kind: "crashed", key: "A11-1", do: "retry", why: "over the cap", tried: false }] };
-  assert.equal((await sortItems(crashed, sorting({ ledger: { runs: [run(1, tried)] } }))).offered.length, 0);
-  assert.equal((await sortItems(crashed, sorting({ ledger: { runs: [run(1, untried)] } }))).offered.length, 1);
-  assert.equal((await sortItems(crashed, sorting({ ledger: { runs: [run(3, tried)] } }))).offered.length, 1);
+  const offeredAfter = async (runs: RunRecord[]) => {
+    const sorted = await sortItems(crashed, sorting({ ledger: { runs } }));
+    return sorted.offered.length;
+  };
+  assert.equal(await offeredAfter([runHoursAgo(1, tried)]), 0);
+  assert.equal(await offeredAfter([runHoursAgo(1, untried)]), 1);
+  assert.equal(await offeredAfter([runHoursAgo(3, tried)]), 1);
 });
 
 test("two actings in 24 hours route the item to the chairman, with the reason; two actions in ONE run are one acting", async () => {
-  const run = (hoursAgo: number, actions: Taken[]) => ({ at: NOW - hoursAgo * HOUR, model: "haiku", offered: [], routed: [], actions, refused: [], state: "ok" as const, costUsd: 0 });
   const retry = { kind: "crashed", key: "A11-1", do: "retry" };
   const comment = { kind: "crashed", key: "A11-1", do: "comment" };
   const crashed = [item("crashed", { act: 'retry(key: "A11-1")' })];
-  const twice = await sortItems(crashed, sorting({ ledger: { runs: [run(10, [retry]), run(4, [retry])] } }));
+  const twice = await sortItems(crashed, sorting({ ledger: { runs: [runOfActions(10, [retry]), runOfActions(4, [retry])] } }));
   assert.deepEqual(twice.offered, []);
   assert.deepEqual(twice.routed.map(({ to, why }) => [to, why]), [["chairman", "the operator acted twice and it is still listed"]]);
-  const once = await sortItems(crashed, sorting({ ledger: { runs: [run(4, [retry, comment])] } }));
+  const once = await sortItems(crashed, sorting({ ledger: { runs: [runOfActions(4, [retry, comment])] } }));
   assert.equal(once.offered.length, 1);
-  const old = await sortItems(crashed, sorting({ ledger: { runs: [run(30, [retry]), run(4, [retry])] } }));
+  const old = await sortItems(crashed, sorting({ ledger: { runs: [runOfActions(30, [retry]), runOfActions(4, [retry])] } }));
   assert.equal(old.offered.length, 1, "an acting 30 hours ago is outside the 24");
 });

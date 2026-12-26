@@ -5,12 +5,13 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
-import type { BoardLoadView, LoadMinute } from "./board-load.ts";
+import type { BoardLoadView, LoadMinute } from "./board-load.types.ts";
+import type { LoadCase, LoadState } from "./sweep.types.ts";
 import { BLOCK_LIMIT_MS, overLimits, STALL_LISTED_MS, WRITES_LIMIT } from "./signals.ts";
 import { syncBoardLoad } from "./sweep.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 const minute = (over: Partial<LoadMinute> = {}): LoadMinute => ({ endedAt: 0, writtenBytes: 0, blockMs: 0, ...over });
 
@@ -32,7 +33,7 @@ testEach("which figures are past a limit", [
   { name: "two are", load: blocked(BLOCK_LIMIT_MS, 0, 0, 0, BLOCK_LIMIT_MS), targets: ["board-load:block"] },
   { name: "a stall the board caused is, until five minutes after it was last seen", load: { ...blocked(), ownStalls: [{ at: 1_000_000 - STALL_LISTED_MS, on: "io", share: 0.62 }] }, targets: ["board-load:own-io"] },
   { name: "one seen longer ago is not", load: { ...blocked(), ownStalls: [{ at: 999_999 - STALL_LISTED_MS, on: "cpu", share: 0.62 }] }, targets: [] },
-] satisfies { name: string; load: BoardLoadView; targets: string[] }[], ({ load, targets }) => {
+] satisfies LoadCase[], ({ load, targets }) => {
   assert.deepEqual(overLimits(load, 1_000_000).map(({ target }) => target), targets);
 });
 
@@ -48,10 +49,10 @@ test("each item says the figure, its limit or its share, and what to read", () =
 
 /** A board in a directory of its own, whose load and clock a test moves. */
 function board() {
-  const state: { load: BoardLoadView | undefined; now: number } = { load: blocked(), now: 1_000 };
-  const stateDir = tmpDir("board-load-");
-  const ctx = { settings: { stateDir }, now: () => state.now, deps: { boardLoad: () => state.load } } as unknown as PoolContext;
-  return { state, stateDir, sync: () => { syncBoardLoad(ctx); return loadSignals(stateDir); } };
+  const state: LoadState = { load: blocked(), now: 1_000 };
+  const stateDirectory = temporaryDirectory("board-load-");
+  const context = { settings: { stateDir: stateDirectory }, now: () => state.now, deps: { boardLoad: () => state.load } } as unknown as PoolContext;
+  return { state, stateDirectory, sync: () => { syncBoardLoad(context); return loadSignals(stateDirectory); } };
 }
 
 test("the item stands since it was first found, and goes when the figures are back under their limits", () => {
@@ -65,9 +66,9 @@ test("the item stands since it was first found, and goes when the figures are ba
 });
 
 test("nothing is written while nothing is listed, nor by a board that does not measure itself", () => {
-  const { state, stateDir, sync } = board();
+  const { state, stateDirectory, sync } = board();
   sync();
   state.load = undefined;
   sync();
-  assert.equal(existsSync(boardSignalsPath(stateDir)), false);
+  assert.equal(existsSync(boardSignalsPath(stateDirectory)), false);
 });

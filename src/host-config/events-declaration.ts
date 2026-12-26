@@ -3,19 +3,13 @@
  * A leaf: it imports only the field readers of `declaration-fields.ts`.
  */
 import { DEFAULT_RECONCILE_MINUTES } from "../lib/reconcile-minutes.ts";
+export { DEFAULT_RECONCILE_MINUTES } from "../lib/reconcile-minutes.ts";
+import type { EventsDeclaration, EventsReceiver, EventsTunnel, EventsTunnelFacts, RefusalMaker } from "./events-declaration.types.ts";
 import { HostConfigRefusal, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
 
-export type EventsReceiver = { port: number, secretPath: string, tunnel: "cloudflare" | "tailscale" };
-/** How GitHub reaches the receiver (a11ign/a11ign#5197): `tailscale-funnel` serves its loopback port at `publicUrl`; `none` (the default, and an absent key) exposes nothing. */
-export type EventsTunnel = "tailscale-funnel" | "none";
 export const EVENTS_TUNNELS = Object.freeze(["tailscale-funnel", "none"] as const);
-type EventsTunnelFacts = { tunnel?: EventsTunnel, publicUrl?: string };
-export type EventsDeclaration =
-  | ({ source: "poll", reconcileMinutes?: number, receiver?: Readonly<EventsReceiver> } & EventsTunnelFacts)
-  | ({ source: "webhook", receiver: Readonly<EventsReceiver>, reconcileMinutes: number } & EventsTunnelFacts);
 
 const POLL: Readonly<EventsDeclaration> = Object.freeze({ source: "poll" });
-export { DEFAULT_RECONCILE_MINUTES };
 
 const PUBLIC_URL_PATH = /^\/[A-Za-z0-9_.~-]+(?:\/[A-Za-z0-9_.~-]+)*$/;
 
@@ -47,9 +41,9 @@ export function readEvents(host: Record<string, unknown>, source: string): Reado
 function readPollEvents(events: Record<string, unknown>, source: string): Readonly<EventsDeclaration> {
   const reconcileMinutes = readReconcileMinutes(events, source);
   const tunnelFacts = readTunnelFacts(events, source);
-  const funnel = tunnelFacts.tunnel === "tailscale-funnel";
   if (Object.hasOwn(events, "receiver") && !Object.hasOwn(events, "tunnel")) throw new HostConfigRefusal("events.receiver", "it names a receiver, and `source` is `poll` with no `tunnel`, so it would be ignored", { source });
-  const receiver = funnel || Object.hasOwn(events, "receiver") ? readDeclaredReceiver(events, source, "a `tailscale-funnel` tunnel needs the receiver it exposes") : undefined;
+  const isFunnel = tunnelFacts.tunnel === "tailscale-funnel";
+  const receiver = isFunnel || Object.hasOwn(events, "receiver") ? readDeclaredReceiver(events, source, "a `tailscale-funnel` tunnel needs the receiver it exposes") : undefined;
   if (reconcileMinutes === undefined && receiver === undefined && Object.keys(tunnelFacts).length === 0) return POLL;
   return Object.freeze({ source: "poll", ...(reconcileMinutes === undefined ? {} : { reconcileMinutes }), ...(receiver === undefined ? {} : { receiver }), ...tunnelFacts });
 }
@@ -96,7 +90,7 @@ function readReceiver(receiver: Record<string, unknown>, source: string): Readon
  */
 function readReceiverPort(receiver: Record<string, unknown>, source: string): number {
   const port = receiver.port;
-  const isInvalidPort = typeof port !== "number" || !Number.isInteger(port) || port < 1024 || port > 65535;
+  const isInvalidPort = typeof port !== "number" || !Number.isSafeInteger(port) || port < 1024 || port > 65535;
   if (isInvalidPort) {
     const why = Object.hasOwn(receiver, "port") ? `it must be an integer from 1024 to 65535, not ${JSON.stringify(port)}` : "it is missing";
     throw new HostConfigRefusal("events.receiver.port", why, { source });
@@ -183,7 +177,7 @@ function readPublicUrl(value: unknown, source: string): string {
  * @param refuse the refusal for a value that is not a URL
  * @returns the URL the value parses to
  */
-function parsePublicUrl(value: string, refuse: (why: string) => HostConfigRefusal): URL {
+function parsePublicUrl(value: string, refuse: RefusalMaker): URL {
   try {
     return new URL(value);
   } catch {
@@ -208,7 +202,7 @@ function isNonPublicUrl(url: URL, value: string): boolean {
 function readReconcileMinutes(events: Record<string, unknown>, source: string): number | undefined {
   if (!Object.hasOwn(events, "reconcileMinutes")) return undefined;
   const value = events.reconcileMinutes;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
     throw new HostConfigRefusal("events.reconcileMinutes", `it must be a positive whole number of minutes, not ${JSON.stringify(value)}`, { source });
   }
   return value;

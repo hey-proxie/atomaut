@@ -1,5 +1,7 @@
 // @ts-check
 import { parseWaits, conditionHolds, isItemWait } from "../holds/wait-condition.ts";
+import type { Check, ParsedCheck, PopulationCheck, Reading, Ruling, RulingSettlement, World } from "./ruling-check.types.ts";
+import type { WaitItem } from "../holds/wait-condition.types.ts";
 
 /** The grace a ruling gets before a failing check is offered, in minutes: the ruling's own to override (`--grace=`). */
 export const DEFAULT_GRACE_MINUTES = 20;
@@ -11,11 +13,6 @@ const PR_LABEL = "no-open-pr-label";
 const ROW_LABEL = "no-open-row-label";
 const EXCEPT = /\s+except\s+((?:#\d+(?:\s+|$))+)$/;
 
-export type Check = { kind: "ref", text: string, wait: import("../holds/wait-condition.ts").ReadableWait } | { kind: "row-body", text: string, pattern: RegExp } | { kind: "pr-label", text: string, label: string } | { kind: "row-label", text: string, label: string, except: number[] };
-export type Ruling = { id: string, on: number, by: string, at: number, checks: string[], grace: number, resolved: boolean, offeredAt: number | null };
-/** what the check is read against: `null` is a list the tick could not read */
-export type World = { rows: import("../holds/wait-condition.ts").WaitItem[] | null, prs: import("../holds/wait-condition.ts").WaitItem[] | null, facts: import("../holds/wait-condition.ts").WaitFacts };
-export type Reading = { verdict: "pass" | "fail" | "unknown", failing: string[] };
 
 /**
  * @param at when the ruling was recorded, in milliseconds
@@ -23,7 +20,7 @@ export type Reading = { verdict: "pass" | "fail" | "unknown", failing: string[] 
  * @param now the current time, in milliseconds
  * @returns whether the grace is over
  */
-export const pastGrace = (at: number, grace: number, now: number): boolean => now - at >= grace * MS_PER_MINUTE;
+export const isPastGrace = (at: number, grace: number, now: number): boolean => now - at >= grace * MS_PER_MINUTE;
 
 /** @param ms @returns {string} the clock hour, `2026-10-02T19`: what makes an offer one per hour and not one per tick */
 const hourOf = (ms: number): string => new Date(ms).toISOString().slice(0, 13);
@@ -37,11 +34,11 @@ const hourOf = (ms: number): string => new Date(ms).toISOString().slice(0, 13);
  * @param world what the checks are read against
  * @param now the current time, in milliseconds
  */
-export function settleRulings(rulings: Ruling[], world: World, now: number): { ruling: Ruling; action: "took-effect" | "offer" | "wait"; reading: Reading; }[] {
+export function settleRulings(rulings: Ruling[], world: World, now: number): RulingSettlement[] {
   return rulings.filter((r) => !r.resolved).map((ruling) => {
     const reading = evaluateChecks(ruling.checks, world);
     if (reading.verdict === "pass") return { ruling, action: "took-effect", reading };
-    return { ruling, action: reading.verdict === "fail" && pastGrace(ruling.at, ruling.grace, now) ? "offer" : "wait", reading };
+    return { ruling, action: reading.verdict === "fail" && isPastGrace(ruling.at, ruling.grace, now) ? "offer" : "wait", reading };
   });
 }
 
@@ -70,7 +67,7 @@ export function evaluateChecks(checks: string[], world: World): Reading {
  * @param text the check as it was recorded
  * @returns the parsed check, or why it is refused
  */
-export function parseCheck(text: string): { ok: true; check: Check; } | { ok: false; why: string; } {
+export function parseCheck(text: string): ParsedCheck {
   const trimmed = text.trim();
   const [word = "", ...rest] = trimmed.split(/\s+/);
   const argument = trimmed.slice(word.length).trim();
@@ -89,16 +86,16 @@ export function parseCheck(text: string): { ok: true; check: Check; } | { ok: fa
  * @param argument the regex text after the check's word
  * @returns the parsed check, or why it is refused
  */
-function rowBodyCheck(text: string, argument: string): { ok: true; check: Check; } | { ok: false; why: string; } {
+function rowBodyCheck(text: string, argument: string): ParsedCheck {
   const source = argument.replace(/^(["'])(.*)\1$/, "$2");
   return source === "" ? { ok: false, why: `\`${ROW_BODY}\` needs a regex` } : compiledRowBodyCheck(text, source);
 }
 
-function compiledRowBodyCheck(text: string, source: string): { ok: true; check: Check; } | { ok: false; why: string; } {
+function compiledRowBodyCheck(text: string, source: string): ParsedCheck {
   try {
     return { ok: true, check: { kind: "row-body", text, pattern: new RegExp(source, "m") } };
-  } catch (cause) {
-    return { ok: false, why: `\`${ROW_BODY}\`'s regex does not compile: ${(cause as Error).message}` };
+  } catch (error) {
+    return { ok: false, why: `\`${ROW_BODY}\`'s regex does not compile: ${(error as Error).message}` };
   }
 }
 
@@ -107,11 +104,11 @@ function compiledRowBodyCheck(text: string, source: string): { ok: true; check: 
  * @param argument the text after the check's word
  * @returns the parsed check, or why it is refused
  */
-function rowLabelCheck(text: string, argument: string): { ok: true; check: Check; } | { ok: false; why: string; } {
+function rowLabelCheck(text: string, argument: string): ParsedCheck {
   const except = EXCEPT.exec(argument);
   const label = (except ? argument.slice(0, except.index) : argument).trim();
   if (label === "" || /\s/.test(label)) return { ok: false, why: `\`${ROW_LABEL}\` needs one label, then optionally \`except #n ...\`` };
-  const numbers = except ? [...except[1].matchAll(/#(\d+)/g)].map((m) => Number(m[1])) : [];
+  const numbers = except ? except[1].matchAll(/#(\d+)/g).map((m) => Number(m[1])).toArray() : [];
   return { ok: true, check: { kind: "row-label", text, label, except: numbers } };
 }
 
@@ -132,7 +129,7 @@ export function evaluateCheck(check: Check, { rows, prs, facts }: World): Readin
   }
   const population = check.kind === "pr-label" ? prs : rows;
   if (population === null) return { verdict: "unknown", failing: [] };
-  const failing = population.filter((item) => offends(check, item)).map((item) => `${item.kind === "pr" ? "PR " : "row "}#${item.number}`);
+  const failing = population.filter((item) => isOffending(check, item)).map((item) => `${item.kind === "pr" ? "PR " : "row "}#${item.number}`);
   return { verdict: failing.length === 0 ? "pass" : "fail", failing };
 }
 
@@ -141,7 +138,7 @@ export function evaluateCheck(check: Check, { rows, prs, facts }: World): Readin
  * @param item the row or pull request to test
  * @returns whether the item offends the check
  */
-function offends(check: Exclude<Check, { kind: "ref"; }>, item: import("../holds/wait-condition.ts").WaitItem): boolean {
+function isOffending(check: PopulationCheck, item: WaitItem): boolean {
   if (check.kind === "row-body") return check.pattern.test(item.body);
   if (check.kind === "pr-label") return item.labels.includes(check.label);
   return item.labels.includes(check.label) && !check.except.includes(item.number);

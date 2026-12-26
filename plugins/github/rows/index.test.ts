@@ -6,9 +6,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import type { CodeHostRows } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../../../src/plugins/contracts/code-host-rows.types.ts";
 import { GhFailure, ghRunner } from "../gh.ts";
 import { createRows } from "./index.ts";
+import type { CommandRunner, RefusedRunOutput } from "./index.types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -49,7 +50,10 @@ function calleeNameOf(call: ts.CallExpression): string {
 test("no file of the rows folder starts a process: every operation runs the `run` its caller hands it", () => {
   const files = readdirSync(HERE, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
   assert.ok(files.includes("adapter.ts") && files.includes("row-lifecycle/rows-by-label.ts"), "the walk sees the adapter and the reads by label: an empty walk would pass for the wrong reason");
-  for (const file of files) assert.deepEqual(spawnFindings(readFileSync(join(HERE, file), "utf8")), [], `${file} starts a process`);
+  for (const file of files) {
+    const source = readFileSync(join(HERE, file), "utf8");
+    assert.deepEqual(spawnFindings(source), [], `${file} starts a process`);
+  }
 });
 
 test("NEGATIVE CONTROL: the source test reports a file that spawns, however it spells it, and not one that only runs a regular expression", () => {
@@ -58,6 +62,10 @@ test("NEGATIVE CONTROL: the source test reports a file that spawns, however it s
   assert.deepEqual(spawnFindings("export const id = (s: string) => /#(\\d+)/.exec(s)?.[1];\n"), [], "a regular expression's `exec` is not a spawn");
 });
 
+const refused = () => {
+  throw new Error("HTTP 502");
+};
+
 test("the rows ask core's helpers when an operation needs them, and the operations that need none never ask", () => {
   let asked = 0;
   const rows = createRows(() => {
@@ -65,9 +73,6 @@ test("the rows ask core's helpers when an operation needs them, and the operatio
     throw new Error("core's helpers are not registered");
   });
   assert.equal(asked, 0, "building the rows asks nothing: a host with no project declaration builds a code host that is never asked for a row");
-  const refused = () => {
-    throw new Error("HTTP 502");
-  };
   assert.deepEqual(rows.readOpenPullHeads("o/r", refused, 100).read, false);
   assert.equal(rows.openIncidentsOf("o/r", refused), null);
   assert.equal(asked, 0, "none of those reads the project");
@@ -84,15 +89,15 @@ test("the rows hold the contract's operations and values, and the values are the
   assert.equal(rows.projectItemsPage, 100);
   assert.deepEqual(rows.corePoolProbe, ["api", "user", "-i"]);
   assert.match(rows.openItemsQuery, /rateLimit \{ limit remaining resetAt \}/);
-  assert.deepEqual(Object.entries(rows).filter(([, value]) => typeof value !== "function").map(([name]) => name).sort(), ["acts", "command", "corePoolProbe", "openItemsQuery", "projectItemsPage", "sincePageSize", "tracker"]);
+  assert.deepEqual(Object.entries(rows).filter(([, value]) => typeof value !== "function").map(([name]) => name).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["acts", "command", "corePoolProbe", "openItemsQuery", "projectItemsPage", "sincePageSize", "tracker"]);
 });
 
 test("an operation whose caller hands no `run` runs the plugin's own, and a caller's `run` is used instead when it hands one", () => {
   const seen: string[] = [];
-  const own = (args: string[]) => { seen.push(`own ${args[0]}`); return JSON.stringify({ merged: true }); };
+  const own = (arguments_: string[]) => { seen.push(`own ${arguments_[0]}`); return JSON.stringify({ merged: true }); };
   const rows = createRows(() => { throw new Error("not asked"); }, { own, queue: () => { throw new Error("the queue runner is not this operation's"); } });
   assert.equal(rows.isMergedPull({ repo: "o/r", number: "7" }), true);
-  assert.equal(rows.isMergedPull({ repo: "o/r", number: "7", run: (args) => { seen.push(`caller ${args[0]}`); return JSON.stringify({ merged: false }); } }), false);
+  assert.equal(rows.isMergedPull({ repo: "o/r", number: "7", run: (arguments_) => { seen.push(`caller ${arguments_[0]}`); return JSON.stringify({ merged: false }); } }), false);
   assert.deepEqual(seen, ["own api", "caller api"]);
   assert.equal(rows.ownRun(["x"]), JSON.stringify({ merged: true }), "ownRun is the plugin's own runner, for the callers that have not moved");
   assert.throws(() => createRows(() => { throw new Error("not asked"); }).isMergedPull({ repo: "o/r", number: "7" }), /built with no runner of their own/);
@@ -113,7 +118,7 @@ test("the pool a refused read names is read off the headers a refused `gh api -i
   const headers = "HTTP/2.0 403 Forbidden\nX-Ratelimit-Remaining: 0\nX-Ratelimit-Limit: 5000\nX-Ratelimit-Reset: 1790000000\n";
   const exec = () => ({ status: 1, stdout: headers, stderr: "gh: API rate limit exceeded" });
   const pool = {
-    rawResponse: (args: readonly string[], run: (args: string[]) => string) => { try { return run([...args]) || null; } catch (error) { return (error as { stdout?: string }).stdout || null; } },
+    rawResponse: (arguments_: readonly string[], run: CommandRunner) => { try { return run([...arguments_]) || null; } catch (error) { return (error as RefusedRunOutput).stdout || null; } },
     fromResponse: (raw: string | null) => (raw === null ? null : { remaining: Number(/Remaining: (\d+)/.exec(raw)?.[1]), limit: 5000, used: 5000, resetInMinutes: null }),
     fromRateLimitField: () => null,
   };

@@ -14,16 +14,14 @@ const WRITE_WAITS_MS: readonly number[] = [5 * MS_PER_SECOND, 30 * MS_PER_SECOND
 /** The card's note while the board waits to try a result write again. */
 export const WRITE_RETRY_NOTE = "recording the result in the tracker (retrying)";
 
-/** Where a run's result write stands after a failure worth trying again, by herdr name: the tries that failed, when the first failed, and the time (the pool's clock) the next may start. */
-export type WriteRetry = Readonly<{ failures: number; firstAt: number; nextAt: number }>;
-
-const isRateLimit = (err: unknown): boolean => failureKindOf(err) === "rate-limit";
+const isRateLimit = (error: unknown): boolean => failureKindOf(error) === "rate-limit";
 
 /**
  * Whether a result write that threw `err` may succeed if it is tried again as it is: a failure of the network (`fetch failed`, a timeout, a reset), a 5xx the tracker answered with, or a 429. Anything else is the tracker refusing the
  * request itself (a 4xx, a validation error, a GraphQL error on a 200) and cannot succeed. It reads the error's type, its `code` and its numeric `status`, never its message. PURE.
+  * @param error the error the write threw
  */
-export const isRetryableWrite = (err: unknown): boolean => isTransient(err) || isRateLimit(err);
+export const isRetryableWrite = (error: unknown): boolean => isTransient(error) || isRateLimit(error);
 
 /** How long to wait before the try that follows the `failures`th failed one. PURE. */
 export const writeWait = (failures: number): number => WRITE_WAITS_MS[Math.min(failures, WRITE_WAITS_MS.length) - 1];

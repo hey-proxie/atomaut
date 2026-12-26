@@ -18,8 +18,15 @@ const REVIEWED = "c".repeat(40);
  * The test paths a row's body names with its `Tests-first:` line. This copy of the guard's parser serves these tests; core owns the real one.
  * @param rowBody the row's body text
  */
-const pathsOf = (rowBody: string): string[] => [...rowBody.matchAll(/Tests-first:\s*(\S+)/g)].map((found) => found[1]!);
+const pathsOf = (rowBody: string): string[] => rowBody.matchAll(/Tests-first:\s*(\S+)/g).map((found) => found[1]!).toArray();
 const isApproval = (reviewBody: string): boolean => /Tests-first:\s*changes?\s+approved/i.test(reviewBody);
+
+const PR = { repo: "a11ign/agent-org", number: 7, head: HEAD, author: "worker-5109", rows: [{ repo: "a11ign/agent-org", number: 5109 }], pathsOf, isApproval };
+const APPROVAL = { reviewer: "reviewer-7", state: "APPROVED", body: "Tests-first: change approved", commitId: REVIEWED };
+
+const broken = (arguments_: string[]): string => { throw new Error(`simulated outage on ${arguments_.join(" ")}`); };
+
+const noCommit = (arguments_: string[]): string => (arguments_.some((argument) => argument.includes("/pulls/7/commits")) ? "\n" : scriptedGh(`Tests-first: ${TEST_PATH}\n`).run(arguments_));
 
 /**
  * A scripted `gh api` for PR 7 of the repository `a11ign/agent-org`, closing row 5109 whose body is `rowBody`.
@@ -27,12 +34,12 @@ const isApproval = (reviewBody: string): boolean => /Tests-first:\s*changes?\s+a
  * @param options the answers the script gives
  * @param options.reviews the reviews the pull request has
  * @param options.sinceReview the paths changed since the reviewed commit
- * @param options.sinceFirst the paths changed since the first commit
  */
-function scriptedGh(rowBody: string, { reviews = [] as object[], sinceReview = [] as string[], sinceFirst = [TEST_PATH, "src/row-claim.ts"] } = {}) {
+function scriptedGh(rowBody: string, { reviews = [] as object[], sinceReview = [] as string[] } = {}) {
+  const sinceFirst = [TEST_PATH, "src/row-claim.ts"];
   const calls: string[] = [];
-  const run = (args: string[]): string => {
-    const path = args.find((arg) => arg.startsWith("repos/")) ?? args.join(" ");
+  const run = (arguments_: string[]): string => {
+    const path = arguments_.find((argument) => argument.startsWith("repos/")) ?? arguments_.join(" ");
     calls.push(path);
     if (path.includes("/issues/5109")) return JSON.stringify({ body: rowBody, labels: [] });
     if (path.includes("/pulls/7/commits")) return `${FIRST}\n`;
@@ -44,9 +51,6 @@ function scriptedGh(rowBody: string, { reviews = [] as object[], sinceReview = [
   };
   return { run, calls };
 }
-
-const PR = { repo: "a11ign/agent-org", number: 7, head: HEAD, author: "worker-5109", rows: [{ repo: "a11ign/agent-org", number: 5109 }], pathsOf, isApproval };
-const APPROVAL = { reviewer: "reviewer-7", state: "APPROVED", body: "Tests-first: change approved", commitId: REVIEWED };
 
 test("the read finds the closed row's tests, the first commit's files and what changed since, and the edit", () => {
   const { run } = scriptedGh(`Tests-first: ${TEST_PATH}\n`);
@@ -76,8 +80,6 @@ test("a reviewer's approval counts only when it is by someone other than the aut
 });
 
 test("a read the run refuses THROWS, and so does a pull request with no first commit: core turns either into 'could not ask'", () => {
-  const broken = (args: string[]): string => { throw new Error(`simulated outage on ${args.join(" ")}`); };
   assert.throws(() => testsFirstReadsOf(PR, broken), /simulated outage/);
-  const noCommit = (args: string[]): string => (args.some((arg) => arg.includes("/pulls/7/commits")) ? "\n" : scriptedGh(`Tests-first: ${TEST_PATH}\n`).run(args));
   assert.throws(() => testsFirstReadsOf(PR, noCommit), /no first commit/);
 });

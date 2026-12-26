@@ -13,8 +13,7 @@ import { FLEET_IDLE_HOURS } from "../../org-health/thresholds.ts";
 import { shelvedCircles } from "../../org-health/board-truth-and-access-readings.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-
-type LedgerWorker = { rises: { at: number; by: number }[]; lastRoseAt: number | null };
+import type { FleetCaptureReadOptions, FleetCaptures, FleetWaiting, IdleFactInput, LedgerWorker, ShelvedCircleInput, ShelvingInput } from "./fleet-and-idle-facts.types.ts";
 
 /**
  * #2980: WHAT THE FLEET CAPTURED IN THE LAST `FLEET_IDLE_HOURS`, read from the ledger `fleet-watch.mjs` keeps (#2979), as
@@ -35,7 +34,7 @@ type LedgerWorker = { rises: { at: number; by: number }[]; lastRoseAt: number | 
  * @param input.path the capture ledger's file
  * @param input.read reads the file's text
  */
-export function readFleetCaptures({ now, path = join(REPO_CHECKOUT, FLEET_CAPTURES_LEDGER), read = readFileSync }: { now: number; path?: string; read?: (path: string, encoding: "utf8") => string; }): { captures24h: number; lastCaptureAt: number | null; } | null | undefined {
+export function readFleetCaptures({ now, path = join(REPO_CHECKOUT, FLEET_CAPTURES_LEDGER), read = readFileSync }: FleetCaptureReadOptions): FleetCaptures | null | undefined {
   try {
     return capturesOf(read(path, "utf8"), now);
   } catch {
@@ -56,7 +55,7 @@ export const FLEET_CAPTURES_LEDGER = "runs/fleet-captures-state.json";
  * jobs": with rows waiting the answer is still known (they trip alone, and the jobs are not claimed empty), and with none it is `null`,
  * unknown. OMITTED is `[]`, the one-argument form the row-only callers use.
  */
-export function fleetWaitingFacts(openRows: any[] | null, labJobs: string[] | null = []): { rows: number[]; labJobs: string[]; } | null {
+export function fleetWaitingFacts(openRows: any[] | null, labJobs: string[] | null = []): FleetWaiting | null {
   if (openRows === null) return null;
   const rows = fleetBatchRows(openRows).map((row) => Number(row.number));
   return labJobs === null && rows.length === 0 ? null : { rows, labJobs: labJobs ?? [] };
@@ -71,7 +70,7 @@ export function fleetWaitingFacts(openRows: any[] | null, labJobs: string[] | nu
  * @param input.rowBranches the branch of each row
  * @param input.openRows the open rows
  */
-export function shelvingListOf({ readyRows, prFiles, rowBranches, openRows }: { readyRows: any[]; prFiles: any[]; rowBranches: any; openRows: any; }): Map<number, string> {
+export function shelvingListOf({ readyRows, prFiles, rowBranches, openRows }: ShelvingInput): Map<number, string> {
   return new Map(partitionUnclaimed(readyRows, prFiles, { rowBranches, openRows }).blocked.map((b) => [b.number, b.reason]));
 }
 
@@ -85,7 +84,7 @@ export function shelvingListOf({ readyRows, prFiles, rowBranches, openRows }: { 
  * @param input.shelved the gate's shelving list, `null` when it could not be read
  * @param input.now the tick's clock, in epoch milliseconds
  */
-export function idleFact({ openRowsRead, prsRead, readyRead, shelved, now }: { openRowsRead: any[] | null; prsRead: any[] | null; readyRead: any[] | null; shelved: Map<number, string> | null; now: number; }) {
+export function idleFact({ openRowsRead, prsRead, readyRead, shelved, now }: IdleFactInput) {
   if (openRowsRead === null) return idleWithOpenRowsReading({ now, engineers: null, openRows: null });
   if (prsRead === null || readyRead === null || shelved === null) return { kind: "unread" as const, why: "the gate's own offer could not be read, so which ready rows it withholds is not known" };
   return idleWithOpenRowsReading({ now, engineers: engineerSeats(openRowsRead), openRows: openRowsRead, shelved });
@@ -114,14 +113,14 @@ export function engineerSeats(openRows: any[], path: string = roleBriefPath("ses
  * @param input.keyedPrsRead the open pull requests of the other declared repositories
  * @param input.shelved the gate's shelving list, `null` when unknown
  */
-export function shelvedCircleFact({ openRowsRead, prsRead, keyedPrsRead, shelved }: { openRowsRead: any[] | null; prsRead: any[] | null; keyedPrsRead: any[]; shelved: Map<number, string> | null; }) {
+export function shelvedCircleFact({ openRowsRead, prsRead, keyedPrsRead, shelved }: ShelvedCircleInput) {
   if (openRowsRead === null || prsRead === null || shelved === null) return null;
   return shelvedCircles({ shelved, prs: [...prsRead, ...keyedPrsRead], rows: openRowsRead });
 }
 
 type RosterRows = Parameters<typeof engineerSeats>[0];
 
-function capturesOf(text: string, now: number): { captures24h: number; lastCaptureAt: number | null; } | null | undefined {
+function capturesOf(text: string, now: number): FleetCaptures | null | undefined {
   const ledger = JSON.parse(text);
   const workers = ledger?.workers;
   const isMalformedLedger = !Number.isFinite(ledger?.since) || !workers || typeof workers !== "object" || Array.isArray(workers)
@@ -134,11 +133,11 @@ const isLedgerWorker = (worker: any) => Boolean(worker) && Array.isArray(worker.
   && (worker.lastRoseAt === null || Number.isFinite(worker.lastRoseAt))
   && worker.rises.every((rise: any) => Boolean(rise) && Number.isFinite(rise.at) && Number.isFinite(rise.by));
 
-function captureCountOf(since: number, all: LedgerWorker[], now: number): { captures24h: number; lastCaptureAt: number | null; } | undefined {
+function captureCountOf(since: number, all: LedgerWorker[], now: number): FleetCaptures | undefined {
   const windowMs = FLEET_IDLE_HOURS * HOUR_MS;
   const captures24h = all.flatMap((w) => w.rises).filter((rise) => now - rise.at < windowMs).reduce((sum, rise) => sum + rise.by, 0);
-  const rose = all.flatMap((w) => (w.lastRoseAt === null ? [] : [w.lastRoseAt]));
   if (captures24h === 0 && now - since < windowMs) return undefined;
+  const rose = all.flatMap((w) => (w.lastRoseAt === null ? [] : [w.lastRoseAt]));
   return { captures24h, lastCaptureAt: rose.length > 0 ? Math.max(...rose) : null };
 }
 

@@ -5,7 +5,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { memorySettingsGit, type SettingsState } from "./settings-git-memory.test.support.ts";
+import { memorySettingsGit } from "./settings-git-memory.test.support.ts";
+import type { SettingsState } from "./settings-git-memory.test.support.types.ts";
 import { uncommittedSettingsChecks } from "./settings-uncommitted.ts";
 
 const CHANGED = "settings changed and not committed: review with git diff";
@@ -13,12 +14,12 @@ const CHANGED = "settings changed and not committed: review with git diff";
 /** The state of each settings folder a test made. */
 const folders: Record<string, SettingsState> = {};
 const git = memorySettingsGit(folders);
-let made = 0;
+const made = { count: 0 };
 
 /** A settings folder git sees in `state`. */
 function settingsFolder(state: SettingsState = "committed"): string {
-  made += 1;
-  const root = `/settings/${made}`;
+  made.count += 1;
+  const root = `/settings/${made.count}`;
   folders[root] = state;
   return root;
 }
@@ -66,7 +67,7 @@ test("a project with no `settings` is read from its checkout", async () => {
 
 test("a git that cannot read the status is said, never reported as committed", async () => {
   const rows = await uncommittedSettingsChecks(JSON.stringify({ projects: [{ id: "a", settings: "/s" }] }),
-    async (_root, args) => (args.includes("rev-parse") ? { status: 0, stdout: "true\n" } : { status: 128, stdout: "" }));
+    async (_root, arguments_) => (arguments_.includes("rev-parse") ? { status: 0, stdout: "true\n" } : { status: 128, stdout: "" }));
   assert.deepEqual(rows.map((row) => [row.detail, row.warning]), [["git could not say whether project.json is committed", true]]);
 });
 

@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GATE, GATE_BUDGET_MS, WAKE_ROOM_MS, gateBudgetLine, wholeOrderLines } from "../work-tick.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { tickHere } from "../work-tick-cost/tick-in-process.test.support.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
@@ -19,7 +19,7 @@ const SRC = fileURLToPath(new URL("..", import.meta.url));
 const UNIT = join(SRC, "..", "host", "work-tick.service.in");
 
 test("#1080 (a): the gate's budget leaves the unit's TimeoutStartSec room for the wake step", () => {
-  const [line] = readFileSync(UNIT, "utf8").split("\n").filter((text) => /^TimeoutStartSec=/.test(text));
+  const line = readFileSync(UNIT, "utf8").split("\n").find((text) => text.startsWith("TimeoutStartSec=")) ?? "";
   const unitMs = Number(line.slice("TimeoutStartSec=".length)) * 1000;
   assert.ok(unitMs > 0, `the unit declares a start timeout: ${line}`);
   assert.ok(GATE_BUDGET_MS > 0);
@@ -29,7 +29,7 @@ test("#1080 (a): the gate's budget leaves the unit's TimeoutStartSec room for th
 
 test("#1080 (positive control): an in-budget gate reaches wake unchanged, and no budget line is written", () => {
   const order = JSON.stringify({ order: "a" });
-  const ran = tickHere(tmpDir("tick-budget-"), { gate: () => ({ status: GATE.WORK, stdout: `${order}\n` }), wake: (input) => ({ stdout: `GOT:${JSON.stringify(input)}\n` }) });
+  const ran = tickHere(temporaryDirectory("tick-budget-"), { gate: () => ({ status: GATE.WORK, stdout: `${order}\n` }), wake: (input) => ({ stdout: `GOT:${JSON.stringify(input)}\n` }) });
   assert.equal(ran.delivered.length, 1, ran.stderr);
   assert.ok(ran.stdout.includes(`GOT:${JSON.stringify(`${order}\n`)}`), `wake received the gate's output as printed: ${ran.stdout}`);
   assert.doesNotMatch(ran.stderr, /GATE OUT OF BUDGET/, "a gate inside its budget is not named as out of it");
@@ -43,8 +43,8 @@ test("#1080: wholeOrderLines keeps the JSON lines and drops the segment after th
   assert.deepEqual(wholeOrderLines('{"a":1}\nnot json\n{"b":2}\n{"c'), ['{"a":1}', '{"b":2}']);
 });
 
-function assertBudgetLinesFromCensus(dir: string) {
-  const census = join(dir, "tick-census.1.jsonl");
+function assertBudgetLinesFromCensus(directory: string) {
+  const census = join(directory, "tick-census.1.jsonl");
   assert.equal(gateBudgetLine(census, 0), `GATE OUT OF BUDGET after ${GATE_BUDGET_MS / 1000} s: no census file. no whole order printed, so CANNOT ASK and nothing was woken.`);
   writeFileSync(census, [
     { cmd: "git", line: "git rev-list --count HEAD", ms: 4, pid: 2 },
@@ -58,5 +58,5 @@ function assertBudgetLinesFromCensus(dir: string) {
 }
 
 test("#1080: gateBudgetLine says what it can see, and says so when it can see nothing", () => {
-  assertBudgetLinesFromCensus(tmpDir("budget-line-"));
+  assertBudgetLinesFromCensus(temporaryDirectory("budget-line-"));
 });

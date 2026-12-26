@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { skipUnlessProgram } from "./needs-program.ts";
-import { tmpDir } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./temporary-fixture.ts";
 
 const PROGRAM = "needs-program-probe";
 const WHY = "the stand-in gh filters with it";
@@ -24,11 +24,11 @@ afterEach(() => {
 
 /** A `PATH` of an empty directory and then one holding {@link PROGRAM} with `mode`, so the search has to go past the first. */
 function pathWithProgram(mode: number): string {
-  const dir = tmpDir("needs-program-");
-  const holder = join(dir, "bin");
+  const directory = temporaryDirectory("needs-program-");
+  const holder = join(directory, "bin");
   mkdirSync(holder);
   writeFileSync(join(holder, PROGRAM), "#!/bin/sh\n", { mode });
-  return [dir, holder].join(delimiter);
+  return [directory, holder].join(delimiter);
 }
 
 test("a program in a PATH directory with the execute bit skips nothing", () => {
@@ -37,7 +37,7 @@ test("a program in a PATH directory with the execute bit skips nothing", () => {
 });
 
 test("a program in no PATH directory gives a reason that names it and why", () => {
-  process.env.PATH = tmpDir("needs-program-empty-");
+  process.env.PATH = temporaryDirectory("needs-program-empty-");
   assert.equal(skipUnlessProgram(PROGRAM, WHY), `needs \`${PROGRAM}\` on PATH, which this machine lacks: ${WHY}`);
 });
 
@@ -47,7 +47,7 @@ test("a file of that name without the execute bit is as absent", { skip: process
 });
 
 test("on a GitHub runner a missing program throws and is never a skip", () => {
-  process.env.PATH = tmpDir("needs-program-ci-");
+  process.env.PATH = temporaryDirectory("needs-program-ci-");
   process.env.GITHUB_ACTIONS = "true";
   assert.throws(() => skipUnlessProgram(PROGRAM, WHY), new RegExp(`^Error: ${PROGRAM} is not on PATH on this CI runner.*${WHY}`));
 });

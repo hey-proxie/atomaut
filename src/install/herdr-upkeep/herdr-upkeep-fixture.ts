@@ -3,9 +3,10 @@
  * Shipped, and not a test file, so `atomaut herdr-upkeep:rows` can run the upkeep on it on any host (HEY-29).
  * @module
  */
-import type { RunResult, ServiceState } from "../service.ts";
-import type { StandingFacts } from "../migration/standing-facts.ts";
-import type { HerdrIntegration, HerdrNewest, HerdrStatus, HerdrStatusFile, HerdrUpkeepDeps } from "../herdr-upkeep.ts";
+import type { RunResult } from "../service.ts";
+import type { StandingFacts } from "../migration/standing-facts.types.ts";
+import type { HerdrIntegration, HerdrStatus, HerdrStatusFile, HerdrUpkeepDependencies as HerdrUpkeepDependencies } from "../herdr-upkeep.ts";
+import type { InstallRecord, PluginIdentity, PluginWithSource, Start, State, StatusTextOptions, WebUiSource } from "./herdr-upkeep-fixture.types.ts";
 import { herdrUpkeep } from "../herdr-upkeep.ts";
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
 import { releaseLink } from "../terminal-holder/terminal-release-fixture.ts";
@@ -25,11 +26,8 @@ export const NEW_ROOT = "/h/.config/herdr/plugins/github/devswha.ovis-aa47";
 const INSTALLED_COMMIT = "d5a35b7a44ad864ec75581457bfcaa144b22a9e5";
 const PINNED_COMMIT = "35bf28fa1234567890abcdef1234567890abcdef";
 
-/** Where one copy of the web UI comes from: the `ref` asked for (null for none), the `commit` it resolved to, and when it was installed (`installedAt`, unix ms). */
-type Source = Readonly<{ ref: string | null; commit?: string; installedAt?: number }>;
-
 /** One entry of herdr's `plugins.json` as herdr 0.9.3 writes it: the web UI under manifest id `id`, from `source`. */
-const entryOf = (id: string, source: Source): object => ({
+const entryOf = (id: string, source: WebUiSource): object => ({
   plugin_id: id, version: "0.4.12", plugin_root: id === NEW_ID ? NEW_ROOT : OLD_ROOT,
   source: {
     kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(source.ref === null ? {} : { requested_ref: source.ref }), resolved_commit: source.commit ?? PINNED_COMMIT,
@@ -38,13 +36,13 @@ const entryOf = (id: string, source: Source): object => ({
 });
 
 /** One entry of herdr's `plugins.json`: the web UI under manifest id `id`, asked for at `ref` (null for none), resolved to `commit` and installed at `installedAt` (`at`). */
-export const webUi = (id: string, ref: string | null, at: Readonly<{ commit?: string; installedAt?: number }> = {}): object => entryOf(id, { ref, ...at });
+export const webUi = (id: string, ref: string | null, at: Readonly<InstallRecord> = {}): object => entryOf(id, { ref, ...at });
 
 /** The text of `plugins.json` holding the web UI under its old id, asked for at `ref` and resolved to `commit`. */
 export const pluginsJson = (ref: string | null, commit = PINNED_COMMIT): string => JSON.stringify([webUi(OLD_ID, ref, { commit })]);
 
 /** `herdr integration status` as herdr 0.9.3 prints it, with `claude`, `codex` and `opencode` the states of the three agents; the opencode line's path is the one measured on the box 2026-12-06. A herdr build that PREDATES OpenCode prints no opencode line at all: `unlisted` names the agents whose line herdr omits (PR review, 2026-12-06). */
-export const statusText = (claude: string, codex: string, { opencode = "current (v13)", unlisted = [] }: { opencode?: string; unlisted?: readonly string[] } = {}): string =>
+export const statusText = (claude: string, codex: string, { opencode = "current (v13)", unlisted = [] }: StatusTextOptions = {}): string =>
   [["pi", "not installed (/h/.pi/herdr-agent-state.ts)"], ["claude", `${claude} (/h/.claude/hooks/herdr-agent-state.sh)`],
     ["codex", `${codex} (/h/.codex/herdr-agent-state.sh)`], ["opencode", `${opencode} (/h/.config/opencode/plugins/herdr-agent-state.js)`]]
     .filter(([name]) => !unlisted.includes(name))
@@ -54,26 +52,7 @@ export const statusText = (claude: string, codex: string, { opencode = "current 
 /** What `herdr plugin install` prints: several lines on stdout, and a warning on stderr. */
 export const INSTALL_STDOUT = ["building devswha/herdr-web-ui", "bun install", "installed devswha.ovis"];
 
-/**
- * How a world starts. `fail` makes a command fail. `plugins` is the start of `plugins.json` (the web UI at `ref` under its old id when it is not given); `rename` makes `plugin install` ADD an entry under the new
- * manifest id, as herdr does for v0.4.16; `unchanged` makes an install exit 0, print, and change nothing; `lingers` makes `plugin uninstall` exit 0 and leave the entry; `last` is the status file the last run wrote;
- * `unbuilt` names the build folders missing from the plugin's root (A11-500), which an install puts back unless `buildFails`; `release` gives the root a whole prebuilt release, and `launcher` the plugin's own
- * install step, which downloads one unless `buildFails` (HEY-78).
- */
-export type Start = {
-  claude?: string; codex?: string; opencode?: string; ref?: string | null; installed?: boolean; remote?: string; terminal?: ServiceState; bun?: string | null; newest?: HerdrNewest; fail?: string[]; unchanged?: boolean;
-  extraPlugins?: object[]; plugins?: object[]; rename?: boolean; lingers?: boolean; last?: HerdrStatusFile; restartFails?: boolean; unbuilt?: string[]; buildFails?: boolean;
-  /** Agents whose line `herdr integration status` does not print at all: a herdr build that predates them (PR review, 2026-12-06). */
-  unlisted?: string[];
-  release?: boolean; launcher?: boolean;
-  /** Where the host has opencode (HEY-341): its program on the PATH (the default), its config directory only, or nowhere. */
-  opencodeOn?: "path" | "config" | "nowhere";
-};
-
-/** What a world holds now: herdr's integrations, the web UI's ref, `plugins.json`'s entries, the build folders missing from the root, and whether it has a release. */
-type State = { claude: string; codex: string; opencode: string; ref: string | null; plugins: object[]; unbuilt: string[]; release: boolean };
-
-const isWebUi = (plugin: object): boolean => (plugin as { source?: { repo?: string } }).source?.repo === "herdr-web-ui";
+const isWebUi = (plugin: object): boolean => (plugin as PluginWithSource).source?.repo === "herdr-web-ui";
 
 /** What a host has been told once, kept in memory: a world writes no file. */
 function toldOnce(): StandingFacts {
@@ -104,13 +83,13 @@ class HerdrWorld {
   }
 
   /** The upkeep's seams over this world. */
-  deps(): HerdrUpkeepDeps {
+  deps(): HerdrUpkeepDependencies {
     const { start } = this;
     return {
-      herdr: (args, env) => this.herdr(args, env), pluginsJson: () => this.pluginsText(), standing: this.standing, integrations: () => wantedIntegrations({ env: { PATH: "/usr/bin:/bin" }, home: "/h", exists: (path) => this.exists(path) }),
-      remoteTags: (repo) => { this.calls.push(`git ls-remote --tags ${repo}`); return start.remote ?? TAGS; },
+      herdr: (arguments_, environment) => this.herdr(arguments_, environment), pluginsJson: () => this.pluginsText(), standing: this.standing, integrations: () => wantedIntegrations({ env: { PATH: "/usr/bin:/bin" }, home: "/h", exists: (path) => this.exists(path) }),
+      remoteTags: (repository) => { this.calls.push(`git ls-remote --tags ${repository}`); return start.remote ?? TAGS; },
       bunDir: () => (start.bun === undefined ? "/h/.bun/bin" : start.bun), path: "/usr/bin:/bin",
-      exists: (path) => this.exists(path), realpath: releaseLink, pluginAction: (root, args, env) => this.pluginAction(root, args, env),
+      exists: (path) => this.exists(path), realpath: releaseLink, pluginAction: (root, arguments_, environment) => this.pluginAction(root, arguments_, environment),
       lastStatus: () => start.last ?? { kind: "absent" }, terminalState: () => start.terminal ?? "running", restartTerminal: () => this.restart(),
       newestHerdr: start.newest ?? { version: "0.9.5" }, writeStatus: (status) => { this.statuses.push(status); },
       now: () => Date.parse("2026-10-24T10:00:00.000Z"),
@@ -123,41 +102,41 @@ class HerdrWorld {
     if (path.endsWith("/from-source")) return false;
     if (path.includes("/.ovis/")) return this.state.release;
     if (path.endsWith("/scripts/plugin-launch.ts")) return this.start.launcher === true;
-    return !this.state.unbuilt.some((folder) => path.endsWith(`/${folder}`));
+    return this.state.unbuilt.every((folder) => !path.endsWith(`/${folder}`));
   }
 
-  /** The plugin's own step, `args` run in `root` with `env`: recorded, and it downloads the release unless it is refused or the world's builds fail. */
-  private pluginAction(root: string, args: readonly string[], env: Readonly<Record<string, string | undefined>>): RunResult {
-    const line = `sh ${args.join(" ")}`;
+  /** The plugin's own step, `arguments_` run in `root` with `environment`: recorded, and it downloads the release unless it is refused or the world's builds fail. */
+  private pluginAction(root: string, arguments_: readonly string[], environment: Readonly<Record<string, string | undefined>>): RunResult {
+    const line = `sh ${arguments_.join(" ")}`;
     this.calls.push(`${line} in ${root}`);
-    this.envs.push(env);
+    this.envs.push(environment);
     if ((this.start.fail ?? []).includes(line)) return { status: 1, stdout: "", stderr: "no network" };
     if (this.start.buildFails !== true && this.start.unchanged !== true) this.state.release = true;
     return OK;
   }
 
-  /** herdr run with `args` and `env`: recorded, and answered. */
-  private herdr(args: readonly string[], env: Readonly<Record<string, string | undefined>> | undefined): RunResult {
-    const line = args.join(" ");
+  /** herdr run with `arguments_` and `environment`: recorded, and answered. */
+  private herdr(arguments_: readonly string[], environment: Readonly<Record<string, string | undefined>> | undefined): RunResult {
+    const line = arguments_.join(" ");
     this.calls.push(line);
-    if (env !== undefined) this.envs.push(env);
+    if (environment !== undefined) this.envs.push(environment);
     if ((this.start.fail ?? []).includes(line)) return { status: 1, stdout: "", stderr: `herdr: ${line} refused\nmore` };
-    return this.answer(args);
+    return this.answer(arguments_);
   }
 
-  /** What herdr answers `args` with, changing the world as herdr would. */
-  private answer(args: readonly string[]): RunResult {
-    const [noun, verb, name] = args;
+  /** What herdr answers `arguments_` with, changing the world as herdr would. */
+  private answer(arguments_: readonly string[]): RunResult {
+    const [noun, verb, name] = arguments_;
     if (noun === "integration" && verb === "status") return { status: 0, stdout: statusText(this.state.claude, this.state.codex, { opencode: this.state.opencode, unlisted: this.start.unlisted }), stderr: "" };
     if (noun === "integration" && verb === "install") return this.installIntegration(name as HerdrIntegration);
-    if (noun === "plugin" && verb === "install") return this.installPlugin(args[args.indexOf("--ref") + 1]);
+    if (noun === "plugin" && verb === "install") return this.installPlugin(arguments_[arguments_.indexOf("--ref") + 1]);
     if (noun === "plugin" && verb === "uninstall") return this.uninstallPlugin(name);
-    return { status: 1, stdout: "", stderr: `unexpected herdr ${args.join(" ")}` };
+    return { status: 1, stdout: "", stderr: `unexpected herdr ${arguments_.join(" ")}` };
   }
 
   /** `herdr integration install`: the integration of the agent `name` is current, unless the world is `unchanged`. The version of each is the one measured on the box 2026-12-06. */
   private installIntegration(name: HerdrIntegration): RunResult {
-    if (this.start.unchanged !== true) this.state[name] = name === "claude" ? "current (v10)" : name === "codex" ? "current (v8)" : "current (v13)";
+    if (this.start.unchanged !== true) this.state[name] = name === "claude" ? "current (v10)" : (name === "codex" ? "current (v8)" : "current (v13)");
     return OK;
   }
 
@@ -178,7 +157,7 @@ class HerdrWorld {
 
   /** `herdr plugin uninstall`: the entry whose id is `id` goes, unless it `lingers`. */
   private uninstallPlugin(id: string): RunResult {
-    if (this.start.lingers !== true) this.state.plugins = this.state.plugins.filter((plugin) => (plugin as { plugin_id?: string }).plugin_id !== id);
+    if (this.start.lingers !== true) this.state.plugins = this.state.plugins.filter((plugin) => (plugin as PluginIdentity).plugin_id !== id);
     return OK;
   }
 
@@ -202,8 +181,8 @@ export const afterRun = (ran: ReturnType<typeof world>): HerdrStatusFile => ({ k
 /** herdr and its surroundings as one upkeep run sees them, from `start`: every call is recorded. */
 export function world(start: Start = {}) {
   const stand = new HerdrWorld(start);
-  const deps = stand.deps();
-  return { deps, state: stand.state, calls: stand.calls, envs: stand.envs, restarts: stand.restarts, statuses: stand.statuses, run: () => herdrUpkeep(deps) };
+  const dependencies = stand.deps();
+  return { deps: dependencies, state: stand.state, calls: stand.calls, envs: stand.envs, restarts: stand.restarts, statuses: stand.statuses, run: () => herdrUpkeep(dependencies) };
 }
 
 /** The plugin installs among `calls`. */

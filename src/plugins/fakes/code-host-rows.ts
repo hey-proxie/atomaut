@@ -1,5 +1,6 @@
 // @ts-check
-import type { ApprovalReview, CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { ApprovalReview } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import { ciOperations, emptyCi } from "./code-host-ci.ts";
 import { mergeOperations } from "./code-host-merge.ts";
 import { approvedUnqueuedOperations } from "./code-host-approved-unqueued.ts";
@@ -11,10 +12,11 @@ import { emptyRules, rulesOperations } from "./code-host-rules.ts";
 import { emptyWake, wakeOperations } from "./code-host-wake.ts";
 import { emptyReports, reportOperations } from "./code-host-reports.ts";
 import { emptyTail, tailOperations } from "./code-host-tail.ts";
-import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world.ts";
 import { asListJsonOf, claimedRowsOf, nodeOf, projected, sinceRows, withSelectedCommentsPage } from "./code-host-rows-windows.ts";
-export type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world.ts";
 import { adapterOver, iso, rowOf } from "./code-host-rows-port.ts";
+import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
+import type { AnyOperation } from "./code-host-rows.types.ts";
+export type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
 
 /**
  * A stand-in for an operation whose answer is GitHub's own shape: it throws, naming the operation. A core test cannot tell GitHub's answer from a seeded one, so a test that needs it runs against the GitHub plugin.
@@ -108,11 +110,11 @@ function unmodeledTextAnswers(): Pick<CodeHostRows, "pullTextOf" | "branchRefTex
  * @param name the operation's name in the world's failures
  * @param operation the operation to call when nothing is refused
  */
-function refusable<T extends (...args: any[]) => unknown>(world: FakeRowsWorld, name: string, operation: T): T {
-  return ((...args: unknown[]) => {
+function refusable<T extends AnyOperation>(world: FakeRowsWorld, name: string, operation: T): T {
+  return ((...arguments_: unknown[]) => {
     const failure = world.failures.get(name);
     if (failure !== undefined) throw failure;
-    return operation(...args);
+    return operation(...arguments_);
   }) as T;
 }
 
@@ -126,7 +128,7 @@ function pullOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullField
     ...pullReadOperations(world),
     ...pullListOperations(world),
     ...pullWriteOperations(world),
-    ...pullArgOperations(),
+    ...pullArgumentOperations(),
     ...queueEntriesOperation(world),
     ...mergeGroupOperation(world),
     ...dequeueOperation(world),
@@ -138,7 +140,7 @@ function pullReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullF
     openPullFieldsOf: ({ fields }) => unmergedPulls(world).map((pull) => projected(pull, fields)),
     readDisarmSeat: ({ number }) => {
       const pull = pullOf(world, Number(number));
-      return { id: `PR_fake_${pull.number}`, merged: pull.merged, armed: pull.armed, queued: !(world.queue.entries instanceof Error) && world.queue.entries.some((entry) => entry.pull === pull.number) };
+      return { id: `PR_fake_${pull.number}`, merged: pull.merged, armed: pull.armed, queued: !(Error.isError(world.queue.entries)) && world.queue.entries.some((entry) => entry.pull === pull.number) };
     },
     pullRequestFieldsOf: ({ number, fields }) => (world.pulls.has(number) ? projected(pullOf(world, number), fields) : null),
     openPullBodiesOf: () => unmergedPulls(world).map(({ number, body }) => ({ number, body })),
@@ -146,12 +148,12 @@ function pullReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullF
 }
 
 function unmergedPulls(world: FakeRowsWorld): FakeRowPull[] {
-  return [...world.pulls.values()].filter((pull) => !pull.merged);
+  return world.pulls.values().filter((pull) => !pull.merged).toArray();
 }
 
 function pullListOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readOpenPullHeads"> {
   return {
-    readOpenPullHeads: (_repo, _run, limit) => {
+    readOpenPullHeads: (_repository, _run, limit) => {
       const unread = world.unreadOpenPulls ?? null;
       if (unread !== null) return { read: false, reason: unread };
       const pulls = unmergedPulls(world);
@@ -173,9 +175,10 @@ function pullWriteOperations(world: FakeRowsWorld): Pick<CodeHostRows, "disableA
   };
 }
 
-function pullArgOperations(): Pick<CodeHostRows, "outsideArmListArgs" | "conditionalGetArgs" | "pullViewArgs"> {
+function pullArgumentOperations(): Pick<CodeHostRows, "outsideArmListArgs" | "conditionalGetArgs" | "pullViewArgs"> {
   return {
-    outsideArmListArgs: (repo, limit) => ["fake-open-pulls", repo, String(limit)],
+    outsideArmListArgs: (repository, limit) => ["fake-open-pulls", repository, String(limit)],
+    // eslint-disable-next-line unicorn/prefer-default-parameters -- the etag is typed null for "none sent", and a default would not replace that null
     conditionalGetArgs: (path, etag) => ["fake-get", path, etag ?? ""],
     pullViewArgs: (number, fields) => ["fake-pull-view", String(number), fields],
   };
@@ -185,7 +188,7 @@ function queueEntriesOperation(world: FakeRowsWorld): Pick<CodeHostRows, "queueE
   return {
     queueEntriesOf: () => {
       world.calls.push("queueEntriesOf");
-      if (world.queue.entries instanceof Error) throw world.queue.entries;
+      if (Error.isError(world.queue.entries)) throw world.queue.entries;
       return [...world.queue.entries];
     },
   };
@@ -196,7 +199,7 @@ function mergeGroupOperation(world: FakeRowsWorld): Pick<CodeHostRows, "mergeGro
     mergeGroupRunCountOf: ({ sha }) => {
       world.calls.push(`mergeGroupRunCountOf ${sha}`);
       const runs = world.queue.runs.get(sha) ?? 1;
-      if (runs instanceof Error) throw runs;
+      if (Error.isError(runs)) throw runs;
       return runs;
     },
   };
@@ -217,7 +220,7 @@ function dequeueOperation(world: FakeRowsWorld): Pick<CodeHostRows, "dequeuePull
  * The reads of rows by label and of windows of rows and pull requests.
  * @param world the world the reads read from
  */
-function listOperations(world: FakeRowsWorld): Pick<CodeHostRows, "forgetRefusedReads" | "isRowsByLabelRead" | "readUnlessRefused" | "readRowsByLabel" | "readClaimedRows" | "sincePageArgs" | "isSinceRead" | "parsePage"
+function listOperations(world: FakeRowsWorld): Pick<CodeHostRows, "forgetRefusedReads" | "isRowsByLabelRead" | "readUnlessRefused" | "readRowsByLabel" | "readClaimedRows" | "sincePageArguments" | "isSinceRead" | "parsePage"
   | "foldPage" | "readRowsSince" | "readRowsSinceAsync" | "asListJson" | "readMergedPullRequests"> {
   return {
     ...labelReadOperations(world),
@@ -230,21 +233,21 @@ function listOperations(world: FakeRowsWorld): Pick<CodeHostRows, "forgetRefused
 function labelReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "forgetRefusedReads" | "isRowsByLabelRead" | "readUnlessRefused" | "readRowsByLabel"> {
   return {
     forgetRefusedReads: () => undefined,
-    isRowsByLabelRead: (args) => args[0] === "fake-rows-by-label",
+    isRowsByLabelRead: (arguments_) => arguments_[0] === "fake-rows-by-label",
     readUnlessRefused: ({ read }) => read(),
     readRowsByLabel: ({ label, state, newest, select }) => {
-      const rows = [...world.rows.values()].filter((row) => row.state === state && row.labels.includes(label)).sort((a, b) => b.number - a.number);
+      const rows = world.rows.values().filter((row) => row.state === state && row.labels.includes(label)).toArray().toSorted((a, b) => b.number - a.number);
       return (newest === undefined ? rows : rows.slice(0, newest)).map((row) => withSelectedCommentsPage(nodeOf(row), row, select));
     },
   };
 }
 
-function claimedPageOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readClaimedRows" | "sincePageArgs" | "isSinceRead" | "foldPage"> {
+function claimedPageOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readClaimedRows" | "sincePageArguments" | "isSinceRead" | "foldPage"> {
   return {
     readClaimedRows: ({ repo }) => claimedRowsOf(world, repo).filter((row) => row.state === "OPEN" && row.labels.includes("in-progress")).map((row) => ({ number: row.number, body: row.body,
       labels: row.labels.map((name) => ({ name })), blockedBy: { nodes: row.blockedBy.map((number) => ({ number })) } })),
-    sincePageArgs: (ask, after) => ["fake-since-page", JSON.stringify({ ask, after })],
-    isSinceRead: (args) => args[0] === "fake-since-page",
+    sincePageArguments: (ask, after) => ["fake-since-page", JSON.stringify({ ask, after })],
+    isSinceRead: (arguments_) => arguments_[0] === "fake-since-page",
     foldPage: unmodeled("foldPage"),
   };
 }
@@ -253,7 +256,7 @@ function pageParseOperations(): Pick<CodeHostRows, "parsePage" | "asListJson"> {
   return {
     parsePage: (raw) => {
       const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed?.nodes)) throw new Error("the page is not a connection");
+      if (!Array.isArray(parsed?.nodes)) throw new TypeError("the page is not a connection");
       return { nodes: parsed.nodes, hasNextPage: parsed.hasNextPage === true, endCursor: parsed.endCursor ?? null };
     },
     asListJson: asListJsonOf,
@@ -265,7 +268,7 @@ function windowReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readRow
     readRowsSince: ({ ask }) => sinceRows(world, ask),
     readRowsSinceAsync: async ({ ask }) => sinceRows(world, ask).map(asListJsonOf),
     readMergedPullRequests: ({ window }) => {
-      const merged = [...world.pulls.values()].filter((pull) => pull.merged && pull.mergedAt !== null);
+      const merged = world.pulls.values().filter((pull) => pull.merged && pull.mergedAt !== null).toArray();
       const kept = "newest" in window ? merged.slice(0, window.newest) : merged.filter((pull) => Date.parse(pull.mergedAt!) >= Date.parse(window.since));
       return kept.map((pull) => ({ ...projected(pull, "number,body,headRefName,labels"), mergedAt: pull.mergedAt }));
     },
@@ -330,7 +333,7 @@ function editCommentOf(world: FakeRowsWorld): CodeHostRows["editComment"] {
   return ({ repo, id, body }) => {
     const refused = world.failures.get(`editComment ${repo}`);
     if (refused !== undefined) throw refused;
-    const found = [...world.rows.values()].flatMap((row) => row.comments).find((c) => c.id === id);
+    const found = world.rows.values().flatMap((row) => row.comments).find((c) => c.id === id);
     if (found === undefined) throw new Error(`the fake holds no comment ${id}`);
     found.body = body;
   };
@@ -340,7 +343,7 @@ function commentsSinceOf(world: FakeRowsWorld): CodeHostRows["commentsSince"] {
   return ({ repo, since }) => {
     world.calls.push(`commentsSince ${repo}`);
     if (world.failures.has(`commentsSince ${repo}`)) return null;
-    return [...world.rows.values()].flatMap((row) => row.comments.filter((c) => Date.parse(c.createdAt) >= since).map((c) => ({ body: c.body, created_at: c.createdAt, issue_url: `https://api.github.com/repos/${world.repo}/issues/${row.number}` })));
+    return world.rows.values().flatMap((row) => row.comments.filter((c) => Date.parse(c.createdAt) >= since).map((c) => ({ body: c.body, created_at: c.createdAt, issue_url: `https://api.github.com/repos/${world.repo}/issues/${row.number}` }))).toArray();
   };
 }
 
@@ -389,7 +392,7 @@ function closeWith(world: FakeRowsWorld, number: number, text: string): void {
 }
 
 function incidentsOf(world: FakeRowsWorld, state: "OPEN" | "CLOSED") {
-  return [...world.rows.values()].filter((row) => row.state === state && row.labels.includes("incident"));
+  return world.rows.values().filter((row) => row.state === state && row.labels.includes("incident")).toArray();
 }
 
 /**
@@ -397,20 +400,21 @@ function incidentsOf(world: FakeRowsWorld, state: "OPEN" | "CLOSED") {
  * @param reviews every review the pull request has, in any order
  */
 function latestApprovals(reviews: ApprovalReview[]): ApprovalReview[] {
-  const opinions = reviews.filter((r) => ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(r.state)).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+  const opinions = reviews.filter((r) => ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(r.state)).toSorted((a, b) => a.submittedAt.localeCompare(b.submittedAt));
   const latest = new Map<string, ApprovalReview>();
   for (const review of opinions) latest.set(review.reviewer, review);
-  return [...latest.values()].filter((r) => r.state === "APPROVED");
+  return latest.values().filter((r) => r.state === "APPROVED").toArray();
 }
 
-export function emptyRowsWorld(repo: string = "fake/tracker"): FakeRowsWorld {
-  return { repo, rows: new Map(), pulls: new Map(), queue: { entries: [], runs: new Map(), dequeueRefusal: null, dequeued: [], onDequeue: null }, labelsCreated: [], calls: [], budget: null, failures: new Map(), foreignRows: new Map(), trunkRuns: [], ci: emptyCi(), requiredContexts: [], mainTip: null, pool: null, compare: new Map(), deletedBranches: [], jumpRefusal: null, gate: emptyGate(), wake: emptyWake(), claim: emptyClaim(), filing: emptyFiling(), rules: emptyRules(), misc: emptyMisc(), reports: emptyReports(), tail: emptyTail(), nextNumber: 1, nextCommentId: 1,
-    takeNumber() { return this.nextNumber++; },
-    takeCommentId() { return this.nextCommentId++; },
+export function emptyRowsWorld(repository: string = "fake/tracker"): FakeRowsWorld {
+  const world: FakeRowsWorld = { repo: repository, rows: new Map(), pulls: new Map(), queue: { entries: [], runs: new Map(), dequeueRefusal: null, dequeued: [], onDequeue: null }, labelsCreated: [], calls: [], budget: null, failures: new Map(), foreignRows: new Map(), trunkRuns: [], ci: emptyCi(), requiredContexts: [], mainTip: null, pool: null, compare: new Map(), deletedBranches: [], jumpRefusal: null, gate: emptyGate(), wake: emptyWake(), claim: emptyClaim(), filing: emptyFiling(), rules: emptyRules(), misc: emptyMisc(), reports: emptyReports(), tail: emptyTail(), nextNumber: 1, nextCommentId: 1,
+    takeNumber: () => world.nextNumber++,
+    takeCommentId: () => world.nextCommentId++,
     queueAtFront(entry) {
-      const { entries } = this.queue;
-      if (entries instanceof Error) throw entries;
-      this.queue.entries = [entry, ...entries.map((queued) => ({ ...queued, position: queued.position + 1 }))];
+      const { entries } = world.queue;
+      if (Error.isError(entries)) throw entries;
+      world.queue.entries = [entry, ...entries.map((queued) => ({ ...queued, position: queued.position + 1 }))];
     },
     now: Date.now };
+  return world;
 }

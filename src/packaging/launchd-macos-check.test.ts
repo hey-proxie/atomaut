@@ -8,7 +8,9 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+// eslint-disable-next-line unicorn/name-replacements -- the script exports the type as CheckDeps, and .github/ is outside this change, so the export keeps its name
 import { LABEL, UNLOAD_POLLS, UNLOAD_POLL_MS, runLaunchdCheck, type CheckDeps, type RunResult } from "../../.github/scripts/launchd-macos-check.ts";
+import type { Faults } from "./launchd-macos-check.test.types.ts";
 
 const UID = 501;
 const GUI = `gui/${UID}`;
@@ -23,26 +25,6 @@ const NODE = "/usr/local/bin/node";
 const ok = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 const exited = (status: number, stderr = ""): RunResult => ({ status, stdout: "", stderr });
 
-/** How the fake misbehaves. Each field is one control; the default is a launchd that works. */
-type Faults = Partial<{
-  noGuiDomain: boolean;
-  /** `start instance` call numbers (1-based) that exit with the status, loading and writing nothing. */
-  startFails: Record<number, number>;
-  /** `start instance` exits 0 on this call and writes and loads nothing. */
-  startDoesNothing: number;
-  /** `start instance` run from the copy writes the plist the checkout would. */
-  ignoresToolRoot: boolean;
-  /** The plist's text carries a counter, so a repeat with the same tool root still differs. */
-  plistDriftsEveryRun: boolean;
-  /** A label loaded before the check starts. */
-  loadedAtStart: boolean;
-  /** `bootout` leaves the label loaded. */
-  bootoutIgnored: boolean;
-  /** `stop instance` leaves the label loaded for this many `launchctl print` calls (Infinity: for good). */
-  stopLeavesLoadedFor: number;
-  stopExit: number;
-}>;
-
 /** A launchd and a file system, as `startService` and `stopService` leave them, misbehaving as `faults` says. */
 function fakeMac(faults: Faults = {}) {
   const loaded = new Map<string, string>();
@@ -50,26 +32,26 @@ function fakeMac(faults: Faults = {}) {
   const calls: string[] = [];
   const said: string[] = [];
   const copies: string[] = [];
-  const startEnvs: Record<string, string>[] = [];
+  const startEnvironments: Record<string, string>[] = [];
   const launchd: string[] = [];
   let startCount = 0;
   let lingering = 0;
   let pauses = 0;
   if (faults.loadedAtStart) loaded.set(LABEL, "left by an earlier run");
 
-  function run(file: string, args: readonly string[], env: Readonly<Record<string, string>> = {}): RunResult {
-    calls.push(`${file === NODE ? "node" : file} ${args.join(" ")}`);
-    if (file === "launchctl") return launchctl(args);
+  function run(file: string, arguments_: readonly string[], environment: Readonly<Record<string, string>> = {}): RunResult {
+    calls.push(`${file === NODE ? "node" : file} ${arguments_.join(" ")}`);
+    if (file === "launchctl") return launchctl(arguments_);
     assert.equal(file, NODE);
-    const [bin, ...command] = args;
-    if (command.join(" ") === "start instance") return startInstance(bin ?? "", { ...env });
+    const [bin = "", ...command] = arguments_;
+    if (command.join(" ") === "start instance") return startInstance(bin, { ...environment });
     if (command.join(" ") === "stop instance") return stopInstance();
     throw new Error(`the fake was not told of agent-org ${command.join(" ")}`);
   }
 
-  function startInstance(bin: string, env: Record<string, string>): RunResult {
+  function startInstance(bin: string, environment: Record<string, string>): RunResult {
     startCount += 1;
-    startEnvs.push(env);
+    startEnvironments.push(environment);
     const failure = faults.startFails?.[startCount];
     if (failure !== undefined) return exited(failure, "atomaut: launchctl bootstrap gui/501 failed: Bootstrap failed: 5: Input/output error");
     if (faults.startDoesNothing === startCount) return ok("started the instance service");
@@ -81,24 +63,24 @@ function fakeMac(faults: Faults = {}) {
     const text = `<plist><string>${NODE}</string><string>${toolRoot}/src/bin.ts</string>${faults.plistDriftsEveryRun ? `<!-- ${startCount} -->` : ""}</plist>`;
     const previous = files.get(PLIST) ?? null;
     files.set(PLIST, text);
-    if (!loaded.has(LABEL)) launchd.push("bootstrap");
-    else launchd.push(...(previous === text ? ["kickstart -k"] : ["bootout", "bootstrap"]));
+    if (loaded.has(LABEL)) {launchd.push(...(previous === text ? ["kickstart -k"] : ["bootout", "bootstrap"]));}
+    else {launchd.push("bootstrap");}
     loaded.set(LABEL, text);
   }
 
   function stopInstance(): RunResult {
     if (faults.stopExit !== undefined) return exited(faults.stopExit, "atomaut: launchctl disable failed");
-    if (faults.stopLeavesLoadedFor !== undefined) lingering = faults.stopLeavesLoadedFor;
-    else loaded.delete(LABEL);
+    if (faults.stopLeavesLoadedFor === undefined) {loaded.delete(LABEL);}
+    else {lingering = faults.stopLeavesLoadedFor;}
     return ok("stopped the instance service");
   }
 
-  function launchctl(args: readonly string[]): RunResult {
-    const [verb, target] = args;
+  function launchctl(arguments_: readonly string[]): RunResult {
+    const [verb, target] = arguments_;
     if (verb === "print" && target === GUI) return faults.noGuiDomain ? exited(113, "Could not find domain for user gui: 501") : ok("domain = user");
     if (verb === "print" && target === `${GUI}/${LABEL}`) return printLabel();
     if (verb === "bootout" && target === `${GUI}/${LABEL}`) return bootoutLabel();
-    throw new Error(`the fake launchd was not told of launchctl ${args.join(" ")}`);
+    throw new Error(`the fake launchd was not told of launchctl ${arguments_.join(" ")}`);
   }
 
   function printLabel(): RunResult {
@@ -119,15 +101,15 @@ function fakeMac(faults: Faults = {}) {
     return ok();
   }
 
-  const deps: CheckDeps = {
+  const dependencies: CheckDeps = {
     run, node: NODE, uid: UID, user: "runner", home: HOME, root: ROOT, tempDir: TEMP,
     copyTree: (from, to) => { copies.push(`${from} -> ${to}`); },
     readFile: (path) => files.get(path) ?? null,
     writeFile: (path, text) => { files.set(path, text); },
-    say: (line) => said.push(line),
+    say: (line) => { said.push(line); },
     pause: (ms) => { assert.equal(ms, UNLOAD_POLL_MS); pauses += 1; },
   };
-  return { deps, loaded, files, calls, said, copies, startEnvs, launchd, pauses: () => pauses };
+  return { deps: dependencies, loaded, files, calls, said, copies, startEnvs: startEnvironments, launchd, pauses: () => pauses };
 }
 
 const starts = (calls: readonly string[]) => calls.filter((call) => call.endsWith("start instance"));
@@ -147,7 +129,7 @@ test("HEY-21: the check starts from an empty host file and a home of its own, so
   runLaunchdCheck(mac.deps);
   assert.equal(mac.files.get(HOST_FILE), "{}\n");
   assert.equal(mac.startEnvs.length, 3);
-  for (const env of mac.startEnvs) assert.deepEqual(env, { ATOMAUT_HOST: HOST_FILE, ATOMAUT_HOME: `${TEMP}/agent-org-home` });
+  for (const environment of mac.startEnvs) assert.deepEqual(environment, { ATOMAUT_HOST: HOST_FILE, ATOMAUT_HOME: `${TEMP}/agent-org-home` });
 });
 
 test("HEY-21: a label an earlier run left loaded is booted out first, so the first registration is a first registration", () => {
@@ -192,7 +174,7 @@ test("HEY-21: the service is removed even when a registration failed: run 2 fail
   assert.ok(mac.calls.some((call) => call.endsWith("stop instance")), "the cleanup ran");
   assert.equal(mac.loaded.has(LABEL), false);
   assert.equal(mac.said.at(-1), "launchd-macos: failed: run 2 of 3 (same plist): atomaut start instance exited 1");
-  assert.ok(mac.said.some((line) => line.startsWith("    ") && line.includes("Bootstrap failed: 5")), "a failing atomaut call has its stderr printed under its step");
+  assert.ok(mac.said.some((line) => line.startsWith(" ".repeat(4)) && line.includes("Bootstrap failed: 5")), "a failing atomaut call has its stderr printed under its step");
 });
 
 test("HEY-21: a runner with no gui domain fails the job and names the domain, and runs no registration", () => {
@@ -255,7 +237,7 @@ test("HEY-21: control: a stop instance that exits non-zero fails the run, with i
   const mac = fakeMac({ stopExit: 1 });
   assert.equal(runLaunchdCheck(mac.deps), 1);
   assert.equal(mac.said.at(-1), "launchd-macos: failed: cleanup: atomaut stop instance exited 1");
-  assert.ok(lineWith(mac.said, "launchctl disable failed")?.startsWith("    "));
+  assert.ok(lineWith(mac.said, "launchctl disable failed")?.startsWith(" ".repeat(4)));
 });
 
 test("HEY-21: the first failure is the verdict, and a later one does not replace it", () => {

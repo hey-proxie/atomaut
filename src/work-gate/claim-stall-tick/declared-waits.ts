@@ -4,13 +4,14 @@
 import { labelsOf } from "../vocabulary.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { waitingOn, fleetWaitingOn, describeWaiting } from "../../holds/waiting-condition.ts";
-import { declaredWaitsOf, waitItemOf, conditionHolds, type WaitFacts } from "../../holds/wait-condition.ts";
+import { declaredWaitsOf, waitItemOf, conditionHolds } from "../../holds/wait-condition.ts";
+import type { WaitFacts } from "../../holds/wait-condition.types.ts";
 import { CANARY_STATE_FILE } from "../../org-health/claim-and-tick-readings.ts";
 import { DEFAULT_CANARY_OPTIONS } from "../../org-health.ts";
 import { machineryFlagOn, parseCanaryState, type CanaryState } from "../../org-health/fleet-build-readings.ts";
 import { existsSync, readFileSync } from "node:fs";
+import type { DeclaredWait, DeclaredWaitInput } from "./declared-waits.types.ts";
 
-type DeclaredWaitInput = Readonly<{ row: any; holder: string; waitFacts: WaitFacts | null; watching: ReadonlySet<string> | null }>;
 
 /**
  * What a row DECLARES it is waiting on, as a phrase, or `null`. Only the waits that are DATA the org already reads -- a
@@ -45,12 +46,12 @@ export function declaredWait(given: DeclaredWaitInput): string | null {
  * @param given.waitFacts the facts a body `Waiting-for:` is read against, `null` when none
  * @param given.watching the machinery flags the canary is still watching, `null` when its file could not be read
  */
-export function declaredWaitOf(given: DeclaredWaitInput): { kind: string; phrase: string; } | null {
+export function declaredWaitOf(given: DeclaredWaitInput): DeclaredWait | null {
   const { row, holder, waitFacts, watching } = given;
   if (labelsOf(row).includes(CHAIRMAN_LABEL)) return { kind: "chairman", phrase: `waiting on the chairman (${CHAIRMAN_LABEL})` };
   const waiting = waitingOn({ ...row, blockedBy: { nodes: [] } }) ?? fleetWaitingOn(row);
   if (waiting !== null && !(waiting.kind === "answer" && waiting.session === holder)) {
-    const kind = waiting.kind === "date" ? "not-before" : waiting.kind === "row" ? "blocked-by" : waiting.kind;
+    const kind = waiting.kind === "date" ? "not-before" : (waiting.kind === "row" ? "blocked-by" : waiting.kind);
     return { kind, phrase: describeWaiting(waiting) };
   }
   return canaryHourOf(row, watching) ?? waitingForOf(row, waitFacts);
@@ -65,7 +66,7 @@ export function declaredWaitOf(given: DeclaredWaitInput): { kind: string; phrase
  * @param row the claimed row
  * @param waitFacts the facts the body's line is read against, `null` when none
  */
-export function waitingForOf(row: any, waitFacts: WaitFacts | null): { kind: string; phrase: string; } | null {
+export function waitingForOf(row: any, waitFacts: WaitFacts | null): DeclaredWait | null {
   if (waitFacts === null) return null;
   const unmet = declaredWaitsOf(waitItemOf(row, "row")).waits.find((wait) => conditionHolds(wait, waitFacts) === false);
   return unmet === undefined ? null : { kind: "waiting-for", phrase: `Waiting-for: ${unmet.text}` };
@@ -76,10 +77,10 @@ export function waitingForOf(row: any, waitFacts: WaitFacts | null): { kind: str
  * @param row the claimed row
  * @param watching the machinery flags the canary is still watching, `null` when its file could not be read
  */
-export function canaryHourOf(row: any, watching: ReadonlySet<string> | null): { kind: string; phrase: string; } | null {
+export function canaryHourOf(row: any, watching: ReadonlySet<string> | null): DeclaredWait | null {
   if (watching === null) return null;
   const text = `${row.title}\n${row.body ?? ""}`;
-  const flag = [...watching].find((name) => new RegExp(`(^|[^\\w.])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w.])`).test(text));
+  const flag = [...watching].find((name) => new RegExp(String.raw`(^|[^\w.])${RegExp.escape(name)}(?![\w.])`).test(text));
   return flag === undefined ? null : { kind: "canary-hour", phrase: `waiting on the machinery canary for \`${flag}\`, which is still inside its hour` };
 }
 /**
@@ -88,9 +89,11 @@ export function canaryHourOf(row: any, watching: ReadonlySet<string> | null): { 
  * file the gate writes. The names are the file's own keys: `switchFlag` writes only a name in `FLAG_REGISTRY`, so these are the registered flags, and
  * the registry is not imported here because `machinery-flag.ts` imports this family's work-gate modules, and importing it from here throws at load (a TDZ error).
  * `null` when that file cannot be read or is not its shape: a failed read never excuses a quiet holder.
+ * @param stateDirectory the state directory the canary file is read from
+ * @param now the clock reading the flags are judged at
  */
-export function canaryWatching(stateDir: string, now: number): ReadonlySet<string> | null {
-  const state = readCanaryState(`${stateDir}/${CANARY_STATE_FILE}`);
+export function canaryWatching(stateDirectory: string, now: number): ReadonlySet<string> | null {
+  const state = readCanaryState(`${stateDirectory}/${CANARY_STATE_FILE}`);
   return state === null ? null : watchingFlags(state, now);
 }
 

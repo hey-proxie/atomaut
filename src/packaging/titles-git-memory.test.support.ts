@@ -5,14 +5,9 @@ import { createHash } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { TitlesGit, TreeEntry } from "../test-titles/test-titles-cli.ts";
-
-/** Each file's new text, by path; `null` deletes one. */
-export type Files = Record<string, string | null>;
-
-/** A repository in memory, its folder, and what answers for git over it. */
-export type TitlesRepository = { dir: string; history: MemoryRepository; git: TitlesGit; commit: (files: Files) => void };
+import type { Files, TitlesRepository } from "./titles-git-memory.test.support.types.ts";
 
 /**
  * A repository whose `main` holds `base` and whose branch `change` holds `head` on top of it.
@@ -20,13 +15,13 @@ export type TitlesRepository = { dir: string; history: MemoryRepository; git: Ti
  * @param head what the branch writes and deletes
  */
 export function memoryTitles(base: Files, head: Files): TitlesRepository {
-  const dir = tmpDir("test-titles-");
-  const history = new MemoryRepository(dir);
+  const directory = temporaryDirectory("test-titles-");
+  const history = new MemoryRepository(directory);
   const commit = (files: Files): void => commitFiles(history, files);
   commit(base);
   history.branch("change");
   commit(head);
-  return { dir, history, git: memoryTitlesGit(history), commit };
+  return { dir: directory, history, git: memoryTitlesGit(history), commit };
 }
 
 function commitFiles(history: MemoryRepository, files: Files): void {
@@ -49,7 +44,7 @@ export function memoryTitlesGit(history: MemoryRepository): TitlesGit {
 }
 
 function textsOfBlobs(history: MemoryRepository, shas: readonly string[]): Map<string, string> {
-  const held = new Map([...history.commits.values()].flatMap((commit) => [...commit.files.values()]).map((text) => [blobOf(text), text]));
+  const held = new Map(history.commits.values().flatMap((commit) => commit.files.values()).map((text) => [blobOf(text), text]));
   return new Map(shas.map((sha) => [sha, textOf(held, sha)]));
 }
 

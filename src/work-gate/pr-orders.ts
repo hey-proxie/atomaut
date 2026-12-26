@@ -6,20 +6,21 @@ import { newestPerName } from "../ci/newest-check-run.ts";
 import { reviewerSeat, subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { armabilityOf } from "../pulls/pr-hold-state.ts";
 import { sharedFileOrders } from "./shared-file-orders.ts";
-import { toOrchestrator, type OwnerlessAsk } from "./ownerless-asks.ts";
-import { equivalentHeads } from "../review/review-verdict.ts";
-import { INSIDE, OUTSIDE, declaredIdentities, outsidePrompt, reviewTrustOf, type DeclaredIdentities, type ReviewTrust } from "../review/review-trust.ts";
+import { toOrchestrator } from "./ownerless-asks.ts";
+import { equivalentHeads, verdictAmong } from "../review/review-verdict.ts";
+import { INSIDE, OUTSIDE, declaredIdentities, outsidePrompt, reviewTrustOf } from "../review/review-trust.ts";
+import type { DeclaredIdentities } from "../review/review-trust.types.ts";
 import { SESSION_PREFIX, BLOCKED_LABEL } from "../project/project-vocabulary.ts";
 import { labelsOf, HOUR_MS } from "./vocabulary.ts";
 import { conflictStateOf, CONFLICT_STATE, reviewStateOf, REVIEW_STATE } from "./pr-state.ts";
 import { reviewableHead, reviewWait, awaitingEvidence, AWAITING_EVIDENCE_LABEL, AWAITING_EVIDENCE_QUIET_HOURS, AWAITING_EVIDENCE_QUIET_MS } from "./causes/pr-reviews.ts";
-import { verdictAmong } from "../review/review-verdict.ts";
 import { CAUSE_OF_STALL, DEAD_OWNER_FALLBACK, DEPENDENCY_BOT_WORKER_CAUSES, MS_PER_MINUTE, REVIEW_CAUSES, UNOWNED_PR_SESSION, approvedAtHead, failingChecksOrder, isChairmanAuthoredPr, ownerOfPr, ownershipOf, reviewGateOf, settledVerdictOrder } from "./pr-orders/pr-gate-readings.ts";
 import { reviewerRoleFile, reviewHeadsOf, awaitingVerdictPrompt } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
 import { toDependencyBotWorker } from "./rerouted-orders.ts";
-export { reviewerRoleFile, settledGreenOf, unrequiredRedOf, reviewHeadsOf } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
+import type { AwaitingVerdictOptions, DraftOrderOptions, PerPullRequestSeams, ReviewRequestOptions, WaitAndHead, WithholdSeams } from "./pr-orders.types.ts";
+export { reviewerRoleFile, isSettledGreenOf, unrequiredRedOf, reviewHeadsOf } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
 export { OUTSIDE_IDLE_MS, OUTSIDE_IDLE_LABEL, fileOutsideIdleTriage, readOutsideIdleBodies, outsideIdleTriage, outsideIdlePrs } from "./outside-idle-triage.ts";
-export { OWNERLESS_ASK_FLAG, OWNERLESS_ASK_SESSION, ownerlessRedPrs, ownerlessAskOf, ownerlessAsks, ownerlessUnarmedOrders, type OwnerlessAsk } from "./ownerless-asks.ts";
+export { OWNERLESS_ASK_FLAG, OWNERLESS_ASK_SESSION, ownerlessRedPrs, ownerlessAskOf, ownerlessAsks, ownerlessUnarmedOrders } from "./ownerless-asks.ts";
 export { routeDeadOwnerRefusals } from "./rerouted-orders.ts";
 
 /**
@@ -34,7 +35,7 @@ export { routeDeadOwnerRefusals } from "./rerouted-orders.ts";
  *   long as it is the cause that ask is for: a red build's `pr-checks-failing`, or an approved pull request's `pr-green-unarmed`
  * @param options.wakes the subjects whose not-convinced verdict still wakes its reader: a same-repository session pull request whose only finding is the missing CI Acceptance run; empty with the flag OFF
  */
-export function withholdOutsideFollowUps(orders: any[], prs: any[], { declared, asks = new Map(), wakes = new Set() }: { declared: DeclaredIdentities; asks?: Map<string, OwnerlessAsk>; wakes?: ReadonlySet<string>; }): any[] {
+export function withholdOutsideFollowUps(orders: any[], prs: any[], { declared, asks = new Map(), wakes = new Set() }: WithholdSeams): any[] {
   const withheld = new Set([...reviewOnlyRefs(prs, declared)].map((ref) => `pr-${ref}`));
   const botRefs = new Set(prs.filter((pr) => ownerOfPr(pr).source === "dependency-bot").map((pr) => `pr-${subjectRef(pr.repoKey, pr.number)}`));
   return orders.flatMap((order) => {
@@ -69,7 +70,7 @@ export function reviewOnlyRefs(prs: any[], declared: DeclaredIdentities): Set<st
  * @param options.now the clock, omitted is `Date.now()`; or `{ nowMs, recheck, rowReviewSkill, sameHeadRefail }`, which is how the flags' readings reach the orders without a 5th
  *   positional parameter (`max-params`). `recheck` omitted is OFF, so a caller that passes a bare clock, as every caller did before, gets the ordering it always got.
  */
-export function perPullRequestOrders(prs: any[], required: string[] | null, { baseTip, now = Date.now() }: { baseTip?: any; now?: number | { nowMs?: number; recheck?: boolean; rowReviewSkill?: boolean; sameHeadRefail?: boolean; identities?: DeclaredIdentities; }; } = {}) {
+export function perPullRequestOrders(prs: any[], required: string[] | null, { baseTip, now = Date.now() }: PerPullRequestSeams = {}) {
   const { nowMs = Date.now(), recheck = false, rowReviewSkill = false, sameHeadRefail = false, identities } = typeof now === "number" ? { nowMs: now } : now;
   let declared = identities;
   const asked = prs.map((pr) => {
@@ -77,8 +78,8 @@ export function perPullRequestOrders(prs: any[], required: string[] | null, { ba
     return { pr, order: draftOrder(pr, { required, baseTip, flags: { rowReviewSkill, sameHeadRefail }, trust: reviewTrustOf(pr, declared) }) };
   });
   const unreached = asked.filter(({ pr, order }) => order === null && !isCheckless(pr, nowMs)).map(({ pr }) => pr);
-  return [...asked.flatMap(({ order }) => order ?? []), ...checklessPrOrders(prs, nowMs), ...unorderedPrOrders(unreached, required, nowMs),
-    ...sharedFileOrders(prs, undefined, { recheck }), ...awaitingEvidenceStaleOrders(prs)];
+  return [...asked.flatMap(({ order }) => (order === null ? [] : order)), ...checklessPrOrders(prs, nowMs), ...unorderedPrOrders(unreached, required, nowMs),
+    ...sharedFileOrders(prs, { recheck }), ...awaitingEvidenceStaleOrders(prs)];
 }
 
 /**
@@ -111,7 +112,7 @@ export function perPullRequestOrders(prs: any[], required: string[] | null, { ba
  * @param options.flags.sameHeadRefail the reading of the same-head refail flag, passed to `failingChecksOrder`
  * @param options.trust whether the pull request is inside the org or outside it
  */
-function draftOrder(pr: any, options: { required?: string[] | null; baseTip?: { sha: string; date: string; } | null; flags?: { rowReviewSkill?: boolean; sameHeadRefail?: boolean }; trust?: ReviewTrust }) {
+function draftOrder(pr: any, options: DraftOrderOptions) {
   const { required = null, baseTip = null, flags = {}, trust = INSIDE } = options;
   const red = failingChecksOrder(pr, { required, baseTip, sameHeadRefail: flags.sameHeadRefail });
   if (red) return red;
@@ -131,18 +132,18 @@ function draftOrder(pr: any, options: { required?: string[] | null; baseTip?: { 
  * @param options.trust whether the pull request is inside the org or outside it
  * @param options.rowReviewSkill the reading of the row-review skill flag, passed to the verdict prompt
  */
-function reviewRequestOrder(pr: any, waits: { wait: "settled" | "running"; head: string; }, options: { required: string[] | null; trust: ReviewTrust; rowReviewSkill?: boolean; }) {
+function reviewRequestOrder(pr: any, waits: WaitAndHead, options: ReviewRequestOptions) {
   const { wait, head } = waits;
   const heads = reviewHeadsOf(pr, head, wait);
   const found = verdictAmong(pr, heads.all);
   if (found.verdict !== null) return wait === "settled" ? settledVerdictOrder(pr, found, heads, options.required, options.trust) : null;
-  if (evidenceOrConflictWithheld(pr)) return null;
+  if (isEvidenceOrConflictWithheld(pr)) return null;
   const approvalOrder = approvalNotCountedOrderWhenHeld(pr, wait, heads);
   if (approvalOrder !== null) return approvalOrder;
   return awaitingVerdictOrder(pr, heads, options);
 }
 
-function awaitingVerdictOrder(pr: any, heads: ReturnType<typeof reviewHeadsOf>, options: { trust: ReviewTrust; rowReviewSkill?: boolean; }) {
+function awaitingVerdictOrder(pr: any, heads: ReturnType<typeof reviewHeadsOf>, options: AwaitingVerdictOptions) {
   const session = reviewerSeat(pr);
   return {
     session,
@@ -160,7 +161,7 @@ function awaitingVerdictOrder(pr: any, heads: ReturnType<typeof reviewHeadsOf>, 
  * @param pr the pull request
  * @param required the required checks, or `null`
  */
-function waitAndHeadOf(pr: any, required: string[] | null): { wait: "settled" | "running"; head: string; } | null {
+function waitAndHeadOf(pr: any, required: string[] | null): WaitAndHead | null {
   if (reviewGateOf(pr, required) === "human") return null;
   const wait = reviewWait(pr, required);
   const head = wait === "settled" ? reviewableHead(pr, required) : unchangedRunningHead(pr, wait);
@@ -172,7 +173,7 @@ function waitAndHeadOf(pr: any, required: string[] | null): { wait: "settled" | 
  * A pull request waiting for an external run is not asked for a verdict, and one that conflicts with its base is not asked for a first look: its next move is the rebase, which `pr-merge-conflict` orders the owner to make and which changes the head, so a verdict now is paid for and then outlived. Both sit AFTER the settled-verdict read on purpose: a verdict already given is still acted on, and only the REQUEST is withheld. `UNREAD` is not `CONFLICTING`: an unknown state is never an accusation.
  * @param pr the pull request
  */
-function evidenceOrConflictWithheld(pr: any): boolean {
+function isEvidenceOrConflictWithheld(pr: any): boolean {
   return awaitingEvidence(pr) || conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING;
 }
 
@@ -185,7 +186,7 @@ function evidenceOrConflictWithheld(pr: any): boolean {
  * @param heads its review heads
  */
 function approvalNotCountedOrderWhenHeld(pr: any, wait: "settled" | "running", heads: ReturnType<typeof reviewHeadsOf>) {
-  if (wait === "settled" && pr.isDraft !== true && approvalNotCountedOf(pr, heads.all)) return approvalNotCountedOrder(pr, heads.key);
+  if (wait === "settled" && pr.isDraft !== true && isApprovalNotCountedOf(pr, heads.all)) return approvalNotCountedOrder(pr, heads.key);
   return null;
 }
 
@@ -221,18 +222,26 @@ export const CHECKLESS_QUIET_MINUTES = 30;
  * @param prs the open pull requests
  * @param nowMs the clock, in milliseconds
  */
-export function checklessPrOrders(prs: any[], nowMs: number = Date.now()) {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null list of pull requests is a refused read, and a default parameter would only replace undefined
+export function checklessPrOrders(prs: any[], nowMs = Date.now()) {
   return (prs ?? [])
     .filter((pr) => pr && Number.isFinite(Number(pr.number)) && isCheckless(pr, nowMs))
-    .sort((a, b) => Number(a.number) - Number(b.number))
+    .toSorted((a, b) => Number(a.number) - Number(b.number))
     .map(checklessOrder);
 }
 
 function isCheckless(pr: any, nowMs: number) {
-  if (!pr.headRefOid || !Array.isArray(pr.statusCheckRollup) || pr.statusCheckRollup.length > 0) return false;
-  if (conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING) return false;
+  if (!pr.headRefOid || !isEmptyRollup(pr.statusCheckRollup) || conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING) return false;
   const quietSince = Date.parse(String(pr.updatedAt ?? ""));
   return !Number.isNaN(quietSince) && nowMs - quietSince >= CHECKLESS_QUIET_MINUTES * MS_PER_MINUTE;
+}
+
+/**
+ * Whether a pull request has a check rollup and it holds no check: an empty list, and not a missing one.
+ * @param rollup the pull request's check rollup, as `gh` gives it
+ */
+function isEmptyRollup(rollup: unknown): boolean {
+  return Array.isArray(rollup) && rollup.length === 0;
 }
 
 function checklessOrder(pr: any) {
@@ -252,8 +261,8 @@ function checklessReading(pr: any) {
   const head8 = String(pr.headRefOid).slice(0, 8);
   const { session, source } = ownerOfPr(pr);
   const ref = `pr-${subjectRef(pr.repoKey, pr.number)}`;
-  const repoFlag = pr.repo ? ` --repo ${pr.repo}` : "";
-  const remedy = `\`gh pr close ${pr.number}${repoFlag} && gh pr reopen ${pr.number}${repoFlag}\` (\`reopened\` is a trigger \`edited\` is not), or push a commit`;
+  const repositoryFlag = pr.repo ? ` --repo ${pr.repo}` : "";
+  const remedy = `\`gh pr close ${pr.number}${repositoryFlag} && gh pr reopen ${pr.number}${repositoryFlag}\` (\`reopened\` is a trigger \`edited\` is not), or push a commit`;
   return { session, source, head8, ref, what: checklessWhat(pr, head8), remedy };
 }
 
@@ -301,8 +310,8 @@ function deadOwnerFallback(session: string, what: string, remedy: string) {
 export function unorderedPrOrders(unreached: any[], required: string[] | null, nowMs: number) {
   return (unreached ?? [])
     .filter((pr) => pr && Number.isFinite(Number(pr.number)) && isUnordered(pr, nowMs))
-    .sort((a, b) => Number(a.number) - Number(b.number))
-    .map((pr) => (approvalNotCountedOf(pr, equivalentHeads(pr)) ? approvalNotCountedOrder(pr, String(pr.headRefOid).slice(0, 8))
+    .toSorted((a, b) => Number(a.number) - Number(b.number))
+    .map((pr) => (isApprovalNotCountedOf(pr, equivalentHeads(pr)) ? approvalNotCountedOrder(pr, String(pr.headRefOid).slice(0, 8))
       : unorderedOrder(pr, required)));
 }
 
@@ -314,12 +323,12 @@ export function unorderedPrOrders(unreached: any[], required: string[] | null, n
  * @param pr the pull request
  * @param heads the head's equivalent heads
  */
-function approvalNotCountedOf(pr: any, heads: string[]): boolean {
+function isApprovalNotCountedOf(pr: any, heads: string[]): boolean {
   return reviewStateOf(pr).code === REVIEW_STATE.AWAITING_REVIEW && approvedAtHead(pr, heads) === true;
 }
 
 /**
- * The order for `approvalNotCountedOf`: addressed to `ceo`, the one reader no PR's owner holds, because the question is why GitHub does not
+ * The order for `isApprovalNotCountedOf`: addressed to `ceo`, the one reader no PR's owner holds, because the question is why GitHub does not
  * count an approval that is in hand, and the owner's branch cannot answer it. `ceo` is `UNOWNED_PR_SESSION`, the same session `ownerOfPr` ends
  * on for a PR nobody could name; the brief says this one is not nameless, only misread by the rules. It is filed under its own cause, never
  * `pr-checks-failing`, because nothing on the head is red and the remedy is not a push.
@@ -349,9 +358,7 @@ function approvalNotCountedPrompt(pr: any): string {
 
 function isUnordered(pr: any, nowMs: number) {
   const isUnarmable = !pr.headRefOid || pr.isDraft === true || awaitingEvidence(pr) || !armabilityOf({ labels: labelsOf(pr) }).arm;
-  if (isUnarmable) return false;
-  if (conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING) return false;
-  if (reviewStateOf(pr).code !== REVIEW_STATE.AWAITING_REVIEW) return false;
+  if (isUnarmable || (conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING) || (reviewStateOf(pr).code !== REVIEW_STATE.AWAITING_REVIEW)) return false;
   const quietSince = lastActivityMs(pr);
   return !Number.isNaN(quietSince) && nowMs - quietSince >= CHECKLESS_QUIET_MINUTES * MS_PER_MINUTE;
 }
@@ -364,7 +371,7 @@ function lastActivityMs(pr: any): number {
   const updated = Date.parse(String(pr.updatedAt ?? ""));
   if (Number.isNaN(updated)) return NaN;
   const stamps = (pr.statusCheckRollup ?? []).flatMap((c: any) => [c?.startedAt, c?.completedAt])
-    .map((at: unknown) => Date.parse(String(at ?? ""))).filter((ms: number) => Number.isFinite(ms));
+    .map((at: unknown) => Date.parse(String(at))).filter((ms: number) => Number.isFinite(ms));
   return Math.max(updated, ...stamps);
 }
 
@@ -386,8 +393,8 @@ function unorderedReading(pr: any, required: string[] | null) {
   const owner = ownerOfPr(pr);
   const session = owner.source === "ceo" ? DEAD_OWNER_FALLBACK : owner.session;
   const ref = `pr-${subjectRef(pr.repoKey, pr.number)}`;
-  const repoFlag = pr.repo ? ` --repo ${pr.repo}` : "";
-  const remedy = `\`gh pr close ${pr.number}${repoFlag} && gh pr reopen ${pr.number}${repoFlag}\` (\`reopened\` starts CI, so the required check is produced), or push a commit`;
+  const repositoryFlag = pr.repo ? ` --repo ${pr.repo}` : "";
+  const remedy = `\`gh pr close ${pr.number}${repositoryFlag} && gh pr reopen ${pr.number}${repositoryFlag}\` (\`reopened\` starts CI, so the required check is produced), or push a commit`;
   return { session, source: owner.source, head8, ref, what: unorderedWhat(pr, head8, required), remedy };
 }
 
@@ -434,7 +441,7 @@ export function awaitingEvidenceStaleOrders(prs: any[], now: number = Date.now()
 
 function staleEvidencePrs(prs: any[], now: number) {
   return prs.filter((pr) => awaitingEvidence(pr) && evidenceWaitUnexplained(pr, now))
-    .sort((a, b) => Number(a.number) - Number(b.number));
+    .toSorted((a, b) => Number(a.number) - Number(b.number));
 }
 
 function staleEvidenceOrder(stale: ReturnType<typeof staleEvidencePrs>, now: number) {
@@ -469,8 +476,7 @@ function staleEvidencePrompt(stale: ReturnType<typeof staleEvidencePrs>, now: nu
  */
 function evidenceWaitUnexplained(pr: any, now: number) {
   const since = Date.parse(String(pr.awaitingSince ?? ""));
-  if (Number.isNaN(since) || !Array.isArray(pr.comments)) return false;
-  if (now - since <= AWAITING_EVIDENCE_QUIET_MS) return false;
+  if (Number.isNaN(since) || !Array.isArray(pr.comments) || (now - since <= AWAITING_EVIDENCE_QUIET_MS)) return false;
   return !pr.comments.some((comment: any) => {
     const at = Date.parse(String(comment?.createdAt ?? ""));
     return Number.isNaN(at) || at > since;

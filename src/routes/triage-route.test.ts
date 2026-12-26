@@ -16,8 +16,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { parseHostConfig } from "../host/host-config.ts";
-import { DIGEST_FLUSH_MS, NEEDED_ACTION_PROXY, OUTCOME_WINDOW_MS, carriedKeys, digestDue, digestShareByDay, flushOrders, formatDigestShare, namesRedMain, readDigest, ridingDigest, routeOrders, routable, settleRidden, type GateOrder, type RouteDeps } from "./triage-route.ts";
-import { freshState, type Triage } from "./triage-provider.ts";
+import { DIGEST_FLUSH_MS, NEEDED_ACTION_PROXY, OUTCOME_WINDOW_MS, carriedKeys, isDigestDue, digestShareByDay, flushOrders, formatDigestShare, isRedMainOrder, readDigest, ridingDigest, routeOrders, isRoutable, settleRidden } from "./triage-route.ts";
+import type { RouteDependencies } from "./triage-route.types.ts";
+import type { AnswerShape, AskedCall, AskedFacts, FakeInit, GateOrder, RecordedBody, ReplyThunk, TriageFake } from "./triage-route.types.ts";
+import { freshState } from "./triage-provider.ts";
+import type { Triage } from "./triage-provider.types.ts";
 
 const T0 = 1_000_000_000_000;
 const MINUTE = 60_000;
@@ -30,34 +33,41 @@ const hostWith = (triage?: unknown) => parseHostConfig(triage === undefined ? HO
 const JEV = { provider: "jev", keyPath: "/fake/key", minConfidence: 0.9 };
 const order = (n: number, session = "product-manager"): GateOrder => ({ session, causeKey: `${session}/org-health/${n}`, cause: "org-health", prompt: `prompt ${n}` });
 const made: string[] = [];
-const digestFile = () => { const dir = mkdtempSync(join(tmpdir(), "triage-route-")); made.push(dir); return join(dir, "state", "triage-digest"); };
-after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+const digestFile = () => { const directory = mkdtempSync(join(tmpdir(), "triage-route-")); made.push(directory); return join(directory, "state", "triage-digest"); };
+after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
 
-const deps = (path: string, extra: Partial<RouteDeps> = {}): RouteDeps => ({ host: hostWith(JEV), digestPath: path, now: () => T0, ...extra });
+const dependencies = (path: string, extra: Partial<RouteDependencies> = {}): RouteDependencies => ({ host: hostWith(JEV), digestPath: path, now: () => T0, ...extra });
 
 /** A digest that one order is offered to twice, three hours apart, by a seat whose triage answers `mode`. */
 async function offeredTwice(mode: Triage["route"]): Promise<string> {
   const path = digestFile();
-  await routeOrders([order(1)], deps(path, { triage: fakeProvider(mode).triage }));
-  await routeOrders([order(1)], deps(path, { triage: fakeProvider(mode).triage, now: () => T0 + 3 * HOUR }));
+  await routeOrders([order(1)], dependencies(path, { triage: fakeProvider(mode).triage }));
+  await routeOrders([order(1)], dependencies(path, { triage: fakeProvider(mode).triage, now: () => T0 + 3 * HOUR }));
   return path;
 }
 /**
  * A provider that answers `route` for everything and counts what it was asked.
  * @param route the route every order is given
- * @param confidence the confidence the answer reports
  */
-function fakeProvider(route: Triage["route"], confidence = 0.95) {
+function fakeProvider(route: Triage["route"]) {
   const asked: string[] = [];
-  const triage = (async (o: { causeKey?: string }) => { asked.push(String(o.causeKey)); return { route, via: "jev", confidence, reason: "fake" }; }) as unknown as RouteDeps["triage"];
+  const triage = fakeTriage(async (o: AskedCall) => { asked.push(String(o.causeKey)); return { route, via: "jev", confidence: 0.95, reason: "fake" }; });
   return { triage, asked };
 }
+/**
+ * A fake of the router's provider, given as the answer function a test writes.
+ * @param answer the fake answer, given per call
+ */
+function fakeTriage(answer: TriageFake): RouteDependencies["triage"] {
+  return answer as unknown as RouteDependencies["triage"];
+}
+
 const keys = (orders: readonly GateOrder[]) => orders.map((o) => o.causeKey);
 
 async function assertHeldUnderRoute(route: Triage["route"]) {
   const path = digestFile();
   const { triage } = fakeProvider(route);
-  const out = await routeOrders([order(1), order(2)], deps(path, { triage }));
+  const out = await routeOrders([order(1), order(2)], dependencies(path, { triage }));
   assert.deepEqual(out.deliver, []);
   assert.deepEqual(readDigest(path).map((h) => [h.causeKey, h.prompt, h.triage.route]), [["product-manager/org-health/1", "prompt 1", route], ["product-manager/org-health/2", "prompt 2", route]]);
 }
@@ -77,17 +87,22 @@ const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body }
 /** Informational only, and asking nothing of this seat. */
 const INFORMATIONAL = { "informational-only": "yes", "asks-this-seat": "no" };
 
+/**
+ * One order routed through the real provider over a fake `fetch`, with the delivered causeKeys and how many held items the log has.
+ * @param reply the fake `fetch`'s answer, called for each request
+ */
+async function runReal(reply: ReplyThunk) {
+  const path = digestFile();
+  const out = await routeOrders([order(1)], dependencies(path, { triage: undefined, triageDeps: realProvider(reply).triageDeps }));
+  return { delivered: keys(out.deliver), held: readDigest(path).length };
+}
+
 test("the real provider's PROBABILITIES decide: 0.9 and 0.89 both digest, an unsure informational reading delivers, and a provider error delivers", async () => {
-  const run = async (reply: () => unknown) => {
-    const path = digestFile();
-    const out = await routeOrders([order(1)], deps(path, { triage: undefined, triageDeps: realProvider(reply).triageDeps }));
-    return { delivered: keys(out.deliver), held: readDigest(path).length };
-  };
-  assert.deepEqual(await run(() => ok(answersFor(INFORMATIONAL, 0.9))), { delivered: [], held: 1 });
-  assert.deepEqual(await run(() => ok(answersFor(INFORMATIONAL, 0.89))), { delivered: [], held: 1 }, "the host's floor no longer decides (#4889)");
-  assert.deepEqual(await run(() => ok(answersFor(INFORMATIONAL, 0.2))), { delivered: ["product-manager/org-health/1"], held: 0 }, "p(informational) 0.6 is under 0.65");
-  assert.deepEqual(await run(() => { throw new Error("down"); }), { delivered: ["product-manager/org-health/1"], held: 0 });
-  assert.deepEqual(await run(() => ({ ok: false, status: 503 })), { delivered: ["product-manager/org-health/1"], held: 0 });
+  assert.deepEqual(await runReal(() => ok(answersFor(INFORMATIONAL, 0.9))), { delivered: [], held: 1 });
+  assert.deepEqual(await runReal(() => ok(answersFor(INFORMATIONAL, 0.89))), { delivered: [], held: 1 }, "the host's floor no longer decides (#4889)");
+  assert.deepEqual(await runReal(() => ok(answersFor(INFORMATIONAL, 0.2))), { delivered: ["product-manager/org-health/1"], held: 0 }, "p(informational) 0.6 is under 0.65");
+  assert.deepEqual(await runReal(() => { throw new Error("down"); }), { delivered: ["product-manager/org-health/1"], held: 0 });
+  assert.deepEqual(await runReal(() => ({ ok: false, status: 503 })), { delivered: ["product-manager/org-health/1"], held: 0 });
 });
 
 test("the provider sees six structured facts per order and none of its text, and a fact the tick does not know is absent", async () => {
@@ -95,7 +110,7 @@ test("the provider sees six structured facts per order and none of its text, and
   const real = realProvider(() => ok(answersFor({}, 0.95)));
   const known = [order(1), { ...order(2), prompt: "SECRET agent-written body" }];
   const facts = { mainRed: false, deliveries: [{ at: T0 - 30 * MINUTE, key: known[0].causeKey, session: "product-manager" }] };
-  await routeOrders(known, deps(path, { triage: undefined, triageDeps: real.triageDeps, facts }));
+  await routeOrders(known, dependencies(path, { triage: undefined, triageDeps: real.triageDeps, facts }));
   const states = real.bodies.map((b) => b.state);
   assert.deepEqual(states, [
     { cause: "org-health", causeKey: "product-manager/org-health/1", session: "product-manager", lastDeliveredMinutesAgo: 30, mainRed: false, chairmanDirection: false },
@@ -103,7 +118,7 @@ test("the provider sees six structured facts per order and none of its text, and
   ]);
   assert.equal(JSON.stringify(real.bodies).includes("SECRET"), false);
   const blind = realProvider(() => ok(answersFor({}, 0.95)));
-  await routeOrders([order(3)], deps(digestFile(), { triage: undefined, triageDeps: blind.triageDeps }));
+  await routeOrders([order(3)], dependencies(digestFile(), { triage: undefined, triageDeps: blind.triageDeps }));
   assert.deepEqual(blind.bodies[0].state, { cause: "org-health", causeKey: "product-manager/org-health/3", session: "product-manager", chairmanDirection: false });
 });
 
@@ -115,14 +130,14 @@ test("only a delivery to the SAME seat of the SAME cause counts, and the newest 
     { at: T0 - 2 * MINUTE, key: order(1).causeKey, session: "ceo" },
     { at: T0 - 3 * MINUTE, key: order(2).causeKey, session: "product-manager" },
   ] };
-  await routeOrders([order(1)], deps(digestFile(), { triage: undefined, triageDeps: real.triageDeps, facts }));
+  await routeOrders([order(1)], dependencies(digestFile(), { triage: undefined, triageDeps: real.triageDeps, facts }));
   assert.equal(real.bodies[0].state.lastDeliveredMinutesAgo, 10);
 });
 
 test("each case the row names, composed in code over a fake provider, with its negative control", async () => {
-  const route = async (say: Record<string, string>, extra: Partial<RouteDeps> = {}, one: GateOrder = order(1)) => {
+  const route = async (say: Record<string, string>, extra: Partial<RouteDependencies> = {}, one: GateOrder = order(1)) => {
     const real = realProvider(() => ok(answersFor(say, 0.95)));
-    const out = await routeOrders([one], deps(digestFile(), { triage: undefined, triageDeps: real.triageDeps, ...extra }));
+    const out = await routeOrders([one], dependencies(digestFile(), { triage: undefined, triageDeps: real.triageDeps, ...extra }));
     return { route: out.deliver.length === 1 ? "wake" : "digest", asked: real.bodies.length };
   };
   const repeatedAt = (minutesAgo: number) => ({ facts: { deliveries: [{ at: T0 - minutesAgo * MINUTE, key: order(1).causeKey, session: "product-manager" }] } });
@@ -144,15 +159,15 @@ test("each case the row names, composed in code over a fake provider, with its n
   assert.deepEqual(await route({ ...INFORMATIONAL, "names-chairman-direction": "yes" }), { route: "wake", asked: 1 });
 });
 
-async function assertDeliveredUnheld(name: string, fixture: readonly GateOrder[], extra: Partial<RouteDeps>) {
+async function assertDeliveredUnheld(name: string, fixture: readonly GateOrder[], extra: Partial<RouteDependencies>) {
   const path = digestFile();
-  const out = await routeOrders(fixture, deps(path, extra));
+  const out = await routeOrders(fixture, dependencies(path, extra));
   assert.deepEqual([name, keys(out.deliver), out.held.length], [name, keys(fixture), 0]);
 }
 
 test("with the use switched off, the key unreadable or no provider declared, every order is delivered, asks nobody and holds nothing", async () => {
   const fixture = [order(1), order(2, "ceo"), order(3, "orchestrator")];
-  const cases: [string, Partial<RouteDeps>][] = [];
+  const cases: [string, Partial<RouteDependencies>][] = [];
   const real = realProvider(() => ok(answersFor(INFORMATIONAL, 0.99)));
   cases.push(["use switched off", { triage: undefined, triageDeps: { ...real.triageDeps, switches: { "wake-triage": false } } }]);
   const keyless = realProvider(() => ok(answersFor(INFORMATIONAL, 0.99)));
@@ -162,22 +177,22 @@ test("with the use switched off, the key unreadable or no provider declared, eve
   }
   assert.equal(real.bodies.length + keyless.bodies.length, 0, "neither case reached the network");
   const control = realProvider(() => ok(answersFor(INFORMATIONAL, 0.99)));
-  const on = await routeOrders(fixture, deps(digestFile(), { triage: undefined, triageDeps: control.triageDeps }));
+  const on = await routeOrders(fixture, dependencies(digestFile(), { triage: undefined, triageDeps: control.triageDeps }));
   assert.deepEqual([on.deliver.length, on.held.length, control.bodies.length], [0, 3, 3], "CONTROL: the same host with a readable key and the use on holds all three");
 });
 
 test("a red main is read off the order a red main produces, by cause or by key", () => {
-  assert.equal(namesRedMain({ causeKey: "engineers/trunk-red/pr-4/abcd1234" }), true);
-  assert.equal(namesRedMain({ causeKey: "x/y/z", cause: "trunk-red" }), true);
-  assert.equal(namesRedMain({ causeKey: "product-manager/org-health/1" }), false);
-  assert.equal(namesRedMain({ causeKey: "product-manager/trunk-red-noted/1" }), false, "a cause that merely starts the same is not it");
+  assert.equal(isRedMainOrder({ causeKey: "engineers/trunk-red/pr-4/abcd1234" }), true);
+  assert.equal(isRedMainOrder({ causeKey: "x/y/z", cause: "trunk-red" }), true);
+  assert.equal(isRedMainOrder({ causeKey: "product-manager/org-health/1" }), false);
+  assert.equal(isRedMainOrder({ causeKey: "product-manager/trunk-red-noted/1" }), false, "a cause that merely starts the same is not it");
 });
 
 test("a digested order that comes back inside a day leaves ONE needed-action line that says it is a proxy", async () => {
   const path = digestFile();
-  await routeOrders([order(1)], deps(path, { triage: fakeProvider("digest").triage }));
+  await routeOrders([order(1)], dependencies(path, { triage: fakeProvider("digest").triage }));
   settleRidden("product-manager/answer-owed/9", [order(1).causeKey], { digestPath: path, ledgerAppend: () => {}, now: () => T0 + 10 * MINUTE });
-  const again = (afterMs: number) => routeOrders([order(1)], deps(path, { triage: fakeProvider("wake").triage, now: () => T0 + afterMs }));
+  const again = (afterMs: number) => routeOrders([order(1)], dependencies(path, { triage: fakeProvider("wake").triage, now: () => T0 + afterMs }));
   const outcomes = () => readFileSync(path, "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((record) => "outcome" in record).map((record) => record.outcome);
   assert.deepEqual(outcomes(), [], "CONTROL: a delivered order nobody offered again has no outcome");
   await again(3 * HOUR);
@@ -192,9 +207,9 @@ const outcomesOf = (path: string) => (existsSync(path) ? readFileSync(path, "utf
 
 async function assertOutcomeLineAt(past: number, lines: number) {
   const path = digestFile();
-  await routeOrders([order(1)], deps(path, { triage: fakeProvider("digest").triage }));
+  await routeOrders([order(1)], dependencies(path, { triage: fakeProvider("digest").triage }));
   settleRidden("c", [order(1).causeKey], { digestPath: path, ledgerAppend: () => {}, now: () => T0 + MINUTE });
-  await routeOrders([order(1)], deps(path, { triage: fakeProvider("wake").triage, now: () => T0 + MINUTE + OUTCOME_WINDOW_MS + past }));
+  await routeOrders([order(1)], dependencies(path, { triage: fakeProvider("wake").triage, now: () => T0 + MINUTE + OUTCOME_WINDOW_MS + past }));
   assert.equal(outcomesOf(path), lines, `${past} ms past 24 hours`);
 }
 
@@ -204,9 +219,9 @@ test("no outcome line for what did not need one: not delivered yet, delivered ou
   const woken = await offeredTwice("wake");
   assert.equal(outcomesOf(woken), 0);
   const otherSeat = digestFile();
-  await routeOrders([order(1)], deps(otherSeat, { triage: fakeProvider("digest").triage }));
+  await routeOrders([order(1)], dependencies(otherSeat, { triage: fakeProvider("digest").triage }));
   settleRidden("c", [order(1).causeKey], { digestPath: otherSeat, ledgerAppend: () => {}, now: () => T0 + MINUTE });
-  await routeOrders([{ ...order(1), session: "ceo" }], deps(otherSeat, { triage: fakeProvider("wake").triage, now: () => T0 + 2 * HOUR }));
+  await routeOrders([{ ...order(1), session: "ceo" }], dependencies(otherSeat, { triage: fakeProvider("wake").triage, now: () => T0 + 2 * HOUR }));
   assert.equal(outcomesOf(otherSeat), 0);
   for (const [past, lines] of [[0, 1], [1, 0]] as const) {
     await assertOutcomeLineAt(past, lines);
@@ -215,10 +230,10 @@ test("no outcome line for what did not need one: not delivered yet, delivered ou
 
 test("provider none writes no outcome line, even for an order held under an earlier setting and offered again", async () => {
   const path = digestFile();
-  await routeOrders([order(1)], deps(path, { triage: fakeProvider("digest").triage }));
+  await routeOrders([order(1)], dependencies(path, { triage: fakeProvider("digest").triage }));
   settleRidden("c", [order(1).causeKey], { digestPath: path, ledgerAppend: () => {}, now: () => T0 + MINUTE });
   const before = readFileSync(path, "utf8");
-  const out = await routeOrders([order(1)], deps(path, { host: hostWith({ provider: "none" }), now: () => T0 + 3 * HOUR }));
+  const out = await routeOrders([order(1)], dependencies(path, { host: hostWith({ provider: "none" }), now: () => T0 + 3 * HOUR }));
   assert.deepEqual(keys(out.deliver), [order(1).causeKey]);
   assert.equal(readFileSync(path, "utf8"), before);
 });
@@ -226,16 +241,16 @@ test("provider none writes no outcome line, even for an order held under an earl
 test("an asked line carries the five answers, so a held order says why it was held", async () => {
   const path = digestFile();
   const real = realProvider(() => ok(answersFor(INFORMATIONAL, 0.95)));
-  await routeOrders([order(1)], deps(path, { triage: undefined, triageDeps: real.triageDeps }));
-  const line = JSON.parse(readFileSync(path, "utf8").trim().split("\n")[0]);
+  await routeOrders([order(1)], dependencies(path, { triage: undefined, triageDeps: real.triageDeps }));
+  const line = JSON.parse(readFileSync(path, "utf8").trim().split("\n", 1)[0]);
   assert.deepEqual(line.asked.answers, { "asks-this-seat": "no", repeat: "no", "names-red-main": "no", "names-chairman-direction": "no", "informational-only": "yes" });
   assert.equal(line.asked.held, true);
 });
 
 test("a provider that throws delivers the order as before", async () => {
   const path = digestFile();
-  const triage = (async () => { throw new Error("boom"); }) as unknown as RouteDeps["triage"];
-  const out = await routeOrders([order(1)], deps(path, { triage }));
+  const triage = fakeTriage(async () => { throw new Error("boom"); });
+  const out = await routeOrders([order(1)], dependencies(path, { triage }));
   assert.deepEqual(keys(out.deliver), ["product-manager/org-health/1"]);
 });
 
@@ -250,18 +265,19 @@ test("a worker's order, a reviewer's, a no-cause order, a needs-decision order, 
     { session: "ceo", causeKey: "ceo/answer-owed/2", cause: "answer-owed", prompt: "p", resume: true },
     { session: "ceo", causeKey: "ceo/chairman-reply/3", cause: "chairman-reply", prompt: "p" },
   ];
-  const out = await routeOrders(untouched, deps(path, { triage }));
+  const out = await routeOrders(untouched, dependencies(path, { triage }));
   assert.deepEqual(asked, []);
   assert.deepEqual(out.deliver, untouched);
   assert.equal(existsSync(path), false, "nothing asked, nothing written");
-  assert.equal(routable(order(1)), true, "positive control: a manager's gate order IS routable");
-  assert.equal(routable(order(1), new Set([order(1).causeKey])), false, "an order the tick wrote itself is excluded");
+  assert.equal(isRoutable(order(1)), true, "positive control: a manager's gate order IS routable");
+  const wroteItself = new Set([order(1).causeKey]);
+  assert.equal(isRoutable(order(1), wroteItself), false, "an order the tick wrote itself is excluded");
 });
 
 async function assertProviderNoneDeliversAll(fixture: readonly GateOrder[], triage: unknown) {
   const path = digestFile();
   const spy = fakeProvider("digest");
-  const out = await routeOrders(fixture, deps(path, { host: hostWith(triage), triage: spy.triage }));
+  const out = await routeOrders(fixture, dependencies(path, { host: hostWith(triage), triage: spy.triage }));
   assert.equal(JSON.stringify(out.deliver), JSON.stringify(fixture));
   assert.deepEqual([spy.asked, out.held, existsSync(path)], [[], [], false]);
 }
@@ -276,8 +292,8 @@ test("provider none (or no block) gives a byte-identical delivery list over 100 
 test("an order already held is not asked about again, and is not delivered by the gate emitting it again", async () => {
   const path = digestFile();
   const spy = fakeProvider("digest");
-  await routeOrders([order(1)], deps(path, { triage: spy.triage }));
-  const again = await routeOrders([order(1), order(2, "worker-3")], deps(path, { triage: spy.triage }));
+  await routeOrders([order(1)], dependencies(path, { triage: spy.triage }));
+  const again = await routeOrders([order(1), order(2, "worker-3")], dependencies(path, { triage: spy.triage }));
   assert.deepEqual(spy.asked, ["product-manager/org-health/1"]);
   assert.deepEqual(keys(again.deliver), ["worker-3/org-health/2"]);
   assert.equal(readDigest(path).length, 1);
@@ -285,7 +301,7 @@ test("an order already held is not asked about again, and is not delivered by th
 
 test("the held digest rides the next order its seat gets, and the carrier's delivery retires it into the ledger", async () => {
   const path = digestFile();
-  await routeOrders([order(1), order(2), order(3, "ceo")], deps(path, { triage: fakeProvider("digest").triage }));
+  await routeOrders([order(1), order(2), order(3, "ceo")], dependencies(path, { triage: fakeProvider("digest").triage }));
   const pending = readDigest(path);
   const real: GateOrder = { session: "product-manager", causeKey: "product-manager/answer-owed/9", prompt: "the real order" };
   const riding = ridingDigest([real, { ...real, session: "worker-1", causeKey: "worker-1/x/1" }], pending, T0 + 5 * MINUTE);
@@ -294,18 +310,18 @@ test("the held digest rides the next order its seat gets, and the carrier's deli
   assert.equal(riding.orders[1].prompt, "the real order", "another seat's order carries nothing");
   assert.deepEqual(riding.rides.get(real.causeKey), ["product-manager/org-health/1", "product-manager/org-health/2"]);
   const ledger: string[] = [];
-  settleRidden(real.causeKey, riding.rides.get(real.causeKey), { digestPath: path, ledgerAppend: (k) => ledger.push(k), now: () => T0 + 6 * MINUTE });
+  settleRidden(real.causeKey, riding.rides.get(real.causeKey), { digestPath: path, ledgerAppend: (k) => { ledger.push(k); }, now: () => T0 + 6 * MINUTE });
   assert.deepEqual(ledger, ["product-manager/org-health/1", "product-manager/org-health/2"]);
   assert.deepEqual(readDigest(path).map((h) => h.causeKey), ["ceo/org-health/3"], "only the other seat's item is still held");
 });
 
 test("a held order is flushed alone once its oldest item is 60 minutes old, and not a minute before", async () => {
   const path = digestFile();
-  await routeOrders([order(1)], deps(path, { triage: fakeProvider("digest").triage }));
+  await routeOrders([order(1)], dependencies(path, { triage: fakeProvider("digest").triage }));
   const pending = readDigest(path);
-  assert.equal(digestDue(pending, T0 + DIGEST_FLUSH_MS - 1), false);
+  assert.equal(isDigestDue(pending, T0 + DIGEST_FLUSH_MS - 1), false);
   assert.deepEqual(flushOrders(pending, new Set(), T0 + DIGEST_FLUSH_MS - 1).orders, []);
-  assert.equal(digestDue(pending, T0 + DIGEST_FLUSH_MS), true);
+  assert.equal(isDigestDue(pending, T0 + DIGEST_FLUSH_MS), true);
   const flushed = flushOrders(pending, new Set(), T0 + DIGEST_FLUSH_MS);
   assert.equal(flushed.orders.length, 1);
   assert.equal(flushed.orders[0].session, "product-manager");
@@ -318,10 +334,10 @@ test("every asked order leaves a line, held or delivered, with route, via and co
   const path = digestFile();
   const answers: Triage[] = [{ route: "digest", via: "jev", confidence: 0.97, reason: "" }, { route: "wake", via: "jev", confidence: 0.99, reason: "" }, { route: "wake", via: "none", reason: "down" }];
   let next = 0;
-  const triage = (async () => answers[next++]) as unknown as RouteDeps["triage"];
-  await routeOrders([order(1), order(2), order(3)], deps(path, { triage }));
+  const triage = fakeTriage(async () => answers[next++]);
+  await routeOrders([order(1), order(2), order(3)], dependencies(path, { triage }));
   const lines = readFileSync(path, "utf8").trim().split("\n").map((line) => JSON.parse(line).asked);
-  assert.deepEqual(lines.map((entry) => [entry.causeKey.split("/")[2], entry.triage, entry.held]), [
+  assert.deepEqual(lines.map((entry) => [entry.causeKey.split("/", 3)[2], entry.triage, entry.held]), [
     ["1", { route: "digest", via: "jev", confidence: 0.97 }, true],
     ["2", { route: "wake", via: "jev", confidence: 0.99 }, false],
     ["3", { route: "wake", via: "none", reason: "down" }, false],
@@ -333,25 +349,28 @@ test("every asked order leaves a line, held or delivered, with route, via and co
  * @param reply the fake `fetch`'s answer, called for each request
  * @param extra fields that override the provider's deps
  */
-async function askedLine(reply: () => unknown, extra: Partial<RouteDeps["triageDeps"] & object> = {}) {
+async function askedLine(reply: ReplyThunk, extra: Partial<RouteDependencies["triageDeps"] & object> = {}) {
   const path = digestFile();
   const real = realProvider(reply);
-  await routeOrders([order(1)], deps(path, { triage: undefined, triageDeps: { ...real.triageDeps, ...extra } }));
-  return JSON.parse(readFileSync(path, "utf8").trim().split("\n")[0]).asked;
+  await routeOrders([order(1)], dependencies(path, { triage: undefined, triageDeps: { ...real.triageDeps, ...extra } }));
+  return JSON.parse(readFileSync(path, "utf8").trim().split("\n", 1)[0]).asked;
 }
 /** The real provider over a fake `fetch`: every request body is kept, and `reply` decides the answer. */
-function realProvider(reply: () => unknown) {
-  const bodies: { state: Record<string, unknown>; questions: Record<string, unknown> }[] = [];
-  const fetchFn = (async (_url: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return reply(); }) as unknown as typeof fetch;
+function realProvider(reply: ReplyThunk) {
+  const bodies: RecordedBody[] = [];
+  const fetchFunction = (async (_url: string, init: FakeInit) => { bodies.push(JSON.parse(init.body)); return reply(); }) as unknown as typeof fetch;
   const lines: string[] = [];
-  const triageDeps = { fetch: fetchFn, readKey: () => "k", state: freshState(), diagnostic: (line: string) => lines.push(line) };
-  return { triageDeps, bodies, lines };
+  const triageDependencies = { fetch: fetchFunction, readKey: () => "k", state: freshState(), diagnostic: (line: string) => { lines.push(line); } };
+  return { triageDeps: triageDependencies, bodies, lines };
 }
 
 test("an order that took via none keeps WHY: a refusal, a timeout, a thrown fetch and a key that could not be read each name themselves, and a via jev line carries no reason", async () => {
-  assert.equal((await askedLine(() => ({ ok: false, status: 503 }))).triage.reason, "the API answered HTTP 503");
-  assert.equal((await askedLine(() => { throw new Error("connection refused"); })).triage.reason, "the API call failed");
-  assert.equal((await askedLine(() => new Promise(() => {}), { timeoutMs: 20 })).triage.reason, "the API timed out");
+  const refused = await askedLine(() => ({ ok: false, status: 503 }));
+  assert.equal(refused.triage.reason, "the API answered HTTP 503");
+  const thrown = await askedLine(() => { throw new Error("connection refused"); });
+  assert.equal(thrown.triage.reason, "the API call failed");
+  const timedOut = await askedLine(() => new Promise(() => {}), { timeoutMs: 20 });
+  assert.equal(timedOut.triage.reason, "the API timed out");
   const unreadable = await askedLine(() => ok(answersFor({}, 0.95)), { readKey: () => { throw new Error("EACCES: /secret/path"); } });
   assert.deepEqual(unreadable.triage, { route: "wake", via: "none", reason: "triage-unavailable" });
   assert.equal(JSON.stringify(unreadable).includes("/secret/path"), false, "the reason never carries the key's path");
@@ -361,7 +380,7 @@ test("an order that took via none keeps WHY: a refusal, a timeout, a thrown fetc
 
 test("an asked line keeps what the provider SAID beside what was used, so a floor can be tuned from a replay", async () => {
   const body = answersFor({ "asks-this-seat": "no" }, 0.95);
-  (body.answers["names-red-main"] as { confidence: number }).confidence = 0.1;
+  (body.answers["names-red-main"] as AnswerShape).confidence = 0.1;
   const line = await askedLine(() => ok(body));
   assert.equal(line.answers["names-red-main"], "yes", "the used value is the fallback, which wakes");
   assert.deepEqual(line.said["names-red-main"], { value: "no", confidence: 0.1 }, "the provider said no at 0.1");
@@ -369,7 +388,7 @@ test("an asked line keeps what the provider SAID beside what was used, so a floo
   assert.deepEqual(Object.keys(line.said), QUESTION_NAMES);
 });
 
-const askedAt = (at: number, { held }: { held: boolean }) => JSON.stringify({ asked: { at, causeKey: "k", session: "ceo", triage: { route: held ? "digest" : "wake", via: "jev" }, held } });
+const askedAt = (at: number, { held }: Pick<AskedFacts, "held">) => JSON.stringify({ asked: { at, causeKey: "k", session: "ceo", triage: { route: held ? "digest" : "wake", via: "jev" }, held } });
 const FIRST_DAY = Date.UTC(2026, 9, 9, 12);
 const NEXT_DAY = FIRST_DAY + 24 * HOUR;
 const many = (at: number, asked: number, held: number) => Array.from({ length: asked }, (_, i) => askedAt(at + i, { held: i < held }));
@@ -399,8 +418,8 @@ test("a day needs 50 asks to be an incident, 5% itself is not under, and a line 
 
 test("after a revert to provider none an order held earlier still rides and flushes", async () => {
   const path = digestFile();
-  await routeOrders([order(1)], deps(path, { triage: fakeProvider("digest").triage }));
-  const out = await routeOrders([order(2)], deps(path, { host: hostWith({ provider: "none" }) }));
+  await routeOrders([order(1)], dependencies(path, { triage: fakeProvider("digest").triage }));
+  const out = await routeOrders([order(2)], dependencies(path, { host: hostWith({ provider: "none" }) }));
   assert.deepEqual(keys(out.deliver), ["product-manager/org-health/2"]);
   assert.equal(flushOrders(readDigest(path), new Set(), T0 + DIGEST_FLUSH_MS).orders.length, 1);
 });

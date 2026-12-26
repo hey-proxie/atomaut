@@ -10,6 +10,8 @@ import { dirname, join } from "node:path";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { entriesOf, grownEntries, renamedSince } from "./moved-entries-fixture.ts";
 import { branchOffList, restrictedSyntaxReports, ROOT, textAtBase } from "./shrinking-list-fixture.ts";
+import type { Condition } from "./suite-slot-hold.types.ts";
+import type { BaselineFile, BaselineGrowth } from "./test-spawns-ratchet.types.ts";
 
 const BASELINE_FILE = "test-spawns.baseline.json";
 const ESLINT_TIMEOUT_MS = 300_000;
@@ -19,14 +21,14 @@ const BOARD_BAN = /^A11-433: a synchronous spawn or herdr call holds the board l
 /** How many files the first baseline listed: the most it may hold wherever no base can be read. Lower it when the list has shrunk a long way. */
 const FIRST_COUNT = 369;
 
-const filesIn = (text: string): string[] => (JSON.parse(text) as { files: string[] }).files;
+const filesIn = (text: string): string[] => (JSON.parse(text) as BaselineFile).files;
 const listed = (): string[] => filesIn(readFileSync(join(ROOT, BASELINE_FILE), "utf8"));
 const listText = (files: readonly string[]): string => JSON.stringify({ files });
 
 /** Which of `files` no longer breaks the rule: each file's own text is linted under a name the list does not hold. */
 function noLongerNeeded(files: readonly string[]): string[] {
   const reports = restrictedSyntaxReports(files.map((file) => ({ filePath: join(dirname(file), "test-spawns-probe.test.ts"), text: readFileSync(join(ROOT, file), "utf8") })));
-  return files.filter((_, at) => !reports[at]!.some((message) => TEST_BAN.test(message)));
+  return files.filter((_, at) => reports[at]!.every((message) => !TEST_BAN.test(message)));
 }
 
 const REFUSED: Readonly<Record<string, string>> = {
@@ -53,13 +55,13 @@ function refusals(forms: Readonly<Record<string, string>>, filePath: string, mes
   return Object.fromEntries(Object.keys(forms).map((form, at) => [form, reports[at]!.some((report) => message.test(report))]));
 }
 
-const each = (forms: Readonly<Record<string, string>>, refused: () => boolean): Record<string, boolean> => Object.fromEntries(Object.keys(forms).map((form) => [form, refused()]));
-const everyOne = (forms: Readonly<Record<string, string>>): Record<string, boolean> => each(forms, () => true);
+const each = (forms: Readonly<Record<string, string>>, isRefused: Condition): Record<string, boolean> => Object.fromEntries(Object.keys(forms).map((form) => [form, isRefused()]));
+const everyOne = (): Record<string, boolean> => each(REFUSED, () => true);
 const noOne = (forms: Readonly<Record<string, string>>): Record<string, boolean> => each(forms, () => false);
 
 test("ACCEPTANCE: every form of starting a program or making a repository is refused in a test file, and the shared helpers are not", { timeout: ESLINT_TIMEOUT_MS }, () => {
-  assert.deepEqual(refusals(REFUSED, "src/new.test.ts"), everyOne(REFUSED));
-  assert.deepEqual(refusals(REFUSED, "plugins/github/new.test.ts"), everyOne(REFUSED));
+  assert.deepEqual(refusals(REFUSED, "src/new.test.ts"), everyOne());
+  assert.deepEqual(refusals(REFUSED, "plugins/github/new.test.ts"), everyOne());
   assert.deepEqual(refusals(ALLOWED, "src/new.test.ts"), noOne(ALLOWED));
   assert.deepEqual(refusals(REFUSED, "src/lib/new-fixture.ts"), noOne(REFUSED), "CONTROL: a helper is where a program is started");
   assert.deepEqual(refusals(REFUSED, listed()[0]!), noOne(REFUSED), "CONTROL: a baselined file is left out");
@@ -78,11 +80,11 @@ test("the baseline says only what is true: every listed file exists and still br
   const files = listed();
   assert.deepEqual(files.filter((file) => !existsSync(join(ROOT, file))), [], `these files are gone: take them out of ${BASELINE_FILE}`);
   assert.deepEqual(noLongerNeeded(files), [], `these files start no program of their own any more: take them out of ${BASELINE_FILE}`);
-  assert.deepEqual(files, files.toSorted(), "the files are sorted, so two pull requests that each drop one merge without a conflict");
+  assert.deepEqual(files, files.toSorted((left, right) => Number(left > right) - Number(left < right)), "the files are sorted, so two pull requests that each drop one merge without a conflict");
 });
 
 test("NEGATIVE CONTROL: an entry that is no longer needed is reported", { timeout: ESLINT_TIMEOUT_MS }, () => {
-  assert.deepEqual(noLongerNeeded(["src/lib/git-fixture.ts", "src/lib/git-env.ts"]), ["src/lib/git-env.ts"], "a file that starts nothing is named, and one that does is not");
+  assert.deepEqual(noLongerNeeded(["src/lib/git-fixture.ts", "src/lib/git-environment.ts"]), ["src/lib/git-environment.ts"], "a file that starts nothing is named, and one that does is not");
 });
 
 test("ACCEPTANCE: the baseline only shrinks: it lists no file its base did not, and never more than the first one did", (context) => {
@@ -107,15 +109,16 @@ test("NEGATIVE CONTROL: a branch that adds a file to the baseline is refused aga
 
 
 /**
- * The files the baseline of `repo` gained against its base, a moved file's new path not among them. A base with no baseline yet, or none to read, leaves only the first count to hold it.
- * @param repo the checkout whose change is judged
- * @param env the environment the base is resolved under
+ * The files the baseline of `repository` gained against its base, a moved file's new path not among them. A base with no baseline yet, or none to read, leaves only the first count to hold it.
+ * @param repository the checkout whose change is judged
+ * @param environment the environment the base is resolved under
  */
-function growth(repo: string, env: NodeJS.ProcessEnv = process.env): { grown: string[]; judged: string } {
-  const atBase = textAtBase(repo, BASELINE_FILE, env);
+function growth(repository: string, environment: NodeJS.ProcessEnv = process.env): BaselineGrowth {
+  const atBase = textAtBase(repository, BASELINE_FILE, environment);
   if ("unreadable" in atBase) return { grown: [], judged: atBase.unreadable };
   if (atBase.text === null) return { grown: [], judged: "against the base, which has no list yet" };
-  const current = entriesOf(filesIn(readFileSync(join(repo, BASELINE_FILE), "utf8")));
-  const change = { earlier: entriesOf(filesIn(atBase.text)), current, repo, renamed: renamedSince(repo, atBase.ref) };
+  const currentText = readFileSync(join(repository, BASELINE_FILE), "utf8");
+  const current = entriesOf(filesIn(currentText));
+  const change = { earlier: entriesOf(filesIn(atBase.text)), current, repo: repository, renamed: renamedSince(repository, atBase.ref) };
   return { grown: grownEntries(change), judged: "against the base" };
 }

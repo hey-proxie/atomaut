@@ -6,7 +6,9 @@ import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { commandProgram } from "../command-program.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import * as unpark from "../queue/unpark-satisfied.ts";
+import type { TickRefusal } from "./owned-worktree.types.ts";
 
 test("(#4202) no tree to run from is a refusal the row is routed with, never a throw that leaves a plain backlog row", () => {
   assert.deepEqual(unpark.promoteViaModule(7, () => ({ refusal: "disk full" })), { ok: false, refusal: "the tick has no linked worktree to run `row-file --promote=7` from: disk full" });
@@ -17,9 +19,9 @@ const GATE_CHILDREN = ["../host-units.ts", "../row-file.ts", "../update-primary.
 
 test("(#4202) a directory that is not a worktree of the checkout is never touched: git is asked nothing that writes there", () => {
   const asked: string[] = [];
-  const git = (args: string[]) => (asked.push(args.join(" ")), { status: 0, output: args[0] === "rev-parse" ? "/c/agent-org" : "worktree /c/agent-org" });
+  const git = (commandArguments: string[]) => (asked.push(commandArguments.join(" ")), { status: 0, output: commandArguments[0] === "rev-parse" ? "/c/agent-org" : "worktree /c/agent-org" });
   const refused = unpark.tickWorktree({ git, exists: () => true, codeDir: "/c/agent-org" });
-  assert.match((refused as { refusal: string }).refusal, /exists and is not a worktree of/);
+  assert.match((refused as TickRefusal).refusal, /exists and is not a worktree of/);
   assert.deepEqual(asked, ["rev-parse --show-toplevel", "rev-parse HEAD", "worktree prune", "worktree list --porcelain"]);
 });
 
@@ -27,10 +29,10 @@ test("(#4202) PIN: every script the gate starts that carries a launch guard is r
   const source = new URL("../", import.meta.url);
   const read = (f: string) => readFileSync(new URL(f, source), "utf8");
   const sourceRoot = fileURLToPath(source);
-  const byPath = (f: string) => [...read(f).matchAll(/new URL\("(?:\.\/|\.\.\/)([a-z-]+\.ts)", import\.meta\.url\)/g)].map((m) => m[1]);
-  const byCommand = (f: string) => [...read(f).matchAll(/commandProgram\("([a-z:-]+)"\)/g)].map((m) => relative(sourceRoot, commandProgram(m[1])));
+  const byPath = (f: string) => read(f).matchAll(/new URL\("(?:\.\/|\.\.\/)([a-z-]+\.ts)", import\.meta\.url\)/g).map((m) => m[1]).toArray();
+  const byCommand = (f: string) => read(f).matchAll(/commandProgram\("([a-z:-]+)"\)/g).map((m) => relative(sourceRoot, commandProgram(m[1]))).toArray();
   const starters = ["./work-gate.ts", "./queue/unpark-satisfied.ts", "./work-gate/tick/tick-decisions-and-flags.ts"];
-  const children = [...new Set(starters.flatMap((f) => [...byPath(f), ...byCommand(f)]))].sort();
+  const children = [...new Set(starters.flatMap((f) => [...byPath(f), ...byCommand(f)]))].toSorted(compareCodeUnits);
   const guarded = children.filter((c) => /\blaunchGate\(/.test(read(`./${c}`)));
   assert.deepEqual(children.map((child) => `../${child}`), GATE_CHILDREN);
   assert.deepEqual(guarded, ["row-file.ts"], "a new guarded child needs the owned worktree too: add it here and run it from tickWorktree()");

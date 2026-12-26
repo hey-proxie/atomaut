@@ -7,6 +7,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
+import type { DayInput, RaisedInput } from "./handoff-in-prose-is-flagged.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -32,12 +33,12 @@ const comment = (body: string, login = AUTHOR) => ({ body, createdAt: new Date(A
  * @param input.body the string
  * @param input.evidence the evidence
  */
-const raised = ({ body, evidence = { rows: [], labelEvents: [] } }: { body: string; evidence?: any }) =>
+const raised = ({ body, evidence = { rows: [], labelEvents: [] } }: RaisedInput) =>
   boardTruthAudit({ now: NOW, openRows: [{ number: 4090, labels: ["ready"], comments: [comment(body)] }], closedRows: [], mergedPrs: [], liveSessions: [],
     waitFacts: { items: {} }, proseEvidence: evidence }).findings.filter((f) => (Object.values(PROSE_QUESTIONS) as string[]).includes(f.question)).map((f) => f.question) as any;
 const FIELDED = `${COMMENT_4090}\n\nDefect-row: #4221`;
 const fileRow = (minutesLater: number, author = AUTHOR, text = "The defect, filed from #4090") => ({ rows: [{ author, createdAt: new Date(AT + minutesLater * MINUTE).toISOString(), text }], labelEvents: [] });
-const labelled = (label: string, minutesLater = 5) => ({ rows: [], labelEvents: [{ number: 4090, label, actor: AUTHOR, createdAt: new Date(AT + minutesLater * MINUTE).toISOString() }] });
+const labelled = (label: string) => ({ rows: [], labelEvents: [{ number: 4090, label, actor: AUTHOR, createdAt: new Date(AT + 5 * MINUTE).toISOString() }] });
 
 test("#4090's 10:22Z comment, with no row and no order within 15 minutes, is flagged and the flag names the phrase", () => {
   const audit = boardTruthAudit({ now: NOW, openRows: [{ number: 4090, labels: [], comments: [comment(COMMENT_4090)] }], closedRows: [], mergedPrs: [], liveSessions: [],
@@ -117,10 +118,9 @@ function holdComment(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"], 
  * @param given the day's facts
  * @param given.comments what the org accounts posted, each on its row
  * @param given.created the rows filed in the day
- * @param given.events the labels applied to row #4090
  * @param given.table the comment bodies already on the record row #928
  */
-function dayOf({ comments, created = [], events = [], table = [] }: { comments: any[]; created?: { author: string; createdAt: string; text: string }[]; events?: any[]; table?: string[] }) {
+function dayOf({ comments, created = [], table = [] }: DayInput) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = "a11ign/a11ign";
@@ -128,8 +128,7 @@ function dayOf({ comments, created = [], events = [], table = [] }: { comments: 
   world.rows.set(928, fakeRow(world, 928, { title: "The record", labels: ["meta"], createdAt: "2026-09-01T00:00:00Z", updatedAt: "2026-09-01T00:00:00Z",
     comments: table.map((body, id) => ({ id: 9000 + id, body, createdAt: new Date(NOW - 60 * MINUTE).toISOString() })) }));
   for (const dayComment of comments) holdComment(world, dayComment);
-  created.forEach(({ author, createdAt, text }, index) => world.rows.set(5000 + index, fakeRow(world, 5000 + index, { title: text, body: "", openedBy: author, createdAt })));
-  if (events.length > 0) world.gate.events.set(4090, events.map((e) => ({ event: "labeled" as const, label: e.label, actor: e.actor, at: e.createdAt })));
+  for (const [index, { author, createdAt, text }] of created.entries()) world.rows.set(5000 + index, fakeRow(world, 5000 + index, { title: text, body: "", openedBy: author, createdAt }));
   const watched = watchedRows(host);
   substituteCodeHost(watched.host);
   const record = () => world.rows.get(928)!.comments.slice(table.length).map((c) => c.body);

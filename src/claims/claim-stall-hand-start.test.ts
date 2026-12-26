@@ -14,10 +14,13 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { claimRecordComment } from "../row-claim.ts";
-import { claimFactsFrom, readClaim, readLabelEvents, sessionLabelAddedAt, type HostReads, type MergedPr, type Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import { claimFactsFrom, readClaim, readLabelEvents, sessionLabelAddedAt, type Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import type { HostReads } from "../claim-stall/stall-causes-and-claim-readings/git-reads.types.ts";
+import type { WhyOf } from "./claim-stall-git-reads.types.ts";
+import type { MergedPrOf, ReadingInput } from "./claim-stall-hand-start.types.ts";
 import { claimStalledOrders } from "./claim-stall.ts";
 import { LIVE_HOST_READS } from "../work-gate/claim-stall-tick.ts";
-import type { LabelEvent } from "./claim-provenance.ts";
+import type { LabelEvent } from "./claim-provenance.types.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
@@ -45,8 +48,8 @@ function assertHeldForUnreadableLabel(name: string, labelEvents: NonNullable<Par
   const { reading, released } = readingOf({ comments: PREVIOUS, merged: mergedAt(30), labelEvents });
   assert.equal(released, undefined, name);
   assert.equal(reading.kind, "holding", name);
-  assert.match((reading as { why: string }).why, /agent-org#562|#562/, name);
-  assert.match((reading as { why: string }).why, /session:worker-4524 was added to #4524 could not be read/, name);
+  assert.match((reading as WhyOf).why, /agent-org#562|#562/, name);
+  assert.match((reading as WhyOf).why, /session:worker-4524 was added to #4524 could not be read/, name);
 }
 
 /**
@@ -57,7 +60,7 @@ function assertHeldForUnreadableLabel(name: string, labelEvents: NonNullable<Par
  * @param given.merged the pull requests merged for the row
  * @param given.labelEvents the label events the host reports, or none when it is not given
  */
-function readingOf({ comments, merged, labelEvents }: { comments: object[]; merged: MergedPr[]; labelEvents?: HostReads["labelEvents"] }) {
+function readingOf({ comments, merged, labelEvents }: ReadingInput) {
   const io: HostReads = labelEvents === undefined ? base : { ...base, labelEvents };
   const facts = claimFactsFrom({ row: ROW, session: SESSION, waiting: null, blockedBy: [], comments, openPrs: [], mergedPrs: merged, repo: REPO,
     trackerRepo: "a11ign/a11ign", sessionRows: 1 }, io);
@@ -83,7 +86,7 @@ test("negative control: the unfixed reading (no label dating) releases the same 
 test("a pull request merged AFTER the session label still releases, naming the pull request, as today", () => {
   const { reading, released } = readingOf({ comments: PREVIOUS, merged: mergedAt(START + 2), labelEvents: () => [labelled(0), labelled(START)] });
   assert.equal(released, "merged");
-  assert.equal((reading as { mergedPr?: number }).mergedPr, 562);
+  assert.equal((reading as MergedPrOf).mergedPr, 562);
 });
 
 test("a row-claim claim (a fresh record beside its label) is unchanged: the record is the later anchor, and a merge after it releases", () => {
@@ -123,7 +126,7 @@ test("sessionLabelAddedAt: the newest `labeled` event of that session's label; n
 test("readLabelEvents: the code host's events are the history, and a refused or malformed read is null (never an empty history)", () => {
   const host = createFakeCodeHost();
   const { gate } = host.rowsWorld;
-  gate.events.set(ROW, [labelled(0), labelled(START)].map((e) => ({ ...e, actor: null })));
+  gate.events.set(ROW, [labelled(0), labelled(START)].map((event) => ({ ...event, actor: null })));
   substituteCodeHost(host);
   assert.deepEqual(readLabelEvents(ROW, "a11ign/a11ign"), [labelled(0), labelled(START)]);
   assert.deepEqual(readLabelEvents(ROW + 1, "a11ign/a11ign"), [], "a row the read WORKED for and that has no event: empty, the twin of the nulls below");

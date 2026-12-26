@@ -5,7 +5,7 @@
  * @param path the REST path to GET
  * @param etag the ETag the last answer carried, or null for a plain read
  */
-export function conditionalGetArgs(path: string, etag: string | null): string[] {
+export function conditionalGetArguments(path: string, etag: string | null): string[] {
   return ["api", ...(etag === null ? [] : ["-H", `If-None-Match: ${etag}`]), "-i", path];
 }
 
@@ -14,6 +14,6 @@ export function conditionalGetArgs(path: string, etag: string | null): string[] 
  * @param number the pull request's number
  * @param fields the comma-separated `--json` fields to ask
  */
-export function pullViewArgs(number: number, fields: string): string[] {
+export function pullViewArguments(number: number, fields: string): string[] {
   return ["pr", "view", String(number), "--json", fields];
 }

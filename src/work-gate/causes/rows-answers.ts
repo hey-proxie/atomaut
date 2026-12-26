@@ -3,23 +3,32 @@ import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL, BLOCKED_LABEL } from "../../project/project-vocabulary.ts";
 import { readUnlessRefused } from "../../ticket-port/rows-by-label.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
-import { type ConditionalReads, conditionalFor, defaultRun, isGhRun, keptClosedAnswers } from "../reads/read-memo-and-exit.ts";
+import { conditionalFor, defaultRun, isGhRun, keptClosedAnswers, type ConditionalReads } from "../reads/read-memo-and-exit.ts";
 import { MAX_ROW_ORDERS_PER_TICK, REFUSAL_REASON_CHARS, labelsOf, sessionOf } from "../vocabulary.ts";
+import { withoutEndedAnswerSessions } from "../cause-parts/ended-session-labels.ts";
+import { readRowTimeline } from "../cause-parts/answer-given-orders.ts";
+import type { GhRun } from "../index.types.ts";
+import type {
+  BareAnswerOrderInput, ClosedRowsCarryingOptions, ClosedRowsRead, ClosedRowsRefusal, GhFailureFields, GoneTestSource, RowsOwingAnswersInput,
+} from "../rows-answers.types.ts";
+export { endedAnswerSessionTest, endedSessionLabels, liveWorkspaceLabels, withoutEndedAnswerSessions } from "../cause-parts/ended-session-labels.ts";
+export { answerGivenOrders, answerGivenOrdersOrNone, readRowTimeline } from "../cause-parts/answer-given-orders.ts";
 
 /**
  * Why a `gh` call threw, in one line: `gh`'s own first line of stderr when it was captured (`err.stderr`, or the lines after the first of
  * a batched call's message), else the error's first line. An `execFileSync` failure's first line is `Command failed: gh <args>`, which
  * the verb already says and which a long `--search` fills the cut with, so that line is the last choice and not the first.
- * @param err the thrown value of the failed `gh` call
+ * @param error the thrown value of the failed `gh` call
  */
-const reasonOf = (err: unknown): string => {
-  const failure = err as { stderr?: unknown; message?: unknown } | null;
-  const lines = [failure?.stderr, failure?.message ?? err].flatMap((text) => String(text ?? "").split("\n")).map((line) => line.trim()).filter(Boolean);
+const reasonOf = (error: unknown): string => {
+  const failure = error as GhFailureFields | null;
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- a captured stderr that is null must read as empty text, and a default parameter only covers undefined.
+  const lines = [failure?.stderr, failure?.message ?? error].flatMap((text) => String(text ?? "").split("\n")).map((line) => line.trim()).filter(Boolean);
   return (lines.find((line) => !line.startsWith("Command failed:")) ?? lines[0] ?? "no message").slice(0, REFUSAL_REASON_CHARS);
 };
 
 /** `readClosedAnswerRows`'s last refusal as a line (`issue list: boom`: the `gh` call, then why), `null` when the last read answered. Written by that read, read by `closedAnswerRows`. */
-let closedRowsRefusal: string | null = null;
+const closedRowsRefusal: ClosedRowsRefusal = { line: null };
 
 /**
  * #2202: THE CLOSED ROWS THAT STILL OWE AN ANSWER -- the half of `answer-owed` that `readOpenRows` cannot see.
@@ -61,27 +70,19 @@ let closedRowsRefusal: string | null = null;
  * @param conditional the conditional-read memo the closed rows are kept in, made for `gh` only
  * @returns `null` when refused, never `[]` -- "could not ask" is not "nobody owes anything"
  */
-export function readClosedAnswerRows(run: (args: string[]) => string = defaultRun, goneTest: (() => ((session: string) => boolean) | null) | null = null,
+export function readClosedAnswerRows(run: GhRun = defaultRun, goneTest: GoneTestSource | null = null,
   conditional: ConditionalReads | null = isGhRun(run) ? conditionalFor(undefined) : null): any[] | null {
   let verb = "";
   const reading: ClosedRowsRead = { run, goneTest, conditional, setVerb: (next: string) => (verb = next) };
   try {
     return readClosedRowsWith(reading);
-  } catch (err) {
-    return refusedClosedRows(verb, reasonOf(err));
+  } catch (error) {
+    return refusedClosedRows(verb, reasonOf(error));
   }
 }
 
-/** What one read of the closed rows is asked with, and `setVerb` names the call it is at, which a refusal names. */
-type ClosedRowsRead = {
-  run: (args: string[]) => string;
-  goneTest: (() => ((session: string) => boolean) | null) | null;
-  conditional: ConditionalReads | null;
-  setVerb: (verb: string) => void;
-};
-
 function readClosedRowsWith(reading: ClosedRowsRead): any[] | null {
-  closedRowsRefusal = null;
+  closedRowsRefusal.line = null;
   const names = readAnswerLabelNames(reading);
   if (names === null) return refusedClosedRows("label list", "answered something that is not a list");
   if (names.length === 0) return [];
@@ -103,7 +104,7 @@ function readAnswerLabelNames(reading: ClosedRowsRead): string[] | null {
   });
 }
 
-function namesOfLiveSessions(names: string[], goneTest: (() => ((session: string) => boolean) | null) | null): string[] {
+function namesOfLiveSessions(names: string[], goneTest: GoneTestSource | null): string[] {
   const isGone = goneTest === null ? null : goneTest();
   return isGone === null ? names : names.filter((name) => !isGone(name.slice(ANSWER_PREFIX.length)));
 }
@@ -132,7 +133,7 @@ function closedRowsAskedFor(asked: string[], reading: ClosedRowsRead): any[] | n
  * @returns the rows in the shape `gh` gave (`labels` an array); `null` when the answer is not whole (`errors` beside `data` is refused too, as for the reads beside it); a throw
  * is the caller's `catch`, which names the refused call
  */
-function closedRowsCarrying(names: string[], { kind, run }: { kind: "issues" | "pullRequests"; run: (args: string[]) => string; }): any[] | null {
+function closedRowsCarrying(names: string[], { kind, run }: ClosedRowsCarryingOptions): any[] | null {
   return codeHostRows().closedRowsCarryingLabels({ names, kind, run });
 }
 
@@ -142,7 +143,7 @@ function closedRowsCarrying(names: string[], { kind, run }: { kind: "issues" | "
  * @param reason the first line of what refused it
  */
 function refusedClosedRows(verb: string, reason: string): null {
-  closedRowsRefusal = `${verb}: ${reason}`;
+  closedRowsRefusal.line = `${verb}: ${reason}`;
   return null;
 }
 
@@ -158,19 +159,17 @@ export function closedAnswerRows(rows: any[] | null): any[] {
   if (rows === null) {
     process.stderr.write("NOTE: could not read the closed rows that still owe an answer -- a question on a row "
       + "a merge already closed -- or a pull request no longer open -- is NOT being chased this tick (#2202, #2641)."
-      + `${closedRowsRefusal === null ? "" : ` Refused at ${closedRowsRefusal}`}\n`);
+      + `${closedRowsRefusal.line === null ? "" : ` Refused at ${closedRowsRefusal.line}`}\n`);
     return [];
   }
   return withoutEndedAnswerSessions(rows);
 }
 
-import { withoutEndedAnswerSessions } from "../cause-parts/ended-session-labels.ts";
-export { endedAnswerSessionTest, endedSessionLabels, liveWorkspaceLabels, withoutEndedAnswerSessions } from "../cause-parts/ended-session-labels.ts";
-
 /**
  * The rows that owe someone an answer.
  * @param rows the rows and pull requests to filter, `null` for none
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- the doc above says `null` for none, so a null must read as empty rows, and a default parameter only covers undefined.
 export function withAnswerLabel(rows: any[]) {
   return (rows ?? []).filter((r) => labelsOf(r).some((n: string) => n.startsWith(ANSWER_PREFIX)));
 }
@@ -186,7 +185,7 @@ export function withAnswerLabel(rows: any[]) {
  * @param options.openPrs the open pull requests, as this tick read them
  * @param options.closedRows the closed rows and pull requests still owing an answer
  */
-export function rowsOwingAnswers({ openRows, openPrs, closedRows }: { openRows: any[]; openPrs: any[]; closedRows: any[]; }) {
+export function rowsOwingAnswers({ openRows, openPrs, closedRows }: RowsOwingAnswersInput) {
   return [...withAnswerLabel(openRows), ...withAnswerLabel(openPrs), ...closedRows];
 }
 
@@ -273,8 +272,8 @@ function blockedOrderPrompt(row: any): string {
  * @param rows the rows to read
  * @param today an ISO `YYYY-MM-DD`
  */
-export function blockedWithoutReferent(rows: any[], today: string = todayIso()) {
-  return (rows ?? []).filter((row) => labelsOf(row).includes(BLOCKED_LABEL)
+export function blockedWithoutReferent(rows: any[] = [], today: string = todayIso()) {
+  return rows.filter((row) => labelsOf(row).includes(BLOCKED_LABEL)
     && waitingOn(row, today) === null
     && !labelsOf(row).includes(CHAIRMAN_LABEL));
 }
@@ -369,22 +368,26 @@ function isPullRequest(row: any) {
  *
  * @param rows the rows and pull requests, read for their `answer:` labels
  */
-export function answersOwed(rows: any[]): Map<string, any[]> {
+export function answersOwed(rows: any[] = []): Map<string, any[]> {
   const owed: Map<string, any[]> = new Map();
-  for (const row of rows ?? []) {
-    labelsOf(row).forEach((name) => {
-      if (!name.startsWith(ANSWER_PREFIX)) return;
-      const session = name.slice(ANSWER_PREFIX.length).trim();
-      if (!session) return;
-      owed.set(session, [...(owed.get(session) ?? []), row]);
-    });
+  for (const row of rows) {
+    for (const session of sessionsNamedBy(row)) owed.set(session, [...(owed.get(session) ?? []), row]);
   }
   return owed;
 }
 
-import { readRowTimeline } from "../cause-parts/answer-given-orders.ts";
-export { answerGivenOrders, answerGivenOrdersOrNone, readRowTimeline } from "../cause-parts/answer-given-orders.ts";
-export const bareAnswerOrdersOrNone = (orders: ReturnType<typeof bareAnswerLabelOrders> | undefined) => orders ?? [];
+/**
+ * The sessions an `answer:` label on a row names, in label order, without the empty names.
+ * @param row the row whose labels are read
+ */
+function sessionsNamedBy(row: any): string[] {
+  return labelsOf(row)
+    .filter((name) => name.startsWith(ANSWER_PREFIX))
+    .map((name) => name.slice(ANSWER_PREFIX.length).trim())
+    .filter((session) => session !== "");
+}
+
+export const bareAnswerOrdersOrNone = (orders: ReturnType<typeof bareAnswerLabelOrders> = []) => orders;
 
 /**
  * `answerOrders`'s natural neighbour (#2711): that one wakes the NAMED session to answer; this wakes the
@@ -404,9 +407,9 @@ export const bareAnswerOrdersOrNone = (orders: ReturnType<typeof bareAnswerLabel
  * @param run the `gh` runner the row's timeline is read through
  * @param [nowMs] the gate's clock, for the label's grace window (`ANSWER_LABEL_GRACE_MS`)
  */
-export function bareAnswerLabelOrders(rowsOwingAnswers: any[], run: (args: string[]) => string = defaultRun, nowMs: number = Date.now()) {
+export function bareAnswerLabelOrders(rowsOwingAnswers: any[] = [], run: GhRun = defaultRun, nowMs: number = Date.now()) {
   const orders = [];
-  for (const row of rowsOwingAnswers ?? []) {
+  for (const row of rowsOwingAnswers) {
     orders.push(...bareAnswerLabelOrdersForRow(row, run, nowMs));
     if (orders.length >= MAX_ROW_ORDERS_PER_TICK) return orders.slice(0, MAX_ROW_ORDERS_PER_TICK);
   }
@@ -420,7 +423,7 @@ export function bareAnswerLabelOrders(rowsOwingAnswers: any[], run: (args: strin
  * @param run how `gh` is run, for the row's timeline
  * @param nowMs the gate's clock, in milliseconds
  */
-function bareAnswerLabelOrdersForRow(row: any, run: (args: string[]) => string, nowMs: number) {
+function bareAnswerLabelOrdersForRow(row: any, run: GhRun, nowMs: number) {
   const holder = sessionOf(row);
   const owedSessions = answersOwedBy(row);
   if (!holder || owedSessions.length === 0) return [];
@@ -436,7 +439,7 @@ function bareAnswerLabelOrdersForRow(row: any, run: (args: string[]) => string, 
 /**
  * One order: wake `holder` because `owed`'s `answer:` label has nothing said on `row` since `labelledAt`.
  */
-function bareAnswerLabelOrder({ row, holder, owed, labelledAt }: { row: any; holder: string; owed: string; labelledAt: string; }) {
+function bareAnswerLabelOrder({ row, holder, owed, labelledAt }: BareAnswerOrderInput) {
   return {
     session: holder,
     cause: "answer-label-unexplained",

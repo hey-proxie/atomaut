@@ -4,15 +4,11 @@
  */
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
-import type { HoldTargetRead } from "../plugins/contracts/code-host-rows-pullwork.ts";
+import type { HoldTargetRead } from "../plugins/contracts/code-host-rows-pullwork.types.ts";
 import { rows } from "../plugins/rows.ts";
-import type { PullRequestRef, RefFact } from "../pulls/pr-hold-state.ts";
 import { REPO } from "../project/project-identity.ts";
-
-/**
- * The pull request a hold is about, with its repository (`owner/repo`) and the project's key for it: `""` is the first repository (#3479).
- */
-export type HeldPr = { number: number, repo: string, key: string };
+import type { AimedRequest, AutoMergeReadout, HeldPr, RowTarget, TargetFacts } from "./host-reads.types.ts";
+import type { RefFact } from "../holds/wait-condition.types.ts";
 
 /** @param pr @returns {string} how a message names it: `#7`, or `agent-org#7` */
 export const mention = (pr: HeldPr): string => (pr.key === "" ? `#${pr.number}` : `${pr.key}#${pr.number}`);
@@ -22,7 +18,7 @@ export const mention = (pr: HeldPr): string => (pr.key === "" ? `#${pr.number}` 
  * is aimed, because without it `gh` answers for whatever repository the working directory is (#3479).
  * @param pr @returns {{ repo?: string }}
  */
-export const aimedIfKeyed = (pr: HeldPr): { repo?: string } => (pr.key === "" ? {} : { repo: pr.repo });
+export const aimedIfKeyed = (pr: HeldPr): AimedRequest => (pr.key === "" ? {} : { repo: pr.repo });
 
 /** @param pr @returns {string} the same aim as text for a command an operator is told to type, with its trailing space */
 export const aimedFlags = (pr: HeldPr): string => (pr.key === "" ? "" : `--repo ${pr.repo} `);
@@ -35,7 +31,7 @@ const EXEC_FILE_BUFFER = 1024 * 1024;
  * wherever it is sent (#1053: every script that sends a body to GitHub is declared in `TRACKER_WRITERS` and guarded). A11-160: the process is the code host's, and what is asked of it is a named operation of its rows.
  * @returns
  */
-export const hostRun = (): RowsRun => rows().runnerWith({ echo: false, maxBuffer: EXEC_FILE_BUFFER, guard: (args) => assertNoLeakInArgv(rows().command, [...args]) });
+export const hostRun = (): RowsRun => rows().runnerWith({ echo: false, maxBuffer: EXEC_FILE_BUFFER, guard: (commandArguments) => assertNoLeakInArgv(rows().command, [...commandArguments]) });
 
 /**
  * This PR's labels, or `null` when the answer could not be had.
@@ -45,11 +41,11 @@ export const hostRun = (): RowsRun => rows().runnerWith({ echo: false, maxBuffer
  * error. The same rule `merge-guard.ts` applies to every one of its own lookups.
  *
  * @param number the pull request's number
- * @param repo `owner/repo`; the first repository's when absent
+ * @param repository `owner/repo`; the first repository's when absent
  */
-export function prLabels(number: number, repo: string = REPO): string[] | null {
+export function prLabels(number: number, repository: string = REPO): string[] | null {
   try {
-    return rows().heldPullLabelsOf({ repo, number, run: hostRun() });
+    return rows().heldPullLabelsOf({ repo: repository, number, run: hostRun() });
   } catch {
     return null;
   }
@@ -57,12 +53,12 @@ export function prLabels(number: number, repo: string = REPO): string[] | null {
 
 /**
  * A pull request's named fields, or `null` when they could not be had. Absence is not proof, so the caller notes it and reads no further edge from it.
- * @param repo `owner/repo` the pull request is in
+ * @param repository `owner/repo` the pull request is in
  * @param number the pull request's number
  * @param fields the comma-separated fields to read, such as `body,comments`
  */
-export function readPullRequest(repo: string, number: number, fields: string): Record<string, any> | null {
-  return rows().pullRequestFieldsOf({ repo, number, fields, run: hostRun() });
+export function readPullRequest(repository: string, number: number, fields: string): Record<string, any> | null {
+  return rows().pullRequestFieldsOf({ repo: repository, number, fields, run: hostRun() });
 }
 
 /**
@@ -73,7 +69,7 @@ export function readPullRequest(repo: string, number: number, fields: string): R
  * @param target.repo the string
  * @param target.number the number
  */
-export function readTargetFacts(target: { repo: string; number: number; }): { fact: RefFact; openPullRequests: PullRequestRef[]; row: any; } | null {
+export function readTargetFacts(target: RowTarget): TargetFacts | null {
   try {
     return factsOfTargetRow(rows().holdTargetRowOf({ repo: target.repo, number: target.number, run: hostRun() }));
   } catch {
@@ -81,7 +77,7 @@ export function readTargetFacts(target: { repo: string; number: number; }): { fa
   }
 }
 
-function factsOfTargetRow(read: HoldTargetRead | null): { fact: RefFact; openPullRequests: PullRequestRef[]; row: any; } | null {
+function factsOfTargetRow(read: HoldTargetRead | null): TargetFacts | null {
   if (read === null) return null;
   return { fact: { state: read.state as RefFact["state"], labels: read.labels, resolvedAt: null, changedAt: null }, openPullRequests: read.openPullRequests, row: read.row };
 }
@@ -94,7 +90,7 @@ function factsOfTargetRow(read: HoldTargetRead | null): { fact: RefFact; openPul
  * The operation answers `null` for a refused read itself; the catch covers the refusals of `rows()` and `hostRun()`, which come before the call.
  * @param pr the held pull request
  */
-export function readAutoMerge(pr: HeldPr): { autoMergeRequest?: unknown; } | null {
+export function readAutoMerge(pr: HeldPr): AutoMergeReadout | null {
   try {
     return rows().autoMergeOfHeldPull({ repo: pr.repo, number: pr.number, run: hostRun() });
   } catch {

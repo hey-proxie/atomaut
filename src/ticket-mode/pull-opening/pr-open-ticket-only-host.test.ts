@@ -15,9 +15,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diffBaseOf } from "../../pulls/pr-open.ts";
 import { isTicketOnlyHost } from "../../project/project-config.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { ticketBodyReports } from "./pr-open-ticket.ts";
+import type { PrOpenRun } from "./pr-open-ticket-only-host.types.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), "ticket-only-host-"));
@@ -32,7 +33,7 @@ const TICKET_ONLY = hostFile("ticket-only.json", { clones: { app: "/work/app" },
 const WITH_PROJECT = hostFile("with-project.json", { primary: "p", projects: [], tickets: { max: 1 } });
 const NO_TICKETS = hostFile("no-tickets.json", { clones: {} });
 
-const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd, env: sandboxGitEnv() });
+const git = (cwd: string, ...arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...arguments_], { cwd, env: sandboxGitEnvironment() });
 
 /** A linked worktree, which is where a worker runs: `pr:open` refuses to launch from a primary checkout, or from a directory that is no checkout. */
 const primary = join(scratch, "primary");
@@ -47,11 +48,11 @@ git(primary, "worktree", "add", "-q", "-b", "agent/x-1", worktree);
 /**
  * `pr:open create` in a child process, from the worker's worktree, with the env a test names.
  *
- * @param env the environment variables the child runs with, beside `PATH` and `HOME`
+ * @param environment the environment variables the child runs with, beside `PATH` and `HOME`
  */
-function prOpen(env: Record<string, string>): { status: number | null; stderr: string } {
+function prOpen(environment: Record<string, string>): PrOpenRun {
   const run = spawnSync(process.execPath, [BIN, "pr:open", "create", "--draft", "--title", "t", "--body", "b"], {
-    cwd: worktree, encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: scratch, ...env },
+    cwd: worktree, encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: scratch, ...environment },
   });
   return { status: run.status, stderr: run.stderr };
 }
@@ -80,9 +81,10 @@ test("pr:open outside a ticket run on the same host refuses by name with exit 2,
   assert.equal(git(worktree, "status", "--porcelain").toString(), "");
 });
 
+const develop = (): string => "origin/develop\n";
+const unset = (): string => { throw new Error("fatal: ref refs/remotes/origin/HEAD is not a symbolic ref"); };
+
 test("diffBaseOf: `--base` wins, then the branch origin/HEAD names, then main", () => {
-  const develop = () => "origin/develop\n";
-  const unset = () => { throw new Error("fatal: ref refs/remotes/origin/HEAD is not a symbolic ref"); };
   assert.equal(diffBaseOf(["--base", "release"], develop), "origin/release");
   assert.equal(diffBaseOf([], develop), "origin/develop");
   assert.equal(diffBaseOf([], unset), "origin/main");
@@ -102,7 +104,7 @@ test("the region read in a ticket run on a ticket-only host reads the worker's o
   git(tree, "add", ".");
   git(tree, "commit", "-q", "-m", "init");
   const read = spawnSync(process.execPath, ["--input-type=module", "-e",
-    `import { trackedTopLevelDirs } from ${JSON.stringify(new URL("../../specs/region-paths.ts", import.meta.url).href)}; console.log(JSON.stringify(trackedTopLevelDirs()));`], {
+    `import { trackedTopLevelDirectories } from ${JSON.stringify(new URL("../../specs/region-paths.ts", import.meta.url).href)}; console.log(JSON.stringify(trackedTopLevelDirectories()));`], {
     cwd: tree, encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: scratch, ATOMAUT_HOST: TICKET_ONLY, ATOMAUT_TICKET: "NBF-1" },
   });
   assert.equal(read.status, 0, read.stderr);

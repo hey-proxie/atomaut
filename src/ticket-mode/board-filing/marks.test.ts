@@ -6,24 +6,24 @@
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { isMarked, isTicketKey, loadMarks, marksPath, NO_MARKS, releasedIds, saveMarks, withDismissed, withMerged, withReleased } from "./marks.ts";
 
 test("HEY-160: no file is no marks, and marks are written to a temporary file and renamed over the old one", () => {
-  const dir = tmpDir("filing-marks-");
-  assert.deepEqual(loadMarks(dir), NO_MARKS);
+  const directory = temporaryDirectory("filing-marks-");
+  assert.deepEqual(loadMarks(directory), NO_MARKS);
   const marks = withMerged(withDismissed(withReleased(NO_MARKS, "found:A:1", 10), ["found:B:2"], { at: 20, reason: "not a defect" }), ["found:C:3"], "found:A:1");
-  saveMarks(dir, marks);
-  assert.deepEqual(loadMarks(dir), marks);
-  assert.equal(existsSync(`${marksPath(dir)}.next`), false);
+  saveMarks(directory, marks);
+  assert.deepEqual(loadMarks(directory), marks);
+  assert.equal(existsSync(`${marksPath(directory)}.next`), false);
 });
 
 test("HEY-160: a marks file that is not the marks THROWS, so a dismissed finding is never filed for a file that could not be read", () => {
-  const dir = tmpDir("filing-marks-bad-");
-  writeFileSync(marksPath(dir), JSON.stringify({ released: [], dismissed: {}, merged: {} }));
-  assert.throws(() => loadMarks(dir), /is not the board's record of marked filings/);
-  writeFileSync(marksPath(dir), "{");
-  assert.throws(() => loadMarks(dir));
+  const directory = temporaryDirectory("filing-marks-bad-");
+  writeFileSync(marksPath(directory), JSON.stringify({ released: [], dismissed: {}, merged: {} }));
+  assert.throws(() => loadMarks(directory), /is not the board's record of marked filings/);
+  writeFileSync(marksPath(directory), "{");
+  assert.throws(() => loadMarks(directory));
 });
 
 test("HEY-160: the ids to file past the cap are those released and those a merge names as its target, and not one dismissed or merged away", () => {

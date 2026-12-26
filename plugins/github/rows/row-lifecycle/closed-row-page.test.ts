@@ -10,6 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CLOSED_ROWS_QUERY, closedRowPageOf, closedRowsPageFromRead, closedRowsPageQuery } from "./closed-row-page.ts";
+import type { ClosedRowsPageEntry } from "./closed-row-page.types.ts";
 
 /** The Project the pass narrows to, as the caller names it. */
 const PROJECT = 1;
@@ -23,14 +24,15 @@ const PROJECT = 1;
  * @param options.endCursor the cursor of the next page, or null
  */
 const closedRowsPage = (
-  entries: { number: number; projectNumbers?: number[]; totalCount?: number }[],
+  entries: ClosedRowsPageEntry[],
   { hasNextPage = false, endCursor = null as string | null } = {},
 ) => JSON.stringify({
   data: { repository: { issues: {
     pageInfo: { hasNextPage, endCursor },
-    nodes: entries.map(({ number, projectNumbers = [PROJECT], totalCount }) => ({
+    nodes: entries.map(({ number, projectNumbers = [PROJECT], totalCount = projectNumbers.length }) => ({
       number,
-      projectItems: { totalCount: totalCount ?? projectNumbers.length,
+      projectItems: { totalCount,
+
         nodes: projectNumbers.map((n) => ({ project: { number: n } })) },
     })),
   } } },
@@ -49,7 +51,7 @@ test("#2081/#2719 the floor's population read names the repository it is given, 
 
 test("the page operation asks that argument list through the run it is given, and reads the answer for the project it is given", () => {
   const seen: string[][] = [];
-  const run = (args: string[]): string => { seen.push(args); return closedRowsPage([{ number: 100 }, { number: 101, projectNumbers: [99] }], { hasNextPage: true, endCursor: "next" }); };
+  const run = (arguments_: string[]): string => { seen.push(arguments_); return closedRowsPage([{ number: 100 }, { number: 101, projectNumbers: [99] }], { hasNextPage: true, endCursor: "next" }); };
   assert.deepEqual(closedRowPageOf({ owner: "o", name: "r", after: "c0", projectNumber: PROJECT, run }), { numbers: [100], hasNextPage: true, endCursor: "next" });
   assert.deepEqual(seen, [closedRowsPageQuery({ owner: "o", name: "r", after: "c0" })]);
   assert.throws(() => closedRowPageOf({ owner: "o", name: "r", after: null, projectNumber: PROJECT, run: () => { throw new Error("HTTP 502"); } }), /HTTP 502/, "a refused read THROWS, never an empty page");

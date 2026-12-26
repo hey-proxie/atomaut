@@ -3,11 +3,9 @@
  */
 import { join } from "node:path";
 import { worktreeOwner } from "../../worktree/worktree-owner.ts";
-import { type RowRef } from "../exit-and-limits.ts";
-import { type ClaimedRow } from "../pull-request-spawn-orders.ts";
 import { trackerRepositoryOf } from "../fyi-queue.ts";
 import { reviewCloneOf } from "../reviewer-tokens-and-checkouts.ts";
-import type { Exec } from "./claim-spawner.ts";
+import type { ClaimTarget, ClaimTargetInput, KeptClaim, KeptTreeReadOptions, KeyedCloneResult, ReplacingOrder, RowClaimArgumentsInput, SettledKeptClaim, SettleGoneKeptOptions, WorktreeBlockInput } from "./kept-trees-and-claim-target.types.ts";
 import { verdictLine } from "./claim-launch-and-release.ts";
 /** A branch slug is a hint to a human reading the branch list, so a few words of the title are enough. */
 const SLUG_WORDS = 4;
@@ -29,7 +27,7 @@ const SLUG_MAX_CHARS = 40;
  * @param options.primary the primary checkout the list is read from
  * @param options.env the environment the reads run under
  */
-export function treeOfClosedPrBranch(order: { replaces?: { branch: string; }[]; }, { exec, primary, env }: { exec: Exec; primary: string; env: Record<string, string>; }): KeptClaim | null {
+export function treeOfClosedPrBranch(order: ReplacingOrder, { exec, primary, env }: KeptTreeReadOptions): KeptClaim | null {
   const wanted = (order.replaces ?? []).map(({ branch }) => branch);
   if (wanted.length === 0) return null;
   const listed = exec("git", ["worktree", "list", "--porcelain"], { cwd: primary, env });
@@ -41,7 +39,7 @@ export function treeOfClosedPrBranch(order: { replaces?: { branch: string; }[]; 
   return null;
 }
 
-function treeOfBlock({ block, wanted, exec, env }: { block: string; wanted: string[]; exec: Exec; env: Record<string, string>; }): KeptClaim | null {
+function treeOfBlock({ block, wanted, exec, env }: WorktreeBlockInput): KeptClaim | null {
   const worktree = /^worktree (.+)$/m.exec(block)?.[1];
   const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
   if (worktree === undefined || branch === undefined || !wanted.includes(branch)) return null;
@@ -71,7 +69,7 @@ function treeOfBlock({ block, wanted, exec, env }: { block: string; wanted: stri
  * @param options.forget drops the kept record
  * @returns `left` is the record still good to adopt; `note` says what a dropped one cost
  */
-export function settleGoneKept(left: KeptClaim | null, { exists, exec, primary, env, forget }: { exists: (path: string) => boolean; exec: Exec; primary: string; env: Record<string, string>; forget: () => void; }): { left: KeptClaim | null; note: string | null; } {
+export function settleGoneKept(left: KeptClaim | null, { exists, exec, primary, env, forget }: SettleGoneKeptOptions): SettledKeptClaim {
   if (left === null || exists(left.worktree)) return { left, note: null };
   forget();
   const deleted = exec("git", ["branch", "-d", left.branch], { cwd: primary, env });
@@ -97,20 +95,18 @@ export function settleGoneKept(left: KeptClaim | null, { exists, exec, primary, 
  * @param target.exists whether a path exists, following links
  * @returns `args` are `row-claim`'s
  */
-export function claimTarget({ ref, order, role, launchDir, worktreesDir, left, exists }: {
-        ref: RowRef; order: { title?: string; }; role: string; launchDir: string; worktreesDir: string; left: KeptClaim | null;
-        exists: (path: string) => boolean;
-    }): { claimed: ClaimedRow; args: string[]; } {
+export function claimTarget(target: ClaimTargetInput): ClaimTarget {
+  const { ref, order, role, launchDir, worktreesDir, left, exists } = target;
   const { key, number: row } = ref;
   const qualified = key === "" ? `${row}` : `${key}-${row}`;
   const adopting = left !== null && exists(left.worktree) ? left : null;
   const branch = adopting?.branch ?? `agent/${slugOf(order.title)}-${qualified}`;
   const claimed = { row, ...(key === "" ? {} : { key }), branch, launchDir, worktree: adopting?.worktree ?? join(worktreesDir, `wt-${qualified}`),
     ...(adopting === null ? {} : { adopted: { from: adopting.from, dirty: adopting.dirty, unpushed: adopting.unpushed, replaces: adopting.replaces } }) };
-  return { claimed, args: rowClaimArgs({ row, key, role, branch, adopting, qualified }) };
+  return { claimed, args: rowClaimArguments({ row, key, role, branch, adopting, qualified }) };
 }
 
-function rowClaimArgs({ row, key, role, branch, adopting, qualified }: { row: number; key: string; role: string; branch: string; adopting: KeptClaim | null; qualified: string; }): string[] {
+function rowClaimArguments({ row, key, role, branch, adopting, qualified }: RowClaimArgumentsInput): string[] {
   return ["claim", String(row), ...(key === "" ? [] : [`--tracker=${key}`]), `--session=${role}`, `--branch=${branch}`,
     `--worktree=${adopting?.worktree ?? `../wt-${qualified}`}`, ...(adopting === null ? [] : [`--adopt=${adopting.from}`])];
 }
@@ -120,8 +116,8 @@ function rowClaimArgs({ row, key, role, branch, adopting, qualified }: { row: nu
  *
  * @param title the row's title, when it has one
  */
-export function slugOf(title: string | undefined) {
-  const words = String(title ?? "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
+export function slugOf(title = "") {
+  const words = String(title).toLowerCase().match(/[a-z0-9]+/g) ?? [];
   return words.slice(0, SLUG_WORDS).join("-").slice(0, SLUG_MAX_CHARS).replace(/-$/, "") || "row";
 }
 
@@ -131,11 +127,8 @@ export function slugOf(title: string | undefined) {
  *
  * @param key the tracker key whose clone is wanted
  */
-export function keyedClone(key: string): { clone: string; } | { refusal: string; } {
+export function keyedClone(key: string): KeyedCloneResult {
   if (trackerRepositoryOf(key) === null) return { refusal: `the project declares no tracker with key \`${key}\`` };
   return reviewCloneOf(key);
 }
 
-
-/** A tree a release left behind, and whose it was -- what the respawn's claim adopts. */
-export type KeptClaim = { worktree: string, branch: string, from: string, at: number, why: string, dirty: number, unpushed: number, replaces?: boolean };

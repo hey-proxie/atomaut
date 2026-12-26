@@ -2,11 +2,12 @@
 import { blockersFailureNote, retryTime } from "../../queue/start-reads.ts";
 import { pushStepWait, stackDepthWait } from "../chained-step.ts";
 import { crashedWait, isCrashedBlocker } from "../crashed-blockers.ts";
-import { overlapWait, type OverlapWait } from "../overlap-hold.ts";
+import { overlapWait } from "../overlap-hold.ts";
+import type { OverlapWait } from "../overlap-hold.types.ts";
 import { holdsNote, reservationNote, reservedBy } from "../overlap-reserve.ts";
 import type { ViewBlocker, ViewEntry } from "../view-types-and-filters.ts";
-import { isStoppedFor, neverFinishes, repoOf, sequencedBlockers } from "../waits-on.ts";
-import { brokenAt, waitsToMerge } from "./blocker-facts.ts";
+import { isStoppedFor, doesNeverFinish, repositoryOf, sequencedBlockers } from "../waits-on.ts";
+import { brokenAt, isWaitingToMerge } from "./blocker-facts.ts";
 import { buildableBase } from "./blocker-stacking.ts";
 import { holdReason, waitsOn } from "./status-and-holds.ts";
 
@@ -31,7 +32,7 @@ function releasedLine(entry: ViewEntry, blocker: ViewBlocker): string | null {
   const broken = isStoppedFor(entry, blocker) ? undefined : brokenAt(entry, blocker);
   if (broken?.by === "decision") return `Not waiting on ${blocker.key}: a person's decision ended the wait`;
   if (broken !== undefined) return `Not waiting on ${blocker.key}: the planner broke a wait cycle here (${broken.reason})`;
-  if (!neverFinishes(blocker.state)) return null;
+  if (!doesNeverFinish(blocker.state)) return null;
   return `Not waiting on ${blocker.key}: it was ${blocker.state === "canceled" ? "canceled" : "marked a duplicate"}, so it will never finish`;
 }
 
@@ -69,7 +70,7 @@ function planWaits(entry: ViewEntry): string[] {
 }
 
 function mergingWaits(entry: ViewEntry, waits: readonly ViewBlocker[], entries: readonly ViewEntry[]): string[] {
-  return waits.filter((blocker) => waitsToMerge(entry, blocker) && !isCrashedBlocker(entry, blocker, entries)).map((blocker) => {
+  return waits.filter((blocker) => isWaitingToMerge(entry, blocker) && !isCrashedBlocker(entry, blocker, entries)).map((blocker) => {
     const held = holdReason(entry, blocker, entries);
     return held === null ? blocker.key : `${blocker.key} (${held})`;
   });
@@ -98,7 +99,7 @@ function blockerWait(entry: ViewEntry, blocker: ViewBlocker, entries: readonly V
   if (chained !== null) return chained;
   const held = holdReason(entry, blocker, entries);
   if (held !== null) return `Waits for ${blocker.key} (${held})`;
-  if (repoOf(entry) === null) return `Waits for ${blocker.key}: no repository is planned for this ticket, so it cannot stack`;
+  if (repositoryOf(entry) === null) return `Waits for ${blocker.key}: no repository is planned for this ticket, so it cannot stack`;
   return `Waits for ${blocker.key} to push its branch`;
 }
 

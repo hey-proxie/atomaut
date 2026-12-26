@@ -1,16 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the sweep over the fake code host: a stack world is seeded in memory, and the arm bot is asked only through the fake's `requestStackMerge`
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "./pool-context.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
 import { retargetNote } from "../board-view/pull-status-and-notes.ts";
 import { STACK_MERGE_ASK_AGAIN_MS } from "../stacked-pulls/stack-merge.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { writeHolds } from "../merge-holds/store.ts";
+import type { PoolContext } from "./pool-context.types.ts";
+import type { QueueSet, StackMergeWorldOver } from "./pool-stack-merge.types.ts";
+import assert from "node:assert/strict";
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1872);
@@ -29,7 +29,7 @@ const ready = (head: string) => ({ head, approved: true, review: "approved" as c
  * @param over.run builds the run from the two pull requests' addresses
  * @param over.codeHost builds the code host from the fake one
  */
-function world(over: { run?: (urls: readonly string[]) => Entry; codeHost?: (host: ReturnType<typeof createFakeCodeHost>) => CodeHost } = {}) {
+function world(over: StackMergeWorldOver = {}) {
   const host = createFakeCodeHost();
   host.seedPull(REPOSITORY, 1872, { head: BOTTOM_HEAD });
   host.seedPull(REPOSITORY, 1873, { head: ABOVE_HEAD, base: "a11-198-the-bottom-member" });
@@ -39,10 +39,10 @@ function world(over: { run?: (urls: readonly string[]) => Entry; codeHost?: (hos
   const run = over.run?.(urls) ?? finishedRun(urls, { [BOTTOM]: ready(BOTTOM_HEAD), [ABOVE]: ready(ABOVE_HEAD) });
   let queue: Queue = { entries: [run] } as unknown as Queue;
   const clock = { at: 1_000_000 };
-  const stateDir = tmpDir("stack-merge-");
-  const ctx = { settings: { stateDir }, codeHost: over.codeHost?.(host) ?? host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => clock.at, stackMergeAsked: new Map(), mergeFlows: new Map() } as unknown as PoolContext;
+  const stateDirectory = temporaryDirectory("stack-merge-");
+  const context = { settings: { stateDir: stateDirectory }, codeHost: over.codeHost?.(host) ?? host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => clock.at, stackMergeAsked: new Map(), mergeFlows: new Map() } as unknown as PoolContext;
   const entry = (): Entry => queue.entries[0];
-  return { host, ctx, stateDir, clock, entry, queue: () => queue, sweep: () => retargetStacked(ctx) };
+  return { host, ctx: context, stateDir: stateDirectory, clock, entry, queue: () => queue, sweep: () => retargetStacked(context) };
 }
 
 /**
@@ -65,7 +65,7 @@ test("A11-238: a finished run's approved, green, stacked pull request on the def
   await sweep();
   assert.deepEqual(requested(host), [`${REPOSITORY}#1872`], "one request, for the bottom pull request alone");
   assert.equal(entry().retargets, undefined, "and nothing is said on the card");
-  assert.ok(!host.calls.some((call) => call.includes(ABOVE) && call.startsWith("requestStackMerge")), "the member above is never named");
+  assert.ok(host.calls.every((call) => !(call.includes(ABOVE) && call.startsWith("requestStackMerge"))), "the member above is never named");
 });
 
 test("A11-238: the board asks once for a head, not on every sweep, and asks again once the window is over", async () => {
@@ -96,7 +96,7 @@ test("A11-238: GitHub's refusal shows on the card with its reason, is not asked 
   assert.equal(retargetNote(entry() as never), note, "and the card shows it");
   host.pullAt(BOTTOM)!.head = MOVED_HEAD;
   const run = entry();
-  (ctx.store.set as (queue: Queue) => void)({ entries: [{ ...run, pullHeads: { ...run.pullHeads, [BOTTOM]: ready(MOVED_HEAD) } }] } as unknown as Queue);
+  (ctx.store.set as QueueSet)({ entries: [{ ...run, pullHeads: { ...run.pullHeads, [BOTTOM]: ready(MOVED_HEAD) } }] } as unknown as Queue);
   await sweep();
   assert.deepEqual(requested(host), [`${REPOSITORY}#1872`], "a head the refusal was not given at is asked about");
   assert.equal(entry().retargets, undefined, "and the stale refusal is gone from the card");
@@ -134,7 +134,7 @@ test("A11-238: a run whose pull request is not in a stack gets no request, and n
   const before = queue();
   await sweep();
   assert.deepEqual(requested(host), []);
-  assert.ok(!host.calls.some((call) => call.startsWith("requestStackMerge")), "the arm bot's auto-merge is the only way for a pull request outside a stack");
+  assert.ok(host.calls.every((call) => !call.startsWith("requestStackMerge")), "the arm bot's auto-merge is the only way for a pull request outside a stack");
   assert.equal(entry().retargets, undefined);
   assert.equal(queue(), before, "and the queue is not written");
 });
@@ -198,7 +198,7 @@ test("A11-282: a run a person queued again while the sweep waited on GitHub is l
   const { host, sweep, entry, ctx } = world({
     run: (urls) => finishedRun(urls, { [BOTTOM]: ready(BOTTOM_HEAD), [ABOVE]: ready(ABOVE_HEAD) }, { blockers: [{ key: "NBF-0", state: "started", status: "In Review", branch: "nbf-1-fit", pulls: {} }] }),
     codeHost: (fake) => ({ ...fake, sweepRetargets: async () => {
-      (ctx.store.set as (queue: Queue) => void)({ entries: [{ ...entry(), phase: "queued" }] } as unknown as Queue);
+      (ctx.store.set as QueueSet)({ entries: [{ ...entry(), phase: "queued" }] } as unknown as Queue);
       return { [ABOVE]: note };
     } }),
   });

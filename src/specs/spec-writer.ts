@@ -14,6 +14,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
+import type { PromptReading, Proof, SpecDraft, SpecResult, TestRun, WriteSpecInput } from "./spec-writer.types.ts";
 
 /** The prompt is fixed and versioned in the repository, and this is the ONLY place it is read from: no built-in copy, no default. */
 export const SPEC_WRITER_PROMPT_PATH = ".agent-org/roles/spec-writer.md";
@@ -25,28 +26,16 @@ const EXAMPLE_HEADING = /^### Example \d+/gm;
 /** `errors:` goes into a row body; a test runner's whole log would bury the spec it sits beside. */
 const MAX_ERRORS_CHARS = 4000;
 
-export type SpecDraft = { spec: string; testFiles: string[]; run: string; costUsd?: number };
-export type TestRun = { exitCode: number | null; output: string };
-export type Proof =
-  | { status: "failing"; errors: string }
-  | { status: "refused"; reason: string }
-  | { status: "cannot-ask"; reason: string };
-export type SpecResult =
-  | { status: "promoted"; errors: string; overBudget: boolean }
-  | { status: "refused"; reason: string }
-  | { status: "skipped"; reason: string }
-  | { status: "cannot-ask"; reason: string };
-
 /**
  * The flag as this checkout's declaration says it. A checkout with no declaration is a project that never declared it: OFF.
  * @param checkout the project's checkout directory, where its declaration is read from
  */
-export function readSpecWriterFlag(checkout: string): boolean {
+export function isSpecWriterOn(checkout: string): boolean {
   try {
-    return specWriterFlagOf(readFileSync(join(checkout, PROJECT_DECLARATION_PATH), "utf8"));
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw new Error(`cannot read ${PROJECT_DECLARATION_PATH}`, { cause });
+    return isSpecWriterFlagOn(readFileSync(join(checkout, PROJECT_DECLARATION_PATH), "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw new Error(`cannot read ${PROJECT_DECLARATION_PATH}`, { cause: error });
   }
 }
 
@@ -55,26 +44,14 @@ export function readSpecWriterFlag(checkout: string): boolean {
  * Text that is not JSON is not a declaration that turned the flag on; the declaration reader refuses it where it matters.
  * @param declarationText the text of the project declaration file
  */
-export function specWriterFlagOf(declarationText: string): boolean {
+export function isSpecWriterFlagOn(declarationText: string): boolean {
   try {
     return JSON.parse(declarationText)?.rows?.specWriter === true;
-  } catch (cause) {
-    void cause;
+  } catch (error) {
+    void error;
     return false;
   }
 }
-
-export type WriteSpecInput = {
-  row: number;
-  intent: string;
-  checkout: string;
-  enabled: boolean;
-  generate: (prompt: string, intent: string) => SpecDraft | Promise<SpecDraft>;
-  runOnMain: (command: string) => TestRun | Promise<TestRun>;
-  commitTests: (files: string[]) => void | Promise<void>;
-  promote: (spec: { row: number; spec: string; errors: string }) => void | Promise<void>;
-  refuse: (reason: string) => void | Promise<void>;
-};
 
 /**
  * The whole run, in the order that matters: prompt, draft, proof on main, THEN the tests are committed and the row promoted.
@@ -128,7 +105,7 @@ function bounded(output: string): string {
  * The prompt file's text, or the reason there is none. An absent or example-less file refuses; it is never replaced by a built-in prompt.
  * @param checkout the project's checkout directory, where the prompt file is read from
  */
-export function readSpecWriterPrompt(checkout: string): { ok: true; prompt: string } | { ok: false; reason: string } {
+export function readSpecWriterPrompt(checkout: string): PromptReading {
   const text = readPromptText(checkout);
   if (!text.ok) return text;
   const examples = (text.prompt.match(EXAMPLE_HEADING) ?? []).length;
@@ -138,11 +115,11 @@ export function readSpecWriterPrompt(checkout: string): { ok: true; prompt: stri
   return { ok: true, prompt: text.prompt };
 }
 
-function readPromptText(checkout: string): { ok: true; prompt: string } | { ok: false; reason: string } {
+function readPromptText(checkout: string): PromptReading {
   try {
     return { ok: true, prompt: readFileSync(join(checkout, SPEC_WRITER_PROMPT_PATH), "utf8") };
-  } catch (cause) {
-    return { ok: false, reason: `the spec writer's prompt ${SPEC_WRITER_PROMPT_PATH} cannot be read (${(cause as Error).message}); there is no built-in prompt` };
+  } catch (error) {
+    return { ok: false, reason: `the spec writer's prompt ${SPEC_WRITER_PROMPT_PATH} cannot be read (${(error as Error).message}); there is no built-in prompt` };
   }
 }
 

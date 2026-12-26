@@ -1,7 +1,8 @@
 /**
  * Turns a wakes reading into its report: the figures, the mean, median and daily spread, the verdict of a before and after comparison, and the text the tool prints.
  */
-import type { RowReading, SessionWake, Transcript, UnreadClaims } from "./wakes-types.ts";
+import type { RowReading } from "./index.types.ts";
+import type { DailyMean, DailyReadings, ReadingFigures, ReportInput } from "./reading-report.types.ts";
 
 export const DEFINITIONS = [
   "WAKE: a delivery that starts a model turn in a session -- a transcript `user` record wrapped in `<pasted_content`. /compact, /clear, local-command echoes, the continuation summary and tool results are not wakes.",
@@ -40,15 +41,17 @@ export const rowName = (key: string, row: number) => `${key}#${row}`;
  * @param after.wakesPerRow.mean the mean wakes per row, or null when unmeasured
  * @param after.bytesPerWake the bytes per wake, or null when there were none
  */
-export function compareReadings(before: { wakesPerRow: { mean: number | null; }; bytesPerWake: number | null; daily: { mean: number; }[]; }, after: { wakesPerRow: { mean: number | null; }; bytesPerWake: number | null; }) {
+export function compareReadings(before: ReadingFigures & DailyReadings, after: ReadingFigures) {
   const spreadValues = before.daily.map((day) => day.mean);
   const spread = spreadValues.length < 2 ? null : Math.max(...spreadValues) - Math.min(...spreadValues);
   if (before.wakesPerRow.mean === null || after.wakesPerRow.mean === null) return { verdict: "unmeasured", wakesDelta: null, bytesDelta: null, spread };
   const wakesDelta = after.wakesPerRow.mean - before.wakesPerRow.mean;
   const bytesDelta = before.bytesPerWake === null || after.bytesPerWake === null ? null : after.bytesPerWake - before.bytesPerWake;
   if (spread === null) return { verdict: "no spread to read it against (fewer than two days)", wakesDelta, bytesDelta, spread };
-  return { verdict: Math.abs(wakesDelta) <= spread ? "no measurable change" : wakesDelta < 0 ? "improved" : "worse", wakesDelta, bytesDelta, spread };
+  return { verdict: Math.abs(wakesDelta) <= spread ? "no measurable change" : (wakesDelta < 0 ? "improved" : "worse"), wakesDelta, bytesDelta, spread };
 }
+
+const iso = (ms: number) => new Date(ms).toISOString();
 
 const fixed = (value: number | null) => (value === null ? "n/a" : value.toFixed(DECIMALS));
 
@@ -63,7 +66,6 @@ function definitionLines() {
 }
 
 function countLinesOf(reading: WakesReport) {
-  const iso = (ms: number) => new Date(ms).toISOString();
   return [
     `window by merge time: ${iso(reading.window.from)} .. ${iso(reading.window.to)}`,
     `merged rows: ${reading.mergedRows} (measured ${reading.measuredRows} of ${reading.mergedRows}, UNMEASURED ${reading.unmeasured.length} = ${Math.round(reading.unmeasuredShare * PERCENT)}%)`,
@@ -84,22 +86,12 @@ function remainderLinesOf(reading: WakesReport) {
 
 function problemLinesOf(reading: WakesReport) {
   const lines: string[] = Array.from(reading.unmeasured, (entry) => `UNMEASURED row ${rowName(entry.key ?? "", entry.row)}: ${entry.reason}`);
-  for (const entry of reading.unreadClaims ?? []) lines.push(`UNREAD claim records of tracker ${entry.tracker}: ${entry.reason}`);
+  const unreadClaims = reading.unreadClaims ?? [];
+  for (const entry of unreadClaims) lines.push(`UNREAD claim records of tracker ${entry.tracker}: ${entry.reason}`);
   if (reading.unreadInstances) lines.push(`UNREADABLE spare-cycles lines: ${reading.unreadInstances} skipped, not read as instances`);
   for (const entry of reading.unreadableTranscripts) lines.push(`UNREADABLE transcript ${entry.file} (${entry.session ?? "session unknown"}): ${entry.reason}`);
   return lines;
 }
-
-type ReportInput = {
-  window: { from: number; to: number; };
-  readings: RowReading[];
-  remainder: { wake: SessionWake; reason: string; }[];
-  transcripts: Transcript[];
-  bySession: { ledgerOnly: number; };
-  codexRollouts: number | null;
-  unreadClaims: UnreadClaims[];
-  unreadInstances: number;
-};
 
 /**
  * Present only when a claim record or a spare-cycles line could not be read, so a reading in which everything was read is the one it always was.
@@ -118,11 +110,12 @@ type ReportInput = {
  * @param input.unreadInstances the spare-cycles lines skipped
  */
 export function report(input: ReportInput) {
-  const measured = input.readings.filter((reading) => reading.measured);
+  const readings = input.readings.toSorted((a, b) => a.row - b.row || (a.key ?? "").localeCompare(b.key ?? ""));
+  const measured = readings.filter((reading) => reading.measured);
   return {
     window: input.window,
-    rows: input.readings.sort((a, b) => a.row - b.row || (a.key ?? "").localeCompare(b.key ?? "")),
-    ...coverageOf(input, measured),
+    rows: readings,
+    ...coverageOf({ ...input, readings }, measured),
     ...wakeTotalsOf(measured),
     ...sourcesOf(input),
   };
@@ -190,7 +183,7 @@ function remainderOf(remainder: ReportInput["remainder"]) {
 
 export function median(values: number[]) {
   if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = values.toSorted((a, b) => a - b);
   const middle = Math.floor(sorted.length / MIDPOINT_DIVISOR);
   return sorted.length % MIDPOINT_DIVISOR ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / MIDPOINT_DIVISOR;
 }
@@ -209,12 +202,12 @@ export function mean(values: number[]) {
  * Mean wakes per row for each UTC day by merge time: the day-to-day spread a before/after difference is read against.
  * @param measured the readings of the measured rows
  */
-export function dailyMeans(measured: RowReading[]): { day: string; rows: number; mean: number; }[] {
+export function dailyMeans(measured: RowReading[]): DailyMean[] {
   const days: Map<string, number[]> = new Map();
   for (const reading of measured) {
     const day = new Date(Math.floor(reading.mergedAt / MS_PER_DAY) * MS_PER_DAY).toISOString().slice(0, "YYYY-MM-DD".length);
     days.set(day, [...(days.get(day) ?? []), reading.wakes]);
   }
-  return [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, values]) => ({ day, rows: values.length, mean: (mean(values) as number) }));
+  return [...days].toSorted(([a], [b]) => a.localeCompare(b)).map(([day, values]) => ({ day, rows: values.length, mean: (mean(values) as number) }));
 }
 

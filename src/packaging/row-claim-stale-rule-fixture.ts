@@ -7,8 +7,9 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import type { CommitFileOptions, GitRunner, SyntheticRepository, TestSteps } from "./row-claim-stale-rule-fixture.types.ts";
 import { workTreeOf } from "../row-claim/stale-rule-guard.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 
 /**
  * THE TOOL'S ROOT AND ITS REPOSITORY, found from this file's own location and git, never by counting directories (#3041). `src/packaging/..` is
@@ -21,7 +22,7 @@ export const PREFIX = relative(REPO, TOOL_ROOT).split(sep).join("/");
 export const at = (path: string) => (PREFIX === "" ? path : `${PREFIX}/${path}`);
 
 export const setRef = (root: string, ref: string, sha: string) =>
-  execFileSync("git", ["update-ref", ref, sha], { cwd: root, env: sandboxGitEnv(), stdio: "pipe" });
+  execFileSync("git", ["update-ref", ref, sha], { cwd: root, env: sandboxGitEnvironment(), stdio: "pipe" });
 
 /**
  * An import of a path built at run time, which rstest cannot resolve as a bare absolute path (it looks for the module under its own dist) but imports as a `file:` URL.
@@ -39,20 +40,20 @@ export function importFresh(path: string, query: string) {
  * wearing git's name -- it would agree with whatever I believed while writing it. `-c user.name=` is
  * per-invocation: a CI runner has no global identity and `commit` refuses without one.
  */
-export function syntheticRepo(): { root: string; commit: (path: string, text: string) => string } {
+export function syntheticRepository(): SyntheticRepository {
   const root = mkdtempSync(join(tmpdir(), "a11y-stale-rule-"));
-  const git = fixtureGit(root, sandboxGitEnv());
+  const git = fixtureGit(root, sandboxGitEnvironment());
   git(["init", "--quiet", "-b", "main"]);
   return { root, commit: (path, text) => commitFile({ root, git, path, text }) };
 }
 
-function fixtureGit(root: string, env: ReturnType<typeof sandboxGitEnv>) {
-  return (args: string[]) =>
+function fixtureGit(root: string, environment: ReturnType<typeof sandboxGitEnvironment>): GitRunner {
+  return (commandArguments: string[]) =>
     execFileSync("git", ["-c", "user.name=stale-rule-fixture", "-c", "user.email=fixture@example.invalid",
-      ...args], { cwd: root, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }).trim();
+      ...commandArguments], { cwd: root, encoding: "utf8", env: environment, stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
-function commitFile({ root, git, path, text }: { root: string; git: (args: string[]) => string; path: string; text: string; }): string {
+function commitFile({ root, git, path, text }: CommitFileOptions): string {
   mkdirSync(dirname(join(root, path)), { recursive: true });
   writeFileSync(join(root, path), text);
   git(["add", path]);
@@ -60,7 +61,7 @@ function commitFile({ root, git, path, text }: { root: string; git: (args: strin
   return git(["rev-parse", "HEAD"]);
 }
 
-export function removingAfter(root: string, body: () => void) {
+export function removingAfter(root: string, body: TestSteps) {
   try {
     body();
   } finally {

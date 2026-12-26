@@ -18,23 +18,24 @@
  *   (f) the gate's own tick (`ghQueueTick`) takes that reader by default: a queued call refused again on the tick is secondary with calls left, primary at zero.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { ghQueueTick } from "./gh-ledger/queue-tick.ts";
-import { poolLeftOfQueued, QUEUE_DIR, readQueue, refusalKind, retryDue, spawnQueued, type PoolLeftOf, type QueuedCall } from "./gh-ledger/retry-queue.ts";
+import { poolLeftOfQueued, QUEUE_DIR, readQueue, refusalKind, retryDue, spawnQueued } from "./gh-ledger/retry-queue.ts";
 import { corePoolProbe } from "./ticket-port/core-pool-probe.ts";
 import { poolProbeAnswer as probeOf } from "./packaging/rows-by-label-fixtures.ts";
+import type { FakeGhPaths, NoReadingInput, PoolReadingsInput, RefusingHostInput, Restore, RunStep, StartsAfterOptions } from "./gh-secondary-burst.types.ts";
+import assert from "node:assert/strict";
 
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 const WRAPPER = (() => {
-  const rendered = join(tmpDirForFile("gh-secondary-1518-"), "gh");
-  writeFileSync(rendered, WRAPPER_TEXT.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
+  const rendered = join(temporaryDirectoryForFile("gh-secondary-1518-"), "gh");
+  writeFileSync(rendered, WRAPPER_TEXT.replaceAll(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
 
@@ -48,30 +49,30 @@ const SECONDARY_REFUSAL = "gh: You have exceeded a secondary rate limit. Please 
  */
 const head = (remaining: number) => probeOf(remaining)
   .replace("HTTP/2 200", "HTTP/2.0 403 Forbidden")
-  .replace("\n\n", `\nX-Ratelimit-Reset: ${Math.floor(Date.now() / 1000) + 1800}\n\n`);
+  .replace("\n\n", () => `\nX-Ratelimit-Reset: ${Math.floor(Date.now() / 1000) + 1800}\n\n`);
 
 /**
- * A host whose stub `gh-real` answers the wrapper's probe (`-i`) with `headers` and refuses every other call with `reply`. Its env is the
+ * A host whose stub `gh-real` answers the wrapper's probe (`-i`) with `headers` and refuses every other call with the installation refusal. Its env is the
  * account's own: a config that names no role, so the pacing directory is `account`.
  */
-function refusingHost({ reply, headers }: { reply: string; headers: string; }) {
+function refusingHost({ headers }: RefusingHostInput) {
   const { root, cfg } = accountConfig("gh-secondary-1518-");
   writeFileSync(join(root, "headers"), headers);
   const stub = join(root, "gh-real");
-  writeFileSync(stub, ["#!/bin/sh", `if [ "$2" = -i ]; then cat "${root}/headers"; exit 0; fi`, `printf '%s\\n' '${reply}' >&2`, "exit 1", ""].join("\n"), { mode: 0o755 });
-  const env = wrapperEnv(root, cfg, stub);
-  const run = () => spawnSync("sh", [WRAPPER, "issue", "comment", "1", "--body", "x"], { encoding: "utf8", env, input: "", cwd: root });
+  writeFileSync(stub, ["#!/bin/sh", `if [ "$2" = -i ]; then cat "${root}/headers"; exit 0; fi`, String.raw`printf '%s\n' '${INSTALLATION_REFUSAL}' >&2`, "exit 1", ""].join("\n"), { mode: 0o755 });
+  const environment = wrapperEnvironment(root, cfg, stub);
+  const run = () => spawnSync("sh", [WRAPPER, "issue", "comment", "1", "--body", "x"], { encoding: "utf8", env: environment, input: "", cwd: root });
   return { run, queue: join(cfg, QUEUE_DIR) };
 }
 
 /**
  * The environment every run of the wrapper here has: the account's own config, no read cache, and its ledger and pacing directory under `root`.
  * @param root the scratch directory the ledger and the pacing directory are under
- * @param cfg the account's config directory
+ * @param config the account's config directory
  * @param stub the stub `gh-real` the wrapper calls
  */
-function wrapperEnv(root: string, cfg: string, stub: string): Record<string, string> {
-  return { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: cfg, HERDR_WORKSPACE_ID: "w9", A11Y_GH_READ_CACHE: "off", A11Y_GH_LEDGER: join(cfg, "gh-calls.tsv"), A11Y_GH_PACE_DIR: join(root, "pace") };
+function wrapperEnvironment(root: string, config: string, stub: string): Record<string, string> {
+  return { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: config, HERDR_WORKSPACE_ID: "w9", A11Y_GH_READ_CACHE: "off", A11Y_GH_LEDGER: join(config, "gh-calls.tsv"), A11Y_GH_PACE_DIR: join(root, "pace") };
 }
 
 /**
@@ -79,15 +80,15 @@ function wrapperEnv(root: string, cfg: string, stub: string): Record<string, str
  * @param prefix the start of the scratch directory's name
  */
 function accountConfig(prefix: string) {
-  const root = tmpDir(prefix);
-  const cfg = join(root, "cfg");
-  mkdirSync(cfg);
-  writeFileSync(join(cfg, "hosts.yml"), "github.com:\n    user: a11ign-ai-workers\n    oauth_token: not-a-token\n");
-  return { root, cfg };
+  const root = temporaryDirectory(prefix);
+  const config = join(root, "cfg");
+  mkdirSync(config);
+  writeFileSync(join(config, "hosts.yml"), "github.com:\n    user: a11ign-ai-workers\n    oauth_token: not-a-token\n");
+  return { root, cfg: config };
 }
 
 test("(a) an installation refused while its pool has calls left is SECONDARY, in the wrapper's queue and in refusalKind", () => {
-  const host = refusingHost({ reply: INSTALLATION_REFUSAL, headers: head(4560) });
+  const host = refusingHost({ headers: head(4560) });
   const result = host.run();
   assert.equal(result.status, 75, `a refused write is queued (exit 75), read ${result.status}: ${result.stderr}`);
   const [call] = readQueue(host.queue);
@@ -98,7 +99,7 @@ test("(a) an installation refused while its pool has calls left is SECONDARY, in
 });
 
 test("(a) POSITIVE CONTROL: the same text with the pool at zero stays PRIMARY, in both places", () => {
-  const host = refusingHost({ reply: INSTALLATION_REFUSAL, headers: head(0) });
+  const host = refusingHost({ headers: head(0) });
   assert.equal(host.run().status, 75);
   const [call] = readQueue(host.queue);
   assert.equal(call.kind, "primary", "a pool at zero is the hourly limit: primary");
@@ -123,21 +124,21 @@ const HAS_PROC_UPTIME = (() => {
 
 function currentPaceClockMs(): number {
   if (!HAS_PROC_UPTIME) return Date.now();
-  return Math.round(Number(readFileSync("/proc/uptime", "utf8").split(/\s+/)[0]) * 1000);
+  return Math.round(Number(readFileSync("/proc/uptime", "utf8").split(/\s+/, 1)[0]) * 1000);
 }
 
 /**
  * One pacing run: three chains of calls, each chain one producer's calls in turn, all started at once. Returns the stub's log in order (S when a
  * call starts, E when it ends) and the admissions the wrapper recorded, in its own clock.
  * The wrapper rewrites its `starts` file at every admission, pruned to the window it bounds, so a read every 5 ms sees every admission, and the most copies of one millisecond in a snapshot is how many were admitted then.
- * @param env the variables the wrapper runs with, beyond the account's own
+ * @param environment the variables the wrapper runs with, beyond the account's own
  */
-async function pacedRun(env: Record<string, string>) {
+async function pacedRun(environment: Record<string, string>) {
   const { root, cfg } = accountConfig("gh-pace-1518-");
   const log = join(root, "log");
   const stub = join(root, "gh-real");
-  writeFileSync(stub, ["#!/bin/sh", `printf 'S\\n' >> "${log}"`, "sleep 0.2", `printf 'E\\n' >> "${log}"`, ""].join("\n"), { mode: 0o755 });
-  const base = { ...wrapperEnv(root, cfg, stub), ...env };
+  writeFileSync(stub, ["#!/bin/sh", String.raw`printf 'S\n' >> "${log}"`, "sleep 0.2", String.raw`printf 'E\n' >> "${log}"`, ""].join("\n"), { mode: 0o755 });
+  const base = { ...wrapperEnvironment(root, cfg, stub), ...environment };
   const one = () => new Promise<number | null>((resolve) => {
     const child = spawn("sh", [WRAPPER, "issue", "view", "1"], { env: base, cwd: root, stdio: ["ignore", "ignore", "ignore"] });
     child.on("close", (code) => resolve(code));
@@ -157,9 +158,10 @@ async function pacedRun(env: Record<string, string>) {
     for (let i = 0; i < share; i++) codes.push(await one());
     return codes;
   });
-  const codes = (await Promise.all(chains).finally(() => clearInterval(poll))).flat();
+  const answers = await settleAll(chains, () => clearInterval(poll));
+  const codes = answers.flat();
   const events = readFileSync(log, "utf8").split("\n").filter((line) => line !== "");
-  const times = [...admitted].flatMap(([ms, copies]) => Array.from({ length: copies }, () => ms)).sort((a, b) => a - b);
+  const times = [...admitted].flatMap(([ms, copies]) => Array.from({ length: copies }, () => ms)).toSorted((a, b) => a - b);
   return { codes, events, admitted: times };
 }
 
@@ -225,7 +227,7 @@ test("(b) 40 calls from three producers at once never exceed the in-flight bound
  * @param kind which `date` to imitate: `gnu`, `uutils` or `bsd`
  */
 function fixedDate(kind: "gnu" | "uutils" | "bsd"): string {
-  const bin = tmpDir("gh-pace-date-");
+  const bin = temporaryDirectory("gh-pace-date-");
   const real = spawnSync("sh", ["-c", "command -v date"], { encoding: "utf8" }).stdout.trim();
   const answers = {
     gnu: { n: "1794218400005000000", ms: "1794218400005" },
@@ -237,24 +239,25 @@ function fixedDate(kind: "gnu" | "uutils" | "bsd"): string {
 }
 
 /** A directory with no `date` in it, to put first on PATH when the real `date` is the one under test. */
-const realDateBin = () => tmpDir("gh-pace-nodate-");
+const realDateBin = () => temporaryDirectory("gh-pace-nodate-");
 
 /**
  * The `starts` file after one call run under `date`, with the file as it was before the call (`seed`, lines of starts) and the pacing bound in `extra`. The call
  * is cut at 20 s: a wrapper that sleeps for the wrong reason is a failed call, not a hung test.
  * A record from another clock, or one written in nanoseconds, must not count against the bound: a 19-digit one never leaves the window and would hold the call.
  * @param dateBin the directory holding the `date` the wrapper finds first on PATH
- * @param seed the starts the file holds before the call
- * @param extra the pacing variables the wrapper runs with, beyond the account's own
+ * @param options the seed, and the pacing variables
+ * @param options.seed the starts the file holds before the call
+ * @param options.extra the pacing variables the wrapper runs with, beyond the account's own
  */
-function startsAfterOneCall(dateBin: string, seed = "", extra: Record<string, string> = {}): string {
+function startsAfterOneCall(dateBin: string, { seed = "", extra = {} }: StartsAfterOptions = {}): string {
   const { root, cfg } = accountConfig("gh-pace-clock-");
   const stub = join(root, "gh-real");
   writeFileSync(stub, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   mkdirSync(join(root, "pace", "account"), { recursive: true });
   if (seed !== "") writeFileSync(join(root, "pace", "account", "starts"), seed);
-  const env = { ...wrapperEnv(root, cfg, stub), PATH: `${dateBin}:${process.env.PATH ?? ""}`, ...extra };
-  const run = spawnSync("sh", [WRAPPER, "issue", "view", "1"], { encoding: "utf8", env, cwd: root, input: "", timeout: 20_000 });
+  const environment = { ...wrapperEnvironment(root, cfg, stub), PATH: `${dateBin}:${process.env.PATH ?? ""}`, ...extra };
+  const run = spawnSync("sh", [WRAPPER, "issue", "view", "1"], { encoding: "utf8", env: environment, cwd: root, input: "", timeout: 20_000 });
   assert.equal(run.status, 0, `the call ran, read ${run.status}: ${run.stderr}`);
   return readFileSync(join(root, "pace", "account", "starts"), "utf8").trim();
 }
@@ -270,7 +273,7 @@ for (const [name, kind, recorded] of [
 }
 
 test("(b) starts from another clock or written in nanoseconds neither count against the bound nor hold the call", () => {
-  const after = startsAfterOneCall(realDateBin(), "1794206379498096823\n179420637949809682\n", { A11Y_GH_PACE_PER_MINUTE: "1", A11Y_GH_PACE_WINDOW_MS: String(WINDOW_MS) });
+  const after = startsAfterOneCall(realDateBin(), { seed: "1794206379498096823\n179420637949809682\n", extra: { A11Y_GH_PACE_PER_MINUTE: "1", A11Y_GH_PACE_WINDOW_MS: String(WINDOW_MS) } });
   assert.match(after, /^\d+$/, `only this call's start is left in the file, read ${JSON.stringify(after)}`);
   assert.ok(Math.abs(currentPaceClockMs() - Number(after)) <= CLOCK_SLACK_MS, `the remaining start uses this host's clock, read ${after}`);
 });
@@ -282,13 +285,13 @@ test("(b) POSITIVE CONTROL: the same calls with the bound lifted overlap beyond 
 
 /**
  * A queued call as `plugins/github/wrapper/gh` writes it, filed `primary`: the kind its first refusal had when the pool was at zero.
- * @param dir the queue directory the call is written into
+ * @param directory the queue directory the call is written into
  */
-function queuedCall(dir: string) {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "1000000-1.argv"), ["issue", "comment", "7", "--body", "x"].map((a) => `${a}\0`).join(""));
-  writeFileSync(join(dir, "1000000-1.meta"), "queuedAt\t1000000\nresetAt\t1000600\nattempts\t0\nkind\tprimary\nresource\tgraphql\ncwd\t\nworkspace\t-\nsession\t-\n");
-  return readQueue(dir)[0];
+function queuedCall(directory: string) {
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "1000000-1.argv"), ["issue", "comment", "7", "--body", "x"].map((a) => `${a}\0`).join(""));
+  writeFileSync(join(directory, "1000000-1.meta"), "queuedAt\t1000000\nresetAt\t1000600\nattempts\t0\nkind\tprimary\nresource\tgraphql\ncwd\t\nworkspace\t-\nsession\t-\n");
+  return readQueue(directory)[0];
 }
 
 for (const [name, stderr, left, kind, reads] of [
@@ -297,16 +300,16 @@ for (const [name, stderr, left, kind, reads] of [
   ["(d) a secondary phrase on a retry is SECONDARY, and the pool is not read for it", SECONDARY_REFUSAL, 4560, "secondary", 0],
 ] as const) {
   test(name, () => {
-    const dir = join(tmpDirForFile("gh-secondary-retry-"), QUEUE_DIR);
-    queuedCall(dir);
+    const directory = join(temporaryDirectoryForFile("gh-secondary-retry-"), QUEUE_DIR);
+    queuedCall(directory);
     const asked: string[] = [];
-    const outcomes = retryDue(dir, {
+    const outcomes = retryDue(directory, {
       nowMs: 1_000_600_000,
       run: () => ({ status: 1, stderr }),
       poolLeftOf: (_call, text) => { asked.push(text); return left; },
     });
     assert.equal(outcomes[0].event, "requeued", outcomes[0].detail);
-    assert.equal(readQueue(dir)[0].kind, kind, "the requeued entry carries the kind the refusal has now");
+    assert.equal(readQueue(directory)[0].kind, kind, "the requeued entry carries the kind the refusal has now");
     assert.equal(asked.length, reads, "the pool is read once for an hourly phrase, never for a secondary one");
   });
 }
@@ -316,9 +319,9 @@ for (const [name, left, kind] of [
   ["(f) POSITIVE CONTROL: the same tick with the pool at zero stays PRIMARY", 0, "primary"],
 ] as const) {
   test(name, () => {
-    const home = tmpDir("gh-secondary-tick-");
-    const dir = join(home, "workers", "gh", QUEUE_DIR);
-    queuedCall(dir);
+    const home = temporaryDirectory("gh-secondary-tick-");
+    const directory = join(home, "workers", "gh", QUEUE_DIR);
+    queuedCall(directory);
     const probes: string[] = [];
     const run = (_call: unknown, argv: string[]) => {
       if (argv.join(" ") !== corePoolProbe().join(" ")) return { status: 1, stderr: INSTALLATION_REFUSAL };
@@ -326,19 +329,19 @@ for (const [name, left, kind] of [
       return { status: 0, stderr: "", stdout: probeOf(left) };
     };
     ghQueueTick({ home, nowMs: 1_000_600_000, run });
-    assert.equal(readQueue(dir)[0].kind, kind, "the requeued entry carries the kind the tick's reading gives");
+    assert.equal(readQueue(directory)[0].kind, kind, "the requeued entry carries the kind the tick's reading gives");
     assert.equal(probes.length, 1, "the pool is read once, as the account whose queue it is");
   });
 }
 
-function writeFakeGh({ bin, log, answer }: { bin: string; log: string; answer: string }): void {
+function writeFakeGh({ bin, log, answer }: FakeGhPaths): void {
   mkdirSync(bin);
   writeFileSync(answer, probeOf(4560));
   writeFileSync(join(bin, "gh"), ["#!/bin/sh", `echo "$GH_CONFIG_DIR $*" >> "${log}"`, `cat "${answer}"`, ""].join("\n"), { mode: 0o755 });
 }
 
-function withPathPrefix(dir: string, run: () => void): void {
-  const restore = prependToPath(dir);
+function withPathPrefix(directory: string, run: RunStep): void {
+  const restore = prependToPath(directory);
   try {
     run();
   } finally {
@@ -346,17 +349,30 @@ function withPathPrefix(dir: string, run: () => void): void {
   }
 }
 
-function prependToPath(dir: string): () => void {
+function prependToPath(directory: string): Restore {
   const savedPath = process.env.PATH;
-  process.env.PATH = `${dir}:${savedPath}`;
+  process.env.PATH = `${directory}:${savedPath}`;
   return () => {
     process.env.PATH = savedPath;
   };
 }
 
-function assertPoolReadings({ reading, call, cfg, log, answer }: { reading: PoolLeftOf; call: QueuedCall; cfg: string; log: string; answer: string }): void {
+/**
+ * Waits for every chain, and runs `stop` once they have all settled, whether they succeed or fail.
+ * @param pending the chains to wait for
+ * @param stop what runs after they settle
+ */
+async function settleAll<T>(pending: Promise<T>[], stop: RunStep): Promise<T[]> {
+  try {
+    return await Promise.all(pending);
+  } finally {
+    stop();
+  }
+}
+
+function assertPoolReadings({ reading, call, cfg, log, answer }: PoolReadingsInput): void {
   assert.equal(reading(call, INSTALLATION_REFUSAL), 4560, "the core pool's reading");
-  assert.equal(readFileSync(log, "utf8").split("\n")[0], `${cfg} api user -i`, "the core probe, as the account whose queue this is");
+  assert.equal(readFileSync(log, "utf8").split("\n", 1)[0], `${cfg} api user -i`, "the core probe, as the account whose queue this is");
   assert.equal(reading(call, "GraphQL: API rate limit exceeded for user ID 1"), 4560, "a GraphQL refusal reads the GraphQL pool");
   assert.match(readFileSync(log, "utf8"), /api graphql/, "and sends the GraphQL probe");
   writeFileSync(answer, "");
@@ -364,18 +380,18 @@ function assertPoolReadings({ reading, call, cfg, log, answer }: { reading: Pool
 }
 
 test("(e) the gate's pool reader sends the wrapper's probe as the entry's account, and reads the pool it answers, or nothing", () => {
-  const root = tmpDir("gh-secondary-reader-");
+  const root = temporaryDirectory("gh-secondary-reader-");
   const bin = join(root, "bin");
   const log = join(root, "calls.log");
   const answer = join(root, "answer");
   writeFakeGh({ bin, log, answer });
-  const cfg = join(root, "cfg");
-  const call = queuedCall(join(cfg, QUEUE_DIR));
+  const config = join(root, "cfg");
+  const call = queuedCall(join(config, QUEUE_DIR));
   const reading = poolLeftOfQueued(spawnQueued);
-  withPathPrefix(bin, () => assertPoolReadings({ reading, call, cfg, log, answer }));
+  withPathPrefix(bin, () => assertPoolReadings({ reading, call, cfg: config, log, answer }));
 });
 
-function withRowlessCodeHost(run: () => void): void {
+function withRowlessCodeHost(run: RunStep): void {
   try {
     substituteCodeHost({ ...createFakeCodeHost(), rows: undefined });
     run();
@@ -384,14 +400,14 @@ function withRowlessCodeHost(run: () => void): void {
   }
 }
 
-function assertNoReadingWithoutHost({ reading, call, asked }: { reading: PoolLeftOf; call: QueuedCall; asked: string[][] }): void {
+function assertNoReadingWithoutHost({ reading, call, asked }: NoReadingInput): void {
   assert.equal(reading(call, INSTALLATION_REFUSAL), null, "the host asked has no rows, so there is no core probe to send: no reading, not a throw");
   assert.equal(reading(call, "GraphQL: API rate limit exceeded for user ID 1"), null, "nor a GraphQL probe: it is the code host's too, and a GraphQL refusal gets no reading, not a throw");
   assert.deepEqual(asked, [], "and nothing was sent");
 }
 
 test("(g) A11-160: both pools' probes are the code host's, so a code host that cannot be loaded gives no reading for either, and nothing is sent", () => {
-  const call = queuedCall(join(tmpDir("gh-secondary-no-host-"), QUEUE_DIR));
+  const call = queuedCall(join(temporaryDirectory("gh-secondary-no-host-"), QUEUE_DIR));
   const asked: string[][] = [];
   const reading = poolLeftOfQueued((_call, argv) => {
     asked.push(argv);

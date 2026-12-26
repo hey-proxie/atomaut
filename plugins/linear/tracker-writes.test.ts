@@ -2,17 +2,31 @@
 // no-token: none -- Linear is a recorded `fetch` that answers GraphQL from pages in order; nothing reaches Linear
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ServiceCall } from "../../src/plugins/manifest.ts";
+import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";
 import { createOutsideClient } from "../../src/ticket-mode/outside-calls/outside-client.ts";
 import { ticketLabelOf } from "./index.ts";
 import { LINEAR_API, linearSource, searchQuery } from "./linear.ts";
-import { alreadyLinked, LINEAR_PRIORITIES, unlinkIssues } from "./tracker-writes.ts";
+import { isAlreadyLinked, LINEAR_PRIORITIES, unlinkIssues } from "./tracker-writes.ts";
+import type { CreatedIssueInput, IdentifiedRequest, IssueParentInput, IssueRef, QueryBody, QueryText } from "./tracker-writes.types.ts";
+
+/**
+ * Resolves to the error a promise rejects with, or to null when it resolves.
+ * @param promise the promise to settle
+ */
+const rejectionOf = async (promise: Promise<unknown>): Promise<Error | null> => {
+  try {
+    await promise;
+    return null;
+  } catch (error) {
+    return error as Error;
+  }
+};
 
 /** A Linear that answers each GraphQL request with the next of `pages`, recording each request's query and variables. */
 function linear(pages: unknown[]) {
-  const sent: { query: string; variables: Record<string, unknown> }[] = [];
+  const sent: QueryBody[] = [];
   const fetch = (async (url: string, init: RequestInit = {}) => {
     assert.equal(url, LINEAR_API);
     sent.push(JSON.parse(String(init.body)));
@@ -37,10 +51,10 @@ test("createTicket files under the parent's team, with the ticket label as the t
   assert.deepEqual(sent[0].variables, { team: "A11", number: 475 }, "the parent is read by team and number");
   assert.deepEqual(sent[1].variables, { name: "Ticket mode" });
   assert.equal(sent[2].query, "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { identifier url } } }");
-  const { id, ...input } = sent[2].variables.input as { id: string };
+  const { id, ...input } = sent[2].variables.input as IssueRef;
   assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/, "the create names its own id");
   assert.deepEqual({ input }, { input: { teamId: "team-a11", title: NEW.title, description: "Cancel me.", priority: 4, labelIds: ["label-team"], parentId: "uuid-475" } });
-  assert.ok(!sent.some(({ query }) => query.includes("file_ticket check")), "the title is never written into a query's text");
+  assert.ok(sent.every(({ query }) => !query.includes("file_ticket check")), "the title is never written into a query's text");
 });
 
 test("createTicket with no parent files in tickets.pick's team, else the workspace's only team, else refuses naming tickets.pick.team", async () => {
@@ -48,10 +62,11 @@ test("createTicket with no parent files in tickets.pick's team, else the workspa
   const byPick = await linearSource({ key: "k", fetch: picked.fetch, ticketLabel: "Ticket mode", pick: { team: "OPS" } }).createTicket!({ ...NEW, parent: null });
   assert.equal(byPick.team, "OPS");
   assert.deepEqual(picked.sent[0].variables, { key: "OPS" });
-  assert.deepEqual((picked.sent[2].variables.input as { labelIds: string[]; parentId?: string }).labelIds, ["label-workspace"], "a workspace label serves when the team has none of its own");
-  assert.equal((picked.sent[2].variables.input as { parentId?: string }).parentId, undefined);
+  assert.deepEqual((picked.sent[2].variables.input as CreatedIssueInput).labelIds, ["label-workspace"], "a workspace label serves when the team has none of its own");
+  assert.equal((picked.sent[2].variables.input as IssueParentInput).parentId, undefined);
   const only = linear([{ data: { teams: { nodes: [TEAM] } } }, LABELS([{ id: "l", team: null }]), CREATED]);
-  assert.equal((await linearSource({ key: "k", fetch: only.fetch, ticketLabel: "Ticket mode" }).createTicket!({ ...NEW, parent: null })).team, "A11");
+  const onlyFiled = await linearSource({ key: "k", fetch: only.fetch, ticketLabel: "Ticket mode" }).createTicket!({ ...NEW, parent: null });
+  assert.equal(onlyFiled.team, "A11");
   const two = linear([{ data: { teams: { nodes: [TEAM, { id: "team-ops", key: "OPS" }] } } }]);
   await assert.rejects(linearSource({ key: "k", fetch: two.fetch, ticketLabel: "Ticket mode" }).createTicket!({ ...NEW, parent: null }), /more than one team: give a parent, or set tickets\.pick\.team$/);
   assert.equal(two.sent.length, 1, "nothing was filed");
@@ -63,7 +78,7 @@ test("createTicket refuses, filing nothing, when the label setting is unset or n
   assert.equal(unset.sent.length, 0, "Linear was not asked");
   const lacking = linear([{ data: { issues: { nodes: [{ id: "uuid-475", team: TEAM }] } } }, LABELS([{ id: "label-other-team", team: { id: "team-ops" } }])]);
   await assert.rejects(linearSource({ key: "k", fetch: lacking.fetch, ticketLabel: "Ticket mode" }).createTicket!(NEW), /^Error: team A11 has no label named Ticket mode \(tickets\.providers\.tracker\.ticketLabel\): nothing was filed$/);
-  assert.ok(!lacking.sent.some(({ query }) => query.startsWith("mutation")), "no ticket was created");
+  assert.ok(lacking.sent.every(({ query }) => !query.startsWith("mutation")), "no ticket was created");
 });
 
 test("the Linear priorities are the manifest's writer priorities, and the block's ticketLabel reaches the source", () => {
@@ -99,15 +114,16 @@ test("link creates the relation on the key, with the kind as a variable, and wri
   const held = linear([RELATED([{ type: "blocks", relatedIssue: { identifier: "A11-2" } }]), OTHER]);
   assert.deepEqual(await linearSource({ key: "k", fetch: held.fetch }).link!("A11-1", "A11-2", "blocks"), { added: false });
   assert.equal(held.sent.length, 2, "no relation was written");
-  await assert.rejects(linearSource({ key: "k", fetch: linear([RELATED([]), { data: { issues: { nodes: [] } } }]).fetch }).link!("A11-1", "A11-404", "related"), /Linear matched no ticket for A11-404/);
+  const missingOther = linear([RELATED([]), { data: { issues: { nodes: [] } } }]);
+  await assert.rejects(linearSource({ key: "k", fetch: missingOther.fetch }).link!("A11-1", "A11-404", "related"), /Linear matched no ticket for A11-404/);
 });
 
 test("alreadyLinked reads blocks and duplicate on the key alone, and related either way", () => {
   const found = { relations: { nodes: [{ type: "blocks", relatedIssue: { identifier: "A11-2" } }] }, inverseRelations: { nodes: [{ type: "related", issue: { identifier: "A11-3" } }, { type: "blocks", issue: { identifier: "A11-4" } }] } };
-  assert.equal(alreadyLinked(found, "A11-2", "blocks"), true);
-  assert.equal(alreadyLinked(found, "A11-2", "duplicate"), false);
-  assert.equal(alreadyLinked(found, "A11-3", "related"), true, "a related relation stored on the other ticket");
-  assert.equal(alreadyLinked(found, "A11-4", "blocks"), false, "A11-4 blocks A11-1 is not A11-1 blocks A11-4");
+  assert.equal(isAlreadyLinked(found, "A11-2", "blocks"), true);
+  assert.equal(isAlreadyLinked(found, "A11-2", "duplicate"), false);
+  assert.equal(isAlreadyLinked(found, "A11-3", "related"), true, "a related relation stored on the other ticket");
+  assert.equal(isAlreadyLinked(found, "A11-4", "blocks"), false, "A11-4 blocks A11-1 is not A11-1 blocks A11-4");
 });
 
 const DELETED = { data: { issueRelationDelete: { success: true } } };
@@ -134,7 +150,8 @@ test("A11-507: unlink of a relation Linear does not have answers removed: false 
   assert.deepEqual(await linearSource({ key: "k", fetch: none.fetch }).unlink!("A11-1", "A11-2", "duplicate"), { removed: false });
   assert.equal(none.sent.length, 2, "no mutation was sent");
   await assert.rejects(linearSource({ key: "k", fetch: linear([{ data: { issues: { nodes: [] } } }]).fetch }).unlink!("A11-404", "A11-2", "related"), /Linear matched no ticket for A11-404/);
-  await assert.rejects(linearSource({ key: "k", fetch: linear([RELATED([]), { data: { issues: { nodes: [] } } }]).fetch }).unlink!("A11-1", "A11-404", "related"), /Linear matched no ticket for A11-404/);
+  const missingOther = linear([RELATED([]), { data: { issues: { nodes: [] } } }]);
+  await assert.rejects(linearSource({ key: "k", fetch: missingOther.fetch }).unlink!("A11-1", "A11-404", "related"), /Linear matched no ticket for A11-404/);
 });
 
 test("A11-507: unlink throws when Linear does not delete the relation", async () => {
@@ -148,7 +165,8 @@ test("search with closed drops the open filter and asks for archived tickets, an
   assert.match(searchQuery({ closed: true }), /searchIssues\(term: \$term, first: 25, includeArchived: true\)/, "the open filter is dropped, and archived tickets are asked for");
   const done = { identifier: "A11-300", title: "Done one", description: null, url: "u", branchName: "b", priority: 0, state: { name: "Done", position: 5, type: "completed" }, team: { key: "A11" }, project: null, parent: null };
   const closed = linear([{ data: { searchIssues: { nodes: [] } } }, { data: { issues: { nodes: [done] } } }]);
-  assert.deepEqual((await linearSource({ key: "k", fetch: closed.fetch }).search!("A11-300", { closed: true })).map(({ key }) => key), ["A11-300"]);
+  const closedFound = await linearSource({ key: "k", fetch: closed.fetch }).search!("A11-300", { closed: true });
+  assert.deepEqual(closedFound.map(({ key }) => key), ["A11-300"]);
   const open = linear([{ data: { searchIssues: { nodes: [] } } }, { data: { issues: { nodes: [done] } } }]);
   assert.deepEqual(await linearSource({ key: "k", fetch: open.fetch }).search!("A11-300"), [], "without closed a closed ticket by key is left out, as before");
 });
@@ -156,23 +174,24 @@ test("search with closed drops the open filter and asks for archived tickets, an
 test("A11-535: a create Linear refuses for the plan's limit throws with Linear's words on the first line, so the board can tell it", async () => {
   const refused = { errors: [{ message: "usage limit exceeded", extensions: { type: "usage limit exceeded", userPresentableMessage: "You've reached the issue limit of your plan." } }] };
   const { fetch } = linear([{ data: { issues: { nodes: [{ id: "uuid-475", team: TEAM }] } } }, LABELS([{ id: "label-team", team: { id: "team-a11" } }]), refused]);
-  const thrown = await linearSource({ key: "k", fetch, ticketLabel: "Ticket mode" }).createTicket!(NEW).then(() => null, (err: unknown) => err as Error);
+  const thrown = await rejectionOf(linearSource({ key: "k", fetch, ticketLabel: "Ticket mode" }).createTicket!(NEW));
   assert.ok(thrown !== null, "the create throws");
-  assert.match(thrown.message.split("\n")[0], /usage limit exceeded/);
+  assert.match(thrown.message.split("\n", 1)[0], /usage limit exceeded/);
 });
+
+const json = (data: unknown): Response => Response.json(data, { status: 200 });
 
 /** A Linear that applies each create and loses its answer, then refuses the same id as taken: what the plugin then asks by id, it holds. */
 function losingLinear() {
   const made = new Map<string, unknown>();
   const sent: string[] = [];
-  const json = (data: unknown): Response => Response.json(data, { status: 200 });
   const apply = (id: string): Response => {
     if (made.has(id)) return json({ errors: [{ message: "Entity already exists" }] });
     made.set(id, { id, identifier: "A11-482", url: "https://linear.app/a11ign/issue/A11-482" });
     throw new TypeError("fetch failed", { cause: Object.assign(new Error("reset"), { code: "ECONNRESET" }) });
   };
   const fetch = (async (_url: string, init: RequestInit = {}) => {
-    const { query, variables } = JSON.parse(String(init.body)) as { query: string; variables: { id?: string; input?: { id: string } } };
+    const { query, variables } = JSON.parse(String(init.body)) as IdentifiedRequest;
     sent.push(query);
     if (query.startsWith("mutation")) return apply(variables.input?.id ?? variables.id!);
     if (query.includes("issue(id: $id)")) return json({ data: { issue: made.get(variables.id!) ?? null } });
@@ -205,7 +224,7 @@ test("HEY-272: a comment that was applied and its answer lost is posted once, an
 
 test("HEY-272: a create whose every answer is lost and whose thing Linear does not hold fails with the create's own error", async () => {
   const fetch = (async (_url: string, init: RequestInit = {}) => {
-    const { query } = JSON.parse(String(init.body)) as { query: string };
+    const { query } = JSON.parse(String(init.body)) as QueryText;
     if (query.startsWith("mutation")) throw new TypeError("fetch failed", { cause: Object.assign(new Error("reset"), { code: "ECONNRESET" }) });
     if (query.includes("comment(id: $id)")) return Response.json({ errors: [{ message: "Entity not found" }] }, { status: 200 });
     return Response.json({ data: { issues: { nodes: [{ id: "uuid-475" }] } } }, { status: 200 });

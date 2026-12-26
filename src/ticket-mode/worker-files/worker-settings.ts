@@ -5,10 +5,10 @@
  */
 
 import { join } from "node:path";
-import { HOST_FILE_ENV } from "../jobserver/ticket-state-dir.ts";
-import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
+import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import { trackerRenamedTools } from "../../plugins/registry.ts";
-import { newNamesOf, type RenamedTools } from "../../plugins/renamed-tools.ts";
+import { newNamesOf } from "../../plugins/renamed-tools.ts";
+import type { ModelChoice, HookSettingsInput, WorkerSettingsInput } from "./worker-settings.types.ts";
 
 /** The host's programs a worker may not write, by name in its bin directory: the routing `gh` and the launcher `atomaut`. Their writers are the host's (`host:install`). */
 export const PROTECTED_PROGRAMS = ["gh", "atomaut"] as const;
@@ -16,12 +16,12 @@ export const PROTECTED_PROGRAMS = ["gh", "atomaut"] as const;
  * The bin directory the installer uses when `host.json` names none.
  * @param home the user's home directory, which the default bin directory is under
  */
-export const defaultBinDir = (home: string): string => join(home, ".local", "bin");
-/** The paths of the host's protected programs in `binDir`. */
-export const protectedPaths = (binDir: string): string[] => PROTECTED_PROGRAMS.map((name) => join(binDir, name));
-
-/** The hook command a settings file names: this tool's `ticket:hook`, by absolute path, so it runs without the tool on `PATH`. */
-export type HookCommand = Readonly<{ node: string; bin: string }>;
+export const defaultBinDirectory = (home: string): string => join(home, ".local", "bin");
+/**
+ * The paths of the host's protected programs in `binDirectory`.
+ * @param binDirectory the bin directory the protected programs are installed in
+ */
+export const protectedPaths = (binDirectory: string): string[] => PROTECTED_PROGRAMS.map((name) => join(binDirectory, name));
 
 /**
  * The ticket folder's `.claude/settings.local.json`. `readDirs` are the person's repositories, which the worker reads but never changes.
@@ -37,10 +37,7 @@ export type HookCommand = Readonly<{ node: string; bin: string }>;
  * @param given.writer the tracker's create tool, for a new-ticket run, or null for any other run
  * @param given.renamed the tracker's tool names, under their old and new names
  */
-export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [], writer = null, renamed = trackerRenamedTools() }: {
-  model: string; ticketDir: string; readDirs: readonly string[]; hook: HookCommand; plugins?: readonly string[]; writer?: Pick<TrackerWriting, "createTool"> | null;
-  renamed?: RenamedTools;
-}): Record<string, unknown> {
+export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [], writer = null, renamed = trackerRenamedTools() }: WorkerSettingsInput): Record<string, unknown> {
   return {
     autoMemoryEnabled: false,
     model,
@@ -50,7 +47,7 @@ export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [],
   };
 }
 
-function workerHooks({ hook, ticketDir, writer, renamed }: { hook: HookCommand; ticketDir: string; writer: Pick<TrackerWriting, "createTool"> | null; renamed: RenamedTools }): Record<string, unknown> {
+function workerHooks({ hook, ticketDir, writer, renamed }: HookSettingsInput): Record<string, unknown> {
   const command = (event: string) => ({ type: "command", command: hook.node, args: [hook.bin, "ticket:hook", event, ticketDir], timeout: 30 });
   return {
     Stop: [{ hooks: [command("stop")] }],
@@ -70,8 +67,8 @@ function workerHooks({ hook, ticketDir, writer, renamed }: { hook: HookCommand; 
  * @param given.resume the Claude session to continue, or undefined for a new one
  * @param given.hostFile the host file the run is handed, when it is
  */
-export function workerFlags({ name, model, effort, addDirs, resume, hostFile }: { name: string; model: string; effort: string; addDirs: readonly string[]; resume?: string; hostFile?: string | undefined }): string[] {
-  return [...(resume ? ["--resume", resume] : []), "--model", model, "--effort", effort, "--name", name, ...addDirs.flatMap((dir) => ["--add-dir", dir]),
+export function workerFlags({ name, model, effort, addDirs, resume, hostFile }: ModelChoice): string[] {
+  return [...(resume ? ["--resume", resume] : []), "--model", model, "--effort", effort, "--name", name, ...addDirs.flatMap((directory) => ["--add-dir", directory]),
     ...hostFileSettings(hostFile), "--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion"];
 }
 

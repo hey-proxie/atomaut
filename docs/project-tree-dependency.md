@@ -62,12 +62,12 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/auto-arm-token.test.ts` | 9 / 22 | `.github/workflows/auto-arm.yml`, `.github/workflows/trunk.yml` | project content |
 | `src/packaging/spec-block-refusal.test.ts` | 9 / 10 | not identified | unresolved (read the test body) |
 | `src/packaging/acceptance-commands.test.ts` | 8 / 307 | `<runtime>` | needs the real project/runtime |
-| `src/packaging/cross-repo-red-refusal.test.ts` | 8 / 20 | not identified | unresolved (read the test body) |
+| `src/packaging/cross-repository-red-refusal.test.ts` | 8 / 20 | not identified | unresolved (read the test body) |
 | `src/packaging/row-filing-guidance.test.ts` | 8 / 9 | `docs/row-filing.md` | project content |
-| `src/work-gate-cross-repo-pr-owner.test.ts` | 8 / 13 | `<roster/order fields>` | declaration |
+| `src/work-gate-cross-repository-pr-owner.test.ts` | 8 / 13 | `<roster/order fields>` | declaration |
 | `src/packaging/pr-owner-total.test.ts` | 7 / 10 | `<roster/order fields>` | declaration |
 | `src/work-gate-github-incident.test.ts` | 7 / 16 | not identified | unresolved (read the test body) |
-| `src/packaging/cross-repo-red-disarms.test.ts` | 6 / 8 | not identified | unresolved (read the test body) |
+| `src/packaging/cross-repository-red-disarms.test.ts` | 6 / 8 | not identified | unresolved (read the test body) |
 | `src/packaging/row-file-refuses-duplicate-title.test.ts` | 6 / 9 | not identified | unresolved (read the test body) |
 | `src/packaging/wake-engineer-brief.test.ts` | 6 / 16 | `packages/lab/CLAUDE.md`, `packages/judge/CLAUDE.md` | tests the project |
 | `src/readings/dora-release-commit.test.ts` | 5 / 10 | `<roster/order fields>` | declaration |
@@ -118,7 +118,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/worktree-owner.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
 | `src/pr-approved-not-counted-cause.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
 | `src/reviewer/reviewer-setup.e2e.test.ts` | 1 / 8 | `docs/known-gaps.md` | project content |
-| `src/tmp-fixtures-are-removed.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
+| `src/temporary-fixtures-are-removed.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
 | `src/specs/unsplit-done-when-post-merge.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
 | `src/specs/unsplit-done-when.test.ts` | 1 / 10 | not identified | unresolved (read the test body) |
 | `src/wake-reviewer-instance.test.ts` | 1 / 63 | `node_modules`, `<runtime>` | needs the real project/runtime |
@@ -193,8 +193,8 @@ After the change the fixture run is `VERDICT pass: 28 tests in 3 files`: the 33 
 
 Acceptance run on the row's branch with the fixture copy, before the change: `VERDICT fail: 71 of 470 tests failed in 5 files` (work-gate 48, awaiting-evidence 1, cross-repo-pr-owner 8, cross-repo-red-refusal 8, cross-repo-red-disarms 6). Three causes were fixed in the tests or the fixture, and the rest moved:
 
-- **Test data, not the fixture.** The tests' pull-request literals lacked `isCrossRepository`, which `decide` reads as "outside" unless it is `false` (`src/review/review-trust.ts:111`). Production `readPrs` always supplies it, so the literals now do too. The tests pin `decide`'s identities to a test-owned list (#1311), as `work-gate-cross-repo-pr-owner.test.ts` does with `DECLARED`.
-- **Fixture declaration.** `.agent-org/project.json` declares `lab` (`a11ign/lab`) under `code`. `legSourceOf` (`src/pulls/cross-repo-red.ts:98`) reads it, and every cross-repo-red test needed it. This is the only fixture file the row changes.
+- **Test data, not the fixture.** The tests' pull-request literals lacked `isCrossRepository`, which `decide` reads as "outside" unless it is `false` (`src/review/review-trust.ts:111`). Production `readPrs` always supplies it, so the literals now do too. The tests pin `decide`'s identities to a test-owned list (#1311), as `work-gate-cross-repository-pr-owner.test.ts` does with `DECLARED`.
+- **Fixture declaration.** `.agent-org/project.json` declares `lab` (`a11ign/lab`) under `code`. `legSourceOf` (`src/pulls/cross-repository-red.ts:98`) reads it, and every cross-repo-red test needed it. This is the only fixture file the row changes.
 - **Moved, byte for byte.** Twenty-eight top-level subtests read a fact the fixture tree cannot supply. They are in `src/packaging/work-gate-a11ign-readers.test.ts`, which runs in the default suite against a11ign's checkout. Nothing is skipped or weakened. (Since HEY-74 the default suite serves the fixture, so they run only as "Running the project-tree tests on purpose" below says.) Each subtest's reader is named below.
 
 The fixture run after the change is `VERDICT pass: 442 tests in 5 files`: the 470 less the 28 that moved. `work-gate-a11ign-readers.test.ts` is declared in `DECLARED_HISTORY_POPULATION` (`work-gate.test.ts`), because it imports the same `host-units.ts` edge as the other entries there.
@@ -238,17 +238,17 @@ Acceptance run on the row's branch with the fixture copy, before any change: `VE
 
 - `tests-project`: the test names a path under `packages/`, a tracked top-level directory of a11ign's checkout that the fixture does not have.
 - `declaration`: the test needs `vocabulary.resources` in `.agent-org/project.json`, which the fixture declares as `[]`, so the fleet and lab routing patterns (`FLEET_LAB_PATTERNS`) are empty.
-- `project-content`: the test reads the tracked `docs/` directory. The fixture has `docs/`, but the Acceptance copy runs `git init` and never stages it, so `trackedTopLevelDirs()` finds nothing.
+- `project-content`: the test reads the tracked `docs/` directory. The fixture has `docs/`, but the Acceptance copy runs `git init` and never stages it, so `trackedTopLevelDirectories()` finds nothing.
 
 Skips. Each skip is conditional on its reader being absent, and it names the reason only when it fires. In a11ign's checkout the check runs:
 
-- `SKIP_NO_PACKAGES` (set in the four files that hold `tests-project` rows) is `false` wherever `trackedTopLevelDirs()` lists `packages/`.
+- `SKIP_NO_PACKAGES` (set in the four files that hold `tests-project` rows) is `false` wherever `trackedTopLevelDirectories()` lists `packages/`.
 - `SKIP_NO_RESOURCES` (`row-file.test.ts`) is `false` wherever `RESOURCES` declares at least one resource.
 
 Results:
 
 - The Acceptance as written, after the skips and with the copy staged and committed (the amendment of 2026-10-16T16:20Z): `VERDICT pass: 164 tests in 5 files (86 skipped)`.
-- Before that amendment, the Acceptance copied the fixture without committing it, and the 4 `project-content` subtests below stayed red: `VERDICT fail: 4 of 164 tests failed in 5 files`. Their reader is the fixture's `docs/`, which the fixture supplies, so they were not skipped. Committing the copy is what lets `trackedTopLevelDirs()` read it.
+- Before that amendment, the Acceptance copied the fixture without committing it, and the 4 `project-content` subtests below stayed red: `VERDICT fail: 4 of 164 tests failed in 5 files`. Their reader is the fixture's `docs/`, which the fixture supplies, so they were not skipped. Committing the copy is what lets `trackedTopLevelDirectories()` read it.
 - The same five files against a11ign's host (`ATOMAUT_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json`, the Acceptance's other variables unset as in the Acceptance): `VERDICT pass: 250 tests in 5 files`, with no skips. The ordinary case runs.
 
 | Subtest file | Subtest | Reader | Class | Action |
@@ -350,7 +350,7 @@ Acceptance (the row's five-file command, copy committed) before any change: `VER
 
 After: `VERDICT pass: 57 tests in 5 files (26 skipped)`, EXIT=0. That is the five-file run before the four remaining families were skipped; those four are run below. The CI-runnable block in `.acceptance/agent~agent-org-stands-alone-agent-org-1604.md` leaves out the two token-needing files, and also `public-claim.test.ts`: `pr:open` refuses that line because `public-claim` reaches `board-data.ts:96` through `reported`, which needs a token. On the fixture, the same two files give `VERDICT pass: 17 tests in 2 files (14 skipped)`, EXIT=0. The three-file block gave `VERDICT pass: 32 tests in 3 files (26 skipped)`, EXIT=0, before `public-claim` was taken out. `tsc --noEmit` exits 0.
 
-Skips. Each is `{ skip: SKIP_FIXTURE }` on a `test(` call, where `SKIP_FIXTURE` is `false` wherever `trackedTopLevelDirs()` lists `packages/`, and otherwise a named reason. `live-tree-independence.test.ts` takes the same guard on its existing `SKIP` constant, so it keeps `skipReason(...)` on a checkout that has `packages/`. The skip markers were checked against the TypeScript AST, so each sits on a real call header.
+Skips. Each is `{ skip: SKIP_FIXTURE }` on a `test(` call, where `SKIP_FIXTURE` is `false` wherever `trackedTopLevelDirectories()` lists `packages/`, and otherwise a named reason. `live-tree-independence.test.ts` takes the same guard on its existing `SKIP` constant, so it keeps `skipReason(...)` on a checkout that has `packages/`. The skip markers were checked against the TypeScript AST, so each sits on a real call header.
 
 | Subtest file | Subtests skipped | Reader | Class |
 |---|---|---|---|
@@ -378,8 +378,8 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/spec-block-refusal.test.ts` | `packages/lab/...` Region | tests-project | Guarded (1603) |
 | `src/packaging/row-file-refuses-duplicate-title.test.ts` | `packages/` Region | tests-project | Guarded (1603) |
 | `src/packaging/row-claim-session-eligibility.test.ts` | `packages/` Region at 155, 467 (guarded), and `SPLIT_REGION_FILE` at 659 | tests-project (3), pure (rest) | 659 group not guarded; open |
-| `src/packaging/cross-repo-red-refusal.test.ts` | `homeProjectDeclaration().code` | declaration | Not skipped; unverified |
-| `src/packaging/cross-repo-red-disarms.test.ts` | the default in `cross-repo-red.ts:132` | declaration | Not skipped; unverified |
+| `src/packaging/cross-repository-red-refusal.test.ts` | `homeProjectDeclaration().code` | declaration | Not skipped; unverified |
+| `src/packaging/cross-repository-red-disarms.test.ts` | the default in `cross-repository-red.ts:132` | declaration | Not skipped; unverified |
 | `src/work-gate-one-wave.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
 | `src/work-gate-other-scopes-concurrent.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
 | `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | `homeProjectDeclaration().dora` | declaration | Not skipped; unverified |
@@ -404,7 +404,7 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/acceptance-prose.test.ts` | literals, injected `commandExists` | pure | None needed |
 | `src/packaging/release-tag-on-merge.test.ts` | the tool's own checkout | pure | None needed |
 | `src/packaging/wake-order-shape.test.ts` | tool source | pure | None needed |
-| `src/tmp-fixtures-are-removed.test.ts` | the tool's own tests | pure | None needed |
+| `src/temporary-fixtures-are-removed.test.ts` | the tool's own tests | pure | None needed |
 | `src/packaging/queue-stalled.test.ts` | the tool's own script; git in the tool repo | pure | None needed |
 | `src/packaging/pr-stall-reason.test.ts` | import-time `project.json` read in `work-gate.ts` | pure | None needed |
 | `src/packaging/verdict-valid-while-patch-unchanged.test.ts` | the tool's own source | pure | None needed |
@@ -434,7 +434,7 @@ Before any change, on this branch's base `ff498ea4`: `VERDICT fail: 54 of 286 te
 
 On a11ign's own checkout, with `ATOMAUT_HOST` at its host declaration and no fixture, the same fifteen files give `VERDICT pass: 287 tests in 15 files`, with no skips. Every guard below evaluates to `false` there, because a11ign's `packages/` tree is tracked.
 
-Every skip is a subtest, guarded `{ skip: SKIP_FIXTURE }` where `SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false : "<reason>"`, as in agent-org#1604. The reason is named in the file beside the guard. The guard is not the fixture's content: nothing is added to `src/packaging/fixtures/project-tree/`.
+Every skip is a subtest, guarded `{ skip: SKIP_FIXTURE }` where `SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false : "<reason>"`, as in agent-org#1604. The reason is named in the file beside the guard. The guard is not the fixture's content: nothing is added to `src/packaging/fixtures/project-tree/`.
 
 | File | Skipped | Why the fixture cannot pass it (reason in the file) |
 |---|---|---|
@@ -464,7 +464,7 @@ Acceptance (the row's two-file command, run verbatim) before any change: `VERDIC
 
 After: `VERDICT pass: 15 tests in 2 files (18 skipped)`, EXIT=0. The 15 that run are the 13 work-gate tests and the 2 reviewer tests that do not read a11ign's checkout, unchanged.
 
-Skips. Each is `{ skip: SKIP_FIXTURE }` on a `test(` call, the guard `wake-engineer-brief.test.ts` uses (`trackedTopLevelDirs()` lists `packages/` on a11ign's checkout, and otherwise the named reason applies).
+Skips. Each is `{ skip: SKIP_FIXTURE }` on a `test(` call, the guard `wake-engineer-brief.test.ts` uses (`trackedTopLevelDirectories()` lists `packages/` on a11ign's checkout, and otherwise the named reason applies).
 
 | Subtest file | Subtests skipped | Reader | Class |
 |---|---|---|---|

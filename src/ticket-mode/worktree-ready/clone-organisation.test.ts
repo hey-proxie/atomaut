@@ -4,8 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { sayCloningStopped, STOPPED_WORDS } from "./clone-organisation.ts";
+import type { BoardHistory, CloningSetting } from "./clone-organisation.types.ts";
 
 test("a board that ran before and has no tickets.cloneOrganisation says once, at its start, that it no longer clones by itself, and the setting", () => {
   const made = board({ ran: true });
@@ -24,18 +25,18 @@ test("a new board says nothing, at its first start or once it has a queue", () =
 });
 
 /** Starts a board that ran before with `setting`, and asserts that it says nothing. */
-function assertSilentWith(setting: Readonly<{ cloneOrganisation: boolean }>): void {
+function assertSilentWith(setting: CloningSetting): void {
   const made = board({ ran: true });
   made.starts(setting);
   assert.deepEqual(made.said, [], JSON.stringify(setting));
 }
 
 /** A board's state folder, with `queue.json` when it `ran` before, and the lines its starts say. */
-function board({ ran }: Readonly<{ ran: boolean }>) {
-  const queuePath = join(tmpDir("clone-notice-"), "queue.json");
+function board({ ran }: BoardHistory) {
+  const queuePath = join(temporaryDirectory("clone-notice-"), "queue.json");
   if (ran) writeFileSync(queuePath, "{}");
   const said: string[] = [];
-  const starts = (setting: Readonly<{ cloneOrganisation?: boolean }> = {}) => { sayCloningStopped({ queuePath, cloneOrganisation: setting.cloneOrganisation, say: (line) => said.push(line) }); };
+  const starts = (setting: CloningSetting = {}) => { sayCloningStopped({ queuePath, cloneOrganisation: setting.cloneOrganisation, say: (line) => { said.push(line); } }); };
   return { queuePath, said, starts };
 }
 

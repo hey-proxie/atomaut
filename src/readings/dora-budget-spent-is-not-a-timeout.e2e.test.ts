@@ -11,10 +11,10 @@ import { buildHistory } from "../dora/clone-history-fixture.ts";
 import { childMakingADirectory, cloneNoTags, cloneWithoutTags } from "../dora/clone-retry-fixture.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { readRepository, tagReleasesFrom } from "./dora.ts";
+import type { UntypedFixture } from "./index.types.ts";
 
-type Any = any;
 
 const MIN_TAGS = 100;
 const TAGS = 120;
@@ -23,7 +23,7 @@ const NOW = Date.parse("2026-10-06T00:00:00Z");
 const FIRST_RELEASE_AT = Date.parse("2026-10-05T00:00:00Z");
 const REPOSITORY = { repo: "a11ign/frequent", release: { kind: "tag" as const }, releasablePaths: ["src/"] };
 
-const scratch = tmpDirForFile("dora-budget-e2e-");
+const scratch = temporaryDirectoryForFile("dora-budget-e2e-");
 
 /** A linear history of `TAGS` commits with a tag `v<i>` at each: the even ones lightweight, the odd ones annotated (a tag OBJECT, whose commit is the peeled one). */
 const repositories = copiedRepository("dora-tags-", (root) => {
@@ -47,13 +47,13 @@ test("END TO END: a real clone with no tags fetches them and places every releas
   const rows = chain.map((_, index) => ({ tag_name: `v${index}`, published_at: new Date(FIRST_RELEASE_AT + index * MS_PER_MINUTE).toISOString(), draft: false }));
   const asked: string[] = [];
   let placed: (string | null)[] = [];
-  const releases = (repository: Any, window: Any) => {
-    const listed = tagReleasesFrom({ rows, repository, since: window.since, commits: { commitOf: (_repo: string, ref: string) => { asked.push(ref); return null; }, tagCommit: window.tagCommit } });
+  const releases = (repository: UntypedFixture, window: UntypedFixture) => {
+    const listed = tagReleasesFrom({ rows, repository, since: window.since, commits: { commitOf: (_repository: string, ref: string) => { asked.push(ref); return null; }, tagCommit: window.tagCommit } });
     placed = listed.map((release) => release.commit);
     return listed;
   };
-  const readers = { releases, mergedPrs: () => [], regressions: () => [], range: () => null } as Any;
-  const reading = readRepository({ repository: REPOSITORY as Any, readers, now: NOW, clones: { clones: { frequent: bare } } }) as Any;
+  const readers = { releases, mergedPrs: () => [], regressions: () => [], range: () => null } as UntypedFixture;
+  const reading = readRepository({ repository: REPOSITORY as UntypedFixture, readers, now: NOW, clones: { clones: { frequent: bare } } }) as UntypedFixture;
   assert.deepEqual(asked, []);
   assert.deepEqual(placed, chain);
   assert.equal(reading.deploymentFrequency.value, TAGS);
@@ -70,14 +70,14 @@ test("a clone whose directory is removed while git writes it is made again once,
   const { full, chain } = repositories();
   const made = join(scratch, "removed-while-written");
   let calls = 0;
-  cloneWithoutTags(full, made, (src, dst) => {
+  cloneWithoutTags(full, made, (source, destination) => {
     calls += 1;
     if (calls > 1) {
-      cloneNoTags(src, dst);
+      cloneNoTags(source, destination);
       return;
     }
-    mkdirSync(join(dst, ".git", "objects", "64"), { recursive: true });
-    throw Object.assign(new Error("Command failed"), { stderr: Buffer.from(`fatal: failed to copy file to '${dst}/.git/objects/64/2165ec9c474d50279dd78b9ae0e6b2a18bbe16': No such file or directory\n`) });
+    mkdirSync(join(destination, ".git", "objects", "64"), { recursive: true });
+    throw Object.assign(new Error("Command failed"), { stderr: Buffer.from(`fatal: failed to copy file to '${destination}/.git/objects/64/2165ec9c474d50279dd78b9ae0e6b2a18bbe16': No such file or directory\n`) });
   });
   assert.equal(calls, 2, "the removal is made good with one more clone");
   assert.equal(fixtureGit(made, "rev-parse", "HEAD").trim(), chain[TAGS - 1]);

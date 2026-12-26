@@ -7,19 +7,22 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { changeUpkeep, loadUpkeep, NO_UPKEEP, saveUpkeep } from "../tracker-upkeep/state.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
 import { loadHeld, saveHeld } from "./held.ts";
 import { loadLedger, utcDay } from "./ledger.ts";
-import { type FilingsView, filingsRoute } from "./route.ts";
+import { filingsRoute } from "./route.ts";
+import type { FilingsView } from "./route.types.ts";
 import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
 import { WRITER_REQUEST_FILE, writerRequestId } from "./writer-requests.ts";
+import type { RunPass, SearchOptions, WriterSlot } from "./sweep-drain.test.types.ts";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -53,40 +56,55 @@ function limitedBoard(active: number, limit: number | null) {
  * @param over what of the tracker a test replaces
  */
 function boardOf(dailyCap: number, over: Partial<TicketSource> = {}) {
-  const stateDir = tmpDir("sweep-drain-");
+  const stateDirectory = temporaryDirectory("sweep-drain-");
   const tracker = createFakeTracker(RUNS.map((key) => fakeTicket(key, { team: "A11", title: `Run ${key}` })));
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
   const searches: string[] = [];
   const open = new Map(RUNS.map((key) => [key, `Run ${key}`]));
   const created: string[] = [];
   const source = { ...tracker, createTicket: async (input: Parameters<NonNullable<TicketSource["createTicket"]>>[0]) => { created.push(input.title); return tracker.createTicket!(input); },
-    search: async (text: string, options?: { closed?: boolean }) => { if (options?.closed !== true) searches.push(text); return options?.closed === true ? [] : [...open.keys()].map((key) => tracker.ticketOf(key)!); }, ...over } as unknown as TicketSource;
+    search: async (text: string, options?: SearchOptions) => { if (options?.closed !== true) searches.push(text); return options?.closed === true ? [] : open.keys().map((key) => tracker.ticketOf(key)!).toArray(); }, ...over } as unknown as TicketSource;
   const clock = { ms: T0 };
   const queue = { value: { entries: RUNS.map((key) => ({ ticket: { key }, phase: "finished", repos: ["atomaut"] }) as unknown as Entry), max: 1, paused: false } as Queue };
-  const settings = { stateDir, filing: { afterHours: 6, dailyCap }, writer: { run: "{request} {dir}", model: "sonnet", effort: "medium" } };
+  const settings = { stateDir: stateDirectory, filing: { afterHours: 6, dailyCap }, writer: { run: "{request} {dir}", model: "sonnet", effort: "medium" } };
   const said: string[] = [];
-  const ctx = { source, store: { get: () => queue.value, set: (next: Queue) => { queue.value = next; } }, settings, now: () => clock.ms, wake: { run: () => {} }, codeHost: {}, hook: { bin: join(stateDir, "src", "bin.ts") } } as unknown as PoolContext;
+  const context = { source, store: { get: () => queue.value, set: (next: Queue) => { queue.value = next; } }, settings, now: () => clock.ms, wake: { run: () => {} }, codeHost: {}, hook: { bin: join(stateDirectory, "src", "bin.ts") } } as unknown as PoolContext;
   const pathOf = (run: string, file: string): string => {
-    const dir = ticketDir(settings as never, run);
-    mkdirSync(dir, { recursive: true });
-    return join(dir, file);
+    const directory = ticketDirectory(settings as never, run);
+    mkdirSync(directory, { recursive: true });
+    return join(directory, file);
   };
   const write = (path: string, content: unknown, at = clock.ms): void => {
     writeFileSync(path, JSON.stringify(content));
     utimesSync(path, at / 1000, at / 1000);
   };
   const call = (method: string, path: string, body: unknown = {}) => {
-    const [pathname, query = ""] = path.split("?");
-    return filingsRoute({ stateDir, now: () => clock.ms }, { method, path: pathname, body, query: new URLSearchParams(query) }) as [number, FilingsView];
+    const [pathname, query = ""] = path.split("?", 2);
+    return filingsRoute({ stateDir: stateDirectory, now: () => clock.ms }, { method, path: pathname, body, query: new URLSearchParams(query) }) as [number, FilingsView];
   };
-  return { stateDir, tracker, searches, created, said, settings, queue,
+  return { stateDir: stateDirectory, tracker, searches, created, said, settings, queue,
     seed: (key: string, title: string): void => { tracker.seed(fakeTicket(key, { team: "A11", title })); open.set(key, title); },
     found: (run: string, findings: unknown, at?: number): void => write(pathOf(run, FOUND_FILE), findings, at), request: (run: string, requests: readonly string[]): void => write(pathOf(run, WRITER_REQUEST_FILE), requests.map((request) => ({ request }))),
-    pass: () => syncBoardFiling(ctx, (line) => { said.push(line); }), advance: (ms: number): void => { clock.ms += ms; }, leave: (): void => { queue.value = { ...queue.value, entries: [] }; },
-    held: () => loadHeld(stateDir), heldTitles: () => loadHeld(stateDir).map(({ title }) => title), ledger: () => loadLedger(stateDir), call, list: (state: string) => call("GET", `/api/filings?state=${state}`)[1].groups };
+    pass: () => syncBoardFiling(context, (line) => { said.push(line); }), advance: (ms: number): void => { clock.ms += ms; }, leave: (): void => { queue.value = { ...queue.value, entries: [] }; },
+    held: () => loadHeld(stateDirectory), heldTitles: () => loadHeld(stateDirectory).map(({ title }) => title), ledger: () => loadLedger(stateDirectory), call, list: (state: string) => call("GET", `/api/filings?state=${state}`)[1].groups };
 }
 
 const idOf = (run: string, title: string): string => `found:${run}:${findingHash(title)}`;
+const byPair = (left: string[], right: string[]): number => compareCodeUnits(String(left), String(right));
+
+/**
+ * Run `pass` while the folder `directory` cannot be entered, and leave the folder as it was.
+ * @param pass the board's pass
+ * @param directory the folder that is shut for the pass
+ */
+async function passWhileShut(pass: RunPass, directory: string): Promise<void> {
+  try {
+    chmodSync(directory, 0o000);
+    await pass();
+  } finally {
+    chmodSync(directory, 0o755);
+  }
+}
 
 test("HEY-265: under a cap of 2 a mixed backlog drains by severity, then age, day after day, until none is held", async () => {
   const board = boardOf(2);
@@ -159,14 +177,14 @@ test("HEY-265: a reworded duplicate of an open ticket files nothing while the ca
 });
 
 test("HEY-265: a comment the tracker refuses leaves the finding held, and it is joined later with the run related once", async () => {
-  let fails = true;
-  const board = boardOf(5, { comment: async (key: string, body: string) => { if (fails) throw new Error("503"); return board.tracker.comment!(key, body); } });
+  let isFails = true;
+  const board = boardOf(5, { comment: async (key: string, body: string) => { if (isFails) throw new Error("503"); return board.tracker.comment!(key, body); } });
   board.seed("A11-50", SWEEP_TICKET);
   board.found("A11-1", [finding(SWEEP_FOUND)]);
   await board.pass();
   assert.deepEqual(board.held().map(({ why }) => why), ["retry"]);
   board.leave();
-  fails = false;
+  isFails = false;
   board.advance(QUIET_MS + 1);
   await board.pass();
   assert.deepEqual([board.held().length, board.created.length, board.tracker.comments.length, board.tracker.relations.length], [0, 0, 1, 1]);
@@ -181,26 +199,26 @@ test("HEY-265: a tracker that takes no comments joins no finding by likeness, an
 });
 
 test("HEY-265: a search that fails loses nothing: the finding is held, and filed once the tracker answers", async () => {
-  let fails = true;
-  const board = boardOf(5, { search: async () => { if (fails) throw new Error("503"); return []; } });
+  let isFails = true;
+  const board = boardOf(5, { search: async () => { if (isFails) throw new Error("503"); return []; } });
   board.found("A11-1", [finding(LEAK)]);
   await board.pass();
   assert.deepEqual([board.created.length, board.heldTitles()], [0, [LEAK]]);
   board.leave();
-  fails = false;
+  isFails = false;
   await board.pass();
   assert.deepEqual([board.created, board.held()], [[LEAK], []]);
 });
 
 test("HEY-265: a finding the tracker refuses to file stays held while it is left alone, and is filed after its run has gone", async () => {
-  let refuses = true;
-  const board = boardOf(5, { createTicket: async (input) => { if (refuses) throw new Error("no"); return board.tracker.createTicket!(input); } });
+  let isRefuses = true;
+  const board = boardOf(5, { createTicket: async (input) => { if (isRefuses) throw new Error("no"); return board.tracker.createTicket!(input); } });
   board.found("A11-1", [finding(LEAK)]);
   await board.pass();
   board.leave();
   await board.pass();
   assert.deepEqual(board.held().map(({ title, why }) => [title, why]), [[LEAK, "retry"]]);
-  refuses = false;
+  isRefuses = false;
   board.advance(QUIET_MS + 1);
   await board.pass();
   assert.equal(board.tracker.ticketOf("FAKE-1")?.title, LEAK);
@@ -211,11 +229,11 @@ test("HEY-265: a held group is compared when it is first held and then once a da
   const board = boardOf(0);
   board.queue.value = { ...board.queue.value, entries: Array.from({ length: 12 }, (_, index) => ({ ticket: { key: `B-${index}` }, phase: "finished", repos: [] }) as unknown as Entry) };
   const words = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet", "kilo", "lima"];
-  words.forEach((word, index) => board.found(`B-${index}`, [finding(word)]));
+  for (const [index, word] of words.entries()) board.found(`B-${index}`, [finding(word)]);
   await board.pass();
   assert.equal(board.searches.length, 10);
   await board.pass();
-  assert.deepEqual([...board.searches].sort(), words, "the two not compared yet come next, and none twice");
+  assert.deepEqual(board.searches.toSorted(compareCodeUnits), words, "the two not compared yet come next, and none twice");
   await board.pass();
   assert.equal(board.searches.length, 12);
   board.advance(DAY);
@@ -268,8 +286,8 @@ test("HEY-265: released requests wait their turn for the ticket writer, listed a
   assert.equal(board.list("held").length, 2, "still waiting, pass after pass");
   board.queue.value = { ...board.queue.value, writers: board.queue.value.writers?.map((run) => ({ ...run, phase: "finished" as const })) };
   await board.pass();
-  assert.deepEqual(board.queue.value.writers?.slice(3).map(({ request }) => request.split("\n")[0]), ["four", "five"]);
-  assert.ok(writerRequestId("A11-2", "four") in board.ledger().filed);
+  assert.deepEqual(board.queue.value.writers?.slice(3).map(({ request }) => request.split("\n", 1)[0]), ["four", "five"]);
+  assert.ok(Object.hasOwn(board.ledger().filed, writerRequestId("A11-2", "four")));
   assert.deepEqual([board.list("held"), board.list("released").length], [[], 5]);
 });
 
@@ -335,10 +353,8 @@ test("HEY-265: a file that cannot be read for one pass loses nothing of a run th
   board.found("A11-1", [finding(LEAK), finding("rotate the key", { escalation: "access" })]);
   await board.pass();
   board.leave();
-  const dir = ticketDir(board.settings as never, "A11-1");
-  chmodSync(dir, 0o000);
-  await board.pass().finally(() => chmodSync(dir, 0o755));
-  assert.deepEqual(board.held().map(({ title, why }) => [title, why]).sort(), [["rotate the key", "escalation"], [LEAK, "cap"]].sort());
+  await passWhileShut(board.pass, ticketDirectory(board.settings as never, "A11-1"));
+  assert.deepEqual(board.held().map(({ title, why }) => [title, why]).toSorted(byPair), [["rotate the key", "escalation"], [LEAK, "cap"]].toSorted(byPair));
   board.settings.filing.dailyCap = 5;
   await board.pass();
   assert.deepEqual(board.created, [LEAK]);
@@ -355,7 +371,7 @@ test("HEY-265: a released request is listed as waiting while the tracker is full
   assert.deepEqual([board.list("held").map(({ title }) => title), board.list("released")], [["one", LEAK], []]);
   saveUpkeep(board.stateDir, NO_UPKEEP);
   const { writer } = board.settings;
-  (board.settings as { writer: unknown }).writer = null;
+  (board.settings as WriterSlot).writer = null;
   await board.pass();
   assert.deepEqual(board.list("held").filter(({ title }) => title === "one").map(({ why }) => why), ["writer"]);
   board.settings.writer = writer;
@@ -366,7 +382,7 @@ test("HEY-265: a released request is listed as waiting while the tracker is full
 test("HEY-293: at 234 of 250 the 6 most severe of 8 findings are filed and 2 held for the tracker's limit, which an archived ticket makes room under for one more", async () => {
   const board = limitedBoard(234, 250);
   await board.pass();
-  assert.deepEqual([...board.created].sort(), EIGHT.slice(0, 6).map(([title]) => title).sort());
+  assert.deepEqual(board.created.toSorted(compareCodeUnits), EIGHT.slice(0, 6).map(([title]) => title).toSorted(compareCodeUnits));
   assert.deepEqual(board.held().map(({ title, why }) => [title, why]), [["tidy queue helpers", "tracker-full"], ["restart command undocumented", "tracker-full"]]);
   assert.equal(loadUpkeep(board.stateDir).active, 240, "each filing is counted at once");
   await board.pass();
@@ -391,7 +407,7 @@ test("HEY-293: a tracker with no limit holds nothing for room", async () => {
 
 test("HEY-293: a tracker never counted holds nothing for room", async () => {
   const board = boardOf(10);
-  RUNS.forEach((run, index) => board.found(run, EIGHT.slice(index * 3, index * 3 + 3).map(([title]) => finding(title))));
+  for (const [index, run] of RUNS.entries()) board.found(run, EIGHT.slice(index * 3, index * 3 + 3).map(([title]) => finding(title)));
   await board.pass();
   assert.deepEqual([board.created.length, board.held()], [8, []]);
 });

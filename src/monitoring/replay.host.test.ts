@@ -12,17 +12,21 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { alertSignals, firingAlerts as boardAlerts } from "../ticket-mode/failure-alerts/grafana.ts";
 import { readErrors } from "../ticket-mode/failure-alerts/errors.ts";
 import { sendSamples } from "../ticket-mode/failure-alerts/remote-write.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
 import { MONITORING_DIR } from "./journal.ts";
 import { drill, finished, ticketDay } from "./replay-fixture.ts";
-import { EVALUATION_MS, WAIT_MS, firesExactly, firing, firingAlerts, load, skip, startStore, until, type Store } from "./store-fixture.ts";
+import type { DashboardFile, FailingRow } from "./replay.host.types.ts";
+import { EVALUATION_MS, WAIT_MS, firesExactly, firing, firingAlerts, load, skip, startStore, until } from "./store-fixture.ts";
+import type { Store } from "./store-fixture.types.ts";
 
 /** The rows of the dashboard's "failing now" panel, from its own query, asked of `store`. */
-async function failingNow(store: Store): Promise<{ unit: string; last_line?: string }[]> {
-  const dashboard = JSON.parse(readFileSync(join(MONITORING_DIR, "grafana/dashboards/hosts-and-failures.json"), "utf8")) as { panels: { title: string; targets?: { expr: string }[] }[] };
-  const expr = dashboard.panels.find((panel) => panel.title.startsWith("Units failing now"))?.targets?.[0]?.expr ?? "";
-  const response = await fetch(`${store.logs}/select/logsql/query`, { method: "POST", body: new URLSearchParams({ query: expr.replace("host:in($host)", "") }) });
-  return (await response.text()).split("\n").filter((row) => row !== "").map((row) => JSON.parse(row) as { unit: string; last_line?: string });
+async function failingNow(store: Store): Promise<FailingRow[]> {
+  const dashboard = JSON.parse(readFileSync(join(MONITORING_DIR, "grafana/dashboards/hosts-and-failures.json"), "utf8")) as DashboardFile;
+  const expression = dashboard.panels.find((panel) => panel.title.startsWith("Units failing now"))?.targets?.[0]?.expr ?? "";
+  const response = await fetch(`${store.logs}/select/logsql/query`, { method: "POST", body: new URLSearchParams({ query: expression.replace("host:in($host)", "") }) });
+  const text = await response.text();
+  return text.split("\n").filter((row) => row !== "").map((row) => JSON.parse(row) as FailingRow);
 }
 
 /** The board's own reading of `store`: a Viewer token made as the install makes it, and one item for each of the `expected` failures. */
@@ -37,7 +41,8 @@ async function assertCountsArrive(store: Store): Promise<void> {
   await sendSamples(store.metrics, [{ labels: { __name__: "atomaut_calls_last_hour", host: "replay", service: "linear" }, value: 12 }], Date.now() - 60_000);
   await until("the count is stored", async () => {
     const response = await fetch(`${store.metrics}/api/v1/export?match[]=atomaut_calls_last_hour`);
-    return (await response.text()).includes('"values":[12]');
+    const text = await response.text();
+    return text.includes('"values":[12]');
   });
 }
 
@@ -52,7 +57,7 @@ async function assertErrorsList(store: Store): Promise<void> {
 const FAILING = [
   "a11ign-event-tunnel.service",
   ...["board-report", "chairman-listen", "chairman-watch", "instance", "manager-spend-post", "terminal", "tmp-prune", "trace-ingest", "trace-publish", "ui"].map((name) => `atomaut-${name}.service`),
-].sort();
+].toSorted(compareCodeUnits);
 
 const COMMENTS = "keeps-failing agents atomaut-instance.service ticket:serve: the comment on HEY-<N> (<UUID>) failed: Entity not found";
 const TERMINAL = "keeps-failing agents atomaut-terminal.service unit-failed";
@@ -91,20 +96,22 @@ test("a replay of the ticket's 24 hours raises one alert for each row, once, and
   const rows = [COMMENTS, TERMINAL, ...OTHER_ROWS];
   await firesExactly(store, [...rows, ...STAYS_FAILED]);
   assert.ok(rows.length <= 10);
-  const terminal = (await firingAlerts(store)).find((alert) => alert.labels.unit === "atomaut-terminal.service");
+  const alerts = await firingAlerts(store);
+  const terminal = alerts.find((alert) => alert.labels.unit === "atomaut-terminal.service");
   assert.match(terminal?.annotations.summary ?? "", /^atomaut-terminal\.service on agents keeps failing: \d+ in 3 h/);
   const failingRows = await failingNow(store);
-  assert.deepEqual(failingRows.map((row) => row.unit).sort(), FAILING, "the recovered service is not failing now");
+  assert.deepEqual(failingRows.map((row) => row.unit).toSorted(compareCodeUnits), FAILING, "the recovered service is not failing now");
   assert.equal(failingRows.find((row) => row.unit === "atomaut-terminal.service")?.last_line, "cannot listen: the port is in use", "its own last line, not systemd's");
 
   await assertBoardLists(store, failuresOf([...rows, ...STAYS_FAILED]));
   await assertCountsArrive(store);
 
   await sleep(EVALUATION_MS);
-  assert.deepEqual(await firing(store), [...rows, ...STAYS_FAILED].sort(), "raised once, and not again while open");
+  assert.deepEqual(await firing(store), [...rows, ...STAYS_FAILED].toSorted(compareCodeUnits), "raised once, and not again while open");
 
   await load(store, [finished(Date.now(), { host: "agents", unit: "atomaut-terminal.service" }), ...drill(Date.now())]);
   await firesExactly(store, [COMMENTS, ...OTHER_ROWS, ...STAYS_FAILED, ...DRILL]);
-  assert.ok(!(await failingNow(store)).some((row) => row.unit === "atomaut-terminal.service"), "a success takes a unit off the panel");
+  const panel = await failingNow(store);
+  assert.ok(panel.every((row) => row.unit !== "atomaut-terminal.service"), "a success takes a unit off the panel");
   await assertErrorsList(store);
 });

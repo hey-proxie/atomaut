@@ -11,6 +11,7 @@ import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { REPO } from "../project/project-identity.ts";
 import { gh, lookup, lookupRequiredContexts, lookupCheckRuns, checkReasons } from "../pulls/merge-guard.ts";
 import { rows } from "../plugins/rows.ts";
+import type { CommitLivenessInput, CommitVerdict, PullRequestHead, UnreadableChecks } from "./workflow-run-liveness.types.ts";
 
 export const EXIT = { TESTED: 0, NOT_TESTED: 1, CANNOT_TELL: 2 };
 
@@ -63,8 +64,12 @@ function facts(sha: string) {
  * one whose checks matter.
  * @param pulls the pull requests GitHub associates with the commit
  */
-function latestPull(pulls: { number: number; headRefOid: string; }[]) {
-  return pulls.reduce((latest, candidate) => (candidate.number > latest.number ? candidate : latest));
+function latestPull(pulls: PullRequestHead[]) {
+  let latest = pulls[0];
+  for (const candidate of pulls.slice(1)) {
+    if (candidate.number > latest.number) latest = candidate;
+  }
+  return latest;
 }
 
 /**
@@ -85,12 +90,7 @@ function lookupAssociatedPulls(sha: string) {
  * @param given.required the required status contexts of main, or null when they could not be read
  * @param given.runs the check runs of the latest pull request's head, or null when they could not be read
  */
-export function commitLiveness({ sha, pulls, required, runs }: {
-        sha: string;
-        pulls: { number: number; headRefOid: string; }[] | null;
-        required: string[] | null;
-        runs: { name: string; status: string; conclusion: string | null; completedAt: string | null; }[] | null;
-    }): { code: number; reasons: string[]; pr: number | null; } {
+export function commitLiveness({ sha, pulls, required, runs }: CommitLivenessInput): CommitVerdict {
   if (pulls === null) return cannotReadPulls(sha);
   if (pulls.length === 0) return noPullRequest(sha);
   const pr = latestPull(pulls);
@@ -120,9 +120,7 @@ function noPullRequest(sha: string): ReturnType<typeof commitLiveness> {
       + "  #118 was filed against: a commit landing on main with no CI having examined it."] };
 }
 
-function unreadableChecks({ sha, pr, requiredUnread, runsUnread }: {
-  sha: string; pr: number; requiredUnread: boolean; runsUnread: boolean;
-}): ReturnType<typeof commitLiveness> {
+function unreadableChecks({ sha, pr, requiredUnread, runsUnread }: UnreadableChecks): ReturnType<typeof commitLiveness> {
   const short = sha.slice(0, 10);
   const missing = [requiredUnread && "the required status checks for `main` (branch protection)",
     runsUnread && `the check runs for pull request #${pr}`].filter(Boolean);

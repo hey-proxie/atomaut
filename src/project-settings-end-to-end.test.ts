@@ -5,16 +5,17 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
 
 const made: string[] = [];
 test.after(() => {
-  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+  for (const directory of made) rmSync(directory, { recursive: true, force: true });
 });
+const temporaryRoot = tmpdir();
 const scratch = (name: string): string => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), `hey-2-${name}-`)));
-  made.push(dir);
-  return dir;
+  const directory = realpathSync(mkdtempSync(join(temporaryRoot, `hey-2-${name}-`)));
+  made.push(directory);
+  return directory;
 };
 const write = (path: string, text: string) => {
   mkdirSync(dirname(path), { recursive: true });
@@ -40,7 +41,7 @@ test("HEY-2 END TO END: the fixture project split into a settings folder and a c
   cpSync(FIXTURE_PROJECT, checkout, { recursive: true });
   renameSync(join(checkout, ".agent-org"), join(settings, ".agent-org"));
   rmSync(join(settings, ".agent-org/host.json"));
-  execFileSync("git", ["init", "-q"], { cwd: checkout, env: sandboxGitEnv() });
+  execFileSync("git", ["init", "-q"], { cwd: checkout, env: sandboxGitEnvironment() });
   const fixtureHost = JSON.parse(readFileSync(join(FIXTURE_PROJECT, ".agent-org/host.json"), "utf8"));
   const host = join(scratch("e2e-host"), "host.json");
   write(host, JSON.stringify({ ...fixtureHost, projects: [{ id: fixtureHost.primary, checkout, settings }] }));

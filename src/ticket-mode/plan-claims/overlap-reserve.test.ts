@@ -31,8 +31,9 @@ const FILE_C = "agent-org:src/c.ts";
  * R running on `held`, T1 (a.ts, b.ts) waiting on it, T2 (b.ts) queued after T1 and T3 (c.ts) after T2, the passes up to `minutes` after T0 run. With both files held T1 waits on b.ts too, so its reservation covers it (HEY-297).
  */
 function waiting(minutes: number, held: string[] = [FILE_A, FILE_B]): Queue {
-  const base = running(queued({ R: held, T1: [FILE_A, FILE_B], T2: [FILE_B], T3: [FILE_C] }), "R");
-  return [0, minutes].reduce((queue, at) => passAt(queue, at), base);
+  let queue = running(queued({ R: held, T1: [FILE_A, FILE_B], T2: [FILE_B], T3: [FILE_C] }), "R");
+  for (const at of [0, minutes]) queue = passAt(queue, at);
+  return queue;
 }
 
 /** The queue as the pass `minutes` after T0 leaves `queue`. */
@@ -44,7 +45,8 @@ const running = (queue: Queue, key: string): Queue => markRunning(markStarting(q
 /** A queue of `plans`' tickets in the order given (key to paths), each plan read, each queued one minute after the one before it. */
 function queued(plans: Record<string, string[]>): Queue {
   const keys = Object.keys(plans);
-  const added = keys.reduce((queue, key, at) => enqueue(queue, [ticket(key)], { choice, now: 10 + at }), emptyQueue(keys.length + 4));
+  let added = emptyQueue(keys.length + 4);
+  for (const [at, key] of keys.entries()) added = enqueue(added, [ticket(key)], { choice, now: 10 + at });
   return recordPaths(resumeQueue(added), new Map(Object.entries(plans)));
 }
 
@@ -121,7 +123,7 @@ test("A11-556: a pass that finds the same waits returns the same queue", () => {
 
 test("A11-556: reservations go oldest first: T5 and the newer reservation T4 are held by T1", () => {
   const all = queued({ T1: [FILE_A], T4: [FILE_A], T5: [FILE_A] });
-  const entries = all.entries.map((entry) => ({ ...entry, ...(entry.ticket.key === "T1" ? { reservedSince: 100 } : entry.ticket.key === "T4" ? { reservedSince: 200 } : {}) }));
+  const entries = all.entries.map((entry) => ({ ...entry, ...(entry.ticket.key === "T1" ? { reservedSince: 100 } : (entry.ticket.key === "T4" ? { reservedSince: 200 } : {})) }));
   assert.equal(reservedBy(entries[2], entries)?.key, "T1", "T5 has the oldest of the two reservations over it");
   assert.equal(reservedBy(entries[1], entries)?.key, "T1");
   assert.equal(reservedBy(entries[0], entries), null, "the oldest reservation is held by none");
@@ -165,11 +167,21 @@ test("A11-556: Start anyway passes a reservation: T2 records an override naming 
   assert.throws(() => startAnyway(reserved, "T3", T0 + 42 * MINUTE), /nothing overlaps T3 now/);
 });
 
+/** `queue` with every entry marked as generating the `generated` files. */
+const stamp = (queue: Queue, generated: string[]): Queue => ({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, generated })) });
+
+/** `queue` with T1 reserved from 500. */
+const reserve = (queue: Queue): Queue => ({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "T1" ? { ...entry, reservedSince: 500 } : entry)) });
+
+/** Whether a new ticket that names `path` is held by a reservation in `queue`. */
+const isHeldBy = (queue: Queue, path: string): boolean => {
+  const candidate = { ticket: ticket("NEW"), phase: "queued", paths: [path] } as unknown as Entry;
+  return overlapHits(candidate, holdersOf({ ...queue, entries: queue.entries.filter((entry) => entry.ticket.key === "T1") })).length > 0;
+};
+
 test("A11-556: a file the repository declares generated is not held by a reservation", () => {
   const SUPPRESSIONS = "agent-org:eslint-suppressions.json";
-  const stamp = (queue: Queue, generated: string[]): Queue => ({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, generated })) });
   const sharing = queued({ T1: [FILE_A, SUPPRESSIONS], T2: [SUPPRESSIONS] });
-  const reserve = (queue: Queue): Queue => ({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "T1" ? { ...entry, reservedSince: 500 } : entry)) });
   const undeclared = reserve(sharing).entries;
   assert.deepEqual(reservedBy(undeclared[1], undeclared), { key: "T1", since: 500, overlaps: ["eslint-suppressions.json"] }, "undeclared, the shared file holds T2");
   const declared = reserve(stamp(sharing, [SUPPRESSIONS])).entries;
@@ -265,8 +277,8 @@ test("HEY-297: a wait that names no file, and a queue saved with no list, reserv
     assert.equal(reservedBy(entries[2], entries)?.key, "T1");
   }
   const unread = running(queued({ R: [], T1: [FILE_A, FILE_B] }), "R");
-  const repoHeld = { ...unread, entries: unread.entries.map((entry) => ({ ...entry, plannedRepo: "agent-org" })) };
-  assert.equal(entryOf(passAt(repoHeld, 0), "T1").waitedUnnamed, true);
+  const repositoryHeld = { ...unread, entries: unread.entries.map((entry) => ({ ...entry, plannedRepo: "agent-org" })) };
+  assert.equal(entryOf(passAt(repositoryHeld, 0), "T1").waitedUnnamed, true);
 });
 
 test("HEY-297: the card of a run that holds a reservation names at most five files, then how many more", () => {
@@ -286,7 +298,8 @@ test("HEY-297: the page is sent the files a reservation covers, so it words the 
 test("HEY-319: a queued run's folder claim holds nobody, and its card names no folder as reserved", () => {
   const folder = "agent-org:src/";
   const base = running(queued({ R: [FILE_A], T1: [folder], T2: [FILE_B] }), "R");
-  const reserved = [0, 40].reduce((queue, at) => passAt(queue, at), base);
+  let reserved = base;
+  for (const at of [0, 40]) reserved = passAt(reserved, at);
   assert.deepEqual(entryOf(reserved, "T1").waitedPaths, [folder]);
   assert.equal(reservedBy(entryOf(reserved, "T2"), reserved.entries), null);
   assert.equal(waitNote(entryOf(reserved, "T1"), reserved.entries), "Waits on R: both touch src/a.ts; a folder claim, not a shared file: narrow T1's `src/` in its plan");
@@ -295,12 +308,8 @@ test("HEY-319: a queued run's folder claim holds nobody, and its card names no f
 });
 
 test("HEY-297: the idle fill counts a reserving run as holding what it reserves, and no other file of its plan", () => {
-  const held = (queue: Queue, path: string): boolean => {
-    const candidate = { ticket: ticket("NEW"), phase: "queued", paths: [path] } as unknown as Entry;
-    return overlapHits(candidate, holdersOf({ ...queue, entries: queue.entries.filter((entry) => entry.ticket.key === "T1") })).length > 0;
-  };
   const narrow = waiting(40, [FILE_A]);
-  assert.deepEqual([held(narrow, FILE_A), held(narrow, FILE_B)], [true, false]);
+  assert.deepEqual([isHeldBy(narrow, FILE_A), isHeldBy(narrow, FILE_B)], [true, false]);
   const gone = recordPaths(narrow, new Map([["T1", [FILE_B]]]));
-  assert.equal(held({ ...gone, entries: gone.entries.map((entry) => ({ ...entry, projectRepo: "agent-org" })) }, FILE_C), false, "a reservation that covers nothing holds no repository");
+  assert.equal(isHeldBy({ ...gone, entries: gone.entries.map((entry) => ({ ...entry, projectRepo: "agent-org" })) }, FILE_C), false, "a reservation that covers nothing holds no repository");
 });

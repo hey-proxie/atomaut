@@ -13,7 +13,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { homeHostConfig } from "../host/host-config.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { SRC, FIXTURE_HOME, FIXTURE_STATE_DIR, FIXTURE_CHECKOUT, fixtureHost } from "./host-state-dir-wiring.test.support.ts";
+import type { Four, LazyFour } from "./host-state-dir-wiring.e2e.types.ts";
+import { SRC, FIXTURE_HOME, FIXTURE_STATE_DIR, FIXTURE_CHECKOUT, fixtureHost } from "./host-state-directory-wiring.test.support.ts";
 
 /** Spelled here and not in the support file: the guard against spelling the state directory (HEY-127) reads a support file as product source. */
 const DEFAULT_STATE = `${FIXTURE_HOME}/.cache/atomaut`;
@@ -25,7 +26,6 @@ const DISTINCT_PATHS = 3;
 
 /** The four readings, in the order the row names them. */
 const FOUR = ["DRAIN_MARKER", "REVIEWER_STATE_DIR", "LIVE_STATE_DIR", "ledgerPathFrom([])"] as const;
-type Four = Record<(typeof FOUR)[number], string>;
 
 const READER = `
   const gate = await import(${JSON.stringify(`${SRC}work-gate/reads/read-memo-and-exit.ts`)});
@@ -35,12 +35,12 @@ const READER = `
   process.stdout.write(JSON.stringify({ DRAIN_MARKER: gate.DRAIN_MARKER, REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR,
     LIVE_STATE_DIR: shadow.LIVE_STATE_DIR, "ledgerPathFrom([])": wake.ledgerPathFrom([]) }));`;
 
-let undeclaredReading: Four | undefined;
+const undeclaredReading: LazyFour = {};
 
 /** The four under the fixture host that declares no `stateDir`, read by one start and then kept. */
 function underDefaultHost(): Four {
-  undeclaredReading ??= fourUnder(fixtureHost());
-  return undeclaredReading;
+  undeclaredReading.value ??= fourUnder(fixtureHost());
+  return undeclaredReading.value;
 }
 
 function fourUnder(hostJson: string): Four {
@@ -56,18 +56,18 @@ function fourUnder(hostJson: string): Four {
  * @param hostJson the host.json text to import against
  */
 function readFourUnder(hostJson: string) {
-  const dir = mkdtempSync(join(tmpdir(), "state-dir-wiring-"));
+  const directory = mkdtempSync(join(tmpdir(), "state-dir-wiring-"));
   try {
-    const env = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: writeHostFile(dir, hostJson) };
-    return spawnSync(process.execPath, ["--input-type=module", "-e", READER], { env, encoding: "utf8" });
+    const environment = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: writeHostFile(directory, hostJson) };
+    return spawnSync(process.execPath, ["--input-type=module", "-e", READER], { env: environment, encoding: "utf8" });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function writeHostFile(dir: string, hostJson: string): string {
-  const file = join(dir, "host.json");
-  writeFileSync(file, hostJson.replace(FIXTURE_CHECKOUT, REAL_CHECKOUT));
+function writeHostFile(directory: string, hostJson: string): string {
+  const file = join(directory, "host.json");
+  writeFileSync(file, hostJson.replace(FIXTURE_CHECKOUT, () => REAL_CHECKOUT));
   return file;
 }
 

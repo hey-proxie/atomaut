@@ -6,10 +6,11 @@ import { readFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { fetchMissingUiBuild } from "../../install/tool-copy/tool-install.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
-import { declaresUiBuild, type UiSource } from "../../install/update/ui-asset.ts";
+import { doesDeclareUiBuild } from "../../install/update/ui-asset.ts";
 import { runningToolVersion } from "../../install/tool-copy/tool-versions.ts";
 import { fileHeaders, findBuild, isPage, isReleaseFolder, locate } from "./ui-build.ts";
 import { missingBuildPage, updatingPage } from "./pages.ts";
+import type { HealBuildOptions, BuildOptions, Scheduler, StopHealing } from "./build-serving.types.ts";
 
 /** The page's content security policy: its own origin's scripts and images, and inline styles and scripts, which the built UI's island bootstrap and its old-address redirect use. */
 export const PAGE_CSP = "default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:";
@@ -19,7 +20,7 @@ export const PAGE_CSP = "default-src 'self'; style-src 'unsafe-inline'; script-s
  * page that reloads itself. A release that ships no build will never have one, and a checkout and the main channel never get one from a release: those say it is missing.
  * @param root the folder the running version is in
  */
-export const noBuildOf = (root: string = TOOL_ROOT): "updating" | "missing" => (isReleaseFolder(root) && declaresUiBuild(root) ? "updating" : "missing");
+export const noBuildOf = (root: string = TOOL_ROOT): "updating" | "missing" => (isReleaseFolder(root) && doesDeclareUiBuild(root) ? "updating" : "missing");
 
 /**
  * Fetch the UI build of the release `root` names, when it has none, once per `everyMs` at most and never while an update holds the lock (that update fetches it). It runs after the current request is
@@ -32,10 +33,10 @@ export const noBuildOf = (root: string = TOOL_ROOT): "updating" | "missing" => (
  * @param options.log where each attempt's outcome is written
  * @param options.ui the UI source the build is fetched from
  */
-export function healBuildOf(root: string = TOOL_ROOT, options: Readonly<{ everyMs?: number; now?: () => number; later?: (work: () => void) => unknown; log?: (line: string) => void; ui?: UiSource }> = {}): () => void {
-  const { everyMs = 60_000, now = Date.now, later = setImmediate as (work: () => void) => unknown, log = (line: string) => process.stderr.write(`${line}\n`), ui } = options;
+export function healBuildOf(root: string, options: Readonly<HealBuildOptions> = {}): StopHealing {
+  const { everyMs = 60_000, now = Date.now, later = setImmediate as Scheduler, log = (line: string) => process.stderr.write(`${line}\n`), ui } = options;
   if (!isReleaseFolder(root)) return () => undefined;
-  let last = Number.NEGATIVE_INFINITY;
+  let last = -Infinity;
   return () => {
     if (now() - last < everyMs) return;
     last = now();
@@ -49,7 +50,7 @@ export function healBuildOf(root: string = TOOL_ROOT, options: Readonly<{ everyM
  * @param url the request's address
  * @param options the build's folders, what to answer with when there is none, and the heal of a missing build
  */
-export async function sendBuild(response: ServerResponse, url: URL, options: Readonly<{ candidates: readonly string[]; noBuild: "updating" | "missing"; heal?: () => void }>): Promise<void> {
+export async function sendBuild(response: ServerResponse, url: URL, options: Readonly<BuildOptions>): Promise<void> {
   const root = findBuild(options.candidates);
   if (root === null) {
     if (options.noBuild === "updating") options.heal?.();
@@ -93,9 +94,9 @@ async function sendLocated(response: ServerResponse, located: ReturnType<typeof 
  * @param kind whether the build is being updated or is missing
  */
 function sendNoBuild(response: ServerResponse, searched: readonly string[], kind: "updating" | "missing"): void {
-  const updating = kind === "updating";
-  response.writeHead(503, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", ...(updating ? { "Retry-After": "5" } : {}) });
-  response.end(updating ? updatingPage(runningToolVersion()) : missingBuildPage(searched));
+  const isUpdating = kind === "updating";
+  response.writeHead(503, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", ...(isUpdating ? { "Retry-After": "5" } : {}) });
+  response.end(isUpdating ? updatingPage(runningToolVersion()) : missingBuildPage(searched));
 }
 
 function sendNotFound(response: ServerResponse): void {

@@ -1,8 +1,10 @@
-import { type DueEntry, writeDueIndex } from "../readings/due-index.ts";
+import type { DueEntry } from "../readings/due-index.types.ts";
+import { writeDueIndex } from "../readings/due-index.ts";
 import { BACKLOG_LABEL } from "../project/project-vocabulary.ts";
 import { fleetHoldUntil, notBeforeDate } from "../holds/waiting-condition.ts";
 import { AGED_BACKLOG_MS } from "./causes/rows-backlog.ts";
 import { labelsOf } from "./vocabulary.ts";
+import type { DueInstantsOptions } from "./due-index-write.types.ts";
 
 /**
  * Writes `repo`'s due instants from its open rows, replacing what an earlier pass wrote for it. Other repositories' entries are kept.
@@ -12,7 +14,7 @@ import { labelsOf } from "./vocabulary.ts";
  * @param options.repo the repository whose entries are replaced
  * @param options.rows the open rows read from that repository
  */
-export function recordDueInstants({ path, repo, rows }: { path: string; repo: string; rows: any[]; }): void {
+export function recordDueInstants({ path, repo, rows }: DueInstantsOptions): void {
   writeDueIndex({ path, repo, entries: dueEntriesOf(rows) });
 }
 
@@ -30,7 +32,7 @@ type OpenRow = Parameters<typeof dueEntriesOf>[0][number];
 
 function dueEntriesOfRow(row: OpenRow): DueEntry[] {
   const number = Number(row?.number);
-  if (!Number.isInteger(number)) return [];
+  if (!Number.isSafeInteger(number)) return [];
   const entries: DueEntry[] = [];
   const notBefore = Date.parse(notBeforeDate(row.body) ?? "");
   if (Number.isFinite(notBefore)) entries.push({ number, dueAtMs: notBefore, kind: "not-before" });

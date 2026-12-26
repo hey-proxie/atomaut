@@ -7,11 +7,11 @@ import { join } from "node:path";
 import { copiedRepository } from "./copied-repository-fixture.ts";
 import { fixtureGit } from "./git-fixture.ts";
 
-let builds = 0;
+const builds = { made: 0 };
 
 /** A bare origin, a clone of it with a linked worktree, and a symlink into the folder: each way a copy could still reach the original. */
 const copy = copiedRepository("copied-repository-", (root) => {
-  builds += 1;
+  builds.made += 1;
   const origin = join(root, "origin.git");
   const clone = join(root, "clone");
   const tree = join(root, "tree");
@@ -26,7 +26,9 @@ const copy = copiedRepository("copied-repository-", (root) => {
   return { root, origin, clone, trees: [tree], head: fixtureGit(clone, "rev-parse", "HEAD").trim() };
 });
 
-function changeEverything({ clone, trees: [tree] }: ReturnType<typeof copy>) {
+function changeEverything(repository: ReturnType<typeof copy>) {
+  const { clone } = repository;
+  const [tree] = repository.trees;
   writeFileSync(join(tree, "link", "kept.txt"), "changed\n");
   writeFileSync(join(tree, "new.txt"), "new\n");
   fixtureGit(tree, "add", "new.txt");
@@ -42,7 +44,9 @@ function assertAsBuilt(each: ReturnType<typeof copy>, head: string) {
   assert.equal(existsSync(join(each.trees[0], "new.txt")), false);
 }
 
-function stateOf({ origin, clone, trees: [tree] }: ReturnType<typeof copy>) {
+function stateOf(repository: ReturnType<typeof copy>) {
+  const { origin, clone } = repository;
+  const [tree] = repository.trees;
   return {
     main: fixtureGit(origin, "rev-parse", "main").trim(),
     worktrees: fixtureGit(clone, "worktree", "list", "--porcelain"),
@@ -57,7 +61,7 @@ test("a change in one copy is seen in no other copy, taken before or after it, a
   const untouched = stateOf(second);
   changeEverything(first);
   const later = copy();
-  assert.equal(builds, 1);
+  assert.equal(builds.made, 1);
   assert.notEqual(stateOf(first).main, first.head, "the change is real: the first copy's origin moved");
   assert.deepEqual(stateOf(second), untouched);
   for (const each of [second, later]) assertAsBuilt(each, first.head);

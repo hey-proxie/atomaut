@@ -5,30 +5,32 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
-import { readCodexLimits, type CodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.ts";
+import { readCodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.ts";
+import type { CodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.types.ts";
 import { holdEngine, readEngines } from "../engine/engine-state.ts";
-import { atomicReviewerPort, type ReviewerSettings, type Seams } from "../port.ts";
+import { atomicReviewerPort } from "../port.ts";
+import type { ReviewerSettings } from "./port-context.types.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
-import { at, ghFor, herdr, PR_URL, refusalOf, verdictTree, verdictLine, H1, type Status } from "./port-fixture.ts";
+import { at, ghFor, herdr, PR_URL, refusalOf, verdictTree, verdictLine, H1 } from "./port-fixture.ts";
+import type { Status } from "./port-fixture.types.ts";
+import type { EngineLook, EngineStartPortOptions, HerdrRunAsync, Order, StartBrief } from "./engine-start.types.ts";
 
 const WEEK_RESET = 1798322557000;
 const DURING = Date.parse("2026-12-25T02:00:00Z");
 
 /** The reading of the recorded session file `name`. */
 async function recorded(name: "under-the-limit" | "over-the-limit" | "old"): Promise<CodexLimits> {
-  const day = join(tmpDir("engine-sessions-"), "2026", "12", "25");
+  const day = join(temporaryDirectory("engine-sessions-"), "2026", "12", "25");
   mkdirSync(day, { recursive: true });
   copyFileSync(new URL(`../../../src/ticket-mode/review-limits/fixtures/${name}.jsonl`, import.meta.url), join(day, "rollout.jsonl"));
   return readCodexLimits(join(day, "..", "..", ".."));
 }
 
-type Order = { session: string; model?: string; engine?: string; hidden?: string };
-
-const start = (run: Awaited<ReturnType<typeof port>>, brief?: { doneWhen: null; authorModels: string[] }) => run.port.start({ pr: PR_URL, head: "h1" }, brief);
+const start = (run: Awaited<ReturnType<typeof port>>, brief?: StartBrief) => run.port.start({ pr: PR_URL, head: "h1" }, brief);
 
 /**
  * A port over a ready pull request whose launcher only records its orders.
@@ -39,18 +41,18 @@ const start = (run: Awaited<ReturnType<typeof port>>, brief?: { doneWhen: null; 
  * @param with.now the clock's time
  * @param with.seams more of the port's seams
  */
-async function port({ limits, settings = { fallbackEngine: "claude" }, head = "h1", now = DURING, seams = {} }: { limits: CodexLimits; settings?: ReviewerSettings; head?: string; now?: number; seams?: Seams }) {
+async function port({ limits, settings = { fallbackEngine: "claude" }, head = "h1", now = DURING, seams = {} }: EngineStartPortOptions) {
   await loadReviewerGate();
   const orders: Order[] = [];
   const trusted: string[] = [];
   const statuses: Status[] = [];
   const listed = new Map<string, string>();
   const herd = herdr(listed);
-  const stateDir = tmpDir("engine-state-");
+  const stateDirectory = temporaryDirectory("engine-state-");
   const clock = { now };
   const stamped = (): CodeHost => ({ ...ghFor({ head, statuses }).codeHost,
     writeReviewClaim: async ({ description }) => { statuses.push({ id: statuses.length + 1, context: "agent-org/review", created_at: at(clock.now), description }); return null; } });
-  const reviewing = reviewingHelpers({ session: "tickets", run: herd.run, runAsync: async (args) => herd.run(args), codeHost: () => stamped(), clones: {}, instance: "work", heads: new Map() });
+  const reviewing = reviewingHelpers({ session: "tickets", run: herd.run, runAsync: async (commandArguments) => herd.run(commandArguments), codeHost: () => stamped(), clones: {}, instance: "work", heads: new Map() });
   const made = atomicReviewerPort(reviewing, {
     mint: async () => null,
     now: () => clock.now,
@@ -58,11 +60,11 @@ async function port({ limits, settings = { fallbackEngine: "claude" }, head = "h
     checkout: async () => ({ path: "/work/pr-7", head }),
     codexTrust: { rootOf: async (tree) => tree, ensure: (root) => { trusted.push(root); return { kind: "present", file: "c", root, level: "trusted" }; }, log: () => {} },
     spawn: async (order) => { orders.push(order as Order); return { label: order.session, workspace: "w7", profile: { kind: order.engine ?? "codex", model: order.model ?? "gpt-5.6-luna", effort: "e" } }; },
-    engines: { readLimits: async () => limits, file: { stateDir, log: () => {} } },
+    engines: { readLimits: async () => limits, file: { stateDir: stateDirectory, log: () => {} } },
     ...seams,
   }, settings);
-  const prompted = (): string => herd.calls.filter((args) => args.includes("prompt")).map((args) => args.at(-1)!).at(-1) ?? "";
-  return { port: made, orders, trusted, herd, listed, stateDir, clock, prompted };
+  const prompted = (): string => herd.calls.filter((commandArguments) => commandArguments.includes("prompt")).map((commandArguments) => commandArguments.at(-1)!).at(-1) ?? "";
+  return { port: made, orders, trusted, herd, listed, stateDir: stateDirectory, clock, prompted };
 }
 
 for (const name of ["under-the-limit", "old"] as const) {
@@ -118,16 +120,16 @@ async function cutOff(settings: ReviewerSettings) {
   const run = await port({ limits: { kind: "missing" }, settings });
   await start(run);
   run.listed.set("reviewer-7", "idle");
-  const reviewing = reviewingWith(async (args) => (args.includes("read") ? "■ You've hit your usage limit.\n\n› Ask Codex\n" : run.herd.run(args)));
+  const reviewing = reviewingWith(async (commandArguments) => (commandArguments.includes("read") ? "■ You've hit your usage limit.\n\n› Ask Codex\n" : run.herd.run(commandArguments)));
   const looking = atomicReviewerPort(reviewing, { now: () => DURING, engines: { readLimits: async () => ({ kind: "missing" }), file: { stateDir: run.stateDir, log: () => {} } } }, settings);
-  const look = await looking.progress!({ pr: PR_URL, head: "h1" }) as { limited?: true };
+  const look = await looking.progress!({ pr: PR_URL, head: "h1" }) as EngineLook;
   const held = readEngines({ stateDir: run.stateDir, log: () => {} }).holds.codex;
   run.listed.clear();
   return { limited: look.limited, held, run };
 }
 
 /** The reviewing helpers of a board that holds the seat `reviewer-7` at `h1` and asks herdr through `runAsync`. */
-const reviewingWith = (runAsync: (args: string[]) => Promise<string>) =>
+const reviewingWith = (runAsync: HerdrRunAsync) =>
   reviewingHelpers({ session: "tickets", run: () => "", runAsync, codeHost: () => ghFor({ head: "h1" }).codeHost, clones: {}, instance: "work", heads: new Map([["reviewer-7", "h1"]]) });
 
 test("with a second engine a limit message marks the look limited, holds Codex for an hour, and the next start is on Claude Code", async () => {
@@ -147,9 +149,9 @@ test("a dialog in a Claude reviewer's pane is stuck and no key is pressed", asyn
   const run = await port({ limits: await recorded("over-the-limit") });
   await start(run);
   const keys: string[][] = [];
-  const reviewing = reviewingWith(async (args) => {
-    if (args.includes("send-keys")) keys.push(args);
-    return args.includes("read") ? "Trust this folder?\n\nrepository root: /work/pr-7\n\n❯ 1. Trust and continue\n  2. Exit\n" : run.herd.run(args);
+  const reviewing = reviewingWith(async (commandArguments) => {
+    if (commandArguments.includes("send-keys")) keys.push(commandArguments);
+    return commandArguments.includes("read") ? "Trust this folder?\n\nrepository root: /work/pr-7\n\n❯ 1. Trust and continue\n  2. Exit\n" : run.herd.run(commandArguments);
   });
   run.listed.set("reviewer-7", "blocked");
   const looking = atomicReviewerPort(reviewing, { engines: { readLimits: async () => ({ kind: "missing" }), file: { stateDir: run.stateDir, log: () => {} } } });

@@ -3,11 +3,11 @@
  */
 import { readFileSync, realpathSync } from "node:fs";
 import { rows } from "../plugins/rows.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
-import type { LabelledRowRead } from "../plugins/contracts/code-host-rows-classes.ts";
 import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { confidenceReading, DEFAULT_WINDOW_MS, formatConfidenceReading, parseWindow, type ConfidenceReading, type ConfidenceRow } from "./provider-confidence.ts";
+import { confidenceReading, DEFAULT_WINDOW_MS, formatConfidenceReading, parseWindow } from "./provider-confidence.ts";
+import type { ConfidenceReading, ConfidenceRow, ErrorWithCode } from "./provider-confidence.types.ts";
+import type { CandidatePlan, ErrorWithMessage, ErrorWithStderr, FilingIo, Gh, LiveTracker, LowConfidenceOptions, Outcome, Tracked, TrackedListing, VerdictOfQuestion } from "./provider-low-confidence.types.ts";
 
 /** The least decisions a question must have been asked in the window before its share means anything. */
 export const MIN_DECISIONS = 20;
@@ -30,16 +30,12 @@ const MS_PER_HOUR = 3_600_000;
 const NO_PROVIDER = "No decision provider is declared, or no use is switched on: nothing is asked and nothing is filed.";
 const REPO_KEY = "agent-org";
 
-export type LowConfidenceOptions = { minDecisions?: number; share?: number };
-
 /**
  * `<use>/<question>`: the one name a question has across the reading, the row's title and the check command.
  *
  * @param row the question's row, whose use and question make its key
  */
 export const questionKey = (row: Pick<ConfidenceRow, "use" | "question">): string => `${row.use}/${row.question}`;
-
-export type QuestionVerdict = "settled" | "still-low" | "too-few" | "not-asked";
 
 /** The module that asks each use's questions, so the row's Region names the file whose criteria the work changes. A use not listed gets the shared adapter alone. */
 const MODULE_OF_USE: Readonly<Record<string, string>> = {
@@ -54,24 +50,9 @@ const percent = (share: number): string => `${Math.round(share * PERCENT)}%`;
 const number = (value: number | undefined): string => (value === undefined ? EMPTY : value.toFixed(2));
 const day = (at: number): string => new Date(at).toISOString();
 
-/** The code host's program as `class-repeat.ts` runs it: arguments in, stdout out, a throw on a refusal. The code host's operations below are run on it. */
-export type Gh = RowsRun;
+const messageOf = (error: unknown): string => String((error as ErrorWithMessage)?.message ?? error).split("\n", 1)[0].slice(0, 200);
 
-export type FilingIo = {
-  /** The uses the provider may be asked about: empty with no `jev` provider declared, and otherwise those switched on. Anything else is not read and not filed. */
-  uses: ReadonlySet<string>;
-  run: Gh;
-  repo: string;
-  fileRow: (argv: string[]) => string;
-  session?: string;
-  options?: LowConfidenceOptions;
-};
-
-export type Outcome = { filed: string } | { skipped: string } | { refused: string };
-
-type Tracked = LabelledRowRead;
-
-const messageOf = (err: unknown): string => String((err as { message?: unknown })?.message ?? err).split("\n")[0].slice(0, 200);
+const runOnCodeHost: Gh = (arguments_) => rows().runnerWith({ echo: false })(arguments_);
 
 const EXIT = { OK: 0, STILL_LOW: 1, CANNOT_ASK: 2 };
 
@@ -108,7 +89,7 @@ async function runModeOf(argv: readonly string[], reading: ConfidenceReading, io
  * @param reading the decision log's reading for the window
  * @param io the uses switched on, the code host's program, the tracker's repository and the thresholds
  */
-export function candidates(reading: ConfidenceReading, io: Pick<FilingIo, "uses" | "run" | "repo" | "options">): { file: ConfidenceRow[]; skipped: Record<string, Outcome> } {
+export function candidates(reading: ConfidenceReading, io: Pick<FilingIo, "uses" | "run" | "repo" | "options">): CandidatePlan {
   const asked = lowConfidenceQuestions(reading, io.options).filter((row) => io.uses.has(row.use));
   if (asked.length === 0) return { file: [], skipped: {} };
   const tracked = listTracked(io.run, io.repo);
@@ -116,11 +97,11 @@ export function candidates(reading: ConfidenceReading, io: Pick<FilingIo, "uses"
   return planFiling(asked, tracked, reading.since);
 }
 
-function refusedAll(asked: readonly ConfidenceRow[], unreadable: string): { file: ConfidenceRow[]; skipped: Record<string, Outcome> } {
+function refusedAll(asked: readonly ConfidenceRow[], unreadable: string): CandidatePlan {
   return { file: [], skipped: Object.fromEntries(asked.map((row) => [questionKey(row), { refused: `the tracker could not be read, so no open row could be ruled out: ${unreadable}` }])) };
 }
 
-function planFiling(asked: readonly ConfidenceRow[], tracked: readonly Tracked[], since: number): { file: ConfidenceRow[]; skipped: Record<string, Outcome> } {
+function planFiling(asked: readonly ConfidenceRow[], tracked: readonly Tracked[], since: number): CandidatePlan {
   const skipped: Record<string, Outcome> = {};
   const file: ConfidenceRow[] = [];
   for (const row of asked) {
@@ -152,17 +133,17 @@ function heldBack(row: ConfidenceRow, tracked: readonly Tracked[], since: number
  * The rows of the class, open and closed. A listing of `LIST_LIMIT` or more is refused, never read as the whole: it is the population the filing's duplicate check may not guess at. The rows are read as a connection, not a search: the old `--label` listing was a GitHub search, and the code host's read throws for a read that is not a list.
  *
  * @param run the code host's program
- * @param repo the repository the tracker is in
+ * @param repository the repository the tracker is in
  */
-function listTracked(run: Gh, repo: string): Tracked[] | { unreadable: string } {
+function listTracked(run: Gh, repository: string): TrackedListing {
   try {
-    return checkedListing(rows().labelledRowsOf({ repo, label: CLASS_LABEL, run }));
-  } catch (err) {
-    return { unreadable: messageOf(err) };
+    return checkedListing(rows().labelledRowsOf({ repo: repository, label: CLASS_LABEL, run }));
+  } catch (error) {
+    return { unreadable: messageOf(error) };
   }
 }
 
-function checkedListing(listed: Tracked[]): Tracked[] | { unreadable: string } {
+function checkedListing(listed: Tracked[]): TrackedListing {
   if (listed.length >= LIST_LIMIT) return { unreadable: `the listing filled its ${LIST_LIMIT}-row limit and may be cut short` };
   return listed;
 }
@@ -205,8 +186,8 @@ function fileOne(row: ConfidenceRow, reading: ConfidenceReading, io: FilingIo): 
   try {
     rows().ensureTriageLabel({ repo: io.repo, label: CLASS_LABEL, description: CLASS_LABEL_DESCRIPTION, run: io.run });
     return { filed: rowNumberOf(io.fileRow(improvementArgv(row, reading, io.session))) };
-  } catch (err) {
-    return { refused: refusalOf(err) };
+  } catch (error) {
+    return { refused: refusalOf(error) };
   }
 }
 
@@ -320,7 +301,7 @@ function transcript(row: ConfidenceRow, reading: ConfidenceReading, windowText: 
  */
 export function windowText(reading: ConfidenceReading): string {
   const hours = (reading.until - reading.since) / MS_PER_HOUR;
-  return Number.isInteger(hours / 24) && hours >= 24 ? `${hours / 24}d` : `${Math.max(1, Math.ceil(hours))}h`;
+  return Number.isSafeInteger(hours / 24) && hours >= 24 ? `${hours / 24}d` : `${Math.max(1, Math.ceil(hours))}h`;
 }
 
 function rowNumberOf(output: string): string {
@@ -332,11 +313,11 @@ function rowNumberOf(output: string): string {
 /**
  * The first line of `row-file`'s stderr that is not empty, which is its refusal; the error's own first line when it wrote none.
  *
- * @param err the error the `row-file` call threw
+ * @param error the error the `row-file` call threw
  */
-function refusalOf(err: unknown): string {
-  const line = String((err as { stderr?: unknown })?.stderr ?? "").split("\n").find((text) => text.trim() !== "");
-  return (line ?? messageOf(err)).trim().slice(0, 200);
+function refusalOf(error: unknown): string {
+  const line = String((error as ErrorWithStderr)?.stderr ?? "").split("\n").find((text) => text.trim() !== "");
+  return (line ?? messageOf(error)).trim().slice(0, 200);
 }
 
 function cannotAsk(message: string): never {
@@ -349,10 +330,9 @@ function cannotAsk(message: string): never {
  *
  * @param argv the command's arguments
  */
-async function liveTracker(argv: readonly string[]): Promise<{ run: Gh; repo: string }> {
+async function liveTracker(argv: readonly string[]): Promise<LiveTracker> {
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
-  const run: Gh = (args) => rows().runnerWith({ echo: false })(args);
-  return { run, repo: flagValue(argv, "repo") ?? homeProjectDeclaration().repo };
+  return { run: runOnCodeHost, repo: flagValue(argv, "repo") ?? homeProjectDeclaration().repo };
 }
 
 /**
@@ -365,7 +345,7 @@ function describePlan(reading: ConfidenceReading, plan: ReturnType<typeof candid
   if (plan.file.length === 0 && Object.keys(plan.skipped).length === 0) return `No question is under the floor on more than ${percent(MIN_UNDER_FLOOR_SHARE)} of at least ${MIN_DECISIONS} decisions: nothing to file.`;
   const lines = [
     ...plan.file.map((row) => `WOULD FILE: ${improvementTitle(row)} (${row.underFloor} of ${row.asked}, ${percent(row.underFloorShare)}; mean ${number(row.meanConfidence)}, median ${number(row.medianConfidence)})`),
-    ...Object.entries(plan.skipped).map(([key, outcome]) => `NOT FILED: ${key}: ${"skipped" in outcome ? outcome.skipped : "refused" in outcome ? outcome.refused : ""}`),
+    ...Object.entries(plan.skipped).map(([key, outcome]) => `NOT FILED: ${key}: ${"skipped" in outcome ? outcome.skipped : ("refused" in outcome ? outcome.refused : "")}`),
   ];
   return [`Provider low confidence, ${day(reading.since)} to ${day(reading.until)}`, "", ...lines].join("\n");
 }
@@ -374,7 +354,7 @@ function printCheck(reading: ConfidenceReading, key: string): never {
   const { verdict, row } = questionVerdict(reading, key);
   const figures = row === undefined ? "it was not asked in the window" : `${row.underFloor} of ${row.asked} under the floor (${percent(row.underFloorShare)})`;
   process.stdout.write(`${key}: ${verdict}: ${figures}. The bar is more than ${percent(MIN_UNDER_FLOOR_SHARE)} of at least ${MIN_DECISIONS}.\n`);
-  return process.exit(verdict === "settled" ? EXIT.OK : verdict === "still-low" ? EXIT.STILL_LOW : EXIT.CANNOT_ASK);
+  return process.exit(verdict === "settled" ? EXIT.OK : (verdict === "still-low" ? EXIT.STILL_LOW : EXIT.CANNOT_ASK));
 }
 
 /**
@@ -384,7 +364,7 @@ function printCheck(reading: ConfidenceReading, key: string): never {
  * @param key the question's key, `<use>/<question>`
  * @param options the thresholds, defaulting to the constants
  */
-export function questionVerdict(reading: ConfidenceReading, key: string, options: LowConfidenceOptions = {}): { verdict: QuestionVerdict; row?: ConfidenceRow } {
+export function questionVerdict(reading: ConfidenceReading, key: string, options: LowConfidenceOptions = {}): VerdictOfQuestion {
   const { minDecisions = MIN_DECISIONS, share = MIN_UNDER_FLOOR_SHARE } = options;
   const row = reading.rows.find((candidate) => questionKey(candidate) === key);
   if (row === undefined) return { verdict: "not-asked" };
@@ -415,9 +395,9 @@ async function logPathOf(argv: readonly string[]): Promise<string> {
 function readLog(path: string): string[] {
   try {
     return readFileSync(path, "utf8").split("\n");
-  } catch (err) {
-    if ((err as { code?: string })?.code === "ENOENT") return [];
-    return cannotAsk(`the decision log could not be read (${(err as { code?: string })?.code ?? "unknown error"}). That is a failed read, NOT a provider asked nothing.`);
+  } catch (error) {
+    if ((error as ErrorWithCode)?.code === "ENOENT") return [];
+    return cannotAsk(`the decision log could not be read (${(error as ErrorWithCode)?.code ?? "unknown error"}). That is a failed read, NOT a provider asked nothing.`);
   }
 }
 

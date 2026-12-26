@@ -2,6 +2,7 @@
  * The gaps between recorded ticks: how many ticks the record never saw, and the gap row that says what the runner can tell about them.
  */
 import { TICK_INTERVAL_MS } from "./window-end.ts";
+import type { GapReading } from "./gap-reading.types.ts";
 
 /**
  * A GAP ROW: ticks the record never saw, with the time and the CAUSES THE RUNNER CAN KNOW. `runner-refused` is a `refused` row after the last
@@ -37,7 +38,7 @@ export function gapRow({ gap, tickMs, last, rows, now, bootId }: {
  * @param previousMs the last recorded tick's UTC milliseconds, or null for none
  * @param tickMs the tick about to be recorded, in UTC milliseconds
  */
-export function gapBetween(previousMs: number | null, tickMs: number): { missing: number; firstMissingUtc: string; } | null {
+export function gapBetween(previousMs: number | null, tickMs: number): GapReading | null {
   if (previousMs === null) return null;
   const missing = Math.round((tickMs - previousMs) / TICK_INTERVAL_MS) - 1;
   return missing < 1 ? null : { missing, firstMissingUtc: new Date(previousMs + TICK_INTERVAL_MS).toISOString() };

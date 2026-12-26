@@ -1,12 +1,10 @@
 // @ts-check
 import type { TicketSource } from "../ticket-source/source.ts";
-import type { CallLedger } from "../outside-calls/call-outcomes.ts";
+import type { FaultSwitch, OperationOfInput, TrackerMember, TrackerOperation } from "./fault-tracker.types.ts";
+import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
 
 /** The status a faulty tracker answers with: Linear's "service unavailable". */
 export const FAULT_STATUS = 503;
-
-/** A fault that a scenario turns on and off between the board's passes. */
-export type FaultSwitch = { on: boolean };
 
 /**
  * The error a 5xx from Linear is thrown as, after the plugin's own retries: its message and its status as data. PURE.
@@ -33,13 +31,13 @@ export function faultyTracker<T extends TicketSource>(tracker: T, fault: FaultSw
   return wrapped as T;
 }
 
-function operationOf({ member, tracker, fault, calls }: Readonly<{ member: unknown; tracker: unknown; fault: FaultSwitch; calls: CallLedger }>): (...args: unknown[]) => Promise<unknown> {
-  return async (...args: unknown[]): Promise<unknown> => {
+function operationOf({ member, tracker, fault, calls }: OperationOfInput): TrackerOperation {
+  return async (...trackerArguments: unknown[]): Promise<unknown> => {
     if (fault.on) {
       calls.record("linear", true);
       throw linearServerError();
     }
     calls.record("linear", false);
-    return (member as (...given: unknown[]) => unknown).apply(tracker, args);
+    return (member as TrackerMember).apply(tracker, trackerArguments);
   };
 }

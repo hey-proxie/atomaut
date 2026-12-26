@@ -21,7 +21,7 @@ test("under launchd success, a failure and a signal pass through, so launchd res
 });
 
 test("without the variable, or with another value, a refusal stays 2", () => {
-  for (const env of [{}, { ATOMAUT_REFUSED_EXIT: "" }, { ATOMAUT_REFUSED_EXIT: "1" }]) assert.deepEqual(launchdExit("ticket:ui", 2, env), { code: 2, line: null });
+  for (const environment of [{}, { ATOMAUT_REFUSED_EXIT: "" }, { ATOMAUT_REFUSED_EXIT: "1" }]) assert.deepEqual(launchdExit("ticket:ui", 2, environment), { code: 2, line: null });
 });
 
 test("the variable is taken out of the program's environment, and nothing else is", () => {

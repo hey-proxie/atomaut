@@ -9,8 +9,9 @@ import { emptyState, fingerprint, HEAD_BYTES, loadState, planRead, saveState, ST
 import { QUIET_MS, readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 import { ingestTranscripts, render } from "./trace.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+import type { IdentifiedEvent, StatOf } from "./ingest-state.types.ts";
 
 const ROW_REPO = "a11ign/a11ign";
 const at = (iso: string) => Date.parse(iso);
@@ -51,17 +52,17 @@ function worldWith(files: Record<string, any[]>) {
 }
 /** A scratch world: a projects directory, a store and (beside it) a state, all under one temporary directory. */
 function world() {
-  const dir = tmpDir("ingest-state-");
-  const root = join(dir, "projects");
+  const directory = temporaryDirectory("ingest-state-");
+  const root = join(directory, "projects");
   mkdirSync(join(root, "-proj"), { recursive: true });
-  const storePath = join(dir, "events.ndjson");
+  const storePath = join(directory, "events.ndjson");
   const file = (name: any) => join(root, "-proj", `${name}.jsonl`);
   const write = (name: any, lines: any[]) => writeFileSync(file(name), `${lines.join("\n")}\n`);
   const append = (name: any, lines: any[]) => appendFileSync(file(name), `${lines.join("\n")}\n`);
   const run = (now = NOW, ledger = LEDGER) => ingestTranscripts({ root, since: 0, ledger, rowRepo: ROW_REPO, storePath, now }).report;
-  return { dir, root, storePath, file, write, append, run, statePath: stateFileFor(storePath), stored: () => readStore(storePath) };
+  return { dir: directory, root, storePath, file, write, append, run, statePath: stateFileFor(storePath), stored: () => readStore(storePath) };
 }
-const byId = (events: TraceEvent[]) => [...events].sort((a, b) => a.id.localeCompare(b.id));
+const byId = (events: TraceEvent[]) => events.toSorted((a, b) => a.id.localeCompare(b.id));
 const size = (lines: any[]) => Buffer.byteLength(`${lines.join("\n")}\n`);
 
 test("(1) a second run over unchanged files reads ZERO bytes of them and adds zero events", () => {
@@ -252,7 +253,7 @@ const TOOL_USE = JSON.stringify({
   type: "assistant", timestamp: "2026-10-04T10:00:05.000Z", requestId: "req_tu", message: { id: "msg_tu", model: "claude-sonnet-5-5", role: "assistant", content: [{ type: "tool_use", id: "tu1", name: "Bash", input: { command: "pnpm test" } }], usage: usage(30) },
 });
 const AFTER_TOOL = [WORKER[0], TOOL_USE, toolResult("2026-10-04T10:06:05.000Z"), block("2026-10-04T10:06:12.000Z", "msg_after", 40)];
-const afterTool = (events: any[]) => events.find((event: { id: string; }) => event.id === "turn:msg_after");
+const afterTool = (events: any[]) => events.find((event: IdentifiedEvent) => event.id === "turn:msg_after");
 
 test("(6b) a state written at the PREVIOUS version is a cold start naming the version, and the turn stored without `toolMs` is superseded by the re-read copy that has it (#3680)", () => {
   const PREVIOUS = 2;
@@ -315,7 +316,7 @@ test("STATE: written atomically beside the store, round-trips, and planRead skip
   assert.deepEqual(loadState({ statePath: transcripts.statePath, storePath: transcripts.storePath, now: 9, since: 9 }), { state, coldStart: null });
   assert.equal(transcripts.statePath, `${transcripts.storePath}.ingest-state.json`);
   const entry = { offset: 10, size: 10, mtimeMs: 100, headBytes: 3, headHash: fingerprint(Buffer.from("abc")), firstReadAt: 1, settleAt: null, carry: { session: "s", owner: null, lastAt: null, used: [] } };
-  const plan = (stat: { size: number; mtimeMs: number; }, headMatches = () => true, now = 0) => planRead({ entry, stat, now, headMatches });
+  const plan = (stat: StatOf, headMatches = () => true, now = 0) => planRead({ entry, stat, now, headMatches });
   assert.equal(plan({ size: 10, mtimeMs: 100 }).action, "skip");
   assert.equal(plan({ size: 12, mtimeMs: 100 }).action, "resume", "same mtime, more bytes");
   assert.equal(plan({ size: 10, mtimeMs: 101 }).action, "resume", "same size, newer mtime");

@@ -14,9 +14,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { perPullRequestOrders, CHECKLESS_QUIET_MINUTES } from "./work-gate/pr-orders.ts";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
-
-type Order = { session: string, fallback?: string, cause: string, causeKey: string, discriminator: string, prompt: string };
-type Pr = Record<string, unknown>;
+import type { Pr } from "./dependency-bot-follow-up-routing.types.ts";
+import type { Order } from "./pr-approved-not-counted-cause.types.ts";
 
 const NOW = Date.parse("2026-10-07T16:00:00Z");
 const MINUTE = 60_000;

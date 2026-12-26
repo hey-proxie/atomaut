@@ -2,6 +2,8 @@ import { closeSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, w
 import { dirname } from "node:path";
 
 import { attempt } from "../lib/attempt.ts";
+import type { LineSink } from "./chats.types.ts";
+import type { OffsetRecord, OffsetStore, OffsetStoreOptions } from "./offsets.types.ts";
 
 const OFFSET_FILE_MODE = 0o600;
 const OFFSET_DIRECTORY_MODE = 0o700;
@@ -14,7 +16,7 @@ const OFFSET_DIRECTORY_MODE = 0o700;
  * @param options the optional parts
  * @param options.log receives a line when the file is present but unusable
  */
-export function createOffsetStore(path: string, { log = () => {} }: { log?: (line: string) => void; } = {}): { path: string; read: () => number | undefined; write: (offset: number) => void; } {
+export function createOffsetStore(path: string, { log = () => {} }: OffsetStoreOptions = {}): OffsetStore {
   return {
     path,
     read: () => readOffset(path, log),
@@ -23,7 +25,7 @@ export function createOffsetStore(path: string, { log = () => {} }: { log?: (lin
 }
 
 /** The offset the file at `path` holds, or undefined, said to `log` unless there is simply no file. */
-function readOffset(path: string, log: (line: string) => void): number | undefined {
+function readOffset(path: string, log: LineSink): number | undefined {
   const file = attempt((): unknown => JSON.parse(readFileSync(path, "utf8")).offset);
   if (!file.ok) {
     if ((file.error as NodeJS.ErrnoException).code !== "ENOENT") log(`offset file ${path} is unreadable (${(file.error as Error).message}); asking from the start`);
@@ -43,7 +45,7 @@ function writeOffset(path: string, offset: number): void {
 }
 
 /** Writes `record` to a new file at `temporary`, created 0600 to be renamed into place: a crash leaves the old file or the whole new one, never half of one. One that cannot be written is removed. */
-function writeTemporary(temporary: string, record: { offset: number; }): void {
+function writeTemporary(temporary: string, record: OffsetRecord): void {
   const descriptor = openSync(temporary, "w", OFFSET_FILE_MODE);
   const written = attempt(() => writeSync(descriptor, `${JSON.stringify(record)}\n`));
   closeSync(descriptor);

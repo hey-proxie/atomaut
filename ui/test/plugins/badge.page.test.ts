@@ -1,23 +1,26 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext } from "playwright-core";
+import type { BrowserContext } from "playwright-core";
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
-import { boardSizedStand, HERE, type Stand } from "../fixtures.ts";
+import { boardSizedStand, HERE } from "../fixtures.ts";
+import type { Stand } from "../fixtures.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { modelsConfig, routeSettings, standOf as settingsOf } from "../settings/settings-stand.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
-import { answerOf, claudePlugin, failing, routePlugins, standOf as pluginsOf, type PluginsStand } from "./plugins-stand.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
+import { answerOf, claudePlugin, failing, routePlugins, standOf as pluginsOf } from "./plugins-stand.ts";
+import type { PluginsStand } from "./plugins-stand.types.ts";
+import type { SharedSite } from "../site.types.ts";
+import type { PathAndWidth } from "./badge.page.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 /** Where the screenshots go, beside the page's checks: this page's own folder. */
@@ -39,10 +42,12 @@ async function assertOneNeedsAttention(path: string, screen: (typeof SCREENS)[nu
   expect(seen.asked).toHaveLength(1);
   expect(overflowProblem(seen.fit)).toBeNull();
   expect(seen.color).toBe("rgb(227, 179, 65)");
-  if (path.endsWith("/models")) {
-    mkdirSync(CAPTURES, { recursive: true });
-    writeFileSync(join(CAPTURES, captureName("plugins-badge", screen)), seen.png);
+  if (!path.endsWith("/models")) {
+    return;
   }
+
+  mkdirSync(CAPTURES, { recursive: true });
+  writeFileSync(join(CAPTURES, captureName("plugins-badge", screen)), seen.png);
 }
 
 /**
@@ -52,20 +57,16 @@ async function assertOneNeedsAttention(path: string, screen: (typeof SCREENS)[nu
  * @param screen the viewport the page is sized to
  */
 async function sidebarBadge(path: string, plugins: PluginsStand, screen: (typeof SCREENS)[number]) {
-  const context = await browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
-  try {
-    return await openAndReadBadge(context, plugins, { path, width: screen.width });
-  } finally {
-    await context.close();
-  }
+  await using context = await shared.browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
+  return await openAndReadBadge(context, plugins, { path, width: screen.width });
 }
 
-async function openAndReadBadge(context: BrowserContext, plugins: PluginsStand, { path, width }: Readonly<{ path: string; width: number }>) {
+async function openAndReadBadge(context: BrowserContext, plugins: PluginsStand, { path, width }: PathAndWidth) {
   await serveInstance(context, { stand: stand() });
   await routeSettings(context, settingsOf());
   const asked = await routePlugins(context, plugins);
   const page = await context.newPage();
-  await page.goto(`${site.origin}${path}`);
+  await page.goto(`${shared.site.origin}${path}`);
   await page.getByText("Host file", { exact: false }).first().waitFor();
   await page.waitForLoadState("networkidle");
   const link = page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: /^Plugins/ });

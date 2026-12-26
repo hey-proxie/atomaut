@@ -5,12 +5,10 @@
  * version folders the runs name (`queue-pins.ts`); and the Settings page and its editor (`max`). It holds the fields those read and no other. It is written after the database, and only when what it says changed.
  */
 import type { Entry, PublishRun, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import type { Marked } from "./outside-file.types.ts";
 
 /** The board's database, beside `queue.json`. */
 export const DATABASE_FILE = "board.db";
-
-/** The field that says the board's state is in a database, and in which file. An older release writes the queue without it. */
-type Marked = Readonly<{ database?: string }>;
 
 /** The `entry` of a ticket, as a reader outside the board needs it: whose it is, whether it is over, and the folders it holds. */
 const outsideEntry = (entry: Entry) => ({ ticket: { key: entry.ticket.key }, ...picked(entry, "batch", "phase", "trackerState", "closedByBoard", "workspace", "toolRoot", "toolVersion") });
@@ -32,4 +30,4 @@ export function outsideText(queue: Queue): string {
 }
 
 /** Whether the `parsed` text of a `queue.json` says that the state is in the database. PURE. */
-export const namesDatabase = (parsed: unknown): boolean => typeof (parsed as Marked | null)?.database === "string";
+export const isInDatabase = (parsed: unknown): boolean => typeof (parsed as Marked | null)?.database === "string";

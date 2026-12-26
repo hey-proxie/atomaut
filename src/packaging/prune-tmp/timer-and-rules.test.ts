@@ -27,7 +27,7 @@ test("A11-348: --timer is the fixtures, the unfinished trees and the aged entrie
   };
   const listed = timer();
   assert.match(listed, /WOULD REMOVE 1 of 1/);
-  assert.match(listed, new RegExp(`${old}  \\[aged\\] -- the agent user's own, and no process holds it, and nothing has written here for \\d+\\.\\dh`));
+  assert.match(listed, new RegExp(String.raw`${old}  \[aged\] -- the agent user's own, and no process holds it, and nothing has written here for \d+\.\dh`));
   assert.ok(existsSync(old), "a dry run removes nothing");
   timer("--apply");
   assert.equal(existsSync(old), false);
@@ -68,11 +68,11 @@ test("#3849: installed as the tool, the janitor runs prune-tmp.ts from the tool,
 });
 
 test("#3849: host:install copies the shipped tmpfiles rule verbatim into the user's rule directory, and installs nothing when none ships", () => {
-  const tmpfilesDir = join(fresh("rules"), "user-tmpfiles.d");
+  const tmpfilesDirectory = join(fresh("rules"), "user-tmpfiles.d");
   const out: string[] = [];
-  const written = installTmpfiles({ tmpfilesDir, out: (line: string) => { out.push(line); } });
+  const written = installTmpfiles({ tmpfilesDir: tmpfilesDirectory, out: (line: string) => { out.push(line); } });
   assert.deepEqual(written, ["a11ign-tmp.conf"]);
-  assert.equal(readFileSync(join(tmpfilesDir, "a11ign-tmp.conf"), "utf8"), shipped("a11ign-tmp.tmpfiles.conf.in"), "the installed bytes are the shipped bytes");
+  assert.equal(readFileSync(join(tmpfilesDirectory, "a11ign-tmp.conf"), "utf8"), shipped("a11ign-tmp.tmpfiles.conf.in"), "the installed bytes are the shipped bytes");
   assert.match(out.join(""), /installed a11ign-tmp\.conf/);
   const none = join(fresh("none"), "user-tmpfiles.d");
   assert.deepEqual(installTmpfiles({ shippedDir: fresh("noshipped"), tmpfilesDir: none, out: noPause }), []);
@@ -87,15 +87,15 @@ test("#3849: the user tmpfiles rule ages `run-*` out after a day and leaves a yo
   const home = fresh("home");
   const root = join(home, ".cache", "atomaut", "tmp");
   const old = join(root, "run-old"), young = join(root, "run-new");
-  for (const dir of [old, young]) {
-    mkdirSync(join(dir, "file-0"), { recursive: true });
-    writeFileSync(join(dir, "file-0", "t.test.ts"), "x");
+  for (const directory of [old, young]) {
+    mkdirSync(join(directory, "file-0"), { recursive: true });
+    writeFileSync(join(directory, "file-0", "t.test.ts"), "x");
   }
   const threeDaysAgo = new Date(Date.now() - 3 * 24 * HOUR_MS);
   for (const path of [old, join(old, "file-0"), join(old, "file-0", "t.test.ts")]) utimesSync(path, threeDaysAgo, threeDaysAgo);
-  const conf = join(fresh("conf"), "a11ign-tmp.conf");
-  writeFileSync(conf, rule.replaceAll("%h", home));
-  const clean = () => spawnSync("systemd-tmpfiles", ["--user", "--clean", conf], { encoding: "utf8" });
+  const config = join(fresh("conf"), "a11ign-tmp.conf");
+  writeFileSync(config, rule.replaceAll("%h", () => home));
+  const clean = () => spawnSync("systemd-tmpfiles", ["--user", "--clean", config], { encoding: "utf8" });
   const result = clean();
   assert.equal(result.status, 0, result.stderr);
   assert.equal(existsSync(old), false, "the old run is gone, directories and all, in ONE pass");

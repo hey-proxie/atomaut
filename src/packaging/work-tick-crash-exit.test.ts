@@ -15,9 +15,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SHIPPED_DIR, TOOL_UPDATE_EXEC, programCandidates, toolForm } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { renderTemplate, templateValues, parseHostConfig } from "../host/host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { EXIT, GATE, afterGate } from "../work-tick.ts";
-import { answeringProgramsSync, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { answeringProgramsSync } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import { toolVersionLine } from "../lib/tool-version.ts";
 import { tickHere } from "../work-tick-cost/tick-in-process.test.support.ts";
 
@@ -46,7 +47,8 @@ function assertCrashIsNotSuccess(form: string, unit: string) {
 
 test("#3038 layer 1: the crash code is in NEITHER form's SuccessExitStatus, and the contract's 0 1 2 still are", () => {
   const { shipped, tool } = renderedUnits();
-  for (const [form, unit] of Object.entries({ shipped, tool })) {
+  const units = { shipped, tool };
+  for (const [form, unit] of Object.entries(units)) {
     assertCrashIsNotSuccess(form, unit);
   }
 });
@@ -70,17 +72,22 @@ test("#3038: a unit's script is still found behind node's own leading options, a
 });
 
 test("#3038 layer 2 (positive controls): a gate that found work reaches wake, and a tick whose orders had nowhere to go is still 1", () => {
-  const ran = tickHere(tmpDir("tick-crash-"), { gate: () => ({ status: GATE.WORK }), wake: () => ({ status: EXIT.ATTENTION }) });
+  const ran = tickHere(temporaryDirectory("tick-crash-"), { gate: () => ({ status: GATE.WORK }), wake: () => ({ status: EXIT.ATTENTION }) });
   assert.equal(ran.delivered.length, 1, "POSITIVE CONTROL: the WORK branch is still taken for a gate that really exited 1, so the crash case can tell the two apart");
   assert.equal(ran.status, EXIT.ATTENTION, "the ATTENTION contract is unchanged, and is still a success to the unit");
 });
 
+/**
+ * Answers `git` as a checkout with no release tag, and answers no other program.
+ * @param request the program that is run
+ */
+const noTag: StandIn = (request) => (request.file === "git" ? { status: 128, stderr: "fatal: no names found\n" } : undefined);
+
 test("#3038 (positive control): a quiet tick still exits 0 and wakes nobody", () => {
-  const noTag: StandIn = ({ file }) => (file === "git" ? { status: 128, stderr: "fatal: no names found\n" } : undefined);
-  const ran = answeringProgramsSync(noTag, () => tickHere(tmpDir("tick-crash-"), { gate: () => ({ status: GATE.QUIET }), hands: { versionLine: toolVersionLine } }));
+  const ran = answeringProgramsSync(noTag, () => tickHere(temporaryDirectory("tick-crash-"), { gate: () => ({ status: GATE.QUIET }), hands: { versionLine: toolVersionLine } }));
   assert.equal(ran.status, EXIT.QUIET, ran.stderr);
   assert.deepEqual(ran.delivered, [], ran.stderr);
-  assert.match(ran.stdout.split("\n")[0]!, /^atomaut (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, ran.stdout);
+  assert.match(ran.stdout.split("\n", 1)[0]!, /^atomaut (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, ran.stdout);
 });
 
 test("#3038: `afterGate` reads the crash code before the WORK branch, and every other code as it did", () => {

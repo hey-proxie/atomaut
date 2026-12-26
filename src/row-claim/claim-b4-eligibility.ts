@@ -10,28 +10,23 @@ import { blockedByEdgeReason, lookupBlockedByEdge } from "./blocked-by-edge-rule
 import { claimedRegionOverlapReason, fileOverlapReason, lookupClaimedRegions, lookupMyRegionFiles, lookupOpenPrFiles } from "./file-overlap-rule.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { sweepFreezeAtClaim } from "../readings/sweep-window.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { claimGh } from "./claim-runners-and-vocabulary.ts";
+import type { B4Ask, ClaimedRegionsOptions, ClaimedRegionsVerdictWhere, ClaimedRows, EligibilityDependencies, HeldBeforeB4Reads, LabelNode, OpenPrOverlapOptions, PrClosesReading, TrackerReads, WalkedPast, YieldVerdict } from "./claim-b4-eligibility.types.ts";
 
 /**
  * Whether `mySession` may start a new row right now, with the row's own `blockedBy` edge, B2 and B4 composed. `null` means proceed; a string is the refusal reason.
  * All three checks fail open on a lookup failure, unlike `decideClaim`, because that rule protects a verdict about who holds a row while this one protects a session's ability to claim anything at all. A convenience guard that blocks all work on a lookup failure gets bypassed and then never consulted again, which is worse than the rare miss it would catch.
  * @param issueNumber the row about to be claimed
  * @param mySession the session asking
- * @param deps the reads the check makes
- * @param deps.ghRun the run the reads are handed; the code host's own when absent
- * @param deps.repo the tracker the row lives in, the first one by default
- * @param deps.repos the code repositories B4 reads, every one the project declares when absent
- * @param deps.adoptedBranch the branch `--adopt` is re-stamping, so the open pull request from it is the row's own work under B4 even if it declares `Closes: none`
+ * @param dependencies the reads the check makes
+ * @param dependencies.ghRun the run the reads are handed; the code host's own when absent
+ * @param dependencies.repo the tracker the row lives in, the first one by default
+ * @param dependencies.repos the code repositories B4 reads, every one the project declares when absent
+ * @param dependencies.adoptedBranch the branch `--adopt` is re-stamping, so the open pull request from it is the row's own work under B4 even if it declares `Closes: none`
  */
-export function sessionEligibilityReason(issueNumber: number, mySession: string, deps: {
-    ghRun?: RowsRun; repo?: string; repos?: readonly { key: string; repo: string; }[]; adoptedBranch?: string;
-} = {}): string | null {
-  return sessionEligibility(issueNumber, mySession, deps).reason;
+export function sessionEligibilityReason(issueNumber: number, mySession: string, dependencies: EligibilityDependencies = {}): string | null {
+  return sessionEligibility(issueNumber, mySession, dependencies).reason;
 }
-
-/** A holder a priority row was let past. `repo` is set for a pull request in a repository other than the first. */
-export type WalkedPast = { kind: "row" | "pr"; number: number; repo?: string; };
 
 /**
  * The verdict of {@link sessionEligibilityReason}, and the holders a priority row was let past, so the claim can say whose rebase it has ordered. `walked` is empty for every row that is not a verified priority row and for every claim that overlapped nothing. `emergency` is the incident a `priority:emergency` yield was for, and `null` for a chairman's yield and for a refusal.
@@ -39,52 +34,38 @@ export type WalkedPast = { kind: "row" | "pr"; number: number; repo?: string; };
  * The row being claimed may itself carry an open `blockedBy` edge, checked before B4's file-overlap round trip, because a row that should not be claimed at all needs no comparison against anyone's pull request.
  * @param issueNumber the row being claimed
  * @param mySession the session asking
- * @param deps the reads and the tracker they are about
- * @param deps.ghRun the run the reads are handed
- * @param deps.repo the tracker the row lives in
- * @param deps.repos the code repositories B4 reads
- * @param deps.adoptedBranch the branch `--adopt` is re-stamping
+ * @param dependencies the reads and the tracker they are about
+ * @param dependencies.ghRun the run the reads are handed
+ * @param dependencies.repo the tracker the row lives in
+ * @param dependencies.repos the code repositories B4 reads
+ * @param dependencies.adoptedBranch the branch `--adopt` is re-stamping
  */
-export function sessionEligibility(issueNumber: number, mySession: string, { ghRun = claimGh, repo = REPO, repos, adoptedBranch }: {
-    ghRun?: RowsRun; repo?: string; repos?: readonly { key: string; repo: string; }[]; adoptedBranch?: string;
-} = {}): YieldVerdict {
-  const held = heldBeforeB4(issueNumber, mySession, { run: ghRun, repo });
+export function sessionEligibility(issueNumber: number, mySession: string, { ghRun = claimGh, repo: repository = REPO, repos, adoptedBranch }: EligibilityDependencies = {}): YieldVerdict {
+  const held = heldBeforeB4(issueNumber, mySession, { run: ghRun, repo: repository });
   if (held) return { reason: held, walked: [], emergency: null };
-  const ask: B4Ask = { myFiles: lookupMyRegionFiles(issueNumber, { run: ghRun, repo }),
-    otherPrFiles: lookupOpenPrFiles({ run: ghRun, trackerRepo: repo, repos }), issueNumber, adoptedBranch, run: ghRun, repo, repos };
+  const ask: B4Ask = { myFiles: lookupMyRegionFiles(issueNumber, { run: ghRun, repo: repository }),
+    otherPrFiles: lookupOpenPrFiles({ run: ghRun, trackerRepo: repository, repos }), issueNumber, adoptedBranch, run: ghRun, repo: repository, repos };
   const refusal = b4Refusal(ask);
   return refusal === null ? { reason: null, walked: [], emergency: null } : chairmanYield(ask, refusal);
 }
 
-function heldBeforeB4(issueNumber: number, mySession: string, { run, repo }: { run: RowsRun; repo: string; }): string | null {
+function heldBeforeB4(issueNumber: number, mySession: string, { run, repo }: HeldBeforeB4Reads): string | null {
   const heldRows = lookupHeldRows(mySession, issueNumber, { run, repo });
-  const inBuild = heldRows === null ? null : inBuildReason(heldRows, Date.now(), { repo });
+  const inBuild = heldRows === null ? null : inBuildReason(heldRows, { repo });
   if (inBuild) return inBuild;
   const blockedRow = lookupBlockedByEdge(issueNumber, { run, repo });
   return blockedByEdgeReason(blockedRow, repo === REPO ? {} : { repo });
 }
-
-/** A B4 verdict and the holders a priority row was let past. `emergency` is the incident its `priority:emergency` yield was for, else `null`. */
-export type YieldVerdict = { reason: string | null; walked: WalkedPast[]; emergency: string | null; };
-
-export type ClaimedRows = { number: number; files: string[]; blockedBy: number[]; }[];
-
-/**
- * The inputs of B4's halves. `made` is set for `check`, which asks the same questions of the reads it already made and writes nothing; the claim reads its own.
- */
-export type B4Ask = {
-  myFiles: string[] | null; otherPrFiles: Parameters<typeof fileOverlapReason>[1] | null; issueNumber: number; adoptedBranch?: string;
-  run: (args: string[]) => string; repo: string; repos?: readonly { key: string; repo: string; }[];
-  made?: { claimed: ClaimedRows | null; sweepFreeze: (myFiles: string[]) => string | null; chairmanRows: () => ReadonlySet<number> | null;
-    emergencyRows: () => ReadonlyMap<number, string> | null; };
-};
 
 /**
  * The rows a listed pull request declares it closes. `closes` may carry a bare number, as the hand-run fixtures write it.
  * @param pr a listed pull request
  * @param pr.closes the rows the pull request says it closes
  */
-export const closedByPr = (pr: { closes?: number[] | number | null; }): number[] => (Array.isArray(pr.closes) ? pr.closes : Number.isInteger(pr.closes) ? [Number(pr.closes)] : []);
+export const closedByPr = (pr: PrClosesReading): number[] => {
+  if (Array.isArray(pr.closes)) return pr.closes;
+  return Number.isSafeInteger(pr.closes) ? [Number(pr.closes)] : [];
+};
 
 /**
  * B4's two halves over every holder, or, with `only` (#4793), over the holders that are those rows' own: a pull request declaring `Closes` on one, a claimed row that is one.
@@ -102,7 +83,7 @@ export function b4Refusal(ask: B4Ask, only?: ReadonlySet<number>): string | null
   return claimedRegionsReason(myFiles, { issueNumber, openPrs: prs ?? [], run: ask.run, repo: ask.repo, repos: ask.repos, only, made: ask.made });
 }
 
-function openPrOverlap(myFiles: string[], prs: NonNullable<B4Ask["otherPrFiles"]>, { ask, only }: { ask: B4Ask; only?: ReadonlySet<number>; }) {
+function openPrOverlap(myFiles: string[], prs: NonNullable<B4Ask["otherPrFiles"]>, { ask, only }: OpenPrOverlapOptions) {
   const { reason, emptyOtherPrs } = fileOverlapReason(myFiles, prs, { rowNumber: ask.issueNumber, adoptedBranch: ask.adoptedBranch });
   if (only === undefined && ask.made === undefined) warnOfEmptyPrs(emptyOtherPrs);
   return reason;
@@ -155,7 +136,7 @@ export function chairmanYieldVerdict(ask: B4Ask, refusal: string): YieldVerdict 
 export function holdersWalkedPast(ask: B4Ask): WalkedPast[] {
   const { myFiles, otherPrFiles, issueNumber, adoptedBranch } = ask;
   if (myFiles === null) return [];
-  const openPrs = otherPrFiles ?? [];
+  const openPrs = otherPrFiles === null ? [] : otherPrFiles;
   const prs = openPrs.filter((pr) => fileOverlapReason(myFiles, [pr], { rowNumber: issueNumber, adoptedBranch }).reason !== null)
     .map((pr): WalkedPast => ({ kind: "pr", number: pr.number, ...(pr.repo === undefined ? {} : { repo: pr.repo }) }));
   const claimed = (ask.made === undefined ? lookupClaimedRegions({ run: ask.run, repo: ask.repo }) : ask.made.claimed) ?? [];
@@ -177,11 +158,11 @@ export const walkedNames = (walked: WalkedPast[]): string => walked
  * @param given.run the function that runs `gh`
  * @param given.repo the tracker to read
  */
-export function lookupChairmanRows({ run, repo }: { run: (args: string[]) => string; repo: string; }): ReadonlySet<number> | null {
+export function lookupChairmanRows({ run, repo }: TrackerReads): ReadonlySet<number> | null {
   return lookup(() => {
     const listed = readRowsByLabel({ label: CHAIRMAN_PRIORITY_LABEL, state: "OPEN", select: "number labels(first:50){nodes{name}}", run, repo })
-      .map((row) => ({ number: Number(row.number), labels: (row.labels?.nodes ?? []).map((label: { name: string; }) => ({ name: String(label.name) })) }));
-    const inThisTracker = (args: string[]) => run(args.map((arg) => arg.replace("repos/{owner}/{repo}/", `repos/${repo}/`)));
+      .map((row) => ({ number: Number(row.number), labels: (row.labels?.nodes ?? []).map((label: LabelNode) => ({ name: String(label.name) })) }));
+    const inThisTracker = (arguments_: string[]) => run(arguments_.map((argument) => argument.replace("repos/{owner}/{repo}/", () => `repos/${repo}/`)));
     return readChairmanPriority(listed, inThisTracker).chairmanRows;
   });
 }
@@ -194,13 +175,13 @@ export function lookupChairmanRows({ run, repo }: { run: (args: string[]) => str
  * @param given.run the function that runs `gh`
  * @param given.repo the tracker to read
  */
-export function lookupEmergencyRows({ run, repo }: { run: (args: string[]) => string; repo: string; }): ReadonlyMap<number, string> | null {
+export function lookupEmergencyRows({ run, repo }: TrackerReads): ReadonlyMap<number, string> | null {
   const option = readEmergencyPriorityOption();
   if (!option.enabled) return new Map();
   return lookup(() => {
     const listed = readRowsByLabel({ label: EMERGENCY_PRIORITY_LABEL, state: "OPEN", select: "number body labels(first:50){nodes{name}}", run, repo })
-      .map((row) => ({ number: Number(row.number), body: String(row.body ?? ""), labels: (row.labels?.nodes ?? []).map((label: { name: string; }) => ({ name: String(label.name) })) }));
-    const inThisTracker = (args: string[]) => run(args.map((arg) => arg.replace("repos/{owner}/{repo}/", `repos/${repo}/`)));
+      .map((row) => ({ number: Number(row.number), body: String(row.body ?? ""), labels: (row.labels?.nodes ?? []).map((label: LabelNode) => ({ name: String(label.name) })) }));
+    const inThisTracker = (arguments_: string[]) => run(arguments_.map((argument) => argument.replace("repos/{owner}/{repo}/", () => `repos/${repo}/`)));
     return new Map(readEmergencyPriority(listed, option, inThisTracker).honoured.map((honoured) => [honoured.number, honoured.incident] as const));
   });
 }
@@ -219,7 +200,7 @@ export function lookupEmergencyRows({ run, repo }: { run: (args: string[]) => st
  * @param where.only the chairman holders alone, for a chairman row's yield, with the asker itself
  * @param where.made the reads `check` already made, when `check` is asking
  */
-export function claimedRegionsReason(myFiles: string[], { issueNumber, openPrs, run, repo, repos, only, made }: { issueNumber: number; openPrs: { closes?: number[] | number | null; }[]; run: (args: string[]) => string; repo: string; repos?: readonly { key: string; repo: string; }[]; only?: ReadonlySet<number>; made?: B4Ask["made"]; }): string | null {
+export function claimedRegionsReason(myFiles: string[], { issueNumber, openPrs, run, repo, repos, only, made }: ClaimedRegionsOptions): string | null {
   if (myFiles.length === 0) return null;
   const claimed = made === undefined ? lookupClaimedRegions({ run, repo }) : made.claimed;
   if (claimed === null) return claimedRowsUnread("retry the claim (the gate offers the row again by itself).");
@@ -242,9 +223,9 @@ export const claimedRowsUnread = (then: string): string => "B4 COULD NOT BE ASKE
  * @param where.issueNumber the row being asked about
  * @param where.openPrs the open pull requests
  */
-export function claimedRegionsVerdict(myFiles: string[], claimed: { number: number; files: string[]; blockedBy: number[]; }[], { issueNumber, openPrs }: { issueNumber: number; openPrs: { closes?: number[] | number | null; }[]; }): string | null {
-  const alreadyClaimed = claimed.some((row) => row.number === issueNumber);
-  const competitors = alreadyClaimed ? claimed.filter((row) => row.number < issueNumber) : claimed;
+export function claimedRegionsVerdict(myFiles: string[], claimed: ClaimedRows, { issueNumber, openPrs }: ClaimedRegionsVerdictWhere): string | null {
+  const isAlreadyClaimed = claimed.some((row) => row.number === issueNumber);
+  const competitors = isAlreadyClaimed ? claimed.filter((row) => row.number < issueNumber) : claimed;
   const edges = new Map(claimed.map((row) => [row.number, row.blockedBy]));
   const blockersOf = (n: number) => edges.get(n) ?? null;
   return claimedRegionOverlapReason(myFiles, competitors, { rowNumber: issueNumber, blockersOf, openPrs });

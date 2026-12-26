@@ -18,7 +18,10 @@ import { eslintEntryOf, runKeyedEslint } from "../../scripts/lint-cache.ts";
 import { publishCaches, seedCaches, gitCommonDirectory, TSC_CACHE } from "../../scripts/warm-caches.ts";
 import { gitOutput } from "../lib/check-stamp.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { compareCodeUnits } from "../work-gate/code-unit-order.ts";
+import type { CloneProject } from "./check-changed-warm-caches.types.ts";
+import type { LintClone } from "./check-changed-warm-caches.e2e.types.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const ESLINT_TIMEOUT_MS = 60_000;
@@ -31,8 +34,8 @@ const commit = (root: string): void => {
 };
 
 /** A lint project whose one rule appends the name of each file it lints to `linted`. */
-function lintClone(): { main: string; worktree: () => string; linted: () => string[] } {
-  const log = join(tmpDir("warm-caches-log-"), "linted");
+function lintClone(): LintClone {
+  const log = join(temporaryDirectory("warm-caches-log-"), "linted");
   const rule = `import { appendFileSync } from "node:fs";\nimport { basename } from "node:path";\nexport default { rules: { seen: { create: (context) => { appendFileSync(${JSON.stringify(log)}, basename(context.filename) + "\\n"); return {}; } } } };\n`;
   const made = clone({
     "eslint.config.js": 'import fake from "eslint-plugin-fake";\nexport default [{ files: ["src/*.js"], plugins: { fake }, rules: { "fake/seen": "error" } }];\n',
@@ -43,7 +46,7 @@ function lintClone(): { main: string; worktree: () => string; linted: () => stri
     "node_modules/eslint-plugin-fake/package.json": JSON.stringify({ name: "eslint-plugin-fake", version: "1.0.0", type: "module", main: "index.js" }),
     "node_modules/eslint-plugin-fake/index.js": rule,
   });
-  const linted = (): string[] => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).sort() : []);
+  const linted = (): string[] => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).toSorted(compareCodeUnits) : []);
   return { ...made, linted };
 }
 
@@ -54,8 +57,8 @@ const emptyRepository = copiedRepository("warm-caches-main-", (root) => {
 });
 
 /** A clone holding `files`, and a function that adds a linked worktree of it, each with `installed` under its own `node_modules`. */
-function clone(files: Record<string, string>, installed: Record<string, string> = {}): { main: string; worktree: () => string } {
-  const scratch = realpathSync(tmpDir("warm-caches-"));
+function clone(files: Record<string, string>, installed: Record<string, string> = {}): CloneProject {
+  const scratch = realpathSync(temporaryDirectory("warm-caches-"));
   const { root } = emptyRepository();
   write(root, { ".gitignore": "node_modules/\n", ...files });
   commit(root);
@@ -79,7 +82,7 @@ function write(root: string, files: Record<string, string>): void {
 }
 
 const lint = (root: string): void => {
-  const done = runKeyedEslint({ root, eslintEntry: eslintEntryOf(REPO), targets: ["src"], output: "captured", env: { ...process.env, TMPDIR: tmpDir("warm-caches-jiti-") } });
+  const done = runKeyedEslint({ root, eslintEntry: eslintEntryOf(REPO), targets: ["src"], output: "captured", env: { ...process.env, TMPDIR: temporaryDirectory("warm-caches-jiti-") } });
   assert.equal(done.status, 0, done.output);
 };
 
@@ -110,5 +113,6 @@ test("contract: git names the main clone's `.git` from the clone and from a link
   const shared = join(project.main, ".git");
   assert.equal(gitCommonDirectory(project.main), shared);
   assert.equal(gitCommonDirectory(project.worktree()), shared);
-  assert.equal(gitCommonDirectory(realpathSync(tmpDir("warm-caches-none-"))), null);
+  const elsewhere = realpathSync(temporaryDirectory("warm-caches-none-"));
+  assert.equal(gitCommonDirectory(elsewhere), null);
 });

@@ -11,7 +11,7 @@ import { workStatus } from "./status-and-holds.ts";
  * A run the planner marked as waiting on a ticket gets its round when that ticket's pull request merges, not from the feedback it waits out.
  * @param entry the run
  */
-export function resumesOnConflict(entry: ViewEntry): boolean {
+export function doesResumeOnConflict(entry: ViewEntry): boolean {
   if (entry.waitingOnTicket !== undefined) return false;
   if (isWatched(entry)) return true;
   const kind = entry.outcome?.kind ?? "";
@@ -28,22 +28,22 @@ export function resumesOnConflict(entry: ViewEntry): boolean {
  */
 export function isWatched(entry: ViewEntry): boolean {
   const status = workStatus(entry);
-  const waitingReady = (status === "awaiting-review" || status === "not-merging") && (entry.outcome?.kind === "ready-pr" || entry.outcome?.kind === "reviewed");
-  return (status === "ready-to-merge" || status === "published" || waitingReady) && !isParked(entry) && openPulls(entry).length > 0;
+  const isWaitingReady = (status === "awaiting-review" || status === "not-merging") && (entry.outcome?.kind === "ready-pr" || entry.outcome?.kind === "reviewed");
+  return (status === "ready-to-merge" || status === "published" || isWaitingReady) && !isParked(entry) && openPulls(entry).length > 0;
 }
 
 /**
- * Whether the tracker settled the run's ticket: completed, canceled or marked a duplicate. A ticket it completed while a later step is open still reads Needs you ({@link completedEarly}), so the status alone does not say it.
+ * Whether the tracker settled the run's ticket: completed, canceled or marked a duplicate. A ticket it completed while a later step is open still reads Needs you ({@link isCompletedEarly}), so the status alone does not say it.
  * @param entry the run
  */
-const trackerSettled = (entry: ViewEntry): boolean => ["completed", "canceled", "duplicate"].includes(entry.trackerState ?? "");
+const isTrackerSettled = (entry: ViewEntry): boolean => ["completed", "canceled", "duplicate"].includes(entry.trackerState ?? "");
 
 /**
  * Whether the board brings a finished run's open pull requests up to date with their base ({@link mergeBaseInto} in `pool-base-merge.ts`): every finished run with a pull request still open, whatever its status, Needs you included, since a
- * conflict rots just as well on a run waiting for a person. The runs {@link leftAlone} names are not, as {@link resumesOnConflict} leaves them. Whether a worker is woken for the conflict is that function's.
+ * conflict rots just as well on a run waiting for a person. The runs {@link leftAlone} names are not, as {@link doesResumeOnConflict} leaves them. Whether a worker is woken for the conflict is that function's.
  * @param entry the run
  */
-export function mergesBase(entry: ViewEntry): boolean {
+export function doesMergeBase(entry: ViewEntry): boolean {
   return entry.phase === "finished" && openPulls(entry).length > 0 && !leftAlone(entry);
 }
 
@@ -52,5 +52,5 @@ export function mergesBase(entry: ViewEntry): boolean {
  */
 export function leftAlone(entry: ViewEntry): boolean {
   const kind = entry.outcome?.kind ?? "";
-  return CONCLUDED.has(kind) || kind === "stopped" || trackerSettled(entry);
+  return CONCLUDED.has(kind) || kind === "stopped" || isTrackerSettled(entry);
 }

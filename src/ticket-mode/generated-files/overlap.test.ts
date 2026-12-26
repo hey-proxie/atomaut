@@ -16,14 +16,16 @@ const running = (plans: Record<string, string[]>, generated?: string[]) => markR
 
 /** A queue of `plans`' tickets (key to paths), each plan read, with room for all of them; `generated` is stamped on each when given, as the pass stamps it. */
 function queued(plans: Record<string, string[]>, generated?: string[]) {
-  const queue = recordPaths(resumeQueue(enqueue(emptyQueue(Object.keys(plans).length), Object.keys(plans).map(ticket), { choice, now: 1 })), new Map(Object.entries(plans)));
+  const keys = Object.keys(plans);
+  const enqueued = enqueue(emptyQueue(keys.length), keys.map(ticket), { choice, now: 1 });
+  const queue = recordPaths(resumeQueue(enqueued), new Map(Object.entries(plans)));
   return generated === undefined ? queue : { ...queue, entries: queue.entries.map((entry) => ({ ...entry, generated })) };
 }
 
 test("A11-558: two tickets whose only shared file is a declared generated file both start, and neither card has an overlap note", () => {
   const both = queued({ "A11-1": [SUPPRESSIONS, "agent-org:src/a.ts"], "A11-2": [SUPPRESSIONS, "agent-org:src/b.ts"] }, [SUPPRESSIONS]);
-  assert.deepEqual(nextStarts(both, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["A11-1", "A11-2"]);
-  assert.deepEqual(both.entries.map((e) => waitNote(e, both.entries)), [null, null]);
+  assert.deepEqual(nextStarts(both, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["A11-1", "A11-2"]);
+  assert.deepEqual(both.entries.map((entry) => waitNote(entry, both.entries)), [null, null]);
   const holder = running({ "A11-1": [SUPPRESSIONS, "agent-org:src/a.ts"], "A11-2": [SUPPRESSIONS, "agent-org:src/b.ts"] }, [SUPPRESSIONS]);
   assert.equal(overlapWait(holder[1], holder), null, "and a running one does not hold the other");
 });

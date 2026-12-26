@@ -47,7 +47,7 @@ describe("a run that reaches its limit", () => {
 
   it("groups the failures by the first line of their message, with a count and one example", () => {
     expect(run.stderr).toMatch(/2 × the page sent no report, e\.g\. a page > fails at once \(/);
-    expect(run.stderr.split("Failures, by message:")[1]).not.toContain("and a second line");
+    expect(run.stderr.split("Failures, by message:", 2)[1]).not.toContain("and a second line");
   });
 
   it("leaves no process of a stuck test behind", () => {

@@ -1,10 +1,8 @@
 /** The `run` is handed in and nothing here spawns `gh`. */
-import type { Page, RowsHelpers, RowsRun as Run, SinceRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { AsyncRowsRun as AsyncRun } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
-import { type Pool, readUnlessRefused } from "./rows-by-label.ts";
-
-/** The error a window longer than its pages throws: core's class (`RowsHelpers.WindowCutShort`), so a caller's `instanceof` finds it. */
-export type CutShort = RowsHelpers["WindowCutShort"];
+import type { Page, SinceRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import { readUnlessRefused } from "./rows-by-label.ts";
+import type { CollectedRows } from "./index.types.ts";
+import type { CutShort, FoldPageArguments, FoldPageResult, NewestMergedOfArguments, NodesCarrying, PageCall, PageWalkResult, ReadMergedPullRequestsArguments, ReadRowsSinceArguments, ReadRowsSinceAsyncArguments, RowsSinceDependencies, WalkedRows, WindowCutShortCarrying } from "./rows-since.types.ts";
 
 /** A GraphQL connection page is 100 at most. */
 export const SINCE_PAGE_SIZE = 100;
@@ -16,10 +14,10 @@ const orderField = (ask: SinceRead): "createdAt" | "updatedAt" => (ask.orderBy =
 /**
  * Is this argv one of this reader's pages? For a fake that must tell a window read from another connection read.
  *
- * @param args the argument list to test
+ * @param arguments_ the argument list to test
  */
-export function isSinceRead(args: readonly string[]): boolean {
-  return args[0] === "api" && args[1] === "graphql" && args.some((arg) => arg.startsWith("query=") && /(?:issues|pullRequests)\(states:\[[A-Z,]+\],(?:labels:\[\$label\],)?first:\d+,after:\$after,orderBy:/.test(arg));
+export function isSinceRead(arguments_: readonly string[]): boolean {
+  return arguments_[0] === "api" && arguments_[1] === "graphql" && arguments_.some((argument) => argument.startsWith("query=") && /(?:issues|pullRequests)\(states:\[[A-Z,]+\],(?:labels:\[\$label\],)?first:\d+,after:\$after,orderBy:/.test(argument));
 }
 
 /**
@@ -32,9 +30,9 @@ export function isSinceRead(args: readonly string[]): boolean {
  * @param deps the read's helpers
  * @param deps.WindowCutShort the error thrown when a window longer than its pages cannot be read
  */
-export async function readRowsSinceAsync({ ask, run }: { ask: SinceRead; run: AsyncRun }, { WindowCutShort }: { WindowCutShort: CutShort }): Promise<any[]> {
+export async function readRowsSinceAsync({ ask, run }: ReadRowsSinceAsyncArguments, { WindowCutShort }: WindowCutShortCarrying): Promise<any[]> {
   const walk = pageWalk(ask, WindowCutShort);
-  let step: { rows: any[] } | { args: string[] } = { args: walk.first };
+  let step: CollectedRows | PageCall = { args: walk.first };
   while ("args" in step) step = walk.fold(await run(step.args));
   return step.rows.map(asListJson);
 }
@@ -46,15 +44,15 @@ export async function readRowsSinceAsync({ ask, run }: { ask: SinceRead; run: As
  * @param ask the read's ask: the kind of rows, the repository and the window's bound
  * @param WindowCutShort the error thrown when the window is longer than its pages
  */
-function pageWalk(ask: SinceRead, WindowCutShort: CutShort): { first: string[]; fold(raw: string): { rows: any[] } | { args: string[] } } {
-  const walked: { rows: any[]; pagesRead: number } = { rows: [], pagesRead: 0 };
+function pageWalk(ask: SinceRead, WindowCutShort: CutShort): PageWalkResult {
+  const walked: WalkedRows = { rows: [], pagesRead: 0 };
   return {
-    first: sincePageArgs(ask, null),
+    first: sincePageArguments(ask, null),
     fold(raw) {
       walked.pagesRead += 1;
       const folded = foldPage({ ask, rows: walked.rows, page: parsePage(raw, ask), pagesRead: walked.pagesRead }, WindowCutShort);
       walked.rows = folded.rows;
-      return folded.next === null ? { rows: walked.rows } : { args: sincePageArgs(ask, folded.next) };
+      return folded.next === null ? { rows: walked.rows } : { args: sincePageArguments(ask, folded.next) };
     },
   };
 }
@@ -70,7 +68,7 @@ function pageWalk(ask: SinceRead, WindowCutShort: CutShort): { first: string[]; 
  * @param input.pagesRead how many pages have been read, this one included
  * @param WindowCutShort the error thrown when the window is longer than its pages
  */
-export function foldPage({ ask, rows, page, pagesRead }: { ask: SinceRead; rows: any[]; page: Page; pagesRead: number; }, WindowCutShort: CutShort): { rows: any[]; next: string | null; } {
+export function foldPage({ ask, rows, page, pagesRead }: FoldPageArguments, WindowCutShort: CutShort): FoldPageResult {
   const all = [...rows, ...page.nodes];
   const cut = windowCut(ask, all);
   if (cut !== null) return { rows: cut, next: null };
@@ -88,7 +86,7 @@ function windowCut(ask: SinceRead, all: any[]): any[] | null {
   const from = Date.parse(ask.since);
   const field = orderField(ask);
   const cut = all.findIndex((row) => Date.parse(row?.[field]) < from);
-  return cut !== -1 ? all.slice(0, cut) : null;
+  return cut === -1 ? null : all.slice(0, cut);
 }
 
 /**
@@ -138,8 +136,8 @@ function cursorlessPage(ask: SinceRead): Error {
  * @param ask the read's ask: the kind of rows and the repository
  * @param after the cursor of the page to read, or null for the first page
  */
-export function sincePageArgs(ask: SinceRead, after: string | null): string[] {
-  const [owner, name] = ask.repo.split("/");
+export function sincePageArguments(ask: SinceRead, after: string | null): string[] {
+  const [owner, name] = ask.repo.split("/", 2);
   return ["api", "graphql", "-f", `query=${queryOf(ask)}`, "-F", `owner=${owner}`, "-F", `name=${name}`,
     ...(ask.label === undefined ? [] : ["-F", `label=${ask.label}`]), ...(after === null ? [] : ["-F", `after=${after}`])];
 }
@@ -162,7 +160,7 @@ function queryOf(ask: SinceRead): string {
  */
 export function asListJson(node: Record<string, unknown>): Record<string, unknown> {
   const entries = Object.entries(node).map(([key, value]) => {
-    const nodes = (value as { nodes?: unknown; } | null)?.nodes;
+    const nodes = (value as NodesCarrying | null)?.nodes;
     return [key, Array.isArray(nodes) ? nodes : value] as const;
   });
   return Object.fromEntries(entries);
@@ -177,23 +175,21 @@ export function asListJson(node: Record<string, unknown>): Record<string, unknow
  * @param input.run how the connection is read
  * @param input.window `{ since }` for the merges at or after a time, or `{ newest }` for the newest N by creation
  * @param input.base keep only pull requests merged into this branch
- * @param deps the read's helpers
- * @param deps.pool what core knows of GitHub's rate-limit answers, to note a refusal with
- * @param deps.WindowCutShort the error thrown when a window longer than its pages cannot be read
+ * @param dependencies the read's helpers
+ * @param dependencies.pool what core knows of GitHub's rate-limit answers, to note a refusal with
+ * @param dependencies.WindowCutShort the error thrown when a window longer than its pages cannot be read
  */
-export function readMergedPullRequests({ repo, select, run, window, base }: {
-  repo: string; select: string; run: Run; window: { since: string; maxPages?: number; } | { newest: number; }; base?: string;
-}, deps: { pool: Pool; WindowCutShort: CutShort; }): Record<string, unknown>[] {
+export function readMergedPullRequests({ repo, select, run, window, base }: ReadMergedPullRequestsArguments, dependencies: RowsSinceDependencies): Record<string, unknown>[] {
   const fields = `${select} mergedAt${base === undefined ? "" : " baseRefName"}`;
   const states = ["MERGED"] as const;
-  if ("newest" in window) return newestMergedOf({ ask: { kind: "pullRequests", states, orderBy: "CREATED_AT", repo, select: fields, newest: window.newest }, run, base }, deps);
+  if ("newest" in window) return newestMergedOf({ ask: { kind: "pullRequests", states, orderBy: "CREATED_AT", repo, select: fields, newest: window.newest }, run, base }, dependencies);
   const ask: SinceRead = { kind: "pullRequests", states, orderBy: "UPDATED_AT", repo, select: fields, since: window.since, ...(window.maxPages === undefined ? {} : { maxPages: window.maxPages }) };
   const from = Date.parse(window.since);
-  return readRowsSince({ ask, run }, deps).filter((row) => Date.parse(row.mergedAt) >= from && (base === undefined || row.baseRefName === base)).map(asListJson);
+  return readRowsSince({ ask, run }, dependencies).filter((row) => Date.parse(row.mergedAt) >= from && (base === undefined || row.baseRefName === base)).map(asListJson);
 }
 
-function newestMergedOf({ ask, run, base }: { ask: SinceRead; run: Run; base?: string }, deps: { pool: Pool; WindowCutShort: CutShort }): Record<string, unknown>[] {
-  return readRowsSince({ ask, run }, deps).filter((row) => base === undefined || row.baseRefName === base).map(asListJson);
+function newestMergedOf({ ask, run, base }: NewestMergedOfArguments, dependencies: RowsSinceDependencies): Record<string, unknown>[] {
+  return readRowsSince({ ask, run }, dependencies).filter((row) => base === undefined || row.baseRefName === base).map(asListJson);
 }
 
 /**
@@ -206,13 +202,13 @@ function newestMergedOf({ ask, run, base }: { ask: SinceRead; run: Run; base?: s
  * @param deps.pool what core knows of GitHub's rate-limit answers, to note a refusal with
  * @param deps.WindowCutShort the error thrown when a window longer than its pages cannot be read
  */
-export function readRowsSince({ ask, run, log }: { ask: SinceRead; run: Run; log?: (line: string) => void; }, { pool, WindowCutShort }: { pool: Pool; WindowCutShort: CutShort; }): any[] {
+export function readRowsSince({ ask, run, log }: ReadRowsSinceArguments, { pool, WindowCutShort }: RowsSinceDependencies): any[] {
   if (ask.since === undefined && ask.newest === undefined) throw new Error("readRowsSince needs `since` or `newest`: an unbounded read of a connection is a read of every row there is");
   if (ask.since !== undefined && !Number.isFinite(Date.parse(ask.since))) throw new Error(`readRowsSince: \`since\` is not a time: ${ask.since}`);
   const what = `the ${ask.kind} of ${ask.repo} (${ask.states.join("/")}), ${ask.since === undefined ? `${ask.newest} newest` : `since ${ask.since}`}`;
   return readUnlessRefused({ what, run, pool, ...(log === undefined ? {} : { log }), read: () => {
     const walk = pageWalk(ask, WindowCutShort);
-    let step: { rows: any[] } | { args: string[] } = { args: walk.first };
+    let step: CollectedRows | PageCall = { args: walk.first };
     while ("args" in step) step = walk.fold(run(step.args));
     return step.rows;
   } });

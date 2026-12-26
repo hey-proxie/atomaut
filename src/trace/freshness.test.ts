@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { freshnessLine, newestMessageAt, sessionsWorking, STALE_AFTER_MS, storeFreshness, transcriptRoots } from "./freshness.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { freshnessLine, newestMessageAt, areSessionsWorking, STALE_AFTER_MS, storeFreshness, transcriptRoots } from "./freshness.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { MINUTE, NOW, turn, writeStore, message, attachment, bookkeeping, setMtime, readingAfter, home } from "./freshness-fixture.ts";
 
@@ -135,23 +135,30 @@ test("the message is found from the tail: past one huge line, in a file longer t
   assert.equal(fakeHome.working(), true);
 });
 
+/**
+ * One Codex rollout line: its type, its payload, and when it was written.
+ * @param type the record type
+ * @param payload the record payload
+ * @param at when the record was written, in milliseconds
+ */
+const rolloutLine = (type: string, payload: object, at: number) => JSON.stringify({ timestamp: new Date(at).toISOString(), type, payload });
+
 test("a Codex rollout counts by its `response_item` lines, and its `token_count` events are not messages", () => {
-  const dir = tmpDir("freshness-codex-");
-  const day = join(dir, ".codex", "sessions", "2026", "10", "10");
+  const directory = temporaryDirectory("freshness-codex-");
+  const day = join(directory, ".codex", "sessions", "2026", "10", "10");
   mkdirSync(day, { recursive: true });
-  mkdirSync(join(dir, ".claude", "projects"), { recursive: true });
+  mkdirSync(join(directory, ".claude", "projects"), { recursive: true });
   const rollout = join(day, "rollout-2026-10-10T11-00-00-01a1083e-a702-7921-b986-5102f84a4453.jsonl");
-  const item = (type: string, payload: object, at: number) => JSON.stringify({ timestamp: new Date(at).toISOString(), type, payload });
-  const working = () => sessionsWorking({ roots: transcriptRoots(dir), now: NOW });
-  writeFileSync(rollout, `${[item("response_item", { type: "message", role: "assistant" }, NOW - 30 * MINUTE), item("event_msg", { type: "token_count" }, NOW - MINUTE)].join("\n")}\n`);
+  const working = () => areSessionsWorking({ roots: transcriptRoots(directory), now: NOW });
+  writeFileSync(rollout, `${[rolloutLine("response_item", { type: "message", role: "assistant" }, NOW - 30 * MINUTE), rolloutLine("event_msg", { type: "token_count" }, NOW - MINUTE)].join("\n")}\n`);
   setMtime(rollout, NOW - MINUTE);
   assert.equal(working(), false, "NEGATIVE CONTROL: only a token_count event is inside the window");
-  appendFileSync(rollout, `${item("response_item", { type: "function_call_output" }, NOW - 7 * MINUTE)}\n`);
+  appendFileSync(rollout, `${rolloutLine("response_item", { type: "function_call_output" }, NOW - 7 * MINUTE)}\n`);
   assert.equal(working(), true);
 });
 
 test("a transcript root that cannot be read throws: not knowing whether anyone works is never 'nobody works'", () => {
   const fakeHome = home();
-  assert.throws(() => sessionsWorking({ roots: [{ dir: join(fakeHome.dir, "no-such-root"), depth: 1 }], now: NOW }));
-  assert.equal(sessionsWorking({ roots: [{ dir: join(fakeHome.dir, "no-such-root"), depth: 1, optional: true }], now: NOW }), false);
+  assert.throws(() => areSessionsWorking({ roots: [{ dir: join(fakeHome.dir, "no-such-root"), depth: 1 }], now: NOW }));
+  assert.equal(areSessionsWorking({ roots: [{ dir: join(fakeHome.dir, "no-such-root"), depth: 1, optional: true }], now: NOW }), false);
 });

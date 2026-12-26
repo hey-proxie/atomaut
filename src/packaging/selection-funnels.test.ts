@@ -3,14 +3,14 @@
  * a thousand tests load into a module that loads most of the core makes a change to any of that core select a thousand tests. The median share of the suite a merged pull request selects
  * was 65% before these cuts (`node scripts/selection-bench.ts --merges 40`), and these are the edges that did it:
  *
- * - `src/plugins/active.ts` and `src/plugins/fakes/deps.ts` (every plugin's test) reached the reviewer gate through `reviewing-gate.ts`: the process that loads plugins now hands the gate itself,
+ * - `src/plugins/active.ts` and `src/plugins/fakes/dependencies.ts` (every plugin's test) reached the reviewer gate through `reviewing-gate.ts`: the process that loads plugins now hands the gate itself,
  *   and a test's fake hands none.
  * - the reviewer gate reached row mode (`src/claim-stall/`, `src/plugins/rows.ts`) for `cloneOfKey` and for the removal log, which now live in `clone-of-key.ts` and `worktree-removal-log.ts`.
  * - the outcome file and ticket references (1,113 tests) reached the queue's entry module for one four-line function, `declaredRemains`, which now lives in `declared-remains.ts`.
  * - the command table (`src/commands.ts`, about 990 tests) held two plugins' programs as relative path literals, which the graph reads as imports (HEY-237): it names them with `pluginProgram` now
  *   and reaches no file.
- * - the plugins' deps (`code-host-slot.ts`, `fakes/deps.ts`) loaded the messaging files and the publish protocol to hand helpers that no code host and no test uses (HEY-237): row mode's code host and the fake
- *   hand helpers that refuse by name, and `realPluginDeps` hands the real ones.
+ * - the plugins' deps (`code-host-slot.ts`, `fakes/dependencies.ts`) loaded the messaging files and the publish protocol to hand helpers that no code host and no test uses (HEY-237): row mode's code host and the fake
+ *   hand helpers that refuse by name, and `realPluginDependencies` hands the real ones.
  * - the registry (`built-in.ts`) loaded all six contracts for their versions and the whole fake tracker for its writer's tools: they are in `contracts/versions.ts` and `fakes/tracker-writing.ts`.
  * - the reviewer gate's removal log loaded the `worktree:whose` command, and with it the scope check, to read a stamp: that is `worktree-owner-file.ts`.
  *
@@ -21,10 +21,11 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-
 import { loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { chainToRowMode } from "../lib/import-cycles.ts";
+import type { Forward, IsFunnel } from "./selection-funnels.types.ts";
+
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const GRAPH_FILE = /^(src|plugins|scripts)\/.*\.(ts|tsx|mjs|js)$/;
@@ -38,7 +39,7 @@ const GATE_SYNC = "src/reviewer/reviewer-gate-sync.ts";
 const ROWS_FILES = ["src/claim-stall/", "src/plugins/rows.ts"] as const;
 
 /** The queue's entry module and its run log: what the outcome file and ticket references must not load. */
-const QUEUE_FILES = ["src/ticket-mode/queue/queue-entries-and-outcomes.ts", "src/ticket-mode/queue/run-log.ts"] as const;
+const QUEUE_FILES: ReadonlySet<string> = new Set(["src/ticket-mode/queue/queue-entries-and-outcomes.ts", "src/ticket-mode/queue/run-log.ts"]);
 
 /** One edge that must be there, as `[imported, importer]`: with none, a graph that read nothing would pass every case. */
 const CONTROL_EDGES = [["src/worktree/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree/worktree-removal.ts"],
@@ -47,23 +48,24 @@ const CONTROL_EDGES = [["src/worktree/worktree-removal-log.ts", "src/ticket-mode
   ["src/plugins/fakes/tracker-writing.ts", "src/plugins/fakes/tracker.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-removal-log.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-owner.ts"],
   ["src/messaging/providers/plugin-helpers.ts", "src/plugins/active.ts"], ["src/plugins/publishing-helpers.ts", "src/plugins/active.ts"]] as const;
 
-type Forward = ReadonlyMap<string, string[]>;
-
 const forward: Forward = readForward();
 
 function readForward(): Forward {
-  const listed = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, env: sandboxGitEnv(), encoding: "utf8", maxBuffer: 1 << 26 });
+  const listed = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, env: sandboxGitEnvironment(), encoding: "utf8", maxBuffer: 1 << 26 });
   const sources = loadSources(ROOT, listed.split("\n").filter((path) => GRAPH_FILE.test(path)));
   return new Map(sources.map((source) => [source.path, readImportsOf(ROOT, source)]));
 }
 
 /** The chains, one line each, by which each of `entries` reaches a file `isFunnel` names at any depth in `graph`. */
-function chainsFrom(graph: Forward, entries: readonly string[], isFunnel: (path: string) => boolean): string[] {
+function chainsFrom(graph: Forward, entries: readonly string[], isFunnel: IsFunnel): string[] {
   return entries.flatMap((entry) => chainToRowMode(graph, entry, isFunnel)?.join(" -> ") ?? []);
 }
 
 const under = (...prefixes: readonly string[]) => (path: string): boolean => prefixes.some((prefix) => path.startsWith(prefix));
-const runtimeFilesUnder = (prefix: string): string[] => [...forward.keys()].filter((path) => path.startsWith(prefix) && !NOT_RUNTIME.test(path));
+const runtimeFilesUnder = (prefix: string): string[] => forward.keys().filter((path) => path.startsWith(prefix) && !NOT_RUNTIME.test(path)).toArray();
+const isGate = (path: string): boolean => path === GATE_PORT || path === GATE_SYNC || path.startsWith(GATE_DIRECTORY);
+const isHelperSource = (path: string): boolean => path === "src/ticket-mode/brief-text/publish-protocol.ts" || path === "src/ticket-mode/ticket-source/outcome.ts" || path.startsWith("src/messaging/");
+const isContractOrFake = (path: string): boolean => (path.startsWith("src/plugins/contracts/") && path !== "src/plugins/contracts/versions.ts") || path === "src/plugins/fakes/tracker.ts";
 
 test("the graph holds the edges these guards rest on", () => {
   for (const [imported, importer] of CONTROL_EDGES) assert.ok(forward.get(importer)?.includes(imported), `the graph does not hold ${importer}'s import of ${imported}`);
@@ -75,8 +77,7 @@ test("a chain that leads to a funnel is named import by import, and one that doe
 });
 
 test("the plugins' deps and their fake reach no module of the reviewer gate", () => {
-  const isGate = (path: string): boolean => path === GATE_PORT || path === GATE_SYNC || path.startsWith(GATE_DIRECTORY);
-  const chains = chainsFrom(forward, ["src/plugins/active.ts", "src/plugins/fakes/deps.ts"], isGate);
+  const chains = chainsFrom(forward, ["src/plugins/active.ts", "src/plugins/fakes/dependencies.ts"], isGate);
   assert.deepEqual(chains, [], `these chains bring the reviewer gate into every plugin's test:\n${chains.join("\n")}`);
 });
 
@@ -88,7 +89,7 @@ test("the reviewer gate reaches no module of row mode's `rows` or claim readings
 });
 
 test("the outcome file and ticket references reach neither the queue's entry module nor its run log", () => {
-  const chains = chainsFrom(forward, ["src/ticket-mode/ticket-source/outcome.ts", "src/ticket-mode/ticket-source/ticket-references.ts"], (path) => QUEUE_FILES.some((file) => file === path));
+  const chains = chainsFrom(forward, ["src/ticket-mode/ticket-source/outcome.ts", "src/ticket-mode/ticket-source/ticket-references.ts"], (path) => QUEUE_FILES.has(path));
   assert.deepEqual(chains, [], `these chains bring the queue into every test of the outcome file:\n${chains.join("\n")}`);
 });
 
@@ -97,13 +98,11 @@ test("the command table reaches no file: its plugin programs are named by `plugi
 });
 
 test("the code host slot and the plugin fake reach neither the publish protocol, the outcome file nor the messaging files", () => {
-  const isHelperSource = (path: string): boolean => path === "src/ticket-mode/brief-text/publish-protocol.ts" || path === "src/ticket-mode/ticket-source/outcome.ts" || path.startsWith("src/messaging/");
-  const chains = chainsFrom(forward, ["src/plugins/code-host-slot.ts", "src/plugins/fakes/deps.ts"], isHelperSource);
+  const chains = chainsFrom(forward, ["src/plugins/code-host-slot.ts", "src/plugins/fakes/dependencies.ts"], isHelperSource);
   assert.deepEqual(chains, [], `these chains bring the helpers' modules into every plugin's test:\n${chains.join("\n")}`);
 });
 
 test("the registry reaches no contract file but the versions, and not the fake tracker", () => {
-  const isContractOrFake = (path: string): boolean => (path.startsWith("src/plugins/contracts/") && path !== "src/plugins/contracts/versions.ts") || path === "src/plugins/fakes/tracker.ts";
   const chains = chainsFrom(forward, ["src/plugins/built-in.ts"], isContractOrFake);
   assert.deepEqual(chains, [], `these chains bring the contracts or the fake tracker into every registry test:\n${chains.join("\n")}`);
 });

@@ -11,9 +11,13 @@ import { mergeSafetyVerdict, lookupTestsFirstFacts } from "../merge-guard/safety
 import { approvalFactsOf } from "../ticket-port/approval-reads.ts";
 import { addedFilesTextOf, branchRefTextOf, defaultBranchFileTextOf, fileAtTextOf, pullTextOf } from "../ticket-port/deliberate-refusal-reads.ts";
 import { ORG_LOGINS } from "../messaging/sources/readers.ts";
+import type {
+  AcceptanceFacts, ClaimedFacts, DeliberateRefusal, GhPull, HeadOf, LabelLike, PullFacts, RefusalSwitchesOptions, RunCommand, SafetyVerdict, VerdictCall, VerdictNeed,
+} from "./deliberate-refusal.types.ts";
 import {
-  closesVerdictOf, lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, trackerReposFor, type ClosesFacts,
+  closesVerdictOf, lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, trackerReposFor,
 } from "../closes-mismatch-check.ts";
+import type { ClosesFacts } from "../closes-mismatch-check.types.ts";
 
 /**
  * The key in a project's `.agent-org/decisions.json` that lets agent-org ask, from outside the project, what its `deliberateRefusals` job asks.
@@ -29,19 +33,16 @@ export const OUTSIDE_REFUSALS_FLAG = "outside.refusals";
  * @param options.diagnostic where a file that cannot be used is reported
  * @param options.state the process-wide state, used when a caller passes none, so the key is read once per process
  */
-export function outsideRefusalsOn(switchesPath: string, { read = readFileSync, diagnostic = printDiagnostic, state = processState }: { read?: typeof readFileSync; diagnostic?: (line: string) => void; state?: typeof processState; } = {}): boolean {
+export function outsideRefusalsOn(switchesPath: string, { read = readFileSync, diagnostic = printDiagnostic, state = processState }: RefusalSwitchesOptions = {}): boolean {
   return (readSwitches(switchesPath, { diagnostic, state, read }) as Record<string, boolean | undefined>)[OUTSIDE_REFUSALS_FLAG] === true;
 }
 
-export type DeliberateRefusal = { kind: "clear"; } | { kind: "refused" | "cannot-ask"; why: string; };
+export type { DeliberateRefusal, DeliberateRefusalReads } from "./deliberate-refusal.types.ts";
 
-/** The seams `deliberateRefusalVerdict` reads through: `run` is the caller's `gh`; the rest default to reads made through it. */
-export type DeliberateRefusalReads = { branchTip?: (branch: string) => string | null; facts?: (body: string, pull: PullFacts) => ClosesFacts; };
-type PullFacts = { number: number; repo: string; headSha: string; headRef: string; author: string | null; };
 
-const tipOf = (repo: string, run: (args: string[]) => string, branch: string): string | null =>
+const tipOf = (repository: string, run: RunCommand, branch: string): string | null =>
   lookup(() => {
-    const sha = JSON.parse(branchRefTextOf(repo, branch, run)).object?.sha;
+    const sha = JSON.parse(branchRefTextOf(repository, branch, run)).object?.sha;
     return typeof sha === "string" && sha !== "" ? sha : null;
   });
 
@@ -57,24 +58,22 @@ const tipOf = (repo: string, run: (args: string[]) => string, branch: string): s
  * @param pr.author the login the caller already read, used only to say "no org identity" sooner, never "an org identity" (the pull request's own `user.login` decides that)
  * @param pr.reads the branch-tip and `Closes` facts reads, injectable for a test
  */
-export function deliberateRefusalVerdict({ number, repo, run, author: knownAuthor, reads = {} }: {
-  number: number | string; repo: string; run: (args: string[]) => string; author?: string | null; reads?: DeliberateRefusalReads;
-}): DeliberateRefusal {
-  if (outsideAuthor(knownAuthor)) return { kind: "clear" };
+export function deliberateRefusalVerdict({ number, repo, run, author: knownAuthor, reads = {} }: VerdictCall): DeliberateRefusal {
+  if (isOutsideAuthor(knownAuthor)) return { kind: "clear" };
   const read = pullOrRefusal(repo, number, run);
   if (read.refusal !== undefined) return read.refusal;
-  if (needsNoRefusal(read.pull, authorOf(read.pull))) return { kind: "clear" };
+  if (doesNeedNoRefusal(read.pull, authorOf(read.pull))) return { kind: "clear" };
   const { sha: headSha, ref: headRef } = headOf(read.pull);
   if (headSha === "" || headRef === "") return { kind: "cannot-ask", why: `#${number} names no head commit or branch, so whether it may merge is unknown` };
   const body = typeof read.pull.body === "string" ? read.pull.body : "";
   return verdictOf({ number, repo, run, headSha, headRef, prLabels: labelNames(read.pull), author: authorOf(read.pull), body, reads });
 }
 
-function pullOrRefusal(repo: string, number: number | string, run: (args: string[]) => string) {
+function pullOrRefusal(repository: string, number: number | string, run: RunCommand) {
   try {
-    return { pull: JSON.parse(pullTextOf(repo, number, run)), refusal: undefined };
-  } catch (cause) {
-    return { refusal: { kind: "cannot-ask", why: `could not read #${number} to ask whether it may merge: ${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}` } satisfies DeliberateRefusal };
+    return { pull: JSON.parse(pullTextOf(repository, number, run)), refusal: undefined };
+  } catch (error) {
+    return { refusal: { kind: "cannot-ask", why: `could not read #${number} to ask whether it may merge: ${String((error as Error)?.message ?? error).split("\n", 1)[0].slice(0, 160)}` } satisfies DeliberateRefusal };
   }
 }
 
@@ -92,7 +91,7 @@ function pullOrRefusal(repo: string, number: number | string, run: (args: string
  * @param need.reads the branch-tip and `Closes` facts reads
  * @returns the verdict
  */
-function verdictOf(need: { number: number | string; repo: string; run: (args: string[]) => string; headSha: string; headRef: string; prLabels: string[] | null; author: string | null; body: string; reads: DeliberateRefusalReads; }): DeliberateRefusal {
+function verdictOf(need: VerdictNeed): DeliberateRefusal {
   const { number, repo, run, headSha, headRef, author, body, reads } = need;
   const safety = safetyVerdictOf(need);
   if (safety.code !== 0) return { kind: safety.code === 1 ? "refused" : "cannot-ask", why: safety.reasons.join("\n") };
@@ -116,7 +115,7 @@ function verdictOf(need: { number: number | string; repo: string; run: (args: st
  * @param need.reads the branch-tip read, injectable for a test
  * @returns the verdict's code and reasons
  */
-function safetyVerdictOf(need: { number: number | string; repo: string; run: (args: string[]) => string; headSha: string; headRef: string; prLabels: string[] | null; author: string | null; body: string; reads: DeliberateRefusalReads; }): { code: number; reasons: string[]; } {
+function safetyVerdictOf(need: VerdictNeed): SafetyVerdict {
   const { number, repo, run, headSha, headRef, prLabels, author, body, reads } = need;
   return mergeSafetyVerdict({
     pr: { number: Number(number), state: "open", headRefOid: headSha },
@@ -132,7 +131,7 @@ function safetyVerdictOf(need: { number: number | string; repo: string; run: (ar
  * @param knownAuthor the login the caller already read, if any
  * @returns whether the author is no org identity
  */
-function outsideAuthor(knownAuthor: string | null | undefined): boolean {
+function isOutsideAuthor(knownAuthor: string | null | undefined): boolean {
   return typeof knownAuthor === "string" && knownAuthor !== "" && !ORG_LOGINS.includes(knownAuthor);
 }
 
@@ -141,7 +140,7 @@ function outsideAuthor(knownAuthor: string | null | undefined): boolean {
  * @param pull the pull request as GitHub wrote it
  * @returns the login, or null
  */
-function authorOf(pull: any): string | null {
+function authorOf(pull: GhPull): string | null {
   return typeof pull?.user?.login === "string" ? pull.user.login : null;
 }
 
@@ -151,10 +150,10 @@ function authorOf(pull: any): string | null {
  * @param author the pull request's own author
  * @returns whether it needs no refusal
  */
-function needsNoRefusal(pull: any, author: string | null): boolean {
-  const headRepo = pull?.head?.repo?.full_name;
-  const sameRepository = typeof headRepo === "string" && headRepo === pull?.base?.repo?.full_name;
-  return pull?.state !== "open" || !sameRepository || author === null || !ORG_LOGINS.includes(author);
+function doesNeedNoRefusal(pull: GhPull, author: string | null): boolean {
+  const headRepository = pull?.head?.repo?.full_name;
+  const isSameRepository = typeof headRepository === "string" && headRepository === pull?.base?.repo?.full_name;
+  return pull?.state !== "open" || !isSameRepository || author === null || !ORG_LOGINS.includes(author);
 }
 
 /**
@@ -162,7 +161,7 @@ function needsNoRefusal(pull: any, author: string | null): boolean {
  * @param pull the pull request as GitHub wrote it
  * @returns the head's sha and ref
  */
-function headOf(pull: any): { sha: string; ref: string } {
+function headOf(pull: GhPull): HeadOf {
   return { sha: String(pull?.head?.sha ?? ""), ref: String(pull?.head?.ref ?? "") };
 }
 
@@ -171,8 +170,8 @@ function headOf(pull: any): { sha: string; ref: string } {
  * @param pull the pull request as GitHub wrote it
  * @returns the names, or null
  */
-function labelNames(pull: any): string[] | null {
-  const names = Array.isArray(pull.labels) ? pull.labels.map((label: { name?: unknown; }) => label?.name) : null;
+function labelNames(pull: GhPull): string[] | null {
+  const names = Array.isArray(pull.labels) ? pull.labels.map((label: LabelLike) => label?.name) : null;
   return names !== null && names.every((name: unknown) => typeof name === "string") ? (names as string[]) : null;
 }
 
@@ -182,24 +181,24 @@ function labelNames(pull: any): string[] | null {
  * @param body the pull request's body, where its `Closes` lines are
  * @param pull the pull request's number, repository, head and author
  */
-function hostFacts(run: (args: string[]) => string, body: string, pull: PullFacts): ClosesFacts {
+function hostFacts(run: RunCommand, body: string, pull: PullFacts): ClosesFacts {
   return {
     resolved: () => lookupClosingIssues(pull.number, pull.repo, run),
     claimed: claimedFactsOf(run, pull),
     acceptance: () => acceptanceFactsOf(run, pull, body),
-    consumerFile: (repo, path) => lookup(() => defaultBranchFileTextOf(repo, path, run)),
+    consumerFile: (repository, path) => lookup(() => defaultBranchFileTextOf(repository, path, run)),
     recent: () => lookupRecentClosesPrs(run),
   };
 }
 
-function claimedFactsOf(run: (args: string[]) => string, pull: PullFacts): ClosesFacts["claimed"] {
+function claimedFactsOf(run: RunCommand, pull: PullFacts): ClaimedFacts {
   return {
     head: () => ({ branch: pull.headRef, fork: false }),
-    rows: (repo) => lookupClaimedRowsOfTrackers(trackerReposFor(repo), (tracker) => lookupOpenClaimedRows(tracker, run)),
+    rows: (repository) => lookupClaimedRowsOfTrackers(trackerReposFor(repository), (tracker) => lookupOpenClaimedRows(tracker, run)),
   };
 }
 
-function acceptanceFactsOf(run: (args: string[]) => string, pull: PullFacts, body: string) {
+function acceptanceFactsOf(run: RunCommand, pull: PullFacts, body: string): AcceptanceFacts {
   const added = addedFilesOf(run, pull);
   const source = acceptanceSourceOf({
     body, run: () => 0, diff: added === undefined ? { ok: false, why: "the changed files could not be read" } : { ok: true, files: added, added },
@@ -209,7 +208,7 @@ function acceptanceFactsOf(run: (args: string[]) => string, pull: PullFacts, bod
   return { text: source.kind === "file" || source.kind === "body" ? source.text : null, named: sourceLine(source) };
 }
 
-function addedFilesOf(run: (args: string[]) => string, pull: PullFacts): string[] | undefined {
+function addedFilesOf(run: RunCommand, pull: PullFacts): string[] | undefined {
   try {
     return addedFilesTextOf(pull.repo, pull.number, run)
       .split("\n").filter(Boolean);

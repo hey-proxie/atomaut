@@ -4,13 +4,16 @@
 // command: worker-profile -- which model and effort a wake order's CAUSE deserves. Data, not judgment.
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { realpathSync, readFileSync } from "node:fs";
-import { codexArgs, modelRefusal, OPENCODE_EFFORTS, opencodeArgs } from "./agents/agent-kinds.ts";
+import { modelRefusal, OPENCODE_EFFORTS, codexArguments, opencodeArguments } from "./agents/agent-kinds.ts";
 import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import { extractRegionSection } from "./specs/region-paths.ts";
 import { extractAcceptanceSection } from "./acceptance-commands/suite-and-checkout-commands.ts";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { PROFILES } from "./failures/cause-declaration.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
+import type { AgentLaunch, AgentProfile, HaikuSwitchReading, HaikuTierOptions, HeadlessCaps, LabelledRow, OrdinaryTierInput, ProfileEntry, ProfileOverride, ProfileRefusal, ResolvedProfile, SwitchFileJson, SwitchFileText, TierProfile, TierRow } from "./worker-profile.types.ts";
+export { PROFILES } from "./failures/cause-declaration.ts";
+export type { TierProfile } from "./worker-profile.types.ts";
 
 /** The effort levels the `claude` CLI accepts. A value outside this set is a typo, not a preference. */
 export const CLAUDE_EFFORTS = Object.freeze(["low", "medium", "high", "xhigh", "max"]);
@@ -98,8 +101,6 @@ export function ordinaryWorkerEffort(): string {
   return ordinary.effort;
 }
 
-export type TierProfile = { kind: "claude" | "codex" | "opencode"; model: string; effort: string; why: string; autocompactWindow: number };
-
 /**
  * A large row that touches many files compacted mid-edit in the ordinary window, so the larger rungs add working room above the floor, to be tuned from the per-route compaction log rather than measured.
  */
@@ -114,7 +115,7 @@ export const SONNET_WINDOW_RUNGS: readonly number[] = Object.freeze([AUTOCOMPACT
  * @param input.autocompactWindow the window the route asks for, before the model's ceiling
  * @param input.why the reason the route is taken, kept on the profile
  */
-export function ordinaryTierProfile({ autocompactWindow, why }: { autocompactWindow: number; why: string }): TierProfile {
+export function ordinaryTierProfile({ autocompactWindow, why }: OrdinaryTierInput): TierProfile {
   const ordinary = profileFor(ORDINARY_WORKER_CAUSE);
   if ("refusal" in ordinary) throw new Error(`worker-profile: the ordinary profile is read from "${ORDINARY_WORKER_CAUSE}" and that profile is refused: ${ordinary.refusal}`);
   return { kind: "claude", model: ordinary.model, effort: ordinary.effort, autocompactWindow: clampWindow(ordinary.model, autocompactWindow), why };
@@ -148,7 +149,7 @@ export function windowCeiling(model: string): number {
  * @param deps.switchPath the string
  * @param deps.log every other `null` is said through `log` with its reason.
  */
-export function haikuTierProfile(row: { number: number; labels: readonly string[]; body: string }, { switchPath = HAIKU_TIER_SWITCH_PATH, log = () => {} }: { switchPath?: string; log?: (line: string) => void } = {}): TierProfile | null {
+export function haikuTierProfile(row: TierRow, { switchPath = HAIKU_TIER_SWITCH_PATH, log = () => {} }: HaikuTierOptions = {}): TierProfile | null {
   if (!row.labels.includes(HAIKU_TIER_LABEL)) return null;
   const switched = readHaikuSwitch(switchPath);
   const reason = switched.enabled ? whyLoweringRefused(row) : switched.reason;
@@ -166,7 +167,7 @@ export function haikuTierProfile(row: { number: number; labels: readonly string[
  * the Haiku trial ({@link haikuTierProfile}) and the `agent:` label (`agent-label.ts`'s `agentTierProfile`), and it matters MORE for an agent: an OpenCode worker is started with `--auto` and approves
  * every permission itself (PR review, 2026-12-06), so a `needs-chairman` row handed to one is a rule broken by a less trusted product, not only by a cheaper one.
  */
-export function whyLoweringRefused(row: { labels: readonly string[]; body: string }): string | null {
+export function whyLoweringRefused(row: LabelledRow): string | null {
   const refusing = TIER_REFUSING_LABELS.find((label) => row.labels.includes(label));
   if (refusing !== undefined) return `the row carries ${refusing}`;
   if ((extractRegionSection(row.body) ?? "").includes(".github/workflows/")) return "its Region names .github/workflows/";
@@ -179,29 +180,29 @@ export function whyLoweringRefused(row: { labels: readonly string[]; body: strin
  * and the caller logs the reason so a deleted file is seen rather than silently turning a spend experiment off.
  * @param path the switch file to read, by default the one beside this file
  */
-export function readHaikuSwitch(path: string = HAIKU_TIER_SWITCH_PATH): { enabled: true } | { enabled: false; reason: string } {
+export function readHaikuSwitch(path: string = HAIKU_TIER_SWITCH_PATH): HaikuSwitchReading {
   const text = readSwitchText(path);
   if (typeof text !== "string") return text;
   return parseHaikuSwitch(text, path);
 }
 
-function readSwitchText(path: string): string | { enabled: false; reason: string } {
+function readSwitchText(path: string): SwitchFileText {
   try {
     return readFileSync(path, "utf8");
-  } catch (err) {
-    return { enabled: false, reason: `${path} is missing or unreadable (${(err as Error).message.split("\n")[0]})` };
+  } catch (error) {
+    return { enabled: false, reason: `${path} is missing or unreadable (${(error as Error).message.split("\n", 1)[0]})` };
   }
 }
 
-function parseHaikuSwitch(text: string, path: string): { enabled: true } | { enabled: false; reason: string } {
+function parseHaikuSwitch(text: string, path: string): HaikuSwitchReading {
   try {
     return switchReading(JSON.parse(text), path);
-  } catch (err) {
-    return { enabled: false, reason: `${path} is not valid JSON (${(err as Error).message.split("\n")[0]})` };
+  } catch (error) {
+    return { enabled: false, reason: `${path} is not valid JSON (${(error as Error).message.split("\n", 1)[0]})` };
   }
 }
 
-function switchReading(parsed: { enabled?: unknown } | null, path: string): { enabled: true } | { enabled: false; reason: string } {
+function switchReading(parsed: SwitchFileJson, path: string): HaikuSwitchReading {
   if (parsed?.enabled === true) return { enabled: true };
   if (parsed?.enabled === false) return { enabled: false, reason: "the switch is off (enabled: false)" };
   return { enabled: false, reason: `${path} has no boolean "enabled"` };
@@ -291,7 +292,7 @@ export const ROUND_TRIPS_PARAGRAPH = "Every tool call is a round trip that reads
  * Nothing starts on Opus: the routing rule in `.claude/rules/agent-practices.md` allows it only where a cheaper tier has measurably got a cause wrong, and no such measurement exists yet for any of these causes.
  * A cause moves up a model only here, with the run that showed it, so the reason stays attached to the number and no session is quietly restarted on a bigger model.
  */
-export { PROFILES };
+
 
 /**
  * The profile for a cause, or a refusal. Its key is the cause, which a script derives from GitHub state, so choosing costs no model turn: a router that had to think would rebuild the spend it removes.
@@ -306,8 +307,8 @@ export { PROFILES };
  * @param override.model the string
  * @param override.effort the string
  */
-export function profileFor(cause: string, override: { model?: string; effort?: string; } = {}): { kind: "claude" | "codex" | "opencode"; model: string; effort: string; why: string; } | { refusal: string; } {
-  const base = (PROFILES as Record<string, {kind: "claude"|"codex"|"opencode", model: string, effort: string, why: string}>)[cause];
+export function profileFor(cause: string, override: ProfileOverride = {}): ResolvedProfile | ProfileRefusal {
+  const base = (PROFILES as Record<string, ProfileEntry>)[cause];
   if (!base) return { refusal: `no profile for cause "${cause}" -- add one to PROFILES with the reason. `
     + `Known causes: ${Object.keys(PROFILES).join(", ")}` };
   const model = override.model ?? base.model;
@@ -318,7 +319,7 @@ export function profileFor(cause: string, override: { model?: string; effort?: s
     why: override.model || override.effort ? `${base.why} [OVERRIDDEN]` : base.why };
 }
 
-function refusalOfProfile(kind: "claude" | "codex" | "opencode", model: string, effort: string): string | null {
+function refusalOfProfile(kind: ProfileEntry["kind"], model: string, effort: string): string | null {
   if (kind === "claude" && !MODELS.includes(model) && !model.includes("-")) return `model "${model}" is not a known claude alias (${MODELS.join(", ")}) or a full id`;
   const badModel = modelRefusal(kind, model);
   if (badModel !== null) return badModel;
@@ -327,14 +328,10 @@ function refusalOfProfile(kind: "claude" | "codex" | "opencode", model: string, 
   return null;
 }
 
-export type HeadlessCaps = { maxTurns: number, maxBudgetUsd: number };
-
 /**
  * What a spawn hands an agent's arguments beside the profile: the headless caps (#4075), and `claimedWorktree` -- the claimed tree a codex worker starts in, which marks it as an
- * ENGINEER that commits and pushes rather than a reviewer that reads (`agent-kinds.ts`'s `codexArgs` says why that changes its sandbox). A claude worker ignores it.
+ * ENGINEER that commits and pushes rather than a reviewer that reads (`agent-kinds.ts`'s `codexArguments` says why that changes its sandbox). A claude worker ignores it.
  */
-export type AgentLaunch = { headless?: HeadlessCaps; claimedWorktree?: string };
-
 function main() {
   checkMainFlags();
   const cause = flagValue(process.argv, "cause");
@@ -344,7 +341,7 @@ function main() {
     process.stderr.write(`worker-profile: ${got.refusal}\n`);
     process.exit(1);
   }
-  process.stdout.write(`${agentArgs(got).join(" ")}\n`);
+  process.stdout.write(`${agentArguments(got).join(" ")}\n`);
 }
 
 function checkMainFlags() {
@@ -370,7 +367,7 @@ function profileFromFlags(cause: string) {
  *
  * THREE PRODUCTS, THREE SPELLINGS, and none is guessable from the others. `claude` takes `--model` and
  * `--effort` as flags; `codex` takes `-m` and sets its reasoning effort through `-c key=value`, the same
- * override mechanism its own `config.toml` uses; `opencode` takes NEITHER at the TUI level (`agent-kinds.ts`'s `opencodeArgs`)
+ * override mechanism its own `config.toml` uses; `opencode` takes NEITHER at the TUI level (`agent-kinds.ts`'s `opencodeArguments`)
  * and is started with `--auto` alone.
  *
  * NOT STOPPING TO ASK IS DELIBERATE ON BOTH AND IS THE WHOLE POINT OF A SPAWNED WORKER:
@@ -394,10 +391,10 @@ function profileFromFlags(cause: string) {
  * @param profile.autocompactWindow the number
  * @param launch the headless caps and claimed worktree, optional
  */
-export function agentArgs(profile: { kind: string; model: string; effort: string; autocompactWindow?: number; }, launch: AgentLaunch = {}): string[] {
-  if (launch.headless) return headlessClaudeArgs(profile, launch.headless);
-  if (profile.kind === "codex") return codexArgs(profile, launch);
-  if (profile.kind === "opencode") return opencodeArgs();
+export function agentArguments(profile: AgentProfile, launch: AgentLaunch = {}): string[] {
+  if (launch.headless) return headlessClaudeArguments(profile, launch.headless);
+  if (profile.kind === "codex") return codexArguments(profile, launch);
+  if (profile.kind === "opencode") return opencodeArguments();
   return ["--model", profile.model, "--effort", profile.effort, "--dangerously-skip-permissions",
     "--disallowedTools", PER_ROW_DISALLOWED_TOOLS.join(","), "--autocompact", String(profile.autocompactWindow ?? AUTOCOMPACT_WINDOW_TOKENS),
     "--settings", WORKER_SETTINGS_PATH];
@@ -426,7 +423,7 @@ export function agentArgs(profile: { kind: string; model: string; effort: string
  * @param caps.maxTurns the most turns the run may take
  * @param caps.maxBudgetUsd the most dollars the run may spend
  */
-function headlessClaudeArgs(profile: { kind: string; model: string; effort: string; }, caps: HeadlessCaps): string[] {
+function headlessClaudeArguments(profile: AgentProfile, caps: HeadlessCaps): string[] {
   if (profile.kind !== "claude") throw new Error(`headless workers are claude-only, not "${profile.kind}"`);
   refuseBadCaps(caps);
   return ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
@@ -441,7 +438,7 @@ function refuseBadCaps(caps: HeadlessCaps) {
     const value = caps[name];
     if (!Number.isFinite(value) || value <= 0) throw new Error(`headless cap ${name} must be a positive number, got ${value}`);
   }
-  if (!Number.isInteger(caps.maxTurns)) throw new Error(`headless cap maxTurns must be a whole number, got ${caps.maxTurns}`);
+  if (!Number.isSafeInteger(caps.maxTurns)) throw new TypeError(`headless cap maxTurns must be a whole number, got ${caps.maxTurns}`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { QueueHead } from "../board-view/queue-head.ts";
+import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { queueStep, type QueuePull, type QueueStep } from "./pr-state-machine.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/2146";
@@ -27,7 +27,8 @@ test("HEY-56: a head found approved, green and unarmed is asked about, and the a
 
 test("HEY-56: a head already asked about is not asked again, queued or not", () => {
   assert.deepEqual(watched(pullWith(), ASKED), { do: "answer", record: ASKED });
-  assert.deepEqual(watched(pullWith({ unarmedSince: undefined, read: readWith({ queued: true, removals: [] }) }), ASKED), { do: "answer", record: ASKED });
+  const queued = readWith({ queued: true, removals: [] });
+  assert.deepEqual(watched(pullWith({ unarmedSince: undefined, read: queued }), ASKED), { do: "answer", record: ASKED });
 });
 
 test("HEY-56: a refused ask is kept with no time, asked again, and said again only when the reason changed", () => {

@@ -2,9 +2,10 @@
 // no-token: none -- pure
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { HealthFigures } from "../instance-health/health-figures.ts";
+import type { HealthFigures } from "../instance-health/health-figures.types.ts";
 import { reliabilityRows } from "./rows.ts";
-import { advance, newWatch, type Facts, type Watch } from "./watch.ts";
+import { advance, newWatch } from "./watch.ts";
+import type { Facts, Watch } from "./watch.types.ts";
 
 const figures = (holds: number): HealthFigures => ({
   at: 0, uptimeMs: 0, loop: { lastMinute: { p50Ms: 1, p99Ms: 9 }, lastHour: { p50Ms: 1, p99Ms: 40 } }, syncHolds: { lastHour: holds, holdMs: 100 },
@@ -41,5 +42,6 @@ test("a held ticket is not listed, a ticket with no figure is a warning that say
 test("a backfilled ticket this board has never seen closed is not listed, so a board without A11-282 shows no row for it", () => {
   const backfill: Watch = { ...open("A11-282"), origin: "backfill" };
   assert.deepEqual(reliabilityRows([backfill], null), []);
-  assert.equal(reliabilityRows([advance(backfill, facts(1))], null).length, 1);
+  const advanced = advance(backfill, facts(1));
+  assert.equal(reliabilityRows([advanced], null).length, 1);
 });

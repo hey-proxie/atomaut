@@ -5,8 +5,9 @@
  */
 import assert from "node:assert/strict";
 import { afterEach, test, beforeEach } from "node:test";
-import { CI_BODY_REPORTS, rowLabelsFromEnv, runCiBodyReports } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { CI_BODY_REPORTS, rowLabelsFromEnvironment, runCiBodyReports } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { DEFECT_LABEL, classLinesIn, defectClassReport } from "./defect-class-line.ts";
+import type { OpenPrReaders, Restore } from "./defect-class-line.types.ts";
 import { main as prOpen, EXIT_NOTHING_SENT } from "../pulls/pr-open.ts";
 import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
 import { kindRefusal, withKindLabel } from "../row-file/title-kind-and-label-refusals.ts";
@@ -27,19 +28,19 @@ const NONE = `Class: none ${EM} a one-off typo in a doc, no mechanism behind it`
 const bodyWith = (...lines: string[]) => `## Acceptance\n\nnode -e "process.exit(0)"\n\nCloses #4107\n${lines.join("\n")}\n`;
 const LABELS = { "a11ign/a11ign#4107": ["defect", "ready"], "a11ign/a11ign#4108": ["ready"] };
 /**
- * The reader `pr-open` is handed: `(number, repo)`.
+ * The reader `pr-open` is handed: `(number, repository)`.
  * @param number the number of the row whose labels are read
- * @param repo the repository the row is in
+ * @param repository the repository the row is in
  */
-const rowLabels = (number: number, repo: string) => {
-  const labels = (LABELS as Record<string, string[]>)[`${repo}#${number}`];
-  if (!labels) throw new Error(`HTTP 403 reading ${repo}#${number}`);
+const rowLabels = (number: number, repository: string) => {
+  const labels = (LABELS as Record<string, string[]>)[`${repository}#${number}`];
+  if (!labels) throw new Error(`HTTP 403 reading ${repository}#${number}`);
   return labels;
 };
 
 /** The acceptance text is read from the file the diff adds, since the body is no longer an acceptance source. */
 const ACCEPTANCE_FILE = ".acceptance/agent~defect-class-line.md";
-const gitAddingAcceptance = (args: string[]) => (args[0] === "diff" ? ACCEPTANCE_FILE : "x");
+const gitAddingAcceptance = (arguments_: string[]) => (arguments_[0] === "diff" ? ACCEPTANCE_FILE : "x");
 
 function assertAcceptedByBothReaders(line: string): void {
   const opened = openPr(bodyWith(line));
@@ -59,18 +60,18 @@ function assertMalformedRefused(line: string): void {
 /**
  * `pr-open create`, nothing sent anywhere; returns the exit code, what it said and whether it went to `gh`.
  * @param body the pull request body to open
- * @param deps the readers `pr-open` is given, the row labels reader by default
+ * @param dependencies the readers `pr-open` is given, the row labels reader by default
  */
-function openPr(body: any, deps = { rowLabels }) {
+function openPr(body: any, dependencies?: Partial<OpenPrReaders>) {
   const sent: any[] = [];
-  const err: any[] = [];
+  const error: any[] = [];
   const out: any[] = [];
   const code = prOpen(["create", "--draft", "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], {
     run: (a) => { sent.push(a); }, git: gitAddingAcceptance, readFile: () => body, prHead: () => ({ ref: "x", oid: "x" }),
-    runAcceptance: () => 0, runMutation: () => 0, owner: () => "ceo", out: (line) => { out.push(line); }, err: (line) => { err.push(line); },
-    ...deps,
+    runAcceptance: () => 0, runMutation: () => 0, owner: () => "ceo", out: (line) => { out.push(line); }, err: (line) => { error.push(line); },
+    ...(dependencies ?? { rowLabels }),
   });
-  return { code, sent, said: [...out, ...err].join("") };
+  return { code, sent, said: [...out, ...error].join("") };
 }
 
 /**
@@ -124,7 +125,7 @@ test("a body that closes a row WITHOUT the defect label needs no line, and a bod
   const plain = bodyWith().replace("#4107", "#4108");
   assert.equal(openPr(plain).code, 0);
   assert.match(ciParse(plain).lines.join(""), /not required/);
-  const none = "## Acceptance\n\nnode -e \"process.exit(0)\"\n\nCloses: none -- a docs change\n".replace("--", EM);
+  const none = "## Acceptance\n\nnode -e \"process.exit(0)\"\n\nCloses: none -- a docs change\n".replace("--", "—");
   assert.equal(openPr(none).code, 0);
   assert.match(ciParse(none).lines.join(""), /not required -- the body closes no row/);
 });
@@ -135,7 +136,7 @@ test("a refused label read is UNKNOWN with a message and never a pass; a half-an
   assert.match(opened.said, /CLASS: UNKNOWN -- could not read the labels of #4107 \(HTTP 403 rate limit\)/);
   assert.match(opened.said, /a refusal, not a pass/);
   const both = bodyWith().replace("Closes #4107", "Closes #4107, #4108");
-  const half = openPr(both, { rowLabels: (number, repo) => { if (number === 4108) throw new Error("HTTP 502"); return rowLabels(number, repo); } });
+  const half = openPr(both, { rowLabels: (number, repository) => { if (number === 4108) throw new Error("HTTP 502"); return rowLabels(number, repository); } });
   assert.match(half.said, /closes a defect row without the Class line/, "a row that answered `defect` decides, whatever the other did");
   const unreadable = { rowLabels: (n: number) => { if (n === 4107) return ["ready"]; throw new Error("HTTP 502"); } };
   assert.match(openPr(both, unreadable).said, /CLASS: UNKNOWN -- could not read the labels of #4108/, "one clean row and one unread is still unknown");
@@ -151,8 +152,8 @@ test("no reader at all is printed as NOT CHECKED, and a well-formed line passes 
 });
 
 test("CI's acceptance step is GIVEN the labels (it is tracker-less on purpose): a named map is the reader, an unset one is none, a missing key throws", () => {
-  assert.equal(rowLabelsFromEnv({}), undefined, "the step has no token and no map: NOT CHECKED, not a pass");
-  const reader = rowLabelsFromEnv({ ACCEPTANCE_ROW_LABELS: JSON.stringify({ "a11ign/a11ign#4107": ["defect"] }), GITHUB_REPOSITORY: "a11ign/a11ign" });
+  assert.equal(rowLabelsFromEnvironment({}), undefined, "the step has no token and no map: NOT CHECKED, not a pass");
+  const reader = rowLabelsFromEnvironment({ ACCEPTANCE_ROW_LABELS: JSON.stringify({ "a11ign/a11ign#4107": ["defect"] }), GITHUB_REPOSITORY: "a11ign/a11ign" });
   assert.deepEqual(reader?.({ repo: null, number: 4107 }), ["defect"], "a bare #N is the running repository's");
   assert.throws(() => reader?.({ repo: "a11ign/other", number: 1 }), /names no labels for a11ign\/other#1/);
   assert.equal(ciParse(bodyWith(), reader).ok, false, "and the map reaches the same refusal");
@@ -199,15 +200,15 @@ function fileWith(extra: any, { labelsOnRow = null as string[] | null } = {}) {
   const created: any[] = [];
   const ensured: any[] = [];
   const said: string[] = [];
-  const withKind = extra.length > 0;
+  const isWithKind = extra.length > 0;
   const restoreOutput = arrangeFiling(said);
   try {
     const argv = ["--title", "a defect", "--body", FILING_BODY, "--session=worker-1", "--milestone", "CI reset", ...extra];
     return { code: createIssue(argv, {
       spawnGh: (a) => { created.push(...a); return FILED_URL; },
-      run: (_cmd, args) => (readsRowsByLabel(args) !== null ? connectionOf([]) : ""),
+      run: (_command, arguments_) => (readsRowsByLabel(arguments_) === null ? "" : connectionOf([])),
       fetchBoardStatus: () => "Backlog",
-      fetchLabels: () => ({ number: 900, title: "a defect", labels: labelsOnRow ?? ["backlog", "lane:any", ...(withKind ? ["defect"] : [])] }),
+      fetchLabels: () => ({ number: 900, title: "a defect", labels: labelsOnRow ?? ["backlog", "lane:any", ...(isWithKind ? ["defect"] : [])] }),
       moveStatus: () => ({ moved: true }), loadLanesConfig: () => ({ lanes: [] }),
       ensureLabels: (labels) => { if (created.length === 0) ensured.push(...labels); },
     }), created, ensured, said: said.join("") };
@@ -216,7 +217,7 @@ function fileWith(extra: any, { labelsOnRow = null as string[] | null } = {}) {
   }
 }
 
-function arrangeFiling(said: string[]): () => void {
+function arrangeFiling(said: string[]): Restore {
   const host = createFakeCodeHost();
   seedFilingRows(host);
   substituteCodeHost(host);
@@ -228,13 +229,14 @@ function seedFilingRows(host: ReturnType<typeof createFakeCodeHost>): void {
   world.repo = REPO;
   const filedRow = fakeRow(world, 900, { body: `${FILING_BODY}\n\nFiled-by: worker-1\n` });
   world.rows.set(900, filedRow);
-  for (const repo of new Set([REPO, "a11ign/a11ign", "a11ign/agent-org"])) {
-    if (repo !== world.repo) world.foreignRows.set(`${repo}#900`, filedRow);
-    world.filing.rowMilestones.set(`${repo}#900`, "CI reset");
+  const repositories = new Set([REPO, "a11ign/a11ign", "a11ign/agent-org"]);
+  for (const repository of repositories) {
+    if (repository !== world.repo) world.foreignRows.set(`${repository}#900`, filedRow);
+    world.filing.rowMilestones.set(`${repository}#900`, "CI reset");
   }
 }
 
-function captureOutput(said: string[]): () => void {
+function captureOutput(said: string[]): Restore {
   const write = process.stderr.write;
   const writeOut = process.stdout.write;
   process.stderr.write = (chunk) => { said.push(String(chunk)); return true; };

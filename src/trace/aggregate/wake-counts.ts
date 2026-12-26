@@ -1,21 +1,16 @@
 /** The store's count of each row's wakes, set against wakes-per-row's count, and the reason each count that differs is different. */
 import type { TraceEvent } from "../store.ts";
-import { type PullRequest, reviewerTarget, type RowReading } from "../../readings/wakes-per-row.ts";
-import { type Keys, subjectsOfEvent } from "./pull-keys.ts";
-import type { MergedRow } from "./report-types.ts";
+import { reviewerTarget } from "../../readings/wakes-per-row.ts";
+import { subjectsOfEvent } from "./pull-keys.ts";
+import type { ReviewWindow, StoreWakeCountsInput, WakeComparisonInput, WakeDifference, WakeDifferenceInput, WhyDifferentFacts } from "./wake-counts.types.ts";
 
-export type WakeDifference = { row: number; store: number; wakesPerRow: number | null; reason: string; };
-
-export function compareWakes({ merged, readings, wakeCounts, claims, heldFrom }: {
-        merged: MergedRow[]; readings: RowReading[] | null; wakeCounts: Map<number, number>; claims: Map<number, number>;
-        heldFrom: number | null;
-    }) {
+export function compareWakes({ merged, readings, wakeCounts, claims, heldFrom }: WakeComparisonInput) {
   if (readings === null) return null;
   const differ = merged.flatMap(({ row }) => wakeDifferences(row, { readings, wakeCounts, claims, heldFrom }));
   return { rows: merged.length, agree: merged.length - differ.length, differ };
 }
 
-function wakeDifferences(row: number, { readings, wakeCounts, claims, heldFrom }: { readings: RowReading[]; wakeCounts: Map<number, number>; claims: Map<number, number>; heldFrom: number | null; }): WakeDifference[] {
+function wakeDifferences(row: number, { readings, wakeCounts, claims, heldFrom }: WakeDifferenceInput): WakeDifference[] {
   const reading = readings.find((candidate) => candidate.row === row);
   const store = wakeCounts.get(row) ?? 0;
   if (reading?.measured && reading.wakes === store) return [];
@@ -31,7 +26,7 @@ function wakeDifferences(row: number, { readings, wakeCounts, claims, heldFrom }
  * @param facts.heldFrom the time the store's transcripts start, or `null` when unknown
  * @param facts.store the store's count of the row's wakes
  */
-function whyDifferent({ reading, claimedAt, heldFrom, store }: { reading: RowReading | undefined; claimedAt: number | null; heldFrom: number | null; store: number; }) {
+function whyDifferent({ reading, claimedAt, heldFrom, store }: WhyDifferentFacts) {
   if (!reading) return "wakes-per-row has no reading for this row (it is not among the rows merged in its window)";
   if (!reading.measured) return `wakes-per-row has it UNMEASURED (${reading.unmeasured})`;
   if (heldFrom !== null && claimedAt !== null && claimedAt < heldFrom) return `the store starts at its ingest window (${new Date(heldFrom).toISOString()}), after the row was claimed`;
@@ -46,18 +41,18 @@ function whyDifferent({ reading, claimedAt, heldFrom, store }: { reading: RowRea
  * @param input.keys the repository and rows the events name
  * @param input.pulls the pull requests, with their open and merge times
  */
-export function storeWakeCounts({ events, keys, pulls }: { events: TraceEvent[]; keys: Keys; pulls: PullRequest[]; }): Map<number, number> {
+export function storeWakeCounts({ events, keys, pulls }: StoreWakeCountsInput): Map<number, number> {
   const windows = new Map(pulls.map((pull) => [`${pull.repo}#${pull.number}`, { from: Date.parse(pull.createdAt), to: Date.parse(pull.mergedAt) }]));
   const counts: Map<number, number> = new Map();
-  for (const wake of events.filter((event) => event.kind === "wake" && /^(worker|reviewer)-/.test(event.session))) {
-    if (isOutsideReviewWindow(wake, windows, keys.rowRepo)) continue;
+  for (const wake of events) {
+    if (wake.kind !== "wake" || !/^(worker|reviewer)-/.test(wake.session) || isOutsideReviewWindow(wake, windows, keys.rowRepo)) continue;
     for (const row of subjectsOfEvent(wake, keys).rows) counts.set(row, (counts.get(row) ?? 0) + 1);
   }
   return counts;
 }
 
-function isOutsideReviewWindow(wake: TraceEvent, windows: Map<string, { from: number; to: number; }>, rowRepo: string): boolean {
-  const target = reviewerTarget(wake.session, rowRepo);
+function isOutsideReviewWindow(wake: TraceEvent, windows: Map<string, ReviewWindow>, rowRepository: string): boolean {
+  const target = reviewerTarget(wake.session, rowRepository);
   if (!target) return false;
   const inside = windows.get(`${target.repo}#${target.number}`);
   return !(inside && wake.at >= inside.from && wake.at <= inside.to);

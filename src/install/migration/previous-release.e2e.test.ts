@@ -10,16 +10,18 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { pinGitCli } from "../../lib/pin-git.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { PreviousAnswer, PreviousReader } from "./previous-release.e2e.test.types.ts";
 import { defaultSchema } from "../../plugins/schema.ts";
 import { EVERY_KEY_HOST } from "../../ticket-mode/config-schema/every-key-host-fixture.ts";
 import { KEYS as MONITORING_KEYS } from "../../ticket-mode/settings/monitoring-settings.ts";
-import { knownTreeOf, knowsName, type KnownTree } from "../../ticket-mode/settings/unknown-settings.ts";
-import type { ServiceDeps } from "../service.ts";
+import { knownTreeOf, knowsName } from "../../ticket-mode/settings/unknown-settings.ts";
+import type { KnownTree } from "../../ticket-mode/settings/unknown-settings.types.ts";
+import type { ServiceDependencies } from "../service.ts";
 import { main } from "../update-units.ts";
 import { FORMAT_VERSION, HOST_MIGRATIONS } from "./host-format.ts";
 import { AGENTS_HOST } from "./host-shapes.test.support.ts";
@@ -27,14 +29,14 @@ import { releaseRuleFailures } from "./release-rule.ts";
 
 const REPO = fileURLToPath(new URL("../../..", import.meta.url)).replace(/\/$/, "");
 
-const git = (...args: string[]): string[] => execFileSync("git", args, { cwd: REPO, encoding: "utf8", env: sandboxGitEnv(), maxBuffer: 64 * 1024 * 1024 }).split("\n").filter(Boolean);
+const git = (...arguments_: string[]): string[] => execFileSync("git", arguments_, { cwd: REPO, encoding: "utf8", env: sandboxGitEnvironment(), maxBuffer: 64 * 1024 * 1024 }).split("\n").filter(Boolean);
 
 /** The highest release tag whose commit's first parent is in `HEAD`'s history: a release commit is one off `main`, so `git describe` does not find it. */
 function previousRelease(): string {
   const merged = new Set(git("rev-list", "HEAD"));
   const released = git("for-each-ref", "--format=%(refname:short)%09%(parent)%09%(*parent)", "refs/tags/v*")
     .map((row) => row.split("\t"))
-    .filter(([tag, ...parents]) => isReleaseTag(tag) && merged.has(parents.join("").split(" ")[0] ?? ""))
+    .filter(([tag, ...parents]) => isReleaseTag(tag) && merged.has(parents.join("").split(" ", 1)[0] ?? ""))
     .map(([tag]) => tag);
   const newest = released.toSorted(compareReleaseTags).at(-1);
   assert.ok(newest, "no release tag has its parent in HEAD's history, so the previous release cannot be read: run `git fetch --tags`");
@@ -56,20 +58,18 @@ console.log(JSON.stringify({
 }));
 `;
 
-type Answer = Readonly<{ settings: { read?: unknown; refused?: string }; host: { read?: unknown; refused?: string }; keys: string[] }>;
-
 const release = previousRelease();
 
 /** The previous release's readers, extracted into a folder of the test's own: what they read from a host file's text. */
-function previousReader(): (text: string) => Answer {
-  const folder = tmpDir("previous-release-");
+function previousReader(): PreviousReader {
+  const folder = temporaryDirectory("previous-release-");
   pinGitCli.extract(folder, { repo: REPO, ref: release, paths: ["src", "plugins", "package.json"] });
   symlinkSync(join(REPO, "node_modules"), join(folder, "node_modules"));
   writeFileSync(join(folder, "probe.mjs"), PROBE);
   return (text) => {
-    const file = join(tmpDir("previous-host-"), "host.json");
+    const file = join(temporaryDirectory("previous-host-"), "host.json");
     writeFileSync(file, text);
-    return JSON.parse(execFileSync(process.execPath, [join(folder, "probe.mjs"), file], { cwd: folder, encoding: "utf8", timeout: 120_000 })) as Answer;
+    return JSON.parse(execFileSync(process.execPath, [join(folder, "probe.mjs"), file], { cwd: folder, encoding: "utf8", timeout: 120_000 })) as PreviousAnswer;
   };
 }
 
@@ -82,7 +82,7 @@ function described(value: unknown, tree: KnownTree, at: string): unknown {
     .map(([name, part]) => [name, described(part, tree, `${at}.${name}`)]));
 }
 
-const currentKeys = defaultSchema().filter(({ file }) => file === "host.json").flatMap(({ key, also }) => [key, ...(also ?? [])]);
+const currentKeys = defaultSchema().filter(({ file }) => file === "host.json").flatMap(({ key, also = [] }) => [key, ...also]);
 
 test(`the previous release, ${release}, reads the file this version writes`, () => {
   const previousReads = previousReader();
@@ -90,7 +90,7 @@ test(`the previous release, ${release}, reads the file this version writes`, () 
   const answer = previousReads(JSON.stringify(written));
   assert.equal(answer.settings.refused, undefined, `${release} refuses the settings of the file this version writes (docs/adr/0032)`);
   assert.equal(answer.host.refused, undefined, `${release} refuses the host file this version writes (docs/adr/0032)`);
-  const tree = knownTreeOf([...answer.keys, "tickets.liaison", ...MONITORING_KEYS.map((key) => `tickets.monitoring.${key}`)]);
+  const tree = knownTreeOf([...answer.keys, "tickets.liaison", ...[...MONITORING_KEYS].map((key) => `tickets.monitoring.${key}`)]);
   const without = previousReads(JSON.stringify({ ...written, tickets: described(written.tickets, tree, "tickets") }));
   assert.deepEqual([answer.settings.read, answer.host.read], [without.settings.read, without.host.read], `${release} reads a setting it does not describe (docs/adr/0032)`);
   assert.deepEqual(releaseRuleFailures({ previous: release, previousKeys: answer.keys, currentKeys, migrations: HOST_MIGRATIONS }), []);
@@ -104,7 +104,7 @@ test(`a plugin setting this version adds does not stop the runs on ${release}`, 
 });
 
 /** Services for the throwaway `home` that answer every program as done, so an update in it starts and stops nothing of this machine's. */
-function standInServices(home: string): ServiceDeps {
+function standInServices(home: string): ServiceDependencies {
   return {
     platform: "linux", env: { PATH: "/usr/bin" }, home, uid: 501, node: process.execPath, toolRoot: join(home, "tool", "current"), commands: {}, user: "alice",
     exists: () => false, read: () => null, write: () => undefined, run: () => ({ status: 0, stdout: "", stderr: "" }), pause: () => undefined,
@@ -112,14 +112,15 @@ function standInServices(home: string): ServiceDeps {
 }
 
 test(`an old host file goes to format ${FORMAT_VERSION} through an update, and ${release} reads it after a roll-back`, async () => {
-  const home = tmpDir("migration-home-");
+  const home = temporaryDirectory("migration-home-");
   const hostPath = join(home, "host.json");
   const old = `${JSON.stringify({ ...withoutKeys(AGENTS_HOST, "github"), home, binDir: join(home, "bin"), stateDir: join(home, "state") }, null, 2)}\n`;
   writeFileSync(hostPath, old);
-  const env = { HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_TICKET_HOST: hostPath };
+  const environment = { HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_TICKET_HOST: hostPath };
   const said: string[] = [];
-  const update = () => main(["--from", join(home, "tool", "versions", release)], { log: (line: string) => said.push(line), error: (line: string) => said.push(line) },
-    { tool: join(home, "tool"), home, env, services: standInServices(home), hostPath, binDir: join(home, "bin") });
+  const update = () => main(["--from", join(home, "tool", "versions", release)], {
+    out: { log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(line); } },
+    overrides: { tool: join(home, "tool"), home, env: environment, services: standInServices(home), hostPath, binDir: join(home, "bin") } });
 
   assert.equal(await update(), 0, said.join("\n"));
   const migrated = readFileSync(hostPath, "utf8");

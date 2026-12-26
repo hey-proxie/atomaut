@@ -1,6 +1,9 @@
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { worktreeResolution, resolutionLine, RESOLUTION } from "../lib/worktree-resolution.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { ReadText } from "./worktree-owner-file.types.ts";
+import type { PackageName, Resolution, ScopeReads } from "./worktree-scopes.types.ts";
 
 /** The scope this repo's own tree is classified under when the tree shows none. */
 const DEFAULT_SCOPE = "@hey-proxie";
@@ -11,11 +14,6 @@ const PNPM_STORE = "/node_modules/.pnpm/";
 /** The line a reader must act on comes first. */
 const SEVERITY: string[] = [RESOLUTION.OTHER_CHECKOUT, RESOLUTION.STALE_COPY, RESOLUTION.OWN_PACKAGES, RESOLUTION.NOTHING_LINKED];
 
-type Resolution = ReturnType<typeof worktreeResolution>;
-
-/** The filesystem reads `presentScopes` makes, injectable. */
-type ScopeReads = { exists?: typeof existsSync; read?: (path: string) => string; list?: typeof readdirSync; };
-
 /**
  * HEY-212: the resolution lines `worktree:whose` prints for `tree`, one per scope present, worst first then by scope name.
  * A third-party scope whose every link is a registry install under `node_modules/.pnpm/` is a dependency and not this tree's source,
@@ -23,12 +21,12 @@ type ScopeReads = { exists?: typeof existsSync; read?: (path: string) => string;
  * `@hey-proxie` always keeps its own line.
  *
  * @param tree the worktree asked about
- * @param deps the filesystem reads, injectable
+ * @param dependencies the filesystem reads, injectable
  * @returns the lines to print
  */
-export function resolutionLines(tree: string, deps: ScopeReads = {}): string[] {
-  const results = presentScopes(tree, deps).map((scope) => worktreeResolution(tree, { scope }));
-  const lines = results.filter((result) => !isRegistryInstall(result)).sort(worstFirst).map((result) => resolutionLine(tree, result));
+export function resolutionLines(tree: string, dependencies: ScopeReads = {}): string[] {
+  const results = presentScopes(tree, dependencies).map((scope) => worktreeResolution(tree, { scope }));
+  const lines = results.filter((result) => !isRegistryInstall(result)).toSorted(worstFirst).map((result) => resolutionLine(tree, result));
   const registry = results.filter(isRegistryInstall);
   return registry.length === 0 ? lines : [...lines, registryLine(tree, registry)];
 }
@@ -39,13 +37,13 @@ export function resolutionLines(tree: string, deps: ScopeReads = {}): string[] {
  * means "no root scope": the command is advisory and never throws.
  *
  * @param tree the worktree asked about
- * @param deps the filesystem reads, injectable
+ * @param dependencies the filesystem reads, injectable
  * @returns the scopes, sorted
  */
-export function presentScopes(tree: string, deps: ScopeReads = {}): string[] {
-  const root = rootPackageScope(tree, deps);
+export function presentScopes(tree: string, dependencies: ScopeReads = {}): string[] {
+  const root = rootPackageScope(tree, dependencies);
   if (root !== null) return [root];
-  const found = nodeModulesScopes(tree, deps);
+  const found = nodeModulesScopes(tree, dependencies);
   return found.length > 0 ? found : [DEFAULT_SCOPE];
 }
 
@@ -53,11 +51,11 @@ export function presentScopes(tree: string, deps: ScopeReads = {}): string[] {
  * The scope of the root `package.json`'s `name`, or null.
  *
  * @param tree the worktree asked about
- * @param deps the filesystem reads, injectable
+ * @param dependencies the filesystem reads, injectable
  * @returns the scope, or null when the file is missing, unparsable or unscoped
  */
-function rootPackageScope(tree: string, deps: ScopeReads): string | null {
-  const { exists = existsSync, read = (file: string) => readFileSync(file, "utf8") } = deps;
+function rootPackageScope(tree: string, dependencies: ScopeReads): string | null {
+  const { exists = existsSync, read = (file: string) => readFileSync(file, "utf8") } = dependencies;
   const path = join(tree, "package.json");
   if (!exists(path)) return null;
   return scopeOfName(parsedName(readOrEmpty(read, path)));
@@ -70,7 +68,7 @@ function rootPackageScope(tree: string, deps: ScopeReads): string | null {
  * @param path the file
  * @returns the text, or an empty string
  */
-function readOrEmpty(read: (path: string) => string, path: string): string {
+function readOrEmpty(read: ReadText, path: string): string {
   try {
     return read(path);
   } catch {
@@ -86,7 +84,7 @@ function readOrEmpty(read: (path: string) => string, path: string): string {
  */
 function parsedName(text: string): unknown {
   try {
-    return (JSON.parse(text) as { name?: unknown }).name;
+    return (JSON.parse(text) as PackageName).name;
   } catch {
     return undefined;
   }
@@ -106,14 +104,14 @@ function scopeOfName(name: unknown): string | null {
  * Every `@scope` directory under `tree`'s `node_modules/`.
  *
  * @param tree the worktree asked about
- * @param deps the filesystem reads, injectable
+ * @param dependencies the filesystem reads, injectable
  * @returns the scope names, sorted; empty when there is no `node_modules`
  */
-function nodeModulesScopes(tree: string, deps: ScopeReads): string[] {
-  const { exists = existsSync, list = readdirSync } = deps;
+function nodeModulesScopes(tree: string, dependencies: ScopeReads): string[] {
+  const { exists = existsSync, list = readdirSync } = dependencies;
   const modules = join(tree, "node_modules");
   if (!exists(modules)) return [];
-  return listOrEmpty(list, modules).filter((name) => name.startsWith("@") && isDirectory(join(modules, name))).sort();
+  return listOrEmpty(list, modules).filter((name) => name.startsWith("@") && isDirectory(join(modules, name))).toSorted(compareCodeUnits);
 }
 
 /**

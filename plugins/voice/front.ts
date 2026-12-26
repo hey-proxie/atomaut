@@ -12,7 +12,8 @@
  */
 import { mkdirSync } from "node:fs";
 
-import type { Child, Processes } from "./seams.ts";
+import type { ContentBlock, FrontAnswer, FrontPorts, Pending, StreamEvent } from "./front.types.ts";
+import type { Child } from "./seams.types.ts";
 
 /** The model the front runs on: the quickest, since it says one sentence and looks nothing up. */
 export const FRONT_MODEL = "haiku";
@@ -37,18 +38,14 @@ export const FRONT_BRIEF = [
   "Speak as one assistant: say \"I\" and \"let me\", and never mention anyone else doing the work.",
 ].join("\n");
 
-export type FrontAnswer = Readonly<{ say: string; pass: boolean }>;
-
-export type FrontPorts = Readonly<{
-  processes: Processes;
-  /** The `claude` program, or null when it is not on this machine: then there is no front. */
-  claude: string | null;
-  /** A folder of the front's own, outside every project, so no project setting or hook applies. */
-  folder: string;
-  log: (line: string) => void;
-  /** Waits `ms`, as a promise that resolves. */
-  wait: (ms: number) => Promise<void>;
-}>;
+/** Settles `promise` for the chain of answers: its result is dropped, and a failure too. */
+async function settledOf(promise: Promise<unknown>): Promise<void> {
+  try {
+    await promise;
+  } catch {
+    return;
+  }
+}
 
 /** One `claude` process in stream-json mode, asked one message at a time. */
 export class Front {
@@ -56,7 +53,7 @@ export class Front {
   #child: Child | null = null;
   #turns = 0;
   #buffer = "";
-  #pending: ((text: string | null) => void) | null = null;
+  #pending: Pending | null = null;
   #text = "";
   #heard: string[] = [];
   #chain: Promise<unknown> = Promise.resolve();
@@ -75,9 +72,15 @@ export class Front {
    * `{ say: "", pass: true }`: nothing said here, and the message goes on as it would without a front.
    */
   answer(said: string): Promise<FrontAnswer> {
-    const next = this.#chain.then(() => this.#ask(said));
-    this.#chain = next.catch(() => undefined);
+    const next = this.#answerAfter(said);
+    this.#chain = settledOf(next);
     return next;
+  }
+
+  /** The front's answer to `said`, once the answer before it is settled. */
+  async #answerAfter(said: string): Promise<FrontAnswer> {
+    await this.#chain;
+    return this.#ask(said);
   }
 
   /**
@@ -91,9 +94,15 @@ export class Front {
   async #ask(said: string): Promise<FrontAnswer> {
     const child = this.#started();
     if (child === null) return PLAIN;
-    const text = await Promise.race([this.#reply(child, this.#messageFor(said)), this.#ports.wait(FRONT_ANSWER_MS).then(() => null)]);
+    const text = await Promise.race([this.#reply(child, this.#messageFor(said)), this.#noAnswerAfterWait()]);
     if (text === null) return this.#gaveUp("did not answer in time");
     return answerOf(text) ?? this.#gaveUp(`answered in a form it was not asked for: ${JSON.stringify(text.slice(0, 80))}`);
+  }
+
+  /** Waits the time an answer is given, then answers that there was none. */
+  async #noAnswerAfterWait(): Promise<null> {
+    await this.#ports.wait(FRONT_ANSWER_MS);
+    return null;
   }
 
   /** The message `said` as the front is given it: what the liaison said since the last one, then the person's words. */
@@ -216,17 +225,18 @@ export function answerOf(text: string): FrontAnswer | null {
   return say === "" ? null : { say, pass: mark === PASS };
 }
 
-function parsed(line: string): { type?: string; message?: { content?: unknown } } | null {
+/** `line` as a stream-json event, or null when it is not one. */
+function parsed(line: string): StreamEvent | null {
   try {
-    return JSON.parse(line) as { type?: string; message?: { content?: unknown } };
+    return JSON.parse(line) as StreamEvent;
   } catch {
     return null;
   }
 }
 
 /** The text blocks of an `assistant` event of stream-json, `message`, joined. */
-function textOf({ message }: { message?: { content?: unknown } }): string {
+function textOf({ message }: StreamEvent): string {
   const content = message?.content;
   if (!Array.isArray(content)) return "";
-  return content.map((block: { type?: string; text?: string }) => (block.type === "text" ? block.text ?? "" : "")).join("");
+  return content.map((block: ContentBlock) => (block.type === "text" ? block.text ?? "" : "")).join("");
 }

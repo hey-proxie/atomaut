@@ -1,7 +1,25 @@
 import { config, queueOf, ticket, OTHER } from "../../test/fixtures.ts";
-import type { PollView } from "../api/use-poll.ts";
+import type { PollView } from "../api/use-poll.types.ts";
 import type { ConfigView, TicketView } from "../api/types.ts";
 import { ALL_GOALS_ID, contextParentsOf, goalEntries, goalShown, mergedTickets, NO_GOAL_ID, pillOf, runningCount, scopeOf, ticketsInScope, ticketsOfGoal, ticketsView, isLive, unreachableOf } from "./shell-model.ts";
+
+/**
+ * A read that answered `state`, with the sentence it gave when it failed: what `unreachableOf` looks at.
+ * @param state the state the read answered in
+ * @param refusal the sentence the read gave when it failed
+ */
+const readOf = (state: PollView<unknown>["state"], refusal: string | null = null) => ({ state, refusal });
+
+/**
+ * A poll read in `state` with the data it holds, and the sentence it gave when it failed.
+ * @param state the state the read answered in
+ * @param data the data the read holds
+ * @param refusal the sentence the read gave when it failed
+ */
+const pollOf = <T,>(state: PollView<T>["state"], data: T | null, refusal: string | null = null): PollView<T> => ({ state, data, refusal, cached: false });
+
+/** The config read as ready, for the ticket views that need it. */
+const readyConfig = (): PollView<ConfigView> => pollOf("ready", config());
 
 describe("pillOf", () => {
   it("is Unreachable · retrying only for an unreachable read", () => {
@@ -38,25 +56,24 @@ describe("isLive", () => {
 });
 
 describe("unreachableOf", () => {
-  const view = (state: PollView<unknown>["state"], refusal: string | null = null) => ({ state, refusal });
   const ssh = { kind: "ssh" } as const;
 
   it("is the sentence of the first read that is unreachable, the queue's before the tickets'", () => {
-    expect(unreachableOf(ssh, [view("unreachable", "cannot reach personal: queue"), view("unreachable", "cannot reach personal: tickets")])).toBe("cannot reach personal: queue");
-    expect(unreachableOf(ssh, [view("ready"), view("unreachable", "cannot reach personal: tickets")])).toBe("cannot reach personal: tickets");
+    expect(unreachableOf(ssh, [readOf("unreachable", "cannot reach personal: queue"), readOf("unreachable", "cannot reach personal: tickets")])).toBe("cannot reach personal: queue");
+    expect(unreachableOf(ssh, [readOf("ready"), readOf("unreachable", "cannot reach personal: tickets")])).toBe("cannot reach personal: tickets");
   });
 
   it("is null while every read answers, or fails some other way", () => {
-    expect(unreachableOf(ssh, [view("ready"), view("loading")])).toBeNull();
-    expect(unreachableOf(ssh, [view("error", "boom"), view("reconnecting", "Failed to fetch")])).toBeNull();
+    expect(unreachableOf(ssh, [readOf("ready"), readOf("loading")])).toBeNull();
+    expect(unreachableOf(ssh, [readOf("error", "boom"), readOf("reconnecting", "Failed to fetch")])).toBeNull();
   });
 
   it("is null for a local or https connection, and before a connection is chosen, whatever the reads say", () => {
-    for (const connection of [{ kind: "local" }, { kind: "https" }, null] as const) expect(unreachableOf(connection, [view("unreachable", "cannot reach x")])).toBeNull();
+    for (const connection of [{ kind: "local" }, { kind: "https" }, null] as const) expect(unreachableOf(connection, [readOf("unreachable", "cannot reach x")])).toBeNull();
   });
 
   it("is an empty sentence for an unreachable read that names none", () => {
-    expect(unreachableOf(ssh, [view("unreachable")])).toBe("");
+    expect(unreachableOf(ssh, [readOf("unreachable")])).toBe("");
   });
 });
 
@@ -188,7 +205,8 @@ describe("goalShown and ticketsOfGoal", () => {
   });
 
   it("falls back to All goals when the chosen project has no ticket with it", () => {
-    expect(goalShown(goalEntries([ticket({ key: "A11-9" })]), fleet)).toBe(ALL_GOALS_ID);
+    const withoutFleet = goalEntries([ticket({ key: "A11-9" })]);
+    expect(goalShown(withoutFleet, fleet)).toBe(ALL_GOALS_ID);
   });
 
   it("filters the tickets by the goal an entry stands for", () => {
@@ -199,59 +217,59 @@ describe("goalShown and ticketsOfGoal", () => {
 });
 
 describe("ticketsView", () => {
-  const view = <T,>(state: PollView<T>["state"], data: T | null, refusal: string | null = null): PollView<T> => ({ state, data, refusal, cached: false });
   const mine = ticket({ key: "A11-1" });
   const theirs = ticket({ key: "A11-2", assignee: OTHER });
 
   it("is loading until the tickets have been read", () => {
-    expect(ticketsView(view("loading", null), view("ready", config()))).toEqual({ state: "loading", data: null, refusal: null, cached: false });
+    expect(ticketsView(pollOf("loading", null), readyConfig())).toEqual({ state: "loading", data: null, refusal: null, cached: false });
   });
 
   it("is still loading when the tickets are in but the config, which says the scope, is not", () => {
-    expect(ticketsView(view("ready", [mine]), view("loading", null)).state).toBe("loading");
+    expect(ticketsView(pollOf("ready", [mine]), pollOf("loading", null)).state).toBe("loading");
   });
 
   it("is ready with the tickets in scope", () => {
-    expect(ticketsView(view("ready", [mine, theirs]), view("ready", config())).data?.map((t) => t.key)).toEqual(["A11-1"]);
+    expect(ticketsView(pollOf("ready", [mine, theirs]), readyConfig()).data?.map((t) => t.key)).toEqual(["A11-1"]);
   });
 
   it("is empty when tickets exist and none is in scope", () => {
-    expect(ticketsView(view("ready", [theirs]), view("ready", config())).state).toBe("empty");
+    expect(ticketsView(pollOf("ready", [theirs]), readyConfig()).state).toBe("empty");
   });
 
   it("is empty for a read that came back with no tickets", () => {
-    expect(ticketsView(view("empty", []), view("ready", config())).state).toBe("empty");
+    expect(ticketsView(pollOf("empty", []), readyConfig()).state).toBe("empty");
   });
 
   it("keeps the failure and the last good tickets", () => {
-    expect(ticketsView(view("unreachable", [mine], "cannot reach personal"), view("ready", config()))).toEqual({ state: "unreachable", data: [mine], refusal: "cannot reach personal", cached: false });
+    expect(ticketsView(pollOf("unreachable", [mine], "cannot reach personal"), readyConfig())).toEqual({ state: "unreachable", data: [mine], refusal: "cannot reach personal", cached: false });
   });
 
   it("is the config's failure when the config cannot be read, with nothing shown", () => {
-    expect(ticketsView(view("ready", [mine, theirs]), view("error", null, "no config"))).toEqual({ state: "error", data: null, refusal: "no config", cached: false });
-    expect(ticketsView(view("loading", null), view("unreachable", null, "cannot reach personal")).state).toBe("unreachable");
+    expect(ticketsView(pollOf("ready", [mine, theirs]), pollOf("error", null, "no config"))).toEqual({ state: "error", data: null, refusal: "no config", cached: false });
+    expect(ticketsView(pollOf("loading", null), pollOf("unreachable", null, "cannot reach personal")).state).toBe("unreachable");
   });
 
   it("is reconnecting when the config cannot be read because the instance is restarting, and keeps the last good tickets when the tickets read does", () => {
-    expect(ticketsView(view("loading", null), view("reconnecting", null, "Failed to fetch"))).toEqual({ state: "reconnecting", data: null, refusal: "Failed to fetch", cached: false });
-    expect(ticketsView(view("reconnecting", [mine], "Failed to fetch"), view("ready", config()))).toEqual({ state: "reconnecting", data: [mine], refusal: "Failed to fetch", cached: false });
+    expect(ticketsView(pollOf("loading", null), pollOf("reconnecting", null, "Failed to fetch"))).toEqual({ state: "reconnecting", data: null, refusal: "Failed to fetch", cached: false });
+    expect(ticketsView(pollOf("reconnecting", [mine], "Failed to fetch"), readyConfig())).toEqual({ state: "reconnecting", data: [mine], refusal: "Failed to fetch", cached: false });
   });
 
   it("shows the scope chosen, from the first list and the pages read since", () => {
-    const shown = ticketsView(view("ready", [mine]), view("ready", config()), { scope: "anyone", extra: [theirs] });
+    const shown = ticketsView(pollOf("ready", [mine]), readyConfig(), { scope: "anyone", extra: [theirs] });
     expect(shown.data?.map((t) => t.key)).toEqual(["A11-1", "A11-2"]);
   });
 
   it("is loading, not empty, while the scope chosen is still being read", () => {
-    expect(ticketsView(view("ready", [mine]), view("ready", config()), { scope: OTHER.id, reading: OTHER.id }).state).toBe("loading");
-    expect(ticketsView(view("ready", [mine]), view("ready", config()), { scope: OTHER.id }).state).toBe("empty");
+    expect(ticketsView(pollOf("ready", [mine]), readyConfig(), { scope: OTHER.id, reading: OTHER.id }).state).toBe("loading");
+    expect(ticketsView(pollOf("ready", [mine]), readyConfig(), { scope: OTHER.id }).state).toBe("empty");
   });
 
   it("is an error, in the server's words, with the tickets it has, when a scope could not be read", () => {
-    expect(ticketsView(view("ready", [mine]), view("ready", config()), { scope: "anyone", refusal: "tracker refused" })).toEqual({ state: "error", data: [mine], refusal: "tracker refused", cached: false });
+    expect(ticketsView(pollOf("ready", [mine]), readyConfig(), { scope: "anyone", refusal: "tracker refused" })).toEqual({ state: "error", data: [mine], refusal: "tracker refused", cached: false });
   });
 
   it("keeps showing the tickets in scope when a later read of the config fails after it answered", () => {
-    expect(ticketsView(view("ready", [mine, theirs]), view("error", config(), "late")).data?.map((t) => t.key)).toEqual(["A11-1"]);
+    const lateConfig = pollOf("error", config(), "late");
+    expect(ticketsView(pollOf("ready", [mine, theirs]), lateConfig).data?.map((t) => t.key)).toEqual(["A11-1"]);
   });
 });

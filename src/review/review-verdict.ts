@@ -1,6 +1,10 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: (not a command) the ONE parser for a review verdict comment; imported, never retyped.
 import { createHash } from "node:crypto";
+import type {
+  CommentVerdict, HeadVerdict, NewestVerdict, NewestVerdictInputs, OpenerFields, RefusalReading, ReviewMark, TimedItem, Verdict, VerdictAtHeadInputs, VerdictBearer,
+  VerdictFromInputs, VerdictSources,
+} from "./review-verdict.types.ts";
 
 /**
  * #1245: READ A REVIEW VERDICT, IN ONE PLACE.
@@ -48,9 +52,6 @@ const WORDS = /\b(un-?convinced|not[\s-]+(?:\w+[\s-]+){0,3}convinced|convinced)\
  * It is neither an approval nor a block: the reviewer would block only on a departure from a plan decision whose premise the pull request shows is false, which no worker can resolve.
  */
 const NEEDS_DECISION = /^[^:]*:[\s*]*(needs[\s-]+a[\s-]+decision)\b/i;
-
-/** The verdicts a review can carry; `unrecognised` and `none` are not verdicts. */
-export type Verdict = "convinced" | "not-convinced" | "needs-decision";
 
 const VERDICTS: ReadonlySet<string> = new Set<Verdict>(["convinced", "not-convinced", "needs-decision"]);
 
@@ -111,7 +112,7 @@ export function verdictAmong(pr: any, heads: string[]) {
   let found = at(heads[0]);
   for (const head of heads.slice(1)) {
     if (found.verdict !== null) break;
-    found = verdictUnlessLifted({ kept: found, older: at(head), lifted: () => refusalLiftedAt(pr, head) });
+    found = verdictUnlessLifted({ kept: found, older: at(head), lifted: () => isRefusalLiftedAt(pr, head) });
   }
   return found;
 }
@@ -127,7 +128,7 @@ function verdictUnlessLifted({ kept, older, lifted }: { kept: ReturnType<typeof 
  * and a review's full oid are one commit, and the read was made at one of them.
  * @param pr @param {string | null | undefined} oid @returns {boolean}
  */
-export function refusalLiftedAt(pr: any, oid: string | null | undefined): boolean {
+export function isRefusalLiftedAt(pr: any, oid: string | null | undefined): boolean {
   const checks = pr?.failingChecks ?? {};
   const at = (sha: string | null | undefined) => {
     const key = sha ? Object.keys(checks).find((k) => headMatches(k, sha)) : undefined;
@@ -172,7 +173,7 @@ export function headMatches(stated: string | null, actual: string) {
  * @param q.failingNow `failingNow`: at the head.
  * @returns
  */
-export function refusalLifted({ refused, failingThen, failingNow }: { refused: boolean; failingThen: readonly string[] | null | undefined; failingNow: readonly string[] | null | undefined; }): boolean {
+export function refusalLifted({ refused, failingThen, failingNow }: RefusalReading): boolean {
   return refused === true
     && Array.isArray(failingThen) && failingThen.length > 0
     && Array.isArray(failingNow) && failingNow.length === 0;
@@ -209,10 +210,7 @@ export function refusalLifted({ refused, failingThen, failingNow }: { refused: b
  *
  * @returns
  */
-export function verdictAtHead({ comments, head, prAuthor = null }: { comments: { body: string; id?: number | string; author?: string | null; review?: boolean; }[]; head: string; prAuthor?: string | null; }): {
-    verdict: Verdict | null; by: string | null;
-    byIsAuthor: boolean | null; id: number | string | null; examined: number;
-} {
+export function verdictAtHead({ comments, head, prAuthor = null }: VerdictAtHeadInputs): HeadVerdict {
   const examined = comments?.length ?? 0;
   const newest = !head || examined === 0 ? null : newestVerdictAt({ comments, head, prAuthor });
   if (newest === null) return {
@@ -227,9 +225,7 @@ export function verdictAtHead({ comments, head, prAuthor = null }: { comments: {
  * `convinced` at the same head has changed their mind, not written two verdicts. `comments` are read newest last, and each is judged
  * against `head` and `prAuthor`.
  */
-function newestVerdictAt({ comments, head, prAuthor }: {
-  comments: { body: string; id?: number | string; author?: string | null; review?: boolean; }[]; head: string; prAuthor: string | null;
-}): { comment: { id?: number | string; }; parsed: ReturnType<typeof reviewVerdict>; } | null {
+function newestVerdictAt({ comments, head, prAuthor }: NewestVerdictInputs): NewestVerdict | null {
   for (let commentIndex = comments.length - 1; commentIndex >= 0; commentIndex -= 1) {
     const parsed = verdictHereAt(comments[commentIndex], head, prAuthor);
     if (parsed) return { comment: comments[commentIndex], parsed };
@@ -237,13 +233,11 @@ function newestVerdictAt({ comments, head, prAuthor }: {
   return null;
 }
 
-function verdictFrom({ comment, parsed, prAuthor, examined }: {
-  comment: { id?: number | string; }; parsed: ReturnType<typeof reviewVerdict>; prAuthor: string | null; examined: number;
-}) {
+function verdictFrom({ comment, parsed, prAuthor, examined }: VerdictFromInputs) {
   return {
     verdict: parsed.verdict as Verdict,
     by: parsed.author,
-    byIsAuthor: parsed.author === null || prAuthor === null ? null : parsed.author === prAuthor,
+    byIsAuthor: prAuthor === null || parsed.author === null ? null : parsed.author === prAuthor,
     id: comment?.id ?? null,
     examined,
   };
@@ -259,16 +253,15 @@ function verdictFrom({ comment, parsed, prAuthor, examined }: {
  */
 function verdictHereAt(comment: any, head: string, prAuthor: string | null) {
   const parsed = reviewVerdict(comment?.body ?? "");
-  if (!VERDICTS.has(parsed.verdict)) return null;
-  if (!headMatches(parsed.head, head)) return null;
+  if (!VERDICTS.has(parsed.verdict) || !headMatches(parsed.head, head)) return null;
   if (comment?.review === true) return parsed;
   const opener = openerLine(comment?.body ?? "") ?? "";
-  if (!CONVENTION_OPENER.test(opener) || sameAccount(comment?.author, prAuthor)) return null;
+  if (!CONVENTION_OPENER.test(opener) || isSameAccount(comment?.author, prAuthor)) return null;
   return parsed;
 }
 
 /** Whether logins `a` and `b` are one account, compared the way GitHub compares them: case-insensitively. An absent login on either side is not a match. */
-function sameAccount(a: string | null | undefined, b: string | null | undefined) {
+function isSameAccount(a: string | null | undefined, b: string | null | undefined) {
   return !!a && !!b && a.toLowerCase() === b.toLowerCase();
 }
 
@@ -294,17 +287,14 @@ function openerLine(text: string): string | null {
  *
  * @returns
  */
-export function reviewVerdict(body: string): {
-    verdict: Verdict | "unrecognised" | "none"; word: string | null;
-    head: string | null; author: string | null;
-} {
+export function reviewVerdict(body: string): CommentVerdict {
   const text = typeof body === "string" ? body : "";
   const opener = openerLine(text);
   const fields = openerFields(opener);
   return needsDecisionReading(opener, fields) ?? wordReading(text, fields) ?? unmatchedReading(text, fields);
 }
 
-function openerFields(opener: string | null): { head: string | null; author: string | null; } {
+function openerFields(opener: string | null): OpenerFields {
   return {
     head: opener ? firstCapture(opener, [HEAD_AFTER_AT, HEAD]) : null,
     author: opener ? firstCapture(opener, [AUTHOR_IN_CONVENTION, AUTHOR]) : null,
@@ -324,7 +314,7 @@ function needsDecisionReading(opener: string | null, fields: ReturnType<typeof o
 function wordReading(text: string, fields: ReturnType<typeof openerFields>): ReturnType<typeof reviewVerdict> | null {
   const match = WORDS.exec(text);
   if (match === null) return null;
-  const word = match[0].toLowerCase().replace(/\s+/g, " ");
+  const word = match[0].toLowerCase().replaceAll(/\s+/g, " ");
   return { verdict: word === "convinced" ? "convinced" : "not-convinced", word: match[0], head: fields.head, author: fields.author };
 }
 
@@ -363,21 +353,51 @@ function firstCapture(line: string, patterns: RegExp[]): string | null {
  *
  * @returns
  */
-export function verdictBearers(pr: { comments?: any[] | null; reviews?: any[] | null; }): { body: string; id?: number | string; author: string | null; review: boolean; }[] {
-  const login = (author: any): string | null => (typeof author === "string" ? author : author?.login ?? null);
-  const timed = (item: any, field: string, { review }: { review: boolean; }) =>
-    ({ at: Date.parse(item?.[field] ?? ""), body: item?.body ?? "", id: item?.id, author: login(item?.author), review });
-  const standing = (r: any) => r?.state !== "DISMISSED";
+export function verdictBearers(pr: VerdictSources): VerdictBearer[] {
   const items = [
-    ...(pr?.comments ?? []).map((c: any) => timed(c, "createdAt", { review: false })),
-    ...(pr?.reviews ?? []).filter(standing).map((r: any) => timed(r, "submittedAt", { review: true })),
+    ...(pr?.comments ?? []).map((c: any) => timedItem(c, "createdAt", { review: false })),
+    ...(pr?.reviews ?? []).filter(isStanding).map((r: any) => timedItem(r, "submittedAt", { review: true })),
   ];
   return oldestFirst(items).map(({ body, id, author, review }) => ({ body, id, author, review }));
 }
 
-function oldestFirst<T extends { at: number; }>(items: T[]): T[] {
-  const key = (item: { at: number; }) => (Number.isFinite(item.at) ? item.at : -Infinity);
-  return items.sort((a, b) => (key(a) === key(b) ? 0 : key(a) < key(b) ? -1 : 1));
+/**
+ * A comment or review body as {@link verdictBearers} orders it: its time, its text, its id, its author and whether it is a review.
+ * @param item the comment or review as `gh` returned it
+ * @param field the field the time is read from
+ * @param mark the review mark of the item
+ * @param mark.review whether the item is a review body
+ */
+function timedItem(item: any, field: string, mark: ReviewMark) {
+  return { at: Date.parse(item?.[field] ?? ""), body: item?.body ?? "", id: item?.id, author: loginOf(item?.author), review: mark.review };
+}
+
+/**
+ * The login of an author, which `gh` gives as `{ login }` and a test may give as the string itself.
+ * @param author the author as `gh` returned it
+ */
+function loginOf(author: any): string | null {
+  return typeof author === "string" ? author : author?.login ?? null;
+}
+
+/**
+ * Whether a review still stands: only the state `DISMISSED` leaves a review out.
+ * @param review the review as `gh` returned it
+ */
+function isStanding(review: any): boolean {
+  return review?.state !== "DISMISSED";
+}
+
+function oldestFirst<T extends TimedItem>(items: T[]): T[] {
+  return items.toSorted((a, b) => (timeKey(a) === timeKey(b) ? 0 : (timeKey(a) < timeKey(b) ? -1 : 1)));
+}
+
+/**
+ * The time an item sorts by, where an item with no readable time is the oldest.
+ * @param item the item whose time is read
+ */
+function timeKey(item: TimedItem): number {
+  return Number.isFinite(item.at) ? item.at : -Infinity;
 }
 
 /**
@@ -428,10 +448,10 @@ export function patchIdOfDiff(diff: unknown): string | null {
 
 function patchLinesOf(diff: string): string[] {
   const kept: string[] = [];
-  let inHunk = false;
+  let isInHunk = false;
   for (const line of diff.split("\n")) {
-    if (line.startsWith("@@") || line.startsWith("diff --git ")) inHunk = line.startsWith("@@");
-    if (inHunk ? /^[+-]/.test(line) : FILE_HEADER_LINE.test(line)) kept.push(line);
+    if (line.startsWith("@@") || line.startsWith("diff --git ")) isInHunk = line.startsWith("@@");
+    if (isInHunk ? /^[+-]/.test(line) : FILE_HEADER_LINE.test(line)) kept.push(line);
   }
   return kept;
 }
@@ -469,8 +489,8 @@ export function evidenceHeads(pr: any): string[] {
  */
 export function equivalentHeads(pr: any): string[] {
   const head = String(pr?.headRefOid ?? "");
-  const ids = pr?.patchIds ?? {};
   if (head === "") return [];
+  const ids = pr?.patchIds ?? {};
   if (typeof ids[head] !== "string") return [head];
   return [head, ...Object.keys(ids).filter((oid) => oid !== head && ids[oid] === ids[head])];
 }

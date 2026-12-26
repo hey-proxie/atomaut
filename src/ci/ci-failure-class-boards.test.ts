@@ -2,11 +2,13 @@
 // no-token: none -- the fake code host holds the rows and their board; nothing here spawns `gh`
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { recordIncident, SHARED_FAILURE_LABEL, type Run, type SharedGroup } from "./ci-failure-class.ts";
+import { recordIncident, SHARED_FAILURE_LABEL } from "./ci-failure-class.ts";
+import type { Run, SharedGroup } from "../ci-failure-class/shared-failure-groups.types.ts";
 import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
+import type { OpenRowGiven } from "./ci-failure-class-boards.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -28,7 +30,7 @@ const NO_GH: Run = () => { throw new Error("the fake code host runs nothing"); }
  * @param given.labels the labels the row carries
  * @param given.onBoard whether the row is already on the board, at Backlog
  */
-function worldWithOpenRow({ labels = [SHARED_FAILURE_LABEL], onBoard = false }: { labels?: string[]; onBoard?: boolean } = {}): FakeRowsWorld {
+function worldWithOpenRow({ labels = [SHARED_FAILURE_LABEL], onBoard = false }: OpenRowGiven = {}): FakeRowsWorld {
   const body = bodyFiled();
   const world = codeHost();
   world.rows.set(7, fakeRow(world, 7, { body, labels, onBoard, boardStatus: onBoard ? "Backlog" : null }));
@@ -55,7 +57,7 @@ function refusedFiling() {
   const world = codeHost();
   world.failures.set("boardFiledRow", new Error("gh refused"));
   const log: string[] = [];
-  const reported = recordIncident(group, { run: NO_GH, log: (line) => log.push(line) });
+  const reported = recordIncident(group, { run: NO_GH, log: (line) => { log.push(line); } });
   return { world, log, reported };
 }
 
@@ -86,7 +88,7 @@ test("a refused board step on a joined row is not reported as filed", () => {
   const world = worldWithOpenRow();
   world.failures.set("boardFiledRow", new Error("gh refused"));
   const log: string[] = [];
-  assert.equal(recordIncident(group, { run: NO_GH, log: (line) => log.push(line) }), null, "the row exists, but it is not boarded: not reported as filed");
+  assert.equal(recordIncident(group, { run: NO_GH, log: (line) => { log.push(line); } }), null, "the row exists, but it is not boarded: not reported as filed");
   assert.match(log.join(""), /could not board #7.*the next tick retries/);
   assert.equal(world.rows.get(7)!.onBoard, false);
 });

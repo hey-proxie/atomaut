@@ -5,12 +5,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { HOLD_MS } from "./blocking-ledger.ts";
+import type { ProbeAnswer } from "./blocking-ledger.types.ts";
 
 test("installed at start, the ledger times a spawn made through a named import a module took before it, as every module of the instance holds one", () => {
-  const dir = tmpDir("blocking-ledger-");
-  const probe = join(dir, "probe.mjs");
+  const directory = temporaryDirectory("blocking-ledger-");
+  const probe = join(directory, "probe.mjs");
   writeFileSync(probe, [
     "import { execFileSync } from \"node:child_process\";",
     `const { startHealth } = await import(${JSON.stringify(new URL("../health-route.ts", import.meta.url).href)});`,
@@ -21,7 +22,7 @@ test("installed at start, the ledger times a spawn made through a named import a
   ].join("\n"));
   const run = spawnSync(process.execPath, [probe], { encoding: "utf8", timeout: 30_000 });
   assert.equal(run.status, 0, run.stderr);
-  const { answered, health } = JSON.parse(run.stdout) as { answered: string; health: { blocking: { site: string; program: string; count: number; maxMs: number }[] } };
+  const { answered, health } = JSON.parse(run.stdout) as ProbeAnswer;
   assert.equal(answered, "slept\n", "the spawn answered what it always did");
   const site = health.blocking.find((entry) => entry.site.endsWith("probe.mjs:4"));
   assert.ok(site !== undefined, JSON.stringify(health.blocking));

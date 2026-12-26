@@ -6,12 +6,14 @@
  */
 import { linesOf, sectionEnd } from "../../decisions/ticket-decisions.ts";
 import { tokensOf } from "../held.ts";
-import { pathsIn, type Text } from "./subject.ts";
+import type { ReasonedDrop } from "./declined.types.ts";
+import type { Text } from "./subject.types.ts";
+import { pathsIn } from "./subject.ts";
 
 const NONE_OF = String.raw`\bno\s+(?:further|more|new|other|follow-?up)\s+(?:tickets?|findings?)\b`;
 /** The ways a sentence declines: none is wanted or needed, the writer wants none, or the sentence opens with it and goes on to name the kind, or ends there. */
 const DECLINING: readonly RegExp[] = [
-  new RegExp(`${NONE_OF}.*?\\b(?:is|are|will be)\\s+(?:wanted|needed)\\b`, "i"),
+  new RegExp(String.raw`${NONE_OF}.*?\b(?:is|are|will be)\s+(?:wanted|needed)\b`, "i"),
   new RegExp(String.raw`\bwants?\s+${NONE_OF}`, "i"),
   new RegExp(String.raw`^(?:[*+-]\s+)?(?:\*\*Decision:\*\*\s*)?${NONE_OF}(?=\s+(?:for|about|on|of)\b|\s*[.!]?$)`, "i"),
 ];
@@ -36,7 +38,7 @@ const sentencesOf = (text: string): string[] => text.split(/\n+|(?<=[.!?])\s+/).
  * The names `kind` holds. PURE.
  * @param kind the words of a declined kind
  */
-const namesIn = (kind: string): string[] => [...[...kind.matchAll(QUOTED_NAME)].map(([, name]) => name), ...pathsIn(kind), ...(kind.replace(QUOTED_NAME, " ").match(INNER_NAME) ?? [])];
+const namesIn = (kind: string): string[] => [...kind.matchAll(QUOTED_NAME).map(([, name]) => name), ...pathsIn(kind), ...(kind.replaceAll(QUOTED_NAME, " ").match(INNER_NAME) ?? [])];
 
 /** Whether `sentence` says no more tickets are wanted. PURE. */
 const isDeclining = (sentence: string): boolean => DECLINING.some((way) => way.test(sentence));
@@ -55,7 +57,7 @@ export const declinedReason = (runKey: string, sentence: string): string => `${r
  * The findings of `dropped` that a decision dropped, which a release still files. PURE.
  * @param dropped what the board dropped
  */
-export const declinedIn = <Drop extends Readonly<{ reason: string }>>(dropped: Readonly<Record<string, Drop>>): [string, Drop][] => Object.entries(dropped).filter(([, { reason }]) => reason.includes(DECLINED));
+export const declinedIn = <Drop extends ReasonedDrop>(dropped: Readonly<Record<string, Drop>>): [string, Drop][] => Object.entries(dropped).filter(([, { reason }]) => reason.includes(DECLINED));
 
 /**
  * The sentence of the Decisions in `description` that declines `finding`, or null when none does.

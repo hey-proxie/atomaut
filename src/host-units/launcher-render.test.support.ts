@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import "../packaging/host-units-project.ts";
 
 export const { shippedScriptText } = await import("./shipped-unit-texts-and-declarations.ts");
@@ -25,7 +25,7 @@ export function installTool(agentOrgHome: string): string {
 
 /** The launcher for a host whose agent-org home is `agentOrgHome` (named by `ATOMAUT_HOME`, as an org host that is not at `~/.atomaut` does). */
 export const renderedIn = (agentOrgHome: string): string => {
-  const text = shippedScriptText("atomaut", { host: { ...homeHostConfig(), home: tmpDir("launcher-render-home-"), tool: "/checkout" }, env: { ATOMAUT_HOME: agentOrgHome } } as never);
+  const text = shippedScriptText("atomaut", { host: { ...homeHostConfig(), home: temporaryDirectory("launcher-render-home-"), tool: "/checkout" }, env: { ATOMAUT_HOME: agentOrgHome } } as never);
   assert.ok(text !== null, "the launcher is rendered");
   return text;
 };

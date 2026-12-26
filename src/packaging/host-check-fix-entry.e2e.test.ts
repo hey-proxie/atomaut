@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import type { Host, HostCheck } from "./host-check-fix-entry.e2e.types.ts";
 
 /**
  * A11-500 step 5, THE ENTRY POINT: `host:check --fix` reaches the repairs, through `host-units.ts` itself and not only through the helper its tests call. The host is a temp HOME whose `codex` is a stand-in
@@ -14,10 +15,8 @@ import { tmpDirForFile } from "../lib/tmp-fixture.ts";
  */
 const STOPPED = JSON.stringify({ status: "stopped", cliVersion: "0.157.0" });
 
-type Host = ReturnType<typeof stoppedDaemonHost>;
-
 /** Runs `check` on a fresh stopped-daemon host, and removes the host after, whatever `check` did. */
-function onStoppedDaemonHost(check: (host: Host) => void): void {
+function onStoppedDaemonHost(check: HostCheck): void {
   const host = stoppedDaemonHost();
   try {
     check(host);
@@ -28,7 +27,7 @@ function onStoppedDaemonHost(check: (host: Host) => void): void {
 
 /** A temp HOME with the stand-ins on its PATH and a host declaration naming it; answers how to run the entry point and how to read what `codex` was asked. */
 function stoppedDaemonHost() {
-  const home = tmpDirForFile("host-check-fix-");
+  const home = temporaryDirectoryForFile("host-check-fix-");
   const bin = join(home, "stub-bin");
   mkdirSync(bin);
   const codexLog = join(home, "codex.log");
@@ -40,8 +39,8 @@ function stoppedDaemonHost() {
   const hostFile = join(home, "host.json");
   writeFileSync(hostFile, JSON.stringify({ ...declared, home, binDir: join(home, ".local/bin"), projects: [{ id: declared.primary, checkout: PROJECT_ROOT }],
     gh: { ...declared.gh, workers: join(home, "workers"), leads: join(home, "leads") } }));
-  const env = { PATH: `${bin}:${process.env.PATH}`, HOME: home, ATOMAUT_HOST: hostFile, ATOMAUT_UNDER_TEST: "1" };
-  const run = (...args: string[]) => spawnSync(process.execPath, [join(TOOL_ROOT, "src/host-units.ts"), ...args], { encoding: "utf8", env });
+  const environment = { PATH: `${bin}:${process.env.PATH}`, HOME: home, ATOMAUT_HOST: hostFile, ATOMAUT_UNDER_TEST: "1" };
+  const run = (...commandArguments: string[]) => spawnSync(process.execPath, [join(TOOL_ROOT, "src/host-units.ts"), ...commandArguments], { encoding: "utf8", env: environment });
   const asked = (): string[] => {
     try {
       return readFileSync(codexLog, "utf8").trim().split("\n");
@@ -55,12 +54,12 @@ function stoppedDaemonHost() {
 const repairLines = (stdout: string) => stdout.split("\n").filter((line) => line.startsWith("host repairs:"));
 const START = "app-server daemon start";
 
-/** `host:check` with `args` on `host` exits non-zero, says why, and asked nothing of `codex`, so it read and started nothing. */
-function assertRefused(host: Host, args: string[]): void {
-  const refused = host.run(...args);
-  assert.notEqual(refused.status, 0, `${args.join(" ")} is refused`);
-  assert.match(refused.stderr, /cannot go with|is a mode of the repairs/, args.join(" "));
-  assert.deepEqual(host.asked(), [], `${args.join(" ")}: nothing was asked of codex, so nothing was read or started`);
+/** `host:check` with `commandArguments` on `host` exits non-zero, says why, and asked nothing of `codex`, so it read and started nothing. */
+function assertRefused(host: Host, commandArguments: string[]): void {
+  const refused = host.run(...commandArguments);
+  assert.notEqual(refused.status, 0, `${commandArguments.join(" ")} is refused`);
+  assert.match(refused.stderr, /cannot go with|is a mode of the repairs/, commandArguments.join(" "));
+  assert.deepEqual(host.asked(), [], `${commandArguments.join(" ")}: nothing was asked of codex, so nothing was read or started`);
 }
 
 test("A11-500: `host:check --fix` starts the stopped daemon through the entry point, and plain `host:check` starts nothing", () => onStoppedDaemonHost((host) => {

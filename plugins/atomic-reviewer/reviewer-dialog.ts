@@ -1,7 +1,7 @@
 // @ts-check
-import type { ReviewerDialog } from "../../src/plugins/contracts/reviewer.ts";
-import type { ReviewerBoard } from "../../src/plugins/manifest.ts";
-import type { Ensured } from "./codex-trust.ts";
+import type { AnswerableTrust, AnswerDialogOptions, PaneDialog } from "./reviewer-dialog.types.ts";
+import type { ReviewerDialog } from "../../src/plugins/contracts/reviewer.types.ts";
+import type { ReviewerBoard } from "../../src/plugins/manifest.types.ts";
 
 /** The trust answers a seat's head gets before the dialog is reported as stuck: a dialog that comes back after two answers is not one an answer cures, and a loop must reach a person. */
 export const MAX_TRUST_ANSWERS = 2;
@@ -25,12 +25,6 @@ const TRUST_SELECTED = /^[\s│┃]*[›❯>]\s+1[.)]\s+Trust and continue\b/m;
 const AFTER_PATH = /[.,;:]+$/;
 
 /**
- * What a pane shows: the first line of its dialog, its text (its question's lines and its choices, cut to {@link DIALOG_TEXT_CHARS}), and, for Codex's trust dialog, the root it names (null when no root is read) and
- * whether `1. Trust and continue` is the selected option.
- */
-export type PaneDialog = Readonly<{ first: string; text: string; trust: Readonly<{ root: string | null; selected: boolean }> | null }>;
-
-/**
  * The dialog a pane's text shows, or null when it shows none. PURE. The selected option is read only from the dialog's own heading down, since an option higher on the screen is not this dialog's.
  *
  * @param pane the pane's text, as herdr shows it
@@ -43,7 +37,8 @@ export function readPaneDialog(pane: string, readDialogLines: ReviewerBoard["her
   const text = [...read.paragraph, ...read.dialog.choices].join("\n").slice(0, DIALOG_TEXT_CHARS);
   if (!TRUST_QUESTION.test(read.dialog.question)) return { first, text, trust: null };
   const root = TRUST_ROOT.exec(read.paragraph.join(" "))?.[1].replace(AFTER_PATH, "") ?? null;
-  return { first, text, trust: { root, selected: TRUST_SELECTED.test(pane.slice(Math.max(0, pane.lastIndexOf(TRUST_HEADING)))) } };
+  const heading = Math.max(0, pane.lastIndexOf(TRUST_HEADING));
+  return { first, text, trust: { root, selected: TRUST_SELECTED.test(pane.slice(heading)) } };
 }
 
 /**
@@ -52,7 +47,7 @@ export function readPaneDialog(pane: string, readDialogLines: ReviewerBoard["her
  * @param trust the trust reading of the dialog, or null when it is not a trust dialog
  * @param answers the trust answers the seat's head has had
  */
-const mayAnswer = (trust: PaneDialog["trust"], answers: number): trust is { root: string; selected: boolean } => trust !== null && trust.root !== null && trust.selected && answers < MAX_TRUST_ANSWERS;
+const isAnswerable = (trust: PaneDialog["trust"], answers: number): trust is AnswerableTrust => trust !== null && trust.root !== null && trust.selected && answers < MAX_TRUST_ANSWERS;
 
 /**
  * What the port does about a dialog (`seen`): answers the trust dialog of a host repository and reports `answered`, and reports every other as `stuck`, with its first line and its text, and `trust` for a trust dialog it leaves, without pressing anything. `answers` is how many trust answers this
@@ -69,11 +64,11 @@ const mayAnswer = (trust: PaneDialog["trust"], answers: number): trust is { root
  * @param args.ensure trusts a root when the host file names it
  * @param args.press sends `enter` and answers whether herdr took it
  */
-export async function answerDialog({ seen, answers, ensure, press }: Readonly<{ seen: PaneDialog; answers: number; ensure: (root: string) => Ensured; press: () => Promise<boolean> }>): Promise<ReviewerDialog> {
+export async function answerDialog({ seen, answers, ensure, press }: AnswerDialogOptions): Promise<ReviewerDialog> {
   const stuck = { stuck: seen.first, text: seen.text, ...(seen.trust === null ? {} : { trust: true as const }) };
   const { trust } = seen;
-  if (!mayAnswer(trust, answers)) return stuck;
+  if (!isAnswerable(trust, answers)) return stuck;
   const ensured = ensure(trust.root);
-  const trusted = ensured.kind === "added" || (ensured.kind === "present" && ensured.level === "trusted");
-  return trusted && await press() ? { answered: seen.first } : stuck;
+  const isTrusted = ensured.kind === "added" || (ensured.kind === "present" && ensured.level === "trusted");
+  return isTrusted && await press() ? { answered: seen.first } : stuck;
 }

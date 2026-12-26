@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
-import type { CodeHost } from "../../src/plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../src/plugins/contracts/code-host.types.ts";
 import { INSIDE } from "../../src/review/review-trust.ts";
 import { reviewerInstance } from "../../src/review/review-attribution.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
@@ -11,8 +11,16 @@ import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
+import type { PortOverOptions, StatusEntry } from "./dotted-repository.types.ts";
 
-const OWNER = REPO.split("/")[0];
+const OWNER = REPO.split("/", 1)[0];
+
+/**
+ * Orders two strings by their code units, as the default sort does.
+ * @param a the first string
+ * @param b the second string
+ */
+const byText = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
 const PAGES = "a11ign.github.io";
 const PAGES_URL = `https://github.com/${OWNER}/${PAGES}/pull/3`;
 const PAGES_LABEL = "reviewer-a11ign-github-io-3";
@@ -24,20 +32,20 @@ const PAGES_LABEL = "reviewer-a11ign-github-io-3";
  * @param given.listed the labels the herd lists as idle workspaces
  * @param given.heads the labels whose head is held
  */
-function portOver(clones: Record<string, string>, { listed = [], heads = [] }: { listed?: string[]; heads?: string[] } = {}) {
+function portOver(clones: Record<string, string>, { listed = [], heads = [] }: PortOverOptions = {}) {
   const herd = herdr(listed);
   const checkouts: object[] = [];
   const removed: object[] = [];
   const spawned: Record<string, string>[] = [];
   const codeHost = hostWithPulls(Object.keys(clones));
-  const helpers = reviewingHelpers({ session: "tickets", run: herd.run, runAsync: async (args) => herd.run(args), codeHost: () => codeHost, clones, instance: "work", heads: new Map(heads.map((label) => [label, "h1"])) });
+  const helpers = reviewingHelpers({ session: "tickets", run: herd.run, runAsync: async (arguments_) => herd.run(arguments_), codeHost: () => codeHost, clones, instance: "work", heads: new Map(heads.map((label) => [label, "h1"])) });
   const diff = answeredReviewDiff();
   const port = atomicReviewerPort(helpers, {
     reviewDiff: diff.reviewDiff,
     mint: async () => null,
     exists: () => false,
-    checkout: async (args) => { checkouts.push(args); return { path: "/work/pr-3", head: "h1" }; },
-    removeCheckout: async (args) => { removed.push(args); return null; },
+    checkout: async (arguments_) => { checkouts.push(arguments_); return { path: "/work/pr-3", head: "h1" }; },
+    removeCheckout: async (arguments_) => { removed.push(arguments_); return null; },
     spawn: async (order, _agents, options) => { spawned.push(options.env as Record<string, string>); return { label: order.session, workspace: "w1", profile: { kind: "codex", model: "m", effort: "e" } }; },
   });
   return { port, herd, checkouts, removed, spawned, diffs: diff.asked };
@@ -49,10 +57,10 @@ function portOver(clones: Record<string, string>, { listed = [], heads = [] }: {
  */
 function herdr(listed: string[] = []) {
   const calls: string[][] = [];
-  const run = (args: string[]) => {
-    calls.push(args);
-    if (args.includes("create")) return JSON.stringify({ result: { root_pane: { pane_id: "w1:p1" }, workspace: { workspace_id: "w1" } } });
-    if (args.includes("workspace") && args.includes("list")) return JSON.stringify({ result: { workspaces: listed.map((label) => ({ label, workspace_id: "w1", agent_status: "idle" })) } });
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    if (arguments_.includes("create")) return JSON.stringify({ result: { root_pane: { pane_id: "w1:p1" }, workspace: { workspace_id: "w1" } } });
+    if (arguments_.includes("workspace") && arguments_.includes("list")) return JSON.stringify({ result: { workspaces: listed.map((label) => ({ label, workspace_id: "w1", agent_status: "idle" })) } });
     return JSON.stringify({ type: "ok" });
   };
   return { run, calls };
@@ -65,7 +73,7 @@ function herdr(listed: string[] = []) {
 function hostWithPulls(names: string[]): CodeHost {
   const host = createFakeCodeHost("worker-bot");
   for (const name of names) host.seedPull(`${OWNER}/${name}`, 3, { head: "h1", state: "open", trust: "inside", settled: true, reviews: [] });
-  const entries: { id: number; description: string; created: number }[] = [];
+  const entries: StatusEntry[] = [];
   return {
     ...host,
     readReviewClaims: async () => ({ entries }),
@@ -100,5 +108,5 @@ test("A11-259: two clones that make the same key stay two seats, each read back 
   const started = await made.port.start({ pr: PAGES_URL, head: "h1" });
   assert.ok("label" in started && /^reviewer-a11ign-github-io-h[0-9a-f]{7}-3$/.test(started.label), JSON.stringify(started));
   const both = portOver({ [PAGES]: `/repos/${PAGES}`, [hyphened]: `/repos/${hyphened}` }, { listed: [`reviewer-${hyphened}-3`, started.label] });
-  assert.deepEqual([...(await both.port.listedPulls())].sort(), [`https://github.com/${OWNER}/${hyphened}/pull/3`, PAGES_URL].sort());
+  assert.deepEqual([...(await both.port.listedPulls())].toSorted(byText), [`https://github.com/${OWNER}/${hyphened}/pull/3`, PAGES_URL].toSorted(byText));
 });

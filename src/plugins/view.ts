@@ -1,19 +1,21 @@
 // @ts-check
 import { basename } from "node:path";
-import { isActive, type BlockReport, type Providers } from "../ticket-mode/providers/providers.ts";
+import { isActive } from "../ticket-mode/providers/providers.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import { blockOf, CONCERN_LABEL, CONCERNS, type Concern } from "./concerns.ts";
-import type { Catalog, CatalogPlugin } from "./manifest.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
+import type { Catalog } from "./manifest.types.ts";
 import { pluginsOfConcern } from "./registry.ts";
 import { enableRefusal, fakeRefusal } from "./rules.ts";
+import type { ConcernView } from "./view.types.ts";
+import type { MessagingPlace } from "./view.types.ts";
+import type { MessagingState } from "./view.types.ts";
+import type { PluginState } from "./view.types.ts";
+import type { PluginView } from "./view.types.ts";
 
-/** A plugin's state for its concern: in force, named by a block but switched off, or not named by any block. */
-export type PluginState = "enabled" | "disabled" | "available";
 
-export type PluginView = Readonly<{ name: string; state: PluginState; contract: string; where: string; description: string; refusal: string | null }>;
-export type ConcernView = Readonly<{ concern: Concern; label: string; enabled: string | null; source: string; plugins: readonly PluginView[]; note: string | null }>;
 
-/** Where messaging is configured: the project's `messaging` key, or, on a ticket-only host with no project, the host file's `tickets.messaging` (HEY-102). */
-export type MessagingPlace = Readonly<{ file: "project.json" | "host.json"; block: "messaging" | "tickets.messaging" }>;
 
 export const PROJECT_MESSAGING: MessagingPlace = { file: "project.json", block: "messaging" };
 export const HOST_MESSAGING: MessagingPlace = { file: "host.json", block: "tickets.messaging" };
@@ -30,11 +32,6 @@ export const messagingKeyAt = (key: string, place: MessagingPlace): string => (k
 /** The `place` as a sentence says it: `project.json's messaging key`, or `host.json's tickets.messaging`. */
 export const messagingPlaceWords = (place: MessagingPlace): string => (place.file === "project.json" ? `${place.file}'s ${place.block} key` : `${place.file}'s ${place.block}`);
 
-/**
- * What the messaging key says, which is read from `project.json` (or, on a ticket-only host, `tickets.messaging` of the host file) and not from a provider block: the plugin it names, whether it is enabled, and its
- * settings. `place` says which file holds it; absent is the project's, as before HEY-102.
- */
-export type MessagingState = Readonly<{ provider: string; enabled: boolean; settings: Readonly<Record<string, unknown>>; place?: MessagingPlace } | { provider: null; why: string; place?: MessagingPlace }>;
 
 /** The default each block takes with no block and no alias, in the words doctor says it with. */
 export const DEFAULT_TEXT: Readonly<Record<string, string>> = {
@@ -66,7 +63,7 @@ function viewOfMessaging(catalog: Catalog, messaging: MessagingState): ConcernVi
   const enabled = named !== null && "enabled" in messaging && messaging.enabled;
   const source = named === null ? messaging.why : `configured in ${messagingPlaceWords(messaging.place ?? PROJECT_MESSAGING)}`;
   const plugins = pluginsOfConcern(catalog, "messaging").map((plugin): PluginView => ({
-    name: plugin.name, state: plugin.name !== named ? "available" : enabled ? "enabled" : "disabled", contract: plugin.contract, where: whereOf(plugin), description: plugin.description,
+    name: plugin.name, state: plugin.name === named ? (enabled ? "enabled" : "disabled") : "available", contract: plugin.contract, where: whereOf(plugin), description: plugin.description,
     refusal: enableRefusal(plugin) ?? fakeRefusal(plugin),
   }));
   return { concern: "messaging", label: CONCERN_LABEL.messaging, enabled: enabled ? named : null, source, plugins, note: null };

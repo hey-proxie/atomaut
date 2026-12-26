@@ -5,14 +5,14 @@
  * Core hands a spoken provider its spoken form already (`src/messaging/answers/spoken.ts`); this refuses a text that still holds a URL or a trailing stamp, as the
  * contract asks, and then takes out what only reads well on a screen. The two patterns are copies of core's, since a plugin imports core's types only.
  */
-import type { FrontAnswer } from "./front.ts";
+import type { FrontAnswer } from "./front.types.ts";
 import { ACKNOWLEDGEMENT, AUDIENCE_OF_NONE, AUDIENCES } from "./contract-constants.ts";
-import type { SpeechQueue } from "./queue.ts";
-import type { Ack } from "./settings.ts";
 import { discardReplyFile } from "./reply-file.ts";
-import type { Sleep } from "./seams.ts";
-import { finished, playFileInHelper, speakAloud, type Synthesis } from "./tts.ts";
-import { inTurn, inTurnNow, type Outcome, type Play } from "./turn.ts";
+import type { Sent, SpeakerPorts, SpokenMessage } from "./send.types.ts";
+import { finished, playFileInHelper, speakAloud } from "./tts.ts";
+import type { Synthesis } from "./tts.types.ts";
+import { inTurn, inTurnNow } from "./turn.ts";
+import type { Outcome, Play } from "./turn.types.ts";
 
 export const MAX_TEXT = 600;
 const STOP_POLL_MS = 20;
@@ -39,25 +39,14 @@ export type Earcon = keyof typeof EARCONS;
 /** `text` as it is to be said: no markdown, no address and no time stamp, on any line. Empty when there is nothing left to say. */
 export function spokenWords(text: string): string {
   return text
-    .replace(/\[([^\]]*)\](?:\([^)]*\))?/g, "$1")
-    .replace(/\bwww\.[^\s<>]*[^\s<>.,;:!?'")\]}]/gi, "")
-    .replace(ISO_STAMP, "").replace(CLOCK, "")
-    .replace(/^[ \t]*(?:#{1,6}|[-+*])[ \t]+/gm, "")
-    .replace(/[`*~]+/g, "").replace(/(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, "")
-    .replace(/\(\s*\)/g, "").replace(/[ \t]+/g, " ").replace(/ +([.,;:!?])/g, "$1").replace(/ *\n\s*/g, "\n")
+    .replaceAll(/\[([^\]]*)\](?:\([^)]*\))?/g, "$1")
+    .replaceAll(/\bwww\.[^\s<>]*[^\s<>.,;:!?'")\]}]/gi, "")
+    .replaceAll(ISO_STAMP, "").replaceAll(CLOCK, "")
+    .replaceAll(/^[ \t]*(?:#{1,6}|[-+*])[ \t]+/gm, "")
+    .replaceAll(/[`*~]+/g, "").replaceAll(/(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, "")
+    .replaceAll(/\(\s*\)/g, "").replaceAll(/[ \t]+/g, " ").replaceAll(/ +([.,;:!?])/g, "$1").replaceAll(/ *\n\s*/g, "\n")
     .trim();
 }
-
-export type SpeakerPorts = Readonly<{
-  queue: SpeechQueue; synthesis: Synthesis; sleep: Sleep; now: () => number; log: (line: string) => void;
-  settings: Readonly<{ earcons: boolean; speak: boolean; ack?: Ack }>;
-  /** Told each reply the liaison gives, as it is said: the voice front's memory of the conversation. */
-  told?: (reply: string) => void;
-  /** Whether the microphone is in the middle of an utterance: no earcon is played over it. */
-  isHearing: () => boolean;
-}>;
-
-export type Sent = { messageRef: string; silent: boolean; audience: string; interrupted?: boolean };
 
 export class Speaker {
   readonly #ports: SpeakerPorts;
@@ -71,7 +60,7 @@ export class Speaker {
   }
 
   /** Says the text of `message`. The listener's fixed acknowledgement is not said as written: it is the `ack` setting's sound, short phrase, or nothing. */
-  async send(message: Readonly<{ text: string; audience?: string }>): Promise<Sent> {
+  async send(message: SpokenMessage): Promise<Sent> {
     const result = this.#resultOf(message);
     if (message.text === ACKNOWLEDGEMENT) {
       await this.#acknowledge();
@@ -106,9 +95,18 @@ export class Speaker {
 
   /** Says the short `phrase` now, unless the person is talking or speech is off; it is cut as a reply is, and one that cannot be said is logged as the `what`. */
   async #sayShort(phrase: string, what: string): Promise<void> {
-    const { settings, synthesis, isHearing, log } = this.#ports;
+    const { settings, synthesis, isHearing } = this.#ports;
     if (!settings.speak || isHearing()) return;
-    await inTurnNow(this.#ports, (playback) => speakAloud(phrase, synthesis, playback)).catch((error: unknown) => log(`voice: the ${what} was not said: ${String(error)}`));
+    await this.#playOrLog((playback) => speakAloud(phrase, synthesis, playback), `voice: the ${what} was not said`);
+  }
+
+  /** Plays `play` in its turn now. A failure is logged after `failure` and not thrown: nothing else depends on the sound. */
+  async #playOrLog(play: Play, failure: string): Promise<void> {
+    try {
+      await inTurnNow(this.#ports, play);
+    } catch (error: unknown) {
+      this.#ports.log(`${failure}: ${String(error)}`);
+    }
   }
 
   /** Stops what is playing and drops everything queued, in every process. A sound the voice helper plays is stopped by telling the helper: the pid on record is its sender's, which is not to be killed. */
@@ -125,10 +123,10 @@ export class Speaker {
   async earcon(name: Earcon): Promise<void> {
     const words = this.#spokenCue(name);
     if (words !== null) return this.#sayShort(words, name);
-    const { settings, synthesis, isHearing, log } = this.#ports;
+    const { settings, synthesis, isHearing } = this.#ports;
     const play = earconPlayer(`/System/Library/Sounds/${EARCONS[name]}.aiff`, synthesis);
-    if (!settings.earcons || play === null || isHearing()) return;
-    await inTurnNow(this.#ports, play).catch((error: unknown) => log(`voice: the ${name} sound did not play: ${String(error)}`));
+    if (play === null || !settings.earcons || isHearing()) return;
+    await this.#playOrLog(play, `voice: the ${name} sound did not play`);
   }
 
   /** What a spoken `ack` ("spoken" or "front") says for `name` in place of its sound; null for a sound, or for any other `ack`. */
@@ -139,7 +137,7 @@ export class Speaker {
   }
 
   /** What `send` answers for a message of `text` to `audience`. THROWS for one that cannot be said. */
-  #resultOf({ text, audience = AUDIENCE_OF_NONE }: Readonly<{ text: string; audience?: string }>): Sent {
+  #resultOf({ text, audience = AUDIENCE_OF_NONE }: SpokenMessage): Sent {
     const refusal = refusalOf(text) ?? (AUDIENCES.includes(audience) ? null : `${JSON.stringify(audience)} is not an audience`);
     if (refusal !== null) throw new TypeError(`voice: ${refusal}`);
     this.#sent += 1;

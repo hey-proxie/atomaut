@@ -1,3 +1,4 @@
+import type { KeyedCheckoutPaths } from "./acceptance-keyed-checkout-bodies.test.support.types.ts";
 /** Test support: the row bodies and the project declaration the keyed-checkout tests judge. */
 export const PRIMARY = "/home/agent/repos/a11y-witness";
 export const KEYED = "/home/agent/repos/agent-org";
@@ -30,7 +31,7 @@ export const DECLARATION = {
  * @param given.checkout the primary checkout of the project
  * @param given.clone the clone of the org tracker's repository
  */
-export function fiveBodies({ checkout, clone }: { checkout: string; clone: string; }): Record<string, string> {
+export function fiveBodies({ checkout, clone }: KeyedCheckoutPaths): Record<string, string> {
   return {
     keyedRegion: rowBody([`cd ${clone} && node --test src/x.test.ts`]),
     keyedNoRegion: acceptanceOnly([`cd ${clone} && node --test src/x.test.ts`]),

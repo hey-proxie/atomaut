@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import type { CodeWordsProps } from "./CodeWords.types.ts";
 
 /**
  * A backend sentence with each `quoted` word as code, as the boards draw the keys and commands in a refusal ("ticket mode: tickets.plan in the host file is not a regular expression"). The words are
@@ -6,7 +7,7 @@ import { Fragment } from "react";
  * @param props the sentence to draw
  * @param props.text the backend sentence
  */
-export function CodeWords({ text }: Readonly<{ text: string }>) {
+export function CodeWords({ text }: CodeWordsProps) {
   const parts = text.split("`");
   if (parts.length % 2 === 0) return <>{text}</>;
   return (

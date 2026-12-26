@@ -7,29 +7,27 @@ import { herdrName } from "../pool/pool.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { BACKGROUND_GONE, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
-import { RESUME_PROMPT } from "./pool-resume.ts";
+import { RESUME_PROMPT } from "./resume-prompt.ts";
 import { createdWith, liveRuns, MIN, PANES, T0 } from "./pool-resume-fixture.ts";
+import type { LiveRun, RestartedBy } from "./restart-wake.test.types.ts";
 
 const KEY = "NBF-1";
 const OUTSIDE = [{ pullRequest: "https://github.com/a11ign/nbl-ui-netbox/pull/7", until: "merged" }];
 const UNTIL = new Date(T0 + 60 * MIN).toISOString();
 const SHELL = "background shell: the proof of two Foresay readings";
 
-type Run = Awaited<ReturnType<typeof liveRuns>>;
-type Restarting = "boot" | "herdr";
-
-const WHO: Readonly<Record<Restarting, string>> = { boot: "The host", herdr: "herdr" };
+const WHO: Readonly<Record<RestartedBy, string>> = { boot: "The host", herdr: "herdr" };
 const RESTARTS = [{ name: "a boot", by: "boot" as const }, { name: "a herdr restart", by: "herdr" as const }];
 
-const wakeText = (by: Restarting, run: Run): string => `${RESUME_PROMPT} ${WHO[by]} restarted at about ${new Date(run.now()).toISOString().slice(11, 16)}Z, and the background command you were waiting on (\`${SHELL}\`) ended with it: `
+const wakeText = (by: RestartedBy, run: LiveRun): string => `${RESUME_PROMPT} ${WHO[by]} restarted at about ${new Date(run.now()).toISOString().slice(11, 16)}Z, and the background command you were waiting on (\`${SHELL}\`) ended with it: `
   + "nothing will wake you for it. Start it again if you still need it, or finish and write your outcome.";
 
-const wakeEvents = (run: Run): string[] => logOf(run.store.get(), KEY).flatMap((event) => (event.kind === "pane-input" && event.by === "board" ? [event.sent] : []));
+const wakeEvents = (run: LiveRun): string[] => logOf(run.store.get(), KEY).flatMap((event) => (event.kind === "pane-input" && event.by === "board" ? [event.sent] : []));
 
-const onShell = (): Promise<Run> => waitingOn({ reason: "reading", waitingOn: SHELL });
+const onShell = (): Promise<LiveRun> => waitingOn({ reason: "reading", waitingOn: SHELL });
 
 /** One live run that wrote `outcome`, then went idle on it. */
-async function waitingOn(outcome: Record<string, unknown>): Promise<Run> {
+async function waitingOn(outcome: Record<string, unknown>): Promise<LiveRun> {
   const run = await liveRuns([KEY]);
   await run.advance(MIN);
   run.write(KEY, { kind: "working", until: UNTIL, ...outcome });
@@ -38,13 +36,13 @@ async function waitingOn(outcome: Record<string, unknown>): Promise<Run> {
   return run;
 }
 
-function restart(run: Run, by: Restarting): void {
+function restart(run: LiveRun, by: RestartedBy): void {
   if (by === "boot") Object.assign(run.held, { boot: "boot-2" });
   else run.restartHerdrAt("2");
 }
 
 /** Later passes of `run`, a new instance's and more than the idle watch's three minutes. */
-async function goOn(run: Run): Promise<void> {
+async function goOn(run: LiveRun): Promise<void> {
   await run.advance(30_000);
   await run.restart({ restartReads: run.reads }).tick();
   await run.advance(4 * MIN);
@@ -108,7 +106,7 @@ test("HEY-398: a run started again with its environment gets the wake as its fir
   restart(run, "boot");
   await run.advance(30_000);
   const text = wakeText("boot", run);
-  const starts = run.herdr.calls.filter((args) => args[2] === "agent" && args[3] === "start");
+  const starts = run.herdr.calls.filter((arguments_) => arguments_[2] === "agent" && arguments_[3] === "start");
   assert.equal(createdWith(run.herdr.calls).length, before + 1);
   assert.ok(starts.at(-1)!.includes(text), starts.at(-1)!.join(" "));
   assert.deepEqual(wakeEvents(run), [`text "${text}"`]);

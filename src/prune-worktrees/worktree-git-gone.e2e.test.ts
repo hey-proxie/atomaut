@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { contract, type Scene } from "./worktree-git-contract-fixture.ts";
+import { contract } from "./worktree-git-contract-fixture.ts";
+import type { Scene } from "./worktree-git-contract-fixture.types.ts";
 
 function arrange(scene: Scene) {
   const gone = scene.addTree("gone", { branch: null });

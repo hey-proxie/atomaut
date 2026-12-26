@@ -1,34 +1,39 @@
 /**
  * What the look at a followed pull request says of its paperwork hold (HEY-393). No run holds such a pull request, so no worker is told of the hold: a person is, once it is {@link FOLLOWED_HOLD_MS} old.
  */
-import type { FollowedProblem } from "../followed-pulls/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { FollowedProblem } from "../followed-pulls/store.types.ts";
 import { rememberReviewers } from "../pool-reviewers/reviewer-start-attempts.ts";
 import { isHeld } from "./holds.ts";
 import { missList, piecesWords } from "./list.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { Hold, HoldReading } from "./followed-hold.types.ts";
 
 /** How long a followed pull request is held for paperwork before a person is told: 5 minutes, time to mend what `pr:open` or the person's own session is about to. */
 export const FOLLOWED_HOLD_MS = 5 * 60_000;
 
 const HOLD_ACT = "add what the list names; the review starts by itself after the edit, or after the push for a missing file";
 
-/** A hold at one head: each miss, and since when (ms). */
-type Hold = Readonly<{ misses: readonly string[]; since: number }>;
-
-/** The causes that wait on a person besides the hold, joined, and the act that answers them; `causes` is null for none. */
-type Others = Readonly<{ causes: string | null; act: string }>;
-
-/** The paperwork hold of `url` at `head` on `ctx`, or null. */
-export function holdAt(ctx: PoolContext, url: string, head: string): Hold | null {
-  const blocked = ctx.reviewerReposts.get(`${url}@${head}`)?.blocked;
+/**
+ * The paperwork hold of `url` at `head` on `context`, or null.
+ * @param context the board's pool context
+ * @param url the pull request's address
+ * @param head the head commit held
+ */
+export function holdAt(context: PoolContext, url: string, head: string): Hold | null {
+  const blocked = context.reviewerReposts.get(`${url}@${head}`)?.blocked;
   return blocked?.misses === undefined ? null : { misses: blocked.misses, since: blocked.at };
 }
 
-/** Drops on `ctx` the paperwork holds of `url` at every head but `head`: a new commit is checked afresh. */
-export function forgetEarlierHolds(ctx: PoolContext, url: string, head: string): void {
-  const earlier = [...ctx.reviewerReposts].filter(([key, repost]) => isHeld(repost) && key.startsWith(`${url}@`) && key !== `${url}@${head}`);
-  for (const [key] of earlier) ctx.reviewerReposts.delete(key);
-  if (earlier.length > 0) rememberReviewers(ctx);
+/**
+ * Drops on `context` the paperwork holds of `url` at every head but `head`: a new commit is checked afresh.
+ * @param context the board's pool context
+ * @param url the pull request's address
+ * @param head the head commit kept
+ */
+export function forgetEarlierHolds(context: PoolContext, url: string, head: string): void {
+  const earlier = [...context.reviewerReposts].filter(([key, repost]) => isHeld(repost) && key.startsWith(`${url}@`) && key !== `${url}@${head}`);
+  for (const [key] of earlier) context.reviewerReposts.delete(key);
+  if (earlier.length > 0) rememberReviewers(context);
 }
 
 /**
@@ -46,7 +51,7 @@ export const holdLine = ({ misses }: Hold): string => `held for paperwork: ${pie
  * @param read.others what else waits on a person
  * @param read.now the time, in ms
  */
-export function holdProblem(url: string, { hold, others, now }: Readonly<{ hold: Hold; others: Others; now: number }>): FollowedProblem | null {
+export function holdProblem(url: string, { hold, others, now }: HoldReading): FollowedProblem | null {
   if (now - hold.since < FOLLOWED_HOLD_MS) return null;
   const said = `gets no reviewer until its paperwork is complete. ${missList(url, hold.misses)}`;
   if (others.causes === null) return { words: said, since: hold.since, act: HOLD_ACT };

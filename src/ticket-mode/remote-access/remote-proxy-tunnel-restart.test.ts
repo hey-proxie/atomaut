@@ -3,13 +3,16 @@
  */
 
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import type { Connection, Connections, Target } from "./connections.ts";
-import { createLastKnown, lastKnownDir } from "./last-known.ts";
-import { proxy, type Forward } from "./remote-proxy.ts";
+import type { Connections } from "./connections.ts";
+import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
+import { proxy } from "./remote-proxy.ts";
 import { Unreachable } from "./remote.ts";
 import { CANNOT_REACH_INSTANCE, PERSONAL, TERMINAL, fixed, flaky, overSsh } from "./remote-proxy-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Connection, Target } from "./connections.types.ts";
+import type { Forward, TerminalConfig } from "./remote-proxy.types.ts";
+import type { SentRequest, SocketTarget } from "./remote-proxy-tunnel-restart.types.ts";
+import assert from "node:assert/strict";
 
 /** Connections whose one ssh connection's tunnel is `before` until it is restarted, then `after`, or fails to open again with `reopenFails`. */
 function restartable(before: Target, after: Target, reopenFails: string | null = null) {
@@ -32,13 +35,16 @@ function restartable(before: Target, after: Target, reopenFails: string | null =
   return { connections, restarts, answered };
 }
 
-/** A forward that fails with `err` on the tunnel at `dead`'s socket, and answers `body` on any other, recording each request and where it went. */
-function deadOn(dead: Target, err: Error, body: unknown = { entries: [] }) {
-  const sent: { socket: string; method: string; path: string }[] = [];
+/** The body a forward answers with when none is given. */
+const NO_ENTRIES = { entries: [] };
+
+/** A forward that fails with `error` on the tunnel at `dead`'s socket, and answers `body` on any other, recording each request and where it went. */
+function deadOn(dead: Target, error: Error, body: unknown = NO_ENTRIES) {
+  const sent: SentRequest[] = [];
   const forward: Forward = async (target, request) => {
-    const socket = (target.address as { socket: string }).socket;
+    const socket = (target.address as SocketTarget).socket;
     sent.push({ socket, method: request.method, path: request.path });
-    if (target === dead) throw err;
+    if (target === dead) throw error;
     return { status: 200, body: JSON.stringify(body) };
   };
   return { forward, sent };
@@ -77,7 +83,7 @@ test("A11-270: the configuration read on a restarted tunnel gives the terminal a
   const { connections } = restartable(before, after);
   const instance = deadOn(before, hungUp(), { terminal: TERMINAL });
   const [, config] = await proxy(connections, "personal", { request: { method: "GET", path: "/api/config", body: null }, forward: instance.forward });
-  assert.equal((config as { terminal: string }).terminal, "http://127.0.0.1:50009/?ws={workspace}&pane={pane}&view=terminal");
+  assert.equal((config as TerminalConfig).terminal, "http://127.0.0.1:50009/?ws={workspace}&pane={pane}&view=terminal");
 });
 
 test("A11-270: a POST whose tunnel hung up restarts the tunnel but is never sent twice, as it may have arrived", async () => {
@@ -93,25 +99,26 @@ test("A11-270: a POST whose tunnel hung up restarts the tunnel but is never sent
 test("A11-270: each way a tunnel's socket is found dead restarts it, and a slow instance or an answer too big does not", async () => {
   const lost = [hungUp(), Object.assign(new Error("connect ECONNREFUSED /s/board.sock"), { code: "ECONNREFUSED" }),
     Object.assign(new Error("connect ENOENT /s/board.sock"), { code: "ENOENT" }), Object.assign(new Error("write EPIPE"), { code: "EPIPE" })];
-  const assertRestartedAfter = async (err: Error) => {
+  const assertRestartedAfter = async (error: Error) => {
     const before = overSsh("/old.sock");
     const { connections, restarts } = restartable(before, overSsh("/new.sock"));
-    assert.equal((await proxy(connections, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: deadOn(before, err).forward }))[0], 200, err.message);
-    assert.equal(restarts.length, 1, err.message);
+    const [answered] = await proxy(connections, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: deadOn(before, error).forward });
+    assert.equal(answered, 200, error.message);
+    assert.equal(restarts.length, 1, error.message);
   };
-  const assertNotRestartedFor = async (err: Error) => {
+  const assertNotRestartedFor = async (error: Error) => {
     const before = overSsh("/old.sock");
     const { connections, restarts } = restartable(before, overSsh("/new.sock"));
-    const [status, answer] = await proxy(connections, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: deadOn(before, err).forward });
-    assert.deepEqual([status, answer], [502, { error: `cannot reach personal's instance over SSH: ${err.message}. Is atomaut ticket:serve running there?` }]);
-    assert.equal(restarts.length, 0, err.message);
+    const [status, answer] = await proxy(connections, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: deadOn(before, error).forward });
+    assert.deepEqual([status, answer], [502, { error: `cannot reach personal's instance over SSH: ${error.message}. Is atomaut ticket:serve running there?` }]);
+    assert.equal(restarts.length, 0, error.message);
   };
-  for (const err of lost) await assertRestartedAfter(err);
-  for (const err of [new Error("no answer within 30 seconds"), new Error("an answer over 8388608 bytes")]) await assertNotRestartedFor(err);
+  for (const error of lost) await assertRestartedAfter(error);
+  for (const error of [new Error("no answer within 30 seconds"), new Error("an answer over 8388608 bytes")]) await assertNotRestartedFor(error);
 });
 
 test("A11-270: a GET whose second try fails too, or whose tunnel cannot be opened again, is answered as today with its last known read", async () => {
-  const store = createLastKnown(lastKnownDir(tmpDir("proxy-last-known-")), { now: () => Date.parse("2026-10-25T10:00:00.000Z") });
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")), { now: () => Date.parse("2026-10-25T10:00:00.000Z") });
   const request = { method: "GET", path: "/api/tickets", body: null };
   const kept = { value: [{ key: "A11-1" }], readAt: "2026-10-25T10:00:00.000Z" };
   await proxy(fixed(overSsh("/s")).remotes, "personal", { request, forward: flaky(kept.value).forward, lastKnown: store });
@@ -122,17 +129,21 @@ test("A11-270: a GET whose second try fails too, or whose tunnel cannot be opene
   assert.equal(still.counts.restarted, 1, "one restart, one second try");
   const before = overSsh("/old.sock");
   const { connections } = restartable(before, overSsh("/new.sock"), "ssh: connect to host agents port 22: Connection refused");
-  assert.deepEqual(await proxy(connections, "personal", { request, forward: deadOn(before, hungUp()).forward, lastKnown: store }),
+  const forward = deadOn(before, hungUp()).forward;
+  assert.deepEqual(await proxy(connections, "personal", { request, forward, lastKnown: store }),
     [502, { error: "cannot reach personal over SSH: ssh: connect to host agents port 22: Connection refused", lastKnown: kept }]);
 });
 
+/** Asserts that a request to `connection`, whose tunnel is down, is answered as a failure and the tunnel is not restarted. */
+async function assertNotRestarted(connection: Connection): Promise<void> {
+  const here = fixed(overSsh("/s"), connection);
+  const down = flaky([]);
+  down.state.down = true;
+  const [status] = await proxy(here.remotes, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: down.forward });
+  assert.equal(status, 502);
+  assert.equal(here.counts.restarted, 0, connection.kind);
+}
+
 test("A11-270: a local or https connection whose request hangs up is not restarted, as it has no tunnel", async () => {
-  const assertNotRestarted = async (connection: Connection) => {
-    const here = fixed(overSsh("/s"), connection);
-    const down = flaky([]);
-    down.state.down = true;
-    assert.equal((await proxy(here.remotes, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: down.forward }))[0], 502);
-    assert.equal(here.counts.restarted, 0, connection.kind);
-  };
   for (const connection of [{ name: "personal", kind: "local" }, { name: "personal", kind: "https", origin: "https://agents.example.com", keyFile: "/k" }] as Connection[]) await assertNotRestarted(connection);
 });

@@ -6,6 +6,7 @@ import { unverifiedRecords, formatAppliedReport } from "../../prune-worktrees.ts
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { withRemoved, pruneWorktrees, LONG_AFTER, RECORDS, buildRecordsFixture, plantRecord } from "./prune-worktrees-fixture.ts";
+import type { StatedRefusal } from "./owner-holds.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -54,7 +55,7 @@ test("#1373: a non-empty runs/ that lists ZERO files is an EMPTY reading too -- 
   withRemoved([root], () => {
     const result = unverifiedRecords(worktree, root, { list: () => [] });
     assert.equal(result.refused, true);
-    assert.match((result as { reason: string }).reason, /is not empty but ZERO files were listed/);
+    assert.match((result as StatedRefusal).reason, /is not empty but ZERO files were listed/);
     assert.deepEqual(unverifiedRecords(worktree, null), { refused: true,
       reason: `${worktree} holds 3 runs/ file(s) and no primary checkout could be found to verify them against -- `
         + "refusing to remove it" }, "no primary to compare against is a refusal, not a pass");

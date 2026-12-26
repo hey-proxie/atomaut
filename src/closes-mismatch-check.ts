@@ -74,27 +74,26 @@
  */
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
-import { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, prAuthorFromEnv } from "./acceptance-commands/acceptance-report-and-closure.ts";
+import { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, pullRequestAuthorFromEnvironment as prAuthorFromEnvironment } from "./acceptance-commands/acceptance-report-and-closure.ts";
+import type { ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
 import { sourceLine } from "./specs/acceptance-file.ts";
 import { REPO } from "./project/project-identity.ts";
 import { lookupClosingIssues, lookupRecentClosesPrs } from "./merge-guard/lookups.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { claimRecordOf } from "./claims/claim-record.ts";
-import { consumerDeclarationStep, lookupConsumerFile, type ConsumerFileReader } from "./closes-mismatch/consumer-declaration-check.ts";
-import { lookupClaimedRowsOfTrackers, lookupPrHead, trackerReposFor, type ClaimedBranchReads, type ClaimedRow, type ClaimedRows, type PrHead } from "./closes-mismatch/claimed-branch-reads.ts";
-export { lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, lookupPrHead, trackerReposFor, type ClaimedBranchReads, type ClaimedRow, type ClaimedRows, type PrHead } from "./closes-mismatch/claimed-branch-reads.ts";
-export { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, lookupConsumerFile, type ConsumerDeclarationReport, type ConsumerFileReader } from "./closes-mismatch/consumer-declaration-check.ts";
+import { consumerDeclarationStep, lookupConsumerFile } from "./closes-mismatch/consumer-declaration-check.ts";
+import { lookupClaimedRowsOfTrackers, lookupPrHead, trackerReposFor } from "./closes-mismatch/claimed-branch-reads.ts";
+import type { ClaimedBranchOptions, ClaimedBranchReport, ClaimedBranchPr, ClosesFacts, ClosesSibling, ClosesVerdict, ClosesVerdictOptions, CannotRuleOutInput, ClosingPhrase, DeclaredKey, EarlierDirections, EarlierDirectionsInput, HeadClaimInput, HolderRefusalInput, MismatchOfInput, MismatchReport, MismatchReportOptions, RecentClosesPr, RefusalVerdict, RefusedMismatch, ReasonsOfMismatchInput, ResolvedIssue, RowKey, SkippedVerdict, UnderTest, VerdictResult, AccidentalReasonInput } from "./closes-mismatch-check.types.ts";
+import type { ClaimedBranchReads, ClaimedRow, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
+export { lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, lookupPrHead, trackerReposFor } from "./closes-mismatch/claimed-branch-reads.ts";
+export { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, lookupConsumerFile } from "./closes-mismatch/consumer-declaration-check.ts";
+export type { ClaimedBranchReads, ClaimedRow, ClaimedRows, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
+export type { ConsumerDeclarationReport, ConsumerFileReader } from "./closes-mismatch/consumer-declaration-check.types.ts";
 
 /**
  * GitHub's closing keywords. They are used only to locate the phrase in a refusal message, never to decide the verdict: GitHub's own `closingIssuesReferences` answer decides, and it applies this matching and more.
  */
 const CLOSING_KEYWORDS = "close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved";
-
-export type MismatchReport = { ok: true } | { ok: false, reasons: string[] } | { ok: null, reason: string };
-/** a bare number is the PR's own repository's */
-export type ResolvedIssue = number | { repo?: string, number: number };
-
-export type ClosesSibling = { number: number, resolved: number[] };
 
 /** How many recent other open-or-merged PRs declaring a `Closes` must ALL resolve nothing before the fault is called repo-wide. */
 export const REPO_WIDE_SIBLINGS = 3;
@@ -110,22 +109,6 @@ export const REPO_WIDE_WARNING = Object.freeze([
     + "DECLARATION, because GitHub resolved none.",
 ]);
 
-export type ClaimedBranchReport =
-  | { ok: true, note: string | null }
-  | { ok: false, reasons: string[] }
-  | { ok: null, reason: string };
-
-/** Every read the whole comparison makes, so the CLI and the host gate hand it the same questions answered through their own `gh`. */
-export type ClosesFacts = {
-  /** The PR's closing references as GitHub resolved them, `null` when the read failed. */
-  resolved: () => ResolvedIssue[] | null;
-  claimed: ClaimedBranchReads;
-  /** The acceptance text the consumer-declaration comparison reads, or `text: null` and the line naming why not. */
-  acceptance: () => { text: string | null; named: string; };
-  consumerFile: ConsumerFileReader;
-  recent: () => ReturnType<typeof lookupRecentClosesPrs>;
-};
-
 /**
  * The PR body comes from an env var, never argv: a PR body is adversarial input, and GitHub Actions' `env:` mapping keeps it one opaque string, as in `acceptance-commands.ts`.
  */
@@ -133,8 +116,8 @@ export function main() {
   refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/closes-mismatch-check.ts" });
   const prNumber = prNumberArgument();
   const body = process.env.PR_BODY ?? "";
-  const prRepo = process.argv[3] ?? REPO;
-  const { exit, lines } = closesVerdictOf(body, prNumber, { prRepo: prRepo, facts: cliFacts(body, prNumber, prRepo) });
+  const prRepository = process.argv[3] ?? REPO;
+  const { exit, lines } = closesVerdictOf(body, prNumber, { prRepo: prRepository, facts: cliFacts(body, prNumber, prRepository) });
   for (const line of lines) console.log(line);
   process.exit(exit);
 }
@@ -152,14 +135,14 @@ function prNumberArgument(): number {
  * The reads of the CLI: the checkout at `cwd` for the acceptance file, and the module's own `gh` for the rest. A refused or duplicate source has no text to read, and `sectionsTextOf`'s "" for the first would read as "declares nothing".
  * @param body the pull request's body
  * @param prNumber the pull request's number
- * @param prRepo the repository the pull request is in
+ * @param prRepository the repository the pull request is in
  */
-function cliFacts(body: string, prNumber: number, prRepo: string): ClosesFacts {
+function cliFacts(body: string, prNumber: number, prRepository: string): ClosesFacts {
   return {
-    resolved: () => lookupClosingIssues(prNumber, prRepo),
-    claimed: { head: lookupPrHead, rows: (repo) => lookupClaimedRowsOfTrackers(trackerReposFor(repo)) },
+    resolved: () => lookupClosingIssues(prNumber, prRepository),
+    claimed: { head: lookupPrHead, rows: (repository) => lookupClaimedRowsOfTrackers(trackerReposFor(repository)) },
     acceptance: () => {
-      const source = acceptanceSourceOfThisPullRequest(body, process.cwd(), { author: prAuthorFromEnv(process.env) });
+      const source = acceptanceSourceOfThisPullRequest(body, process.cwd(), { author: prAuthorFromEnvironment(process.env) });
       return { text: source.kind === "file" || source.kind === "body" ? source.text : null, named: sourceLine(source) };
     },
     consumerFile: lookupConsumerFile,
@@ -178,7 +161,7 @@ function cliFacts(body: string, prNumber: number, prRepo: string): ClosesFacts {
  * @param options.prRepo the repository the pull request is in
  * @param options.facts the reads the comparison makes
  */
-export function closesVerdictOf(body: string, prNumber: number, options: { prRepo: string; facts: ClosesFacts; }): { exit: 0 | 1 | 2; lines: string[]; } {
+export function closesVerdictOf(body: string, prNumber: number, options: ClosesVerdictOptions): ClosesVerdict {
   const { prRepo, facts } = options;
   const declaration = extractClosesDeclaration(body);
   if (declaration.kind === "missing" || declaration.kind === "malformed") return skippedMissingDeclaration();
@@ -191,7 +174,7 @@ export function closesVerdictOf(body: string, prNumber: number, options: { prRep
   return { exit: 0, lines: [...earlier.lines, "CLOSES MISMATCH: ok -- declared and resolved agree", ...earlier.heldNotes] };
 }
 
-function skippedMissingDeclaration(): { exit: 0; lines: string[]; } {
+function skippedMissingDeclaration(): SkippedVerdict {
   return { exit: 0, lines: ["CLOSES MISMATCH: skipped -- the Closes declaration itself is missing or malformed, "
     + "which the acceptance job's own closesDeclarationReport gate already refuses."] };
 }
@@ -204,7 +187,7 @@ function skippedMissingDeclaration(): { exit: 0; lines: string[]; } {
  * @param need.prRepo the repository the pull request is in
  * @param need.facts the reads the comparison makes
  */
-function earlierDirectionsOf({ declaration, prNumber, prRepo, facts }: { declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration; prNumber: number; prRepo: string; facts: ClosesFacts; }): { exit: 0 | 1; lines: string[]; heldNotes: string[]; } {
+function earlierDirectionsOf({ declaration, prNumber, prRepo, facts }: EarlierDirectionsInput): EarlierDirections {
   const claimed = claimedBranchStep(declaration, { prNumber, prRepo }, facts.claimed);
   const lines = [...(claimed?.lines ?? [])];
   if (claimed?.exit === 1) return { exit: 1, lines, heldNotes: [] };
@@ -226,10 +209,10 @@ function earlierDirectionsOf({ declaration, prNumber, prRepo, facts }: { declara
  * @param need.heldNotes the consumer's pass lines, printed after the verdict
  * @returns the exit and the lines in order
  */
-function mismatchOf({ declaration, resolved, prRepo, prNumber, facts, report, lines, heldNotes }: { declaration: ReturnType<typeof extractClosesDeclaration>; resolved: ResolvedIssue[] | null; prRepo: string; prNumber: number; facts: ClosesFacts; report: Extract<MismatchReport, { ok: false; }>; lines: string[]; heldNotes: string[]; }): { exit: 0 | 1 | 2; lines: string[]; } {
-  const underTest = { declared: declaration.kind === "closes" ? declaration.numbers : [], resolved: resolved ?? [] };
-  const fits = underTest.declared.length > 0 && underTest.resolved.length === 0 && prRepo === REPO;
-  const siblings = fits ? recentClosesSiblings(facts.recent(), prNumber) : null;
+function mismatchOf({ declaration, resolved, prRepo, prNumber, facts, report, lines, heldNotes }: MismatchOfInput): ClosesVerdict {
+  const underTest = { declared: declaration.kind === "closes" ? declaration.numbers : [], resolved: resolved === null ? [] : resolved };
+  const isFits = underTest.declared.length > 0 && underTest.resolved.length === 0 && prRepo === REPO;
+  const siblings = isFits ? recentClosesSiblings(facts.recent(), prNumber) : null;
   const verdict = mismatchVerdict(report, underTest, siblings);
   return { exit: verdict.exit, lines: [...lines, ...verdict.lines, ...heldNotes] };
 }
@@ -251,34 +234,31 @@ function mismatchOf({ declaration, resolved, prRepo, prNumber, facts, report, li
  * @param options.body the pull request's body
  * @param options.prRepo the repository a bare `#N` takes
  */
-export function closesMismatchReport(declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, resolved: ResolvedIssue[] | null, options: { body: string; prRepo?: string; }): MismatchReport {
-  const { body, prRepo = REPO } = options;
+export function closesMismatchReport(declaration: ClosesDeclaration, resolved: ResolvedIssue[] | null, options: MismatchReportOptions): MismatchReport {
+  const { body, prRepo: prRepository = REPO } = options;
   if (resolved === null) return { ok: null, reason: "could not ask GitHub which issues this PR would close (the closingIssuesReferences lookup failed)" };
-  const declared = declaredRefsOf(declaration, prRepo);
-  const got = resolvedRefsOf(resolved, prRepo);
-  const wrongRepository = prRepo === REPO ? [] : declared.filter((ref) => ref.bare);
-  const accidentalClosures = got.filter((issue) => !declared.some((ref) => sameRow(issue, ref)));
-  const unresolvedDeclarations = declared.filter((ref) => !got.some((issue) => sameRow(ref, issue)) && !wrongRepository.includes(ref));
+  const declared = declaredRefsOf(declaration, prRepository);
+  const got = resolvedRefsOf(resolved, prRepository);
+  const wrongRepository = prRepository === REPO ? [] : declared.filter((ref) => ref.bare);
+  const accidentalClosures = got.filter((issue) => declared.every((ref) => !isSameRow(issue, ref)));
+  const unresolvedDeclarations = declared.filter((ref) => got.every((issue) => !isSameRow(ref, issue)) && !wrongRepository.includes(ref));
   if (accidentalClosures.length === 0 && unresolvedDeclarations.length === 0 && wrongRepository.length === 0) return { ok: true };
-  return { ok: false, reasons: reasonsOfMismatch({ accidentalClosures, unresolvedDeclarations, wrongRepository, declared, body, prRepo }) };
+  return { ok: false, reasons: reasonsOfMismatch({ accidentalClosures, unresolvedDeclarations, wrongRepository, declared, body, prRepo: prRepository }) };
 }
 
-type RowKey = { repo: string; number: number; };
-type DeclaredKey = RowKey & { bare: boolean; };
-
-function declaredRefsOf(declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, prRepo: string): DeclaredKey[] {
-  return declaration.kind === "closes" ? closesReferences(declaration).map((ref) => ({ repo: ref.repo ?? prRepo, number: ref.number, bare: ref.repo === null })) : [];
+function declaredRefsOf(declaration: ClosesDeclaration, prRepository: string): DeclaredKey[] {
+  return declaration.kind === "closes" ? closesReferences(declaration).map((ref) => ({ repo: ref.repo ?? prRepository, number: ref.number, bare: ref.repo === null })) : [];
 }
 
-function resolvedRefsOf(resolved: ResolvedIssue[], prRepo: string): RowKey[] {
-  return resolved.map((issue) => (typeof issue === "number" ? { repo: prRepo, number: issue } : { repo: issue.repo ?? prRepo, number: issue.number }));
+function resolvedRefsOf(resolved: ResolvedIssue[], prRepository: string): RowKey[] {
+  return resolved.map((issue) => (typeof issue === "number" ? { repo: prRepository, number: issue } : { repo: issue.repo ?? prRepository, number: issue.number }));
 }
 
-function sameRow(a: RowKey, b: RowKey): boolean {
+function isSameRow(a: RowKey, b: RowKey): boolean {
   return a.repo === b.repo && a.number === b.number;
 }
 
-function reasonsOfMismatch({ accidentalClosures, unresolvedDeclarations, wrongRepository, declared, body, prRepo }: { accidentalClosures: RowKey[]; unresolvedDeclarations: DeclaredKey[]; wrongRepository: DeclaredKey[]; declared: DeclaredKey[]; body: string; prRepo: string; }): string[] {
+function reasonsOfMismatch({ accidentalClosures, unresolvedDeclarations, wrongRepository, declared, body, prRepo }: ReasonsOfMismatchInput): string[] {
   const declaredLabel = declared.length === 0 ? "none" : declared.map((ref) => namedRow(ref, prRepo)).join(", ");
   return [
     ...accidentalClosures.map((issue) => accidentalReason({ issue, declaredLabel, body, prRepo })),
@@ -287,11 +267,11 @@ function reasonsOfMismatch({ accidentalClosures, unresolvedDeclarations, wrongRe
   ];
 }
 
-function namedRow(ref: RowKey, prRepo: string): string {
-  return ref.repo === prRepo ? `#${ref.number}` : `${ref.repo}#${ref.number}`;
+function namedRow(ref: RowKey, prRepository: string): string {
+  return ref.repo === prRepository ? `#${ref.number}` : `${ref.repo}#${ref.number}`;
 }
 
-function accidentalReason({ issue, declaredLabel, body, prRepo }: { issue: RowKey; declaredLabel: string; body: string; prRepo: string; }): string {
+function accidentalReason({ issue, declaredLabel, body, prRepo }: AccidentalReasonInput): string {
   const phrase = findClosingPhrase(body, issue.number, issue.repo === prRepo ? null : issue.repo);
   return phrase
     ? `you declared ${declaredLabel}, but GitHub will close ${namedRow(issue, prRepo)} anyway -- the phrase "${phrase.text}" `
@@ -300,14 +280,14 @@ function accidentalReason({ issue, declaredLabel, body, prRepo }: { issue: RowKe
       + "not locate in the body text (check for a cross-reference to a commit, or a different repo)";
 }
 
-function unresolvedReason(ref: DeclaredKey, prRepo: string): string {
-  return `you declared ${namedRow(ref, prRepo)}, but GitHub will NOT close it -- the declaration did not produce a `
-    + `real closing reference (confirm ${namedRow(ref, prRepo)} exists in ${ref.repo === prRepo ? "this repo" : ref.repo}, and that the line reads exactly `
-    + `"Closes ${namedRow(ref, prRepo)}")`;
+function unresolvedReason(ref: DeclaredKey, prRepository: string): string {
+  return `you declared ${namedRow(ref, prRepository)}, but GitHub will NOT close it -- the declaration did not produce a `
+    + `real closing reference (confirm ${namedRow(ref, prRepository)} exists in ${ref.repo === prRepository ? "this repo" : ref.repo}, and that the line reads exactly `
+    + `"Closes ${namedRow(ref, prRepository)}")`;
 }
 
-function wrongRepositoryReason(ref: DeclaredKey, prRepo: string): string {
-  return `you wrote \`Closes #${ref.number}\`, which names issue ${ref.number} of ${prRepo}, not a row of ${REPO} -- write \`Closes ${REPO}#${ref.number}\``;
+function wrongRepositoryReason(ref: DeclaredKey, prRepository: string): string {
+  return `you wrote \`Closes #${ref.number}\`, which names issue ${ref.number} of ${prRepository}, not a row of ${REPO} -- write \`Closes ${REPO}#${ref.number}\``;
 }
 
 /**
@@ -318,10 +298,10 @@ function wrongRepositoryReason(ref: DeclaredKey, prRepo: string): string {
  * caller's message rather than treated as "not found, so nothing to report".
  * @param body the pull request's body
  * @param number the issue number to find
- * @param repo (#2995) when set, looks for the FULL form (`owner/name#N`)
+ * @param repository (#2995) when set, looks for the FULL form (`owner/name#N`)
  */
-export function findClosingPhrase(body: string, number: number, repo: string | null = null): { line: number; text: string; } | null {
-  const pattern = new RegExp(`\\b(?:${CLOSING_KEYWORDS})\\s+${(repo ?? "").replace(/\./g, "\\.")}#${number}\\b`, "i");
+export function findClosingPhrase(body: string, number: number, repository: string | null = null): ClosingPhrase | null {
+  const pattern = new RegExp(String.raw`\b(?:${CLOSING_KEYWORDS})\s+${(repository ?? "").replaceAll('.', String.raw`\.`)}#${number}\b`, "i");
   const lines = (body ?? "").split(/\r?\n/);
   for (const [i, line] of lines.entries()) {
     if (pattern.test(line)) return { line: i + 1, text: line.trim() };
@@ -336,7 +316,7 @@ export function findClosingPhrase(body: string, number: number, repo: string | n
  * @param recentPrs the recent pull requests, newest first, each with its number, body and resolved numbers
  * @param prNumber the PR under test, never its own sibling
  */
-export function recentClosesSiblings(recentPrs: { number: number; body: string; resolved: number[]; }[] | null, prNumber: number): ClosesSibling[] | null {
+export function recentClosesSiblings(recentPrs: RecentClosesPr[] | null, prNumber: number): ClosesSibling[] | null {
   if (recentPrs === null) return null;
   return recentPrs
     .filter((pr) => pr.number !== prNumber)
@@ -350,7 +330,7 @@ export function recentClosesSiblings(recentPrs: { number: number; body: string; 
 
 /**
  * Pure. What a mismatch prints and exits with (#2822). PASSES, with the warning, ONLY when
- * `isRepoWideResolutionFault` holds: this PR declares a number, GitHub resolved none for it, and all
+ * `isRepositoryWideResolutionFault` holds: this PR declares a number, GitHub resolved none for it, and all
  * `REPO_WIDE_SIBLINGS` recent siblings resolved none either. Every other mismatch -- an accidental closure even
  * while the condition is repo-wide, a lone mismatch, too few siblings, an unreadable sibling lookup, a partial
  * resolution -- is `refusal`, byte for byte. Absence of evidence never passes: `siblings: null` is refused.
@@ -362,8 +342,8 @@ export function recentClosesSiblings(recentPrs: { number: number; body: string; 
  * @param underTest.resolved the numbers GitHub resolved for it
  * @param siblings the recent siblings, or `null` when they could not be read
  */
-export function mismatchVerdict(report: { ok: false; reasons: string[]; }, underTest: { declared: number[]; resolved: ResolvedIssue[]; }, siblings: ClosesSibling[] | null): { exit: 0 | 1; lines: string[]; } {
-  if (isRepoWideResolutionFault(underTest, siblings)) return { exit: 0, lines: [...REPO_WIDE_WARNING] };
+export function mismatchVerdict(report: RefusedMismatch, underTest: UnderTest, siblings: ClosesSibling[] | null): VerdictResult {
+  if (isRepositoryWideResolutionFault(underTest, siblings)) return { exit: 0, lines: [...REPO_WIDE_WARNING] };
   return refusal(report);
 }
 
@@ -375,7 +355,7 @@ export function mismatchVerdict(report: { ok: false; reasons: string[]; }, under
  * @param report.ok always `false` here, since a mismatch is what is printed
  * @param report.reasons the reasons the declared and resolved numbers disagree
  */
-export function refusal(report: { ok: false; reasons: string[]; }): { exit: 1; lines: string[]; } {
+export function refusal(report: RefusedMismatch): RefusalVerdict {
   const head = "CLOSES MISMATCH: REFUSED -- what you declared and what GitHub will actually close disagree:";
   return { exit: 1, lines: [head, ...report.reasons.map((reason) => `  ${reason}`)] };
 }
@@ -391,9 +371,9 @@ export function refusal(report: { ok: false; reasons: string[]; }): { exit: 1; l
  * @param underTest.resolved the numbers GitHub resolved for it
  * @param siblings the recent siblings, or `null` when they could not be read
  */
-export function isRepoWideResolutionFault(underTest: { declared: number[]; resolved: ResolvedIssue[]; }, siblings: ClosesSibling[] | null): boolean {
-  if (underTest.declared.length === 0 || underTest.resolved.length > 0) return false;
-  if (siblings === null || siblings.length < REPO_WIDE_SIBLINGS) return false;
+export function isRepositoryWideResolutionFault(underTest: UnderTest, siblings: ClosesSibling[] | null): boolean {
+  const isUnresolvedDeclaration = underTest.declared.length > 0 && underTest.resolved.length === 0;
+  if (!isUnresolvedDeclaration || siblings === null || siblings.length < REPO_WIDE_SIBLINGS) return false;
   return siblings.every((sibling) => sibling.resolved.length === 0);
 }
 
@@ -405,8 +385,7 @@ export function isRepoWideResolutionFault(underTest: { declared: number[]; resol
  * @param pr.prRepo the repository the pull request is in
  * @param reads the two reads of the head and of the open claimed rows, injectable so the wiring is testable without GitHub
  */
-export function claimedBranchStep(declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, pr: { prNumber: number; prRepo: string; },
-  reads: ClaimedBranchReads = { head: lookupPrHead, rows: (prRepo) => lookupClaimedRowsOfTrackers(trackerReposFor(prRepo)) }): { exit: 0 | 1; lines: string[]; } | null {
+export function claimedBranchStep(declaration: ClosesDeclaration, pr: ClaimedBranchPr, reads: ClaimedBranchReads = liveClaimedBranchReads): VerdictResult | null {
   if (declaration.kind !== "none") return null;
   return claimedBranchVerdict(claimedBranchReport(declaration, reads.head(pr.prNumber, pr.prRepo), { rows: reads.rows(pr.prRepo), prRepo: pr.prRepo }));
 }
@@ -416,11 +395,14 @@ export function claimedBranchStep(declaration: import("./acceptance-commands/com
  * directions still run after it; `null` when the declaration is not `none` and this direction has nothing to say.
  * @param report the third direction's report
  */
-export function claimedBranchVerdict(report: ClaimedBranchReport): { exit: 0 | 1; lines: string[]; } | null {
+export function claimedBranchVerdict(report: ClaimedBranchReport): VerdictResult | null {
   if (report.ok === null) return { exit: 0, lines: [`CLOSES MISMATCH: skipped the claimed-branch comparison -- ${report.reason}`] };
   if (report.ok) return report.note === null ? null : { exit: 0, lines: [`CLOSES MISMATCH: claimed branch ok -- ${report.note}`] };
   return { exit: 1, lines: ["CLOSES MISMATCH: REFUSED -- a claimed row's own pull request cannot keep the row open:", ...report.reasons.map((reason) => `  ${reason}`)] };
 }
+
+/** The live reads of the claimed-branch direction: the PR's head, and the open claimed rows of every declared tracker. */
+const liveClaimedBranchReads: ClaimedBranchReads = { head: lookupPrHead, rows: (prRepository) => lookupClaimedRowsOfTrackers(trackerReposFor(prRepository)) };
 
 /**
  * Pure. Does a PR declaring `Closes: none` sit on the claimed branch of an open row? The comparison is the head ref against each row's
@@ -439,16 +421,16 @@ export function claimedBranchVerdict(report: ClaimedBranchReport): { exit: 0 | 1
  * @param options.rows the open claimed rows, with the trackers that could not be read named, or `null` when they could not be read
  * @param options.prRepo the repository the pull request is in, which a bare `Closes #n` names
  */
-export function claimedBranchReport(declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, head: PrHead | null, options: { rows: ClaimedRow[] | ClaimedRows | null; prRepo?: string; }): ClaimedBranchReport {
-  const { rows, prRepo = REPO } = options;
+export function claimedBranchReport(declaration: ClosesDeclaration, head: PrHead | null, options: ClaimedBranchOptions): ClaimedBranchReport {
+  const { rows, prRepo: prRepository = REPO } = options;
   if (declaration.kind !== "none") return { ok: true, note: null };
   if (head === null) return { ok: null, reason: "could not read the PR's head branch, so cannot say whether it is a claimed row's" };
   if (rows === null) return { ok: null, reason: "could not read the open claimed rows' claim records" };
   if (head.fork) return { ok: true, note: `${head.branch} comes from a fork, which no claim names` };
-  return headClaimVerdict({ rows, head, prRepo });
+  return headClaimVerdict({ rows, head, prRepo: prRepository });
 }
 
-function headClaimVerdict({ rows, head, prRepo }: { rows: ClaimedRow[] | ClaimedRows; head: PrHead; prRepo: string; }): ClaimedBranchReport {
+function headClaimVerdict({ rows, head, prRepo }: HeadClaimInput): ClaimedBranchReport {
   const { rows: list, unreadTrackers } = Array.isArray(rows) ? { rows, unreadTrackers: [] as string[] } : rows;
   const holders = list.filter((row) => claimRecordOf(row.comments)?.branch === head.branch);
   if (holders.length > 0) return holderRefusal({ holders, branch: head.branch, prRepo });
@@ -457,7 +439,7 @@ function headClaimVerdict({ rows, head, prRepo }: { rows: ClaimedRow[] | Claimed
   return { ok: true, note: `${head.branch} is no open row's claimed branch` };
 }
 
-function holderRefusal({ holders, branch, prRepo }: { holders: ClaimedRow[]; branch: string; prRepo: string; }): ClaimedBranchReport {
+function holderRefusal({ holders, branch, prRepo }: HolderRefusalInput): ClaimedBranchReport {
   const named = holders.map((row) => rowNameIn(row, prRepo));
   return { ok: false, reasons: [
     `you declared a \`none\` Closes line, but this PR's branch ${branch} is the claimed branch of open row ${named.join(", ")}: the PR that IS a row's `
@@ -466,7 +448,7 @@ function holderRefusal({ holders, branch, prRepo }: { holders: ClaimedRow[]; bra
   ] };
 }
 
-function cannotRuleOutReasons({ list, unreadTrackers, branch, prRepo }: { list: ClaimedRow[]; unreadTrackers: string[]; branch: string; prRepo: string; }): string[] {
+function cannotRuleOutReasons({ list, unreadTrackers, branch, prRepo }: CannotRuleOutInput): string[] {
   const unreadable = list.filter((row) => row.unreadable).map((row) => rowNameIn(row, prRepo));
   return [
     ...(unreadable.length > 0 ? [`the claim record of ${unreadable.join(", ")} lies beyond the comments read, so ${branch} cannot be ruled out as its branch`] : []),
@@ -474,8 +456,8 @@ function cannotRuleOutReasons({ list, unreadTrackers, branch, prRepo }: { list: 
   ];
 }
 
-function rowNameIn(row: ClaimedRow, prRepo: string): string {
-  return (row.repo ?? REPO) === REPO && prRepo === REPO ? `#${row.number}` : `${row.repo ?? REPO}#${row.number}`;
+function rowNameIn(row: ClaimedRow, prRepository: string): string {
+  return prRepository === REPO && (row.repo ?? REPO) === REPO ? `#${row.number}` : `${row.repo ?? REPO}#${row.number}`;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

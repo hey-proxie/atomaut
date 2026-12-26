@@ -1,14 +1,15 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the plugin is loaded from this checkout and handed a fake `fetch`, and its token and chairman files are made in a scratch folder
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildCatalog } from "../../plugins/registry.ts";
-import type { MessagingOn } from "../config.ts";
-import { isSpokenProvider, loadMessagingModule, messagingListener, messagingPluginDeps, messagingProvider, MessagingPluginRefusal, pluginProviders, pluginSettingsOf } from "./plugin.ts";
+import type { MessagingOn } from "../config.types.ts";
+import { isSpokenProvider, loadMessagingModule, messagingListener, messagingProvider, MessagingPluginRefusal, pluginProviders, pluginSettingsOf, messagingPluginDependencies } from "./plugin.ts";
 import { SecretFileRefusal } from "./secret.ts";
+import type { ManifestOptions, WireInit, SpokenCapabilities } from "./plugin.test.types.ts";
+import assert from "node:assert/strict";
 
 const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
 const scratch = mkdtempSync(join(tmpdir(), "messaging-plugin-"));
@@ -29,7 +30,7 @@ function telegram() {
   const urls: string[] = [];
   const bodies: Record<string, unknown>[] = [];
   let id = 100;
-  const fetchImpl = (async (url: string, init: { body: string }) => {
+  const fetchImpl = (async (url: string, init: WireInit) => {
     urls.push(url);
     bodies.push(JSON.parse(init.body));
     return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ ok: true, result: url.endsWith("getUpdates") ? [] : { message_id: id += 1 } }) };
@@ -99,11 +100,11 @@ test("pluginProviders keys a factory by each known provider, which builds throug
 test("the deps a messaging plugin runs with carry the caller's fetch, clock and log, and the secret helpers", async () => {
   const lines: string[] = [];
   const slept: number[] = [];
-  const deps = messagingPluginDeps({ log: (line) => lines.push(line), sleep: async (ms) => { slept.push(ms); }, fetch: telegram().fetch });
-  deps.log("a line");
-  await deps.messaging.sleep?.(5);
+  const dependencies = messagingPluginDependencies({ log: (line) => { lines.push(line); }, sleep: async (ms) => { slept.push(ms); }, fetch: telegram().fetch });
+  dependencies.log("a line");
+  await dependencies.messaging.sleep?.(5);
   assert.deepEqual([lines, slept], [["a line"], [5]]);
-  assert.deepEqual(Object.keys(deps.messaging).sort(), ["readAnnouncementsChatId", "readChairman", "readSecretFile", "redactingFetch", "secretFileProblem", "sleep"]);
+  assert.deepEqual(Object.keys(dependencies.messaging).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["readAnnouncementsChatId", "readChairman", "readSecretFile", "redactingFetch", "secretFileProblem", "sleep"]);
 });
 
 test("a command that speaks only to the chairman's chat builds its provider without reading the announcements channel, as chairman:reply never did", async () => {
@@ -113,13 +114,23 @@ test("a command that speaks only to the chairman's chat builds its provider with
   assert.equal(provider.id, "telegram");
 });
 
+/**
+ * A module whose provider declares the given capabilities.
+ * @param capabilities what the provider declares
+ */
+const moduleDeclaring = (capabilities: SpokenCapabilities) => async () => ({ create: () => ({ capabilities }), doctorChecks: () => [], onboardSteps: [] });
+
+/** A catalog with one telegram messaging plugin, whose manifest declares `spoken` when given. */
+const catalogOf = ({ spoken }: ManifestOptions = {}) => buildCatalog({ files: { directories: (path) => (path.endsWith("/plugins") ? ["telegram"] : []),
+  text: (path) => (path.endsWith("/telegram/package.json") ? JSON.stringify({ agentOrg: { concern: "messaging", contract: "1.2", description: "A voice.", entry: "index.ts", spoken } }) : null), isFile: () => true } });
+
 test("HEY-68: a spoken provider is built only by a plugin whose manifest says it is spoken, and the manifest is read without building", async () => {
-  const module = (capabilities: { spoken: boolean }) => async () => ({ create: () => ({ capabilities }), doctorChecks: () => [], onboardSteps: [] });
-  const catalogOf = ({ spoken }: { spoken?: boolean } = {}) => buildCatalog({ files: { directories: (path) => (path.endsWith("/plugins") ? ["telegram"] : []),
-    text: (path) => (path.endsWith("/telegram/package.json") ? JSON.stringify({ agentOrg: { concern: "messaging", contract: "1.2", description: "A voice.", entry: "index.ts", spoken } }) : null), isFile: () => true } });
   for (const build of [messagingProvider, messagingListener]) {
-    await assert.rejects(build(CONFIG, { catalog: catalogOf(), importModule: module({ spoken: true }) }), /its provider is spoken and its manifest does not say "agentOrg.spoken": true/);
-    assert.equal((await build(CONFIG, { catalog: catalogOf({ spoken: true }), importModule: module({ spoken: true }) })).capabilities.spoken, true);
+    await assert.rejects(build(CONFIG, { catalog: catalogOf(), importModule: moduleDeclaring({ spoken: true }) }), /its provider is spoken and its manifest does not say "agentOrg.spoken": true/);
+  }
+  for (const build of [messagingProvider, messagingListener]) {
+    const provided = await build(CONFIG, { catalog: catalogOf({ spoken: true }), importModule: moduleDeclaring({ spoken: true }) });
+    assert.equal(provided.capabilities.spoken, true);
   }
   assert.deepEqual([isSpokenProvider("telegram", catalogOf({ spoken: true })), isSpokenProvider("telegram", catalogOf()), isSpokenProvider("telegram"), isSpokenProvider("carrier-pigeon")], [true, false, false, false]);
 });

@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { blockingImpactTick, deadlocksAmong, holdingsOf, type Shelved } from "../blocking-impact.ts";
 import { B4_PR, B4_ROW, behind, inScratch, KEYED, keyedResolver, MINUTE, STEP, T0 } from "./blocking-impact-fixture.ts";
 
+const edges = (blockedBy: number[]) => ({ blockedBy: { nodes: blockedBy.map((number) => ({ number, state: "OPEN" })) } });
+
 test("a keyed tracker's shelving naming a bare number is attributed to that tracker's claimed row, and unattributed is 0", () => {
   const resolveOpen = keyedResolver({ rows: [], trackers: { [KEYED]: [{ number: 469, session: "worker-agent-org-469" }, { number: 521, session: "worker-agent-org-521" }] } });
   const blocked: Shelved[] = [475, 530, 689].map((number) => ({ number, reason: B4_ROW(469), repo: KEYED }));
@@ -33,7 +35,7 @@ test("a keyed shelving naming a number no open row of that tracker holds is stil
     { number: 477, reason: B4_ROW(469), repo: "a11ign/other" },
   ], resolveOpen);
   assert.equal(unattributed, 3);
-  assert.deepEqual([...holdings.keys()], []);
+  assert.deepEqual(holdings.keys().toArray(), []);
 });
 
 test("a keyed tracker's pull-request text stays the home repository's pull request, and `#N in <repo>` is that repository's", () => {
@@ -48,7 +50,6 @@ test("a keyed tracker's pull-request text stays the home repository's pull reque
 });
 
 test("a keyed tracker's deadlock is read over that tracker's own edges, and a home row of the same number is not its edge", () => {
-  const edges = (blockedBy: number[]) => ({ blockedBy: { nodes: blockedBy.map((number) => ({ number, state: "OPEN" })) } });
   const open = {
     prs: [{ number: 32, repo: KEYED, session: "worker-agent-org-32", closes: [20] }],
     trackers: { [KEYED]: [{ number: 20, ...edges([10]) }, { number: 10 }] },
@@ -62,22 +63,22 @@ test("a keyed tracker's deadlock is read over that tracker's own edges, and a ho
 });
 
 test("a keyed tracker's incident writes its row comment in that tracker, and none when a holder's held rows are in two", () => {
-  const keyedBlocked = (held: number, count: number, first = 1001): Shelved[] => Array.from({ length: count }, (_, i) => ({ number: first + i, reason: B4_ROW(held), repo: KEYED }));
+  const keyedBlocked = (count: number): Shelved[] => Array.from({ length: count }, (_, i) => ({ number: 1001 + i, reason: B4_ROW(469), repo: KEYED }));
   const resolveOpen = keyedResolver({ rows: [{ number: 100, session: "worker-agent-org-469" }], trackers: { [KEYED]: [{ number: 469, session: "worker-agent-org-469" }] } });
-  inScratch((dir) => {
+  inScratch((directory) => {
     const comments: [number, string | undefined][] = [];
-    const run = (minute: number, blocked: Shelved[]) => blockingImpactTick({ blocked, resolve: resolveOpen, stateDir: dir, now: T0 + minute * MINUTE,
-      comment: (row, _body, repo) => { comments.push([row, repo]); }, log: () => {} });
-    for (let minute = 0; minute < 30; minute += STEP) run(minute, keyedBlocked(469, 5));
-    const orders = run(30, keyedBlocked(469, 5));
+    const run = (minute: number, blocked: Shelved[]) => blockingImpactTick({ blocked, resolve: resolveOpen, stateDir: directory, now: T0 + minute * MINUTE,
+      comment: (row, _body, repository) => { comments.push([row, repository]); }, log: () => {} });
+    for (let minute = 0; minute < 30; minute += STEP) run(minute, keyedBlocked(5));
+    const orders = run(30, keyedBlocked(5));
     assert.equal(orders.length, 1);
     assert.equal(orders[0].session, "worker-agent-org-469");
     assert.deepEqual(comments, [[469, KEYED]], "agent-org#469 is written, and a11ign#469 is not");
   });
-  inScratch((dir) => {
+  inScratch((directory) => {
     const comments: unknown[] = [];
-    const mixed = [...keyedBlocked(469, 3), ...behind(100, 2).map((row) => ({ ...row, reason: B4_ROW(100) }))];
-    const run = (minute: number) => blockingImpactTick({ blocked: mixed, resolve: resolveOpen, stateDir: dir, now: T0 + minute * MINUTE, comment: (...args) => { comments.push(args); }, log: () => {} });
+    const mixed = [...keyedBlocked(3), ...behind(100, 2).map((row) => ({ ...row, reason: B4_ROW(100) }))];
+    const run = (minute: number) => blockingImpactTick({ blocked: mixed, resolve: resolveOpen, stateDir: directory, now: T0 + minute * MINUTE, comment: (...arguments_) => { comments.push(arguments_); }, log: () => {} });
     for (let minute = 0; minute < 30; minute += STEP) run(minute);
     assert.equal(run(30).length, 1, "positive control: the wake still goes");
     assert.deepEqual(comments, [], "a row number that could be either tracker's is not written");

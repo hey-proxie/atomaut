@@ -4,39 +4,42 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
-import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
+import { fakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 import { followTools } from "./follow-tool.ts";
 import { OWN_TOOL_NAMES } from "./tool-names.ts";
 
 const PULL = "https://github.com/acme/lab/pull/7";
 
-async function call(args: Record<string, unknown>, routes: Routes = {}) {
+async function call(commandArguments: Record<string, unknown>, routes: Routes = {}) {
   const board = fakeBoard(routes);
   const [tool] = followTools({ board });
-  const { text, isError } = await tool.call(args);
+  const { text, isError } = await tool.call(commandArguments);
   return { text, isError, calls: board.calls };
 }
 
 testEach("a confirmed call posts the pull request and answers the board's words", [
   { name: "a start", args: {}, body: {} },
   { name: "a stop", args: { stop: true }, body: { stop: true } },
-], async ({ args, body }) => {
-  const answer = await call({ pull: PULL, confirm: true, ...args }, { "POST /api/pulls/follow": { said: "the board's words" } });
+], async ({ args: commandArguments, body }) => {
+  const answer = await call({ pull: PULL, confirm: true, ...commandArguments }, { "POST /api/pulls/follow": { said: "the board's words" } });
   assert.deepEqual(answer, { text: "the board's words", isError: undefined, calls: [{ method: "POST", path: "/api/pulls/follow", body: { pull: PULL, ...body, confirm: true } }] });
 });
 
 test("with no pull it lists each followed pull request in one line, with no confirm", async () => {
   const pulls = [{ url: PULL, since: 1, head: "abcdef1234", state: "is red: gate" }, { url: "https://github.com/acme/lab/pull/8", since: 2, head: null, state: "not read yet" }];
-  assert.equal((await call({}, { "GET /api/pulls/followed": { pulls } })).text, "2 followed:\nacme/lab #7 at abcdef1: is red: gate\nacme/lab #8: not read yet");
-  assert.equal((await call({}, { "GET /api/pulls/followed": { pulls: [] } })).text, "no pull request is followed");
+  const listed = await call({}, { "GET /api/pulls/followed": { pulls } });
+  assert.equal(listed.text, "2 followed:\nacme/lab #7 at abcdef1: is red: gate\nacme/lab #8: not read yet");
+  const empty = await call({}, { "GET /api/pulls/followed": { pulls: [] } });
+  assert.equal(empty.text, "no pull request is followed");
 });
 
 testEach("a call that is not confirmed, or a stop of nothing, sends the board nothing", [
   { name: "no confirm", args: { pull: PULL }, words: /^refused: following https:.+ needs confirm: true/ },
   { name: "a stop with no confirm", args: { pull: PULL, stop: true }, words: /^refused: ending the following of .+ needs confirm: true/ },
   { name: "a stop with no pull", args: { stop: true, confirm: true }, words: /^pull must name the pull request/ },
-], async ({ args, words }) => {
-  const answer = await call(args);
+], async ({ args: commandArguments, words }) => {
+  const answer = await call(commandArguments);
   assert.match(answer.text, words);
   assert.deepEqual([answer.isError, answer.calls], [true, []]);
 });

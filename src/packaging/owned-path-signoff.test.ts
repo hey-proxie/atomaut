@@ -10,7 +10,9 @@ import { join } from "node:path";
 
 import { signoffVerdict, isOwned, loadFacts } from "../ownership/owned-path-signoff.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
+import type { FactEntry } from "../ownership/owned-path-signoff.types.ts";
+import type { BrokenSignoffLookup } from "./owned-path-signoff.types.ts";
 
 const FACTS = {
   owned: ["packages/nvda-worker/", "packages/scorer/models/"],
@@ -88,7 +90,7 @@ test("CONTRADICTING states for the same fact across two lines is a real finding,
 });
 
 /** The subtests that read a11ign's own pull request bodies and owned-path list skip on a fixture project, which has neither, and run wherever the tracked `packages/` tree is present. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture project has no packages/ tree, so the recorded pull request bodies #584 and #613 and the owner's owned-path list do not exist there: these assert a11ign's own records";
 
 /**
@@ -111,7 +113,7 @@ for (const bodyCase of REAL_BODY_CASES) {
   });
 }
 
-function assertLookupRefused(broken: { changed: null } | { body: null } | { facts: null }): void {
+function assertLookupRefused(broken: BrokenSignoffLookup): void {
   const verdict = signoffVerdict({ changed: [], body: "", facts: FACTS, ...broken });
   assert.equal(verdict.code, 2, "a check that cannot ask must not report a pass");
   assert.match(verdict.reasons[0], /CANNOT SAY/);
@@ -134,6 +136,6 @@ test("THE REAL LIST LOADS, and it is the owner's rather than this file's", { ski
   assert.ok(real, "docs/owned-path-facts.json must load -- absent or malformed is CANNOT_ASK, not empty");
   assert.ok(real.owned.includes("packages/nvda-worker/"),
     "the capture path is the one these failures happened on and must be owned");
-  assert.ok(real.facts.some((f: { id: string }) => f.id === "CAPTURE_PROTOCOL_VERSION"),
+  assert.ok(real.facts.some((f: FactEntry) => f.id === "CAPTURE_PROTOCOL_VERSION"),
     "the cache key that forces a full recapture must be a stated fact");
 });

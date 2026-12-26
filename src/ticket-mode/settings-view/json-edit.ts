@@ -1,15 +1,6 @@
 // @ts-check
 import { isDeepStrictEqual } from "node:util";
-
-/** One change: the value at `path` becomes `value`, or the key at `path` is removed with its separator. */
-export type Edit = Readonly<{ path: readonly string[]; value: unknown }> | Readonly<{ path: readonly string[]; remove: true }>;
-
-/** A key of an object in the text, with where its member starts and the value it holds. */
-type Member = { key: string; keyStart: number; value: Node };
-/** A value's span in the text; for an object, its members in order, and for a list, its items. */
-type Node = { start: number; end: number; members?: Member[]; items?: Node[] };
-/** How the text is laid out: its line end, and the indentation one level of nesting adds. */
-type Layout = { eol: string; unit: string };
+import type { Edit, FirstMemberCall, InsertionCall, Layout, Member, Node, ReplacementCall, SetInChange, Target } from "./json-edit.types.ts";
 
 const WHITESPACE = " \t\r\n";
 const LITERAL = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
@@ -24,7 +15,8 @@ const LITERAL = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
 export function spliceJson(text: string, edits: readonly Edit[]): string {
   let next = text;
   for (const edit of edits) next = editOnce(next, edit);
-  const expected = edits.reduce<Record<string, unknown>>((value, edit) => applied(value, edit), JSON.parse(text) as Record<string, unknown>);
+  let expected = JSON.parse(text) as Record<string, unknown>;
+  for (const edit of edits) expected = applied(expected, edit);
   if (!isDeepStrictEqual(JSON.parse(next), expected)) throw new Error("the edit would change more than the value it names, so nothing is written");
   return next;
 }
@@ -39,7 +31,7 @@ function applied(root: Record<string, unknown>, edit: Edit): Record<string, unkn
   const holder = holderOf(copy, edit);
   if (holder === undefined) return copy;
   const { path } = edit;
-  const last = path[path.length - 1];
+  const last = path.at(-1)!;
   if ("remove" in edit) delete holder[last];
   else holder[last] = edit.value;
   return copy;
@@ -48,9 +40,10 @@ function applied(root: Record<string, unknown>, edit: Edit): Record<string, unkn
 function holderOf(copy: Record<string, unknown>, edit: Edit): Record<string, unknown> | undefined {
   const { path } = edit;
   let object = copy;
-  for (const key of path.slice(0, -1)) {
-    if ("remove" in edit && !(key in object)) return undefined;
-    object = key in object ? (object[key] as Record<string, unknown>) : (object[key] = {});
+  const parents = path.slice(0, -1);
+  for (const key of parents) {
+    if ("remove" in edit && !Object.hasOwn(object, key)) return undefined;
+    object = Object.hasOwn(object, key) ? (object[key] as Record<string, unknown>) : (object[key] = {});
   }
   return object;
 }
@@ -73,8 +66,6 @@ function editOnce(text: string, edit: Edit): string {
   return setIn({ text, object: target.object, edit, layout });
 }
 
-type Target = { object: Node } | { missing: number; parent: Node };
-
 /**
  * The object a change at `path` is made in, walking down from `node`, or the key the walk stops at when it is not there.
  * @param node the object or list the walk is at
@@ -82,11 +73,22 @@ type Target = { object: Node } | { missing: number; parent: Node };
  * @param depth the index in `path` the walk is at
  */
 function targetOf(node: Node, path: readonly string[], depth: number): Target {
-  if (depth >= path.length - 1) return { object: node };
-  const member = memberNamed(node, path[depth], path);
-  if (member === undefined) return { missing: depth, parent: node };
-  if (member.value.members === undefined && member.value.items === undefined) throw new Error(`${path.slice(0, depth + 1).join(".")} is not an object, so ${path.join(".")} cannot be set inside it`);
-  return targetOf(member.value, path, depth + 1);
+  let target: Target = { object: node };
+  for (let index = depth; index < path.length - 1 && "object" in target; index++) target = stepInto(target.object, path, index);
+  return target;
+}
+
+/**
+ * The target one key down from `node`: the member at `path[index]`, or the key it is missing at.
+ * @param node the object or list the step is made from
+ * @param path the path the change is made at
+ * @param index the index in `path` of the key to step through
+ */
+function stepInto(node: Node, path: readonly string[], index: number): Target {
+  const member = memberNamed(node, path[index], path);
+  if (member === undefined) return { missing: index, parent: node };
+  if (member.value.members === undefined && member.value.items === undefined) throw new Error(`${path.slice(0, index + 1).join(".")} is not an object, so ${path.join(".")} cannot be set inside it`);
+  return { object: member.value };
 }
 
 /**
@@ -97,12 +99,12 @@ function targetOf(node: Node, path: readonly string[], depth: number): Target {
  * @param change.edit the change to make
  * @param change.layout the file's layout
  */
-function setIn(change: { text: string; object: Node; edit: Edit; layout: Layout }): string {
+function setIn(change: SetInChange): string {
   const { text, object, edit, layout } = change;
   const { path } = edit;
-  const last = path[path.length - 1];
+  const last = path.at(-1)!;
   const member = memberNamed(object, last, path);
-  if ("remove" in edit || member === undefined) refuseListChange(object, path);
+  if (member === undefined || "remove" in edit) refuseListChange(object, path);
   if ("remove" in edit) return member === undefined ? text : removeMember(text, object, member);
   if (member !== undefined) return replaceValue({ text, member, value: edit.value, layout });
   return addMember({ text, object, entry: { path: [last], value: edit.value }, layout });
@@ -116,7 +118,7 @@ function setIn(change: { text: string; object: Node; edit: Edit; layout: Layout 
  * @param replacement.value the new value
  * @param replacement.layout the file's layout
  */
-function replaceValue(replacement: { text: string; member: Member; value: unknown; layout: Layout }): string {
+function replaceValue(replacement: ReplacementCall): string {
   const { text, member, value, layout } = replacement;
   const indent = indentAt(text, member.keyStart);
   return text.slice(0, member.value.start) + renderAt(value, indent, layout) + text.slice(member.value.end);
@@ -161,9 +163,9 @@ function parseMembers(text: string, start: number): Node {
  * @param members the list the members are added to
  */
 function readMembers(text: string, cursor: number, members: Member[]): number {
-  const after = pushMember(text, cursor, members);
-  if (text[after] !== ",") return after + 1;
-  return readMembers(text, skip(text, after + 1), members);
+  let after = pushMember(text, cursor, members);
+  while (text[after] === ",") after = pushMember(text, skip(text, after + 1), members);
+  return after + 1;
 }
 
 /**
@@ -194,11 +196,21 @@ function parseItems(text: string, start: number): Node {
  * @param items the list the items are added to
  */
 function readItems(text: string, cursor: number, items: Node[]): number {
+  let after = readItem(text, cursor, items);
+  while (text[after] === ",") after = readItem(text, skip(text, after + 1), items);
+  return after + 1;
+}
+
+/**
+ * Reads the item at `cursor`, adds it to `items`, and returns the index after it.
+ * @param text the JSON text
+ * @param cursor the index of the item
+ * @param items the list the item is added to
+ */
+function readItem(text: string, cursor: number, items: Node[]): number {
   const item = parseNode(text, cursor);
   items.push(item);
-  const after = skip(text, item.end);
-  if (text[after] !== ",") return after + 1;
-  return readItems(text, skip(text, after + 1), items);
+  return skip(text, item.end);
 }
 
 /**
@@ -275,20 +287,20 @@ function renderAt(value: unknown, indent: string, { eol, unit }: Layout): string
  * @param insertion.entry the path and value of the member to add
  * @param insertion.layout the file's layout
  */
-function addMember(insertion: { text: string; object: Node; entry: Readonly<{ path: readonly string[]; value: unknown }>; layout: Layout }): string {
+function addMember(insertion: InsertionCall): string {
   const { text, object, entry, layout } = insertion;
   const [head, ...rest] = entry.path;
   const held = rest.length === 0 ? entry.value : nest(rest, entry.value);
   const members = object.members ?? [];
   if (members.length === 0) return addFirstMember({ text, object, head, held, layout });
-  const last = members[members.length - 1];
-  const inline = !text.slice(object.start, last.keyStart).includes("\n");
-  const indent = indentAt(text, inline ? object.start : last.keyStart);
-  const member = `,${inline ? " " : `${layout.eol}${indent}`}${JSON.stringify(head)}: ${renderAt(held, indent, layout)}`;
+  const last = members.at(-1)!;
+  const isInline = !text.slice(object.start, last.keyStart).includes("\n");
+  const indent = indentAt(text, isInline ? object.start : last.keyStart);
+  const member = `,${isInline ? " " : `${layout.eol}${indent}`}${JSON.stringify(head)}: ${renderAt(held, indent, layout)}`;
   return text.slice(0, last.value.end) + member + text.slice(last.value.end);
 }
 
-function addFirstMember({ text, object, head, held, layout }: { text: string; object: Node; head: string; held: unknown; layout: Layout }): string {
+function addFirstMember({ text, object, head, held, layout }: FirstMemberCall): string {
   const indent = indentAt(text, object.start);
   const inner = `${layout.eol}${indent + layout.unit}${JSON.stringify(head)}: ${renderAt(held, indent + layout.unit, layout)}${layout.eol}${indent}`;
   return text.slice(0, object.start + 1) + inner + text.slice(object.end - 1);
@@ -300,7 +312,9 @@ function addFirstMember({ text, object, head, held, layout }: { text: string; ob
  * @param value the value at the innermost key
  */
 function nest(segments: readonly string[], value: unknown): unknown {
-  return segments.reduceRight<unknown>((inner, key) => ({ [key]: inner }), value);
+  let nested = value;
+  for (const key of segments.toReversed()) nested = { [key]: nested };
+  return nested;
 }
 
 /**

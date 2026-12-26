@@ -1,8 +1,10 @@
 /**
  * The fake code host's writes to pull requests: the review requests, armed merges, subscriptions, comments, closes, branch updates, stack merges and queue holds a test can see.
  */
-import type { ChangeRef, CodeHost } from "../contracts/code-host.ts";
-import type { FakeBranchUpdates, FakeCloses, FakeComments, FakePull, FakeQueues, FakeStackMerges, Pulls, Subscriber } from "./code-host-fake-state.ts";
+import type { ChangeRef } from "../contracts/code-host.ts";
+import type { CodeHost } from "../contracts/code-host.types.ts";
+import type { FakeBranchUpdates, FakeCloses, FakePull, FakeQueues, FakeStackMerges, Pulls, Subscriber } from "./code-host-fake-state.types.ts";
+import type { ActionRecord, CloseRecord, CommentsScope } from "./code-host-fake-pull-actions.types.ts";
 
 /**
  * The key a removal's failing run is seeded under.
@@ -10,8 +12,6 @@ import type { FakeBranchUpdates, FakeCloses, FakeComments, FakePull, FakeQueues,
  * @param groupCommit the commit of the merge group the removal named
  */
 export const queueFailureKey = (url: string, groupCommit: string): string => `${url}@${groupCommit}`;
-
-type ActionRecord = { armed: string[]; reviewRequests: { ref: ChangeRef; reviewer: string }[] };
 
 /**
  * The port's writes and its subscription.
@@ -71,7 +71,7 @@ function subscribeOf(subscribers: Subscriber[]): Pick<CodeHost, "subscribe"> {
  * @param scope.calls where each read is recorded
  * @param scope.login the account the fake acts as, or null
  */
-export function commentsOf(scope: { state: FakeComments; pulls: Pulls; calls: string[]; login: string | null }): Pick<CodeHost, "commentOnPull"> {
+export function commentsOf(scope: CommentsScope): Pick<CodeHost, "commentOnPull"> {
   return {
     async commentOnPull(url, comment) {
       scope.calls.push(`commentOnPull ${url}`);
@@ -99,7 +99,7 @@ export function closesOf(state: FakeCloses, pulls: Pulls, calls: string[]): Pick
   };
 }
 
-function recordClose(state: FakeCloses, pulls: Pulls, close: { url: string; comment: string }): void {
+function recordClose(state: FakeCloses, pulls: Pulls, close: CloseRecord): void {
   const pull = pulls.get(close.url);
   if (pull === undefined) throw new Error(`fake code host: no pull request ${close.url}`);
   const refusal = state.refusals.get(close.url);

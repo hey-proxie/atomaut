@@ -8,6 +8,8 @@ import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { branchesToReplace } from "../reads.ts";
 import { MAX_ROW_ORDERS_PER_TICK, labelsOf, laneOwnerOf, sessionOf } from "../vocabulary.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { BranchHead, OpenPrListing, OpenPrOnBranch, OpenPrSentenceInput, RowBranch, RowBranchOptions, RowBranchOrder, UnshippedIndex, UnshippedOrderInput } from "./row-branch-orders.types.ts";
 
 /**
  * A READY ROW WHOSE WORK IS ALREADY ON `origin`, SAID OUT LOUD -- #2031.
@@ -49,24 +51,14 @@ import { MAX_ROW_ORDERS_PER_TICK, labelsOf, laneOwnerOf, sessionOf } from "../vo
  * Rows are walked oldest first, since a queue that hands out its newest rows first starves its oldest, and the number is a row number, so ascending is oldest.
  * Only unclaimed rows are the population: a claimed row already has a session that knows about its own branch, and `claimed-row-amended` is the cause that speaks to a holder. `CLAIM_LABEL` goes with `session:` because `row-claim.ts` writes the two together.
  */
-export function rowBranchOrders(readyRows: any[], { rowBranches = null, openPrs = [], branchPrs = null }: {
-    rowBranches?: { branch: string; head: string; row: number; }[] | null; openPrs?: { number: number; headRefName?: string; labels?: any[]; }[]; branchPrs?: { branch: string; number: number; state: string; }[] | null;
-} = {}): {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
+export function rowBranchOrders(readyRows: any[], { rowBranches = null, openPrs = [], branchPrs = null }: RowBranchOptions = {}): RowBranchOrder[] {
   if (!Array.isArray(rowBranches)) return [];
   return unshippedOrdersOf(readyRows, { byRow: branchIndex(rowBranches), replaceable: branchesToReplace(rowBranches, branchPrs) }, openPrs);
 }
 
-type UnshippedIndex = {
-  byRow: Map<number, { branch: string; head: string; }[]>;
-  replaceable: Map<number, { branch: string; head: string; prs: number[]; }[]>;
-};
-
-function unshippedOrdersOf(readyRows: any[], index: UnshippedIndex, openPrs: { number: number; headRefName?: string; labels?: any[]; }[]) {
+function unshippedOrdersOf(readyRows: any[], index: UnshippedIndex, openPrs: OpenPrListing[]) {
   const orders = [];
-  const oldestFirst = [...readyRows].sort((a, b) => Number(a.number) - Number(b.number));
+  const oldestFirst = readyRows.toSorted((a, b) => Number(a.number) - Number(b.number));
   for (const row of oldestFirst) {
     orders.push(...unshippedOrderFor(row, index, openPrs));
     if (orders.length >= MAX_ROW_ORDERS_PER_TICK) break;
@@ -74,7 +66,7 @@ function unshippedOrdersOf(readyRows: any[], index: UnshippedIndex, openPrs: { n
   return orders;
 }
 
-function unshippedOrderFor(row: any, { byRow, replaceable }: UnshippedIndex, openPrs: { number: number; headRefName?: string; labels?: any[]; }[]) {
+function unshippedOrderFor(row: any, { byRow, replaceable }: UnshippedIndex, openPrs: OpenPrListing[]) {
   if (sessionOf(row) || labelsOf(row).includes(CLAIM_LABEL)) return [];
   const pushed = byRow.get(Number(row.number)) ?? [];
   if (pushed.length === 0 || replaceable.has(Number(row.number))) return [];
@@ -89,13 +81,15 @@ function unshippedOrderFor(row: any, { byRow, replaceable }: UnshippedIndex, ope
  * than as a branch at each of the two call sites.
  * @param rowBranches the branch listing, one entry per branch, or null when it was not read
  */
-export function branchIndex(rowBranches: { branch: string; head: string; row: number; }[] | null | undefined): Map<number, { branch: string; head: string; }[]> {
-  const byRow: Map<number, { branch: string; head: string; }[]> = new Map();
-  for (const found of rowBranches ?? []) addBranchToRow(byRow, found);
+// eslint-disable-next-line unicorn/prefer-default-parameters -- `rowBranches` may be `null` (not read), which an undefined-only default would not cover
+export function branchIndex(rowBranches: RowBranch[] | null | undefined): Map<number, BranchHead[]> {
+  const byRow: Map<number, BranchHead[]> = new Map();
+  const listing = rowBranches ?? [];
+  for (const found of listing) addBranchToRow(byRow, found);
   return byRow;
 }
 
-function addBranchToRow(byRow: Map<number, { branch: string; head: string; }[]>, found: { branch: string; head: string; row: number; }): void {
+function addBranchToRow(byRow: Map<number, BranchHead[]>, found: RowBranch): void {
   const list = byRow.get(found.row) ?? [];
   list.push({ branch: found.branch, head: found.head });
   byRow.set(found.row, list);
@@ -107,8 +101,9 @@ function addBranchToRow(byRow: Map<number, { branch: string; head: string; }[]>,
  * @param pushed the branches on `origin` that carry the row's number
  * @param openPrs the open pull requests the tick already read, or null when none were
  */
-function openPrOnBranch(pushed: { branch: string; head: string; }[], openPrs: { number: number; headRefName?: string; labels?: any[]; }[] | null | undefined): { number: number; branch: string; holder: string | null; } | null {
-  for (const pr of Array.isArray(openPrs) ? openPrs : []) {
+function openPrOnBranch(pushed: BranchHead[], openPrs: OpenPrListing[] | null | undefined): OpenPrOnBranch | null {
+  const listed = Array.isArray(openPrs) ? openPrs : [];
+  for (const pr of listed) {
     const found = pushed.find(({ branch }) => branch === pr.headRefName);
     if (found) return { number: pr.number, branch: found.branch, holder: sessionOf(pr) };
   }
@@ -128,9 +123,9 @@ function openPrOnBranch(pushed: { branch: string; head: string; }[], openPrs: { 
  * measured 2026-09-22 on #2000: its branch sat pushed for 20 minutes while the row read `ready`, and a second session was routed into the
  * same three Region paths.
  */
-function unshippedOrder({ row, pushed, openPr }: { row: any; pushed: { branch: string; head: string; }[]; openPr: { number: number; branch: string; holder: string | null; } | null; }) {
+function unshippedOrder({ row, pushed, openPr }: UnshippedOrderInput): RowBranchOrder {
   const owner = laneOwnerOf(row) ?? "product-manager";
-  const key = pushed.map(({ branch, head }) => `${branch}@${head}`).sort().join("+") + (openPr ? `#pr${openPr.number}` : "");
+  const key = pushed.map(({ branch, head }) => `${branch}@${head}`).toSorted(compareCodeUnits).join("+") + (openPr ? `#pr${openPr.number}` : "");
   return {
     session: owner,
     cause: "row-branch-unshipped",
@@ -141,7 +136,7 @@ function unshippedOrder({ row, pushed, openPr }: { row: any; pushed: { branch: s
   };
 }
 
-function unshippedPrompt({ row, pushed, openPr }: { row: any; pushed: { branch: string; head: string; }[]; openPr: { number: number; branch: string; holder: string | null; } | null; }) {
+function unshippedPrompt({ row, pushed, openPr }: UnshippedOrderInput) {
   return `Row ${subjectMention(row)} reads \`${READY_LABEL}\` and unclaimed, but ${branchesText(pushed)}.\n`
     + "THE BOARD IS SAYING SOMETHING THAT IS NOT TRUE, and until this is settled the gate has STOPPED "
     + `offering ${subjectMention(row)} as a fresh start -- so nobody will be routed into work that may already exist.\n`
@@ -164,7 +159,7 @@ function waitSentenceOf(row: any): string {
  * row is done, and the wording is the guard against a reader inferring it from a cause that fired.
  * @param pushed the branches on `origin` that carry the row's number, with their heads
  */
-export function branchesText(pushed: { branch: string; head: string; }[]): string {
+export function branchesText(pushed: BranchHead[]): string {
   const named = pushed.map(({ branch, head }) => `\`${branch}\` at ${head.slice(0, 12)}`).join("; ");
   return `origin already holds ${pushed.length === 1 ? "a branch" : `${pushed.length} branches`} carrying `
     + `this row's number: ${named}. That is NOT a claim that the work is finished -- only that it EXISTS `
@@ -194,11 +189,8 @@ function unpushedSentence(first: string) {
  * @param args what the sentence is about
  * @param args.row the ready row
  * @param args.openPr the open pull request on its branch
- * @param args.openPr.number the pull request's number
- * @param args.openPr.branch the branch it is open from
- * @param args.openPr.holder the session that holds it, or null
  */
-function openPrSentence({ row, openPr }: { row: any; openPr: { number: number; branch: string; holder: string | null; }; }) {
+function openPrSentence({ row, openPr }: OpenPrSentenceInput) {
   const holder = openPr.holder ?? `<the session on the PR's \`${SESSION_PREFIX}\` label>`;
   return `THE WORK IS NOT UNSHIPPED: \`${openPr.branch}\` already has OPEN pull request #${openPr.number}. `
     + "DO NOT delete the branch (that closes the PR) and do not open another.\n"

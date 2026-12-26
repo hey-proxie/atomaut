@@ -20,7 +20,8 @@ test("A11-553: `amended` needs a plan file; `upheld` and `overridden` need none"
 });
 
 test("A11-553: a missing or blank reason, and an unknown decision, are refused in words", () => {
-  assert.equal(parseStandoffDecision(text("upheld", "   "), FILE), `${FILE} needs a reason, in words`);
+  const blankReason = " ".repeat(3);
+  assert.equal(parseStandoffDecision(text("upheld", blankReason), FILE), `${FILE} needs a reason, in words`);
   assert.equal(parseStandoffDecision(JSON.stringify({ decision: "overridden" }), FILE), `${FILE} needs a reason, in words`);
   assert.equal(parseStandoffDecision(text("maybe"), FILE), `${FILE} needs decision: "amended", "upheld" or "overridden"`);
   assert.equal(parseStandoffDecision("{}", FILE), `${FILE} needs decision: "amended", "upheld" or "overridden"`);

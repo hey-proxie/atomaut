@@ -5,26 +5,15 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { memoryTagGit } from "./ui-asset-git-memory.test.support.ts";
+import type { NoReleaseFixture, ReleaseCut, TagActs } from "./ui-asset-releases.test.support.types.ts";
 
-/** The acts a history is made with, in either world. */
-export type TagActs = Readonly<{
-  /** Commit what is in the folder, and answer the commit. */
-  commit: (message: string) => string;
-  /** Leave `main` as it is and stand at `at`, so the next commit is on no branch that is kept. */
-  leaveMain: (at: string) => void;
-  backToMain: () => void;
-  /** A lightweight tag on `at`, or on the commit checked out. */
-  tag: (name: string, at?: string) => void;
-  annotatedTag: (name: string) => void;
-}>;
-
-/** A history in git, in `dir`. */
-export function gitHistory(dir: string = tmpDir("ui-asset-git-")): History {
-  const git = (...args: string[]): string => fixtureGit(dir, ...args).trim();
+/** A history in git, in `directory`. */
+export function gitHistory(directory: string = temporaryDirectory("ui-asset-git-")): History {
+  const git = (...arguments_: string[]): string => fixtureGit(directory, ...arguments_).trim();
   git("init", "--quiet", "--initial-branch=main");
-  return history(dir, {
+  return history(directory, {
     commit: (message) => (git("add", "-A"), git("commit", "--quiet", "-m", message), git("rev-parse", "HEAD")),
     leaveMain: (at) => void git("checkout", "--quiet", "--detach", at),
     backToMain: () => void git("checkout", "--quiet", "main"),
@@ -35,10 +24,10 @@ export function gitHistory(dir: string = tmpDir("ui-asset-git-")): History {
 
 /** The same history in memory, with what answers for git over it. */
 export function memoryHistory() {
-  const dir = tmpDir("ui-asset-memory-");
-  const repository = new MemoryRepository(dir);
+  const directory = temporaryDirectory("ui-asset-memory-");
+  const repository = new MemoryRepository(directory);
   const tags = new Set<string>();
-  return { ...history(dir, memoryActs(repository, tags)), asked: memoryTagGit(repository, tags) };
+  return { ...history(directory, memoryActs(repository, tags)), asked: memoryTagGit(repository, tags) };
 }
 
 function memoryActs(repository: MemoryRepository, tags: Set<string>): TagActs {
@@ -52,32 +41,32 @@ function memoryActs(repository: MemoryRepository, tags: Set<string>): TagActs {
   };
 }
 
-/** A repository whose commits each change one file, over `acts`, in the folder `dir`. */
-function history(dir: string, acts: TagActs) {
+/** A repository whose commits each change one file, over `acts`, in the folder `directory`. */
+function history(directory: string, acts: TagActs) {
   let commitCount = 0;
   const commit = (label: string): string => {
     commitCount += 1;
-    writeFileSync(join(dir, "file.txt"), `${label} ${commitCount}\n`);
+    writeFileSync(join(directory, "file.txt"), `${label} ${commitCount}\n`);
     return acts.commit(label);
   };
-  return { ...acts, dir, commit };
+  return { ...acts, dir: directory, commit };
 }
 
 export type History = ReturnType<typeof history>;
 
 /**
  * A merge with tags that are not releases cut on it, and another merge with a release, v7.0.0.
- * @param repo the history they are made in
+ * @param repository the history they are made in
  */
-export function tagsThatAreNoRelease(repo: History): { merge: string; other: string } {
-  const merge = repo.commit("the merge");
-  const other = repo.commit("another merge");
-  releaseOnTopOf({ repo, merge: other, tag: "v7.0.0" });
-  repo.tag("v1.0.0", merge);
-  repo.leaveMain(merge);
-  repo.commit("release-shaped");
-  for (const name of ["v1.0.1-rc1", "latest", "1.0.2"]) repo.tag(name);
-  repo.backToMain();
+export function tagsThatAreNoRelease(repository: History): NoReleaseFixture {
+  const merge = repository.commit("the merge");
+  const other = repository.commit("another merge");
+  releaseOnTopOf({ repo: repository, merge: other, tag: "v7.0.0" });
+  repository.tag("v1.0.0", merge);
+  repository.leaveMain(merge);
+  repository.commit("release-shaped");
+  for (const name of ["v1.0.1-rc1", "latest", "1.0.2"]) repository.tag(name);
+  repository.backToMain();
   return { merge, other };
 }
 
@@ -89,7 +78,7 @@ export function tagsThatAreNoRelease(repo: History): { merge: string; other: str
  * @param cut.tag the release tag to put on the release commit
  * @param cut.annotated whether the tag is annotated rather than lightweight
  */
-export function releaseOnTopOf({ repo, merge, tag, annotated = false }: { repo: History; merge: string; tag: string; annotated?: boolean }): string {
+export function releaseOnTopOf({ repo, merge, tag, annotated = false }: ReleaseCut): string {
   repo.leaveMain(merge);
   const release = repo.commit(`release ${tag}`);
   if (annotated) repo.annotatedTag(tag);

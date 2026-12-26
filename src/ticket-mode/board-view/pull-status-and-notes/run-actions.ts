@@ -1,11 +1,11 @@
 /** The actions a person can take on a run from the board, and the tooltips each action shows. */
 import { isParked } from "../crashed-blockers.ts";
 import { CONCLUDED, openPulls, RESULT_KINDS, type ViewEntry } from "../view-types-and-filters.ts";
-import { isBeingPublished, type ViewPublish } from "./publish-state.ts";
-import { heldOnFiles, isTalking, unblockedByTicket, workStatus } from "./status-and-holds.ts";
+import { isBeingPublished } from "./publish-state.ts";
+import type { ViewPublish } from "./publish-state.types.ts";
+import { isHeldOnFiles, isTalking, isUnblockedByTicket, workStatus } from "./status-and-holds.ts";
+import type { RunAction } from "./run-actions.types.ts";
 
-/** What a person can do to a run from the board: a verb the board sends to one queued run, `POST /api/queue/<key>/<verb>`. */
-export type RunAction = "remove" | "stop" | "retry" | "close" | "approve" | "respond" | "talk" | "dismiss" | "apply-edit" | "discard-edit" | "start-anyway";
 
 /** Why a person presses Start anyway, shown as its tooltip: the run starts beside the run that holds a path it shares, and the two may conflict on it. */
 export const START_ANYWAY_TITLE = "Start this run now, beside the run that holds a path it shares: the two may conflict on that path";
@@ -16,8 +16,8 @@ export const START_ANYWAY_TITLE = "Start this run now, beside the run that holds
  * @param entry the run
  * @param entries the board's runs
  */
-const startAnywayOffered = (entry: ViewEntry, entries: readonly ViewEntry[]): boolean =>
-  entry.phase === "queued" && unblockedByTicket(entry, entries) && heldOnFiles(entry, entries);
+const isStartAnywayOffered = (entry: ViewEntry, entries: readonly ViewEntry[]): boolean =>
+  entry.phase === "queued" && isUnblockedByTicket(entry, entries) && isHeldOnFiles(entry, entries);
 
 /** Why a person presses Approve, shown as its tooltip: the drafts are reviewed. */
 export const APPROVE_TITLE = "Drafts reviewed and approved: mark the pull requests ready, then see them through their checks and review";
@@ -44,7 +44,7 @@ export const DISCARD_EDIT_TITLE = "Drop the worker's proposed edit. The ticket i
 export const hasEdit = (entry: ViewEntry): boolean => entry.outcome?.edit !== undefined;
 
 /**
- * The actions a run offers. A queued run can be removed, or started anyway when it is Blocked on an overlap ({@link startAnywayOffered}), and a live one stopped. A finished run that kept its workspace (parked) can be closed,
+ * The actions a run offers. A queued run can be removed, or started anyway when it is Blocked on an overlap ({@link isStartAnywayOffered}), and a live one stopped. A finished run that kept its workspace (parked) can be closed,
  * and only once it is closed can it be retried. Pull requests are results, and are not retried, and nor is a run that concluded with nothing more
  * to do ({@link CONCLUDED}). Drafts awaiting review offer Approve, which marks them ready. Every other finished run with a pull request still open, that
  * its tracker has not completed or canceled and whose pull requests have not all merged or closed, offers Respond to review, which answers their feedback now:
@@ -57,7 +57,7 @@ export const hasEdit = (entry: ViewEntry): boolean => entry.outcome?.edit !== un
  * @param entries the board's runs
  */
 export function runActions(entry: ViewEntry, publish?: ViewPublish, entries: readonly ViewEntry[] = []): RunAction[] {
-  if (entry.phase === "queued") return startAnywayOffered(entry, entries) ? ["start-anyway", "remove"] : ["remove"];
+  if (entry.phase === "queued") return isStartAnywayOffered(entry, entries) ? ["start-anyway", "remove"] : ["remove"];
   if (entry.phase !== "finished") return isTalking(entry) ? ["talk", "stop"] : ["stop"];
   return finishedActions(entry, publish);
 }
@@ -74,7 +74,7 @@ function finishedActions(entry: ViewEntry, publish: ViewPublish | undefined): Ru
   const edit: RunAction[] = hasEdit(entry) ? ["apply-edit", "discard-edit"] : [];
   const status = workStatus(entry);
   const kind = entry.outcome?.kind;
-  const respond: RunAction[] = respondOffered(entry, status) ? ["respond"] : [];
+  const respond: RunAction[] = isRespondOffered(entry, status) ? ["respond"] : [];
   if (isParked(entry)) return [...(isTalking(entry) ? ["talk" as const] : []), "close", ...respond, ...edit, ...dismiss];
   const talk: RunAction[] = hasNothingToSay(kind, status) ? [] : ["talk"];
   if (status === "awaiting-review" && kind === "draft-pr") return ["approve", ...talk, ...edit, ...dismiss];
@@ -87,10 +87,10 @@ function finishedActions(entry: ViewEntry, publish: ViewPublish | undefined): Ru
  * @param entry the finished run
  * @param status the run's status, as {@link workStatus} reads it
  */
-function respondOffered(entry: ViewEntry, status: string): boolean {
+function isRespondOffered(entry: ViewEntry, status: string): boolean {
   const kind = entry.outcome?.kind ?? "";
-  const settled = status === "completed" || status === "cancelled";
-  return openPulls(entry).length > 0 && !settled && !CONCLUDED.has(kind) && kind !== "stopped";
+  const isSettled = status === "completed" || status === "cancelled";
+  return openPulls(entry).length > 0 && !isSettled && !CONCLUDED.has(kind) && kind !== "stopped";
 }
 
 /**

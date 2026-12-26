@@ -2,6 +2,7 @@
 import { isReviewerDialogNote } from "../board-view/reviewer-dialog-note.ts";
 import { type Queue } from "./queue-entries-and-outcomes.ts";
 import { recordHandedBackNote } from "./queue-pull-heads.ts";
+import type { ReviewerNoteAt } from "./index.types.ts";
 
 /**
  * The board's note on a finished run whose pull request has a reviewer stopped on a dialog it cannot answer (`reviewerDialogNote`): it becomes the run's `handedBack`, which reads Needs you, and a null note (the next look
@@ -13,4 +14,4 @@ import { recordHandedBackNote } from "./queue-pull-heads.ts";
  * @param options.note the reviewer-dialog note, or null when the next look found no dialog
  * @param options.now the time the note is recorded at, when given
  */
-export const recordReviewerDialog = (queue: Queue, key: string, { note, now }: { note: string | null; now?: number }): Queue => recordHandedBackNote(queue, key, { note, isOwn: isReviewerDialogNote, now });
+export const recordReviewerDialog = (queue: Queue, key: string, { note, now }: ReviewerNoteAt): Queue => recordHandedBackNote(queue, key, { note, isOwn: isReviewerDialogNote, now });

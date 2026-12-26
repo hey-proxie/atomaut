@@ -2,8 +2,10 @@
  * The requests the board makes to Linear: a query, a create made once, a ticket read by its key, the batched reads, and the move of a ticket's state.
  */
 import type { TicketMissing } from "../../src/plugins/contracts/tracker.ts";
-import type { Create } from "./tracker-writes.ts";
-import { answered, type Client, type Operation, post } from "./call-send.ts";
+import { answered, post } from "./call-send.ts";
+import type { Client, Operation } from "./index.types.ts";
+import type { BatchRead, CreateAttempt, GraphQLAnswer, IssuesNodes, IssueMove, IssueStateChange, IssueUpdateAnswer, Nodes } from "./graphql-requests.types.ts";
+import type { Create } from "./tracker-writes.types.ts";
 
 /** A tracker key, split into its team and number. */
 export const TICKET_KEY = /^([A-Za-z][A-Za-z0-9]*)-(\d+)$/;
@@ -21,15 +23,26 @@ export const query = <T>(client: Client, text: string, variables: Record<string,
  */
 async function operate<T>(client: Client, operation: Operation): Promise<T> {
   const response = await post(client, operation);
-  const body = await response.json().catch(() => null) as { data?: T; errors?: { message: string }[] } | null;
-  if (!response.ok || body === null || body.errors?.length) {
-    throw answered(`Linear answered ${response.status}: ${body?.errors?.map((e) => e.message).join("; ") ?? "no JSON"}`, response.status);
+  const body = await answerBody<T>(response);
+  if (body === null || !response.ok || body.errors?.length) {
+    throw answered(`Linear answered ${response.status}: ${body?.errors?.map((error) => error.message).join("; ") ?? "no JSON"}`, response.status);
   }
   return body.data as T;
 }
 
+/** The body of `response` as Linear's JSON answer, or null when it is not JSON. PURE-ish: reads the body once.
+ * @param response the answer to read
+ */
+async function answerBody<T>(response: Response): Promise<GraphQLAnswer<T> | null> {
+  try {
+    return await response.json() as GraphQLAnswer<T> | null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Run through `client` a create whose input names its own id -- the mutation `text` with its `variables`, what its answer `made`, and how to `find` the thing by that id -- and answer what it made, or null when Linear did not make it. An attempt that got no answer may have been applied, so a create that then ends in any way but
+ * Run through `client` a create whose input names its own id -- the mutation `text` with its `variables`, what its answer `made`, and how to `find` the thing by that id -- and answer what it made, or null when Linear did not make it. An attempt that got no answer may have been applied, so a create that then ends in any w
  * success, the same id refused as taken included, asks for the thing by that id: found, the create succeeded. A lookup that fails leaves the create's own end.
  * @param client the Linear client to ask
  * @param creation the create to run
@@ -39,19 +52,54 @@ async function operate<T>(client: Client, operation: Operation): Promise<T> {
  * @param creation.find looks the thing up by its id
  */
 export async function createOnce<T>(client: Client, { text, variables, made, find }: Create<T>): Promise<T | null> {
-  let lost = false;
-  const found = async (): Promise<T | null> => (lost ? find().catch(() => null) : null);
-  const run = async (): Promise<T | null> => made(await operate(client, { text, variables, unanswered: () => { lost = true; } }));
-  return run().then(async (answer) => answer ?? found(), async (err: unknown) => orThrow(await found(), err));
+  const attempt = await attemptCreate(client, { text, variables, made, find });
+  if ("error" in attempt) return orThrow(await lookupIfLost(attempt, find), attempt.error);
+  return attempt.made ?? lookupIfLost(attempt, find);
+}
+
+/** Runs the create once, answering what it made or the error it threw, and whether Linear did not answer it.
+ * @param client the Linear client to ask
+ * @param creation the create to run
+ * @param creation.text the mutation text
+ * @param creation.variables its variables
+ * @param creation.made turns the answer into what was made, or null
+ */
+async function attemptCreate<T>(client: Client, { text, variables, made }: Create<T>): Promise<CreateAttempt<T>> {
+  let isLost = false;
+  try {
+    const answer = made(await operate(client, { text, variables, unanswered: () => { isLost = true; } }));
+    return { isLost, made: answer };
+  } catch (error: unknown) {
+    return { isLost, error };
+  }
+}
+
+/** The thing a create's lookup found, when the create was lost, or null.
+ * @param attempt the attempt at the create
+ * @param find looks the thing up by its id
+ */
+async function lookupIfLost<T>(attempt: CreateAttempt<T>, find: Create<T>["find"]): Promise<T | null> {
+  return attempt.isLost ? findOrNull(find) : null;
+}
+
+/** What `find` finds, or null when the lookup fails.
+ * @param find looks the thing up by its id
+ */
+async function findOrNull<T>(find: Create<T>["find"]): Promise<T | null> {
+  try {
+    return await find();
+  } catch {
+    return null;
+  }
 }
 
 /**
- * `found`, or a throw of `err` when nothing was.
+ * `found`, or a throw of `error` when nothing was.
  * @param found what the lookup found, or null
- * @param err the error to throw when nothing was found
+ * @param error the error to throw when nothing was found
  */
-function orThrow<T>(found: T | null, err: unknown): T {
-  if (found === null) throw err;
+function orThrow<T>(found: T | null, error: unknown): T {
+  if (found === null) throw error;
   return found;
 }
 
@@ -65,7 +113,7 @@ function orThrow<T>(found: T | null, err: unknown): T {
 export async function issue<T>(client: Client, identifier: string, fields: string): Promise<T | null> {
   const parts = TICKET_KEY.exec(identifier);
   if (parts === null) return null;
-  const data: { issues: { nodes: T[] } } = await query(client,
+  const data: IssuesNodes<T> = await query(client,
     `query($team: String!, $number: Float!) { issues(first: 1, includeArchived: true, filter: { team: { key: { eq: $team } }, number: { eq: $number } }) { nodes { ${fields} } } }`,
     { team: parts[1].toUpperCase(), number: Number(parts[2]) });
   return data.issues.nodes[0] ?? null;
@@ -87,7 +135,7 @@ const ENTITY_NOT_FOUND = /Entity not found(?!:)|Entity not found: Issue\b/;
 /** `error`, marked as a missing ticket when it is Linear's refusal of a write for want of the ticket.
  * @param error the thing that was thrown
  */
-export const markedIfMissing = (error: unknown): unknown => (error instanceof Error && ENTITY_NOT_FOUND.test(error.message) ? Object.assign(error, { ticketMissing: true as const }) : error);
+export const markedIfMissing = (error: unknown): unknown => (Error.isError(error) && ENTITY_NOT_FOUND.test(error.message) ? Object.assign(error, { ticketMissing: true as const }) : error);
 
 /**
  * What a by-key lookup that found nothing says: the filter it asked with, so a lookup that is wrong shows as the lookup and is not told as a ticket that does not exist.
@@ -110,13 +158,24 @@ export function noMatchFor(identifier: string): string {
  * @param move.stateId the id of the state to move to
  * @param move.state the name of that state, for the error
  */
-export async function setState(client: Client, { identifier, id, stateId, state }: Readonly<{ identifier: string; id: string; stateId: string; state: string }>): Promise<void> {
-  const { issueUpdate } = await query<{ issueUpdate: { success: boolean } }>(client,
-    "mutation($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success } }", { id, stateId })
-    .catch((err: unknown) => {
-      throw markedIfMissing(err);
-    });
+export async function setState(client: Client, { identifier, id, stateId, state }: IssueMove): Promise<void> {
+  const { issueUpdate } = await updateState(client, { id, stateId });
   if (!issueUpdate.success) throw new Error(`Linear did not move ${identifier} to ${state}`);
+}
+
+/** Asks through `client` for the move of ticket `id` to `stateId`, answering what Linear said. THROWS when Linear refuses.
+ * @param client the Linear client
+ * @param move the ticket and the state to move it to
+ * @param move.id the ticket's id
+ * @param move.stateId the id of the state
+ */
+async function updateState(client: Client, { id, stateId }: IssueStateChange): Promise<IssueUpdateAnswer> {
+  try {
+    return await query<IssueUpdateAnswer>(client,
+      "mutation($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success } }", { id, stateId });
+  } catch (error: unknown) {
+    throw markedIfMissing(error);
+  }
 }
 
 /** `fields` of each ticket `keys` names, by key, in one request per batch, each key an aliased read by team and number as `issue` does it.
@@ -138,13 +197,13 @@ export async function eachIssue<T>(client: Client, keys: readonly string[], fiel
  * @param asked.fields the fields to read of each ticket
  * @param found the map each ticket is put into under its key
  */
-async function collectIssues<T>(client: Client, { batch, fields }: Readonly<{ batch: readonly (readonly [string, RegExpExecArray])[]; fields: string }>, found: Map<string, T>): Promise<void> {
-  const params = batch.map((_, slot) => `$t${slot}: String!, $n${slot}: Float!`).join(", ");
+async function collectIssues<T>(client: Client, { batch, fields }: BatchRead, found: Map<string, T>): Promise<void> {
+  const parameters = batch.map((_, slot) => `$t${slot}: String!, $n${slot}: Float!`).join(", ");
   const reads = batch.map((_, slot) => `k${slot}: issues(first: 1, includeArchived: true, filter: { team: { key: { eq: $t${slot} } }, number: { eq: $n${slot} } }) { nodes { ${fields} } }`).join(" ");
   const variables = Object.fromEntries(batch.flatMap(([, parts], slot) => [[`t${slot}`, parts[1].toUpperCase()], [`n${slot}`, Number(parts[2])]]));
-  const data: Record<string, { nodes: T[] }> = await query(client, `query(${params}) { ${reads} }`, variables);
-  batch.forEach(([key], slot) => {
+  const data: Record<string, Nodes<T>> = await query(client, `query(${parameters}) { ${reads} }`, variables);
+  for (const [slot, [key]] of batch.entries()) {
     const [node] = data[`k${slot}`]?.nodes ?? [];
     if (node !== undefined) found.set(key, node);
-  });
+  }
 }

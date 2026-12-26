@@ -4,6 +4,8 @@ import { decide } from "../decisions/decision-provider.ts";
 import { routeEngineer, routeState, QUESTIONS, type Answers, type Route } from "../routes/engineer-route.ts";
 import { HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "../worker-profile.ts";
 import { JEV, ON, bodyOf, choice, reply, rig, rowOf, violation, withoutProbabilities } from "./engineer-route-fixture.ts";
+import type { FellBackAnswer } from "./answer-distributions.types.ts";
+import type { RequestQuestions, TypedQuestions } from "./provider-answers.types.ts";
 
 test("provider ON: clean answers are Haiku/high with the Haiku profile; a non-mechanical score 3 with subsystems no is Haiku/high (#4902); one unsure of subsystems is Sonnet/medium; a subsystem yes is Sonnet/high", async () => {
   const haiku = rig({ triage: JEV, switches: ON });
@@ -25,7 +27,7 @@ test("#4764 DONE-WHEN 1: a mechanical row the provider says the Acceptance does 
   const rigged = rig({ triage: JEV, switches: ON, body: asked });
   const routed = await routeEngineer(rowOf(), rigged.deps);
   assert.deepEqual([routed.route, routed.via, routed.profile?.model], ["haiku/high", "jev", HAIKU_MODEL_ID]);
-  assert.ok(!("covered" in (rigged.sent[0] as { questions: object }).questions), "the question is not put to the provider: its answer composed nothing");
+  assert.ok(!("covered" in (rigged.sent[0] as RequestQuestions).questions), "the question is not put to the provider: its answer composed nothing");
   assert.deepEqual(Object.keys(QUESTIONS), ["mechanical", "subsystems", "debugging", "score"]);
 });
 
@@ -35,18 +37,22 @@ test("#4764 DONE-WHEN 1: a small single-subsystem row (two files, a command, sub
   assert.deepEqual([medium.route, medium.via, medium.profile?.model, medium.profile?.effort], ["haiku/high", "jev", HAIKU_MODEL_ID, "high"]);
   const unsure = await routeEngineer(rowOf(), rig({ triage: JEV, switches: ON, body: reply({ ...given, low: "subsystems" }) }).deps);
   assert.deepEqual([unsure.route, unsure.reason], ["sonnet/medium", undefined]);
-  assert.equal((await routeEngineer(rowOf(), rig({ triage: JEV, switches: ON, body: reply({ ...given, low: "score" }) }).deps)).route, "sonnet/medium");
-  assert.equal((await routeEngineer(rowOf(), rig({ triage: JEV, switches: ON, body: reply({ ...given, subsystems: "yes" }) }).deps)).route, "sonnet/high", "the control: subsystems yes");
-  const noScore = await routeEngineer(rowOf(), rig({ triage: JEV, switches: ON, body: withoutProbabilities(reply(given), "score") }).deps);
+  const lowScore = await routeEngineer(rowOf(), rig({ triage: JEV, switches: ON, body: reply({ ...given, low: "score" }) }).deps);
+  assert.equal(lowScore.route, "sonnet/medium");
+  const subsystemsYes = await routeEngineer(rowOf(), rig({ triage: JEV, switches: ON, body: reply({ ...given, subsystems: "yes" }) }).deps);
+  assert.equal(subsystemsYes.route, "sonnet/high", "the control: subsystems yes");
+  const scoreless = withoutProbabilities(reply(given), "score");
+  const noScore = await routeEngineer(rowOf(), rig({ triage: JEV, switches: ON, body: scoreless }).deps);
   assert.equal(noScore.route, "sonnet/high", "the control: no score, not mechanical");
   assert.match(noScore.reason!, /^probabilities not given \(score: the answer carried no readable probabilities\)$/);
 });
 
 const assertNotGiven = async (name: keyof Answers, expected: Route) => {
-  const routed = await routeEngineer(rowOf(), rig({ triage: JEV, switches: ON, body: withoutProbabilities(reply({}), name) }).deps);
+  const unanswered = withoutProbabilities(reply({}), name);
+  const routed = await routeEngineer(rowOf(), rig({ triage: JEV, switches: ON, body: unanswered }).deps);
   assert.equal(routed.route, expected, name);
   assert.equal(routed.via, "jev");
-  assert.match(routed.reason!, new RegExp(`^probabilities not given \\(${name}: `));
+  assert.match(routed.reason!, new RegExp(String.raw`^probabilities not given \(${name}: `));
 };
 
 test("provider ON with ONE distribution not given: each question's absence composes what its own rule says, and the same row with a fourth file is the control for score", async () => {
@@ -55,7 +61,8 @@ test("provider ON with ONE distribution not given: each question's absence compo
     await assertNotGiven(name, expected[name]);
   }
   const four = rowOf({ body: bodyOf({ region: ["a.ts", "b.ts", "c.ts", "d.ts"] }) });
-  const noScore = await routeEngineer(four, rig({ triage: JEV, switches: ON, body: withoutProbabilities(reply({}), "score") }).deps);
+  const scorelessReply = withoutProbabilities(reply({}), "score");
+  const noScore = await routeEngineer(four, rig({ triage: JEV, switches: ON, body: scorelessReply }).deps);
   assert.deepEqual([noScore.route, noScore.profile], ["sonnet/high", null], "mechanical with no score and a Region of four is not small");
 });
 
@@ -65,7 +72,7 @@ test("#4875 DONE-WHEN 1: an answer UNDER THE CONFIDENCE FLOOR is not discarded -
   const [sureRouted, unsureRouted] = [await routeEngineer(rowOf(), sure.deps), await routeEngineer(rowOf(), unsure.deps)];
   assert.deepEqual([sureRouted.route, unsureRouted.route, unsureRouted.via, unsureRouted.reason], ["haiku/high", "haiku/high", "jev", undefined]);
   const line = unsure.log().find((entry) => entry.answers !== undefined);
-  assert.deepEqual(Object.values(line.answers as Record<string, { fellBack: boolean }>).map((x) => x.fellBack), [true, true, true, true], "the floor still replaced every VALUE: the window and every other reader see what they saw");
+  assert.deepEqual(Object.values(line.answers as Record<string, FellBackAnswer>).map((x) => x.fellBack), [true, true, true, true], "the floor still replaced every VALUE: the window and every other reader see what they saw");
   assert.deepEqual(line.answers.mechanical.probabilities, { yes: 0.75, no: 0.25 }, "and the distribution it replaced is on the record");
 });
 
@@ -86,7 +93,7 @@ test("the routing request validates against the API's shape: the score carries `
   const routed = await routeEngineer(rowOf(), rigged.deps);
   assert.equal(rigged.calls(), 1);
   assert.equal(violation(rigged.sent[0]), null);
-  const { questions } = rigged.sent[0] as { questions: Record<string, { type: string; criteria: unknown }> };
+  const { questions } = rigged.sent[0] as TypedQuestions;
   assert.deepEqual(Object.keys(questions), Object.keys(QUESTIONS));
   assert.ok(Array.isArray(questions.score.criteria) && questions.score.criteria.length === 5, "the score's criteria is an array of five");
   assert.deepEqual(questions.score.criteria, QUESTIONS.score.type === "score" ? QUESTIONS.score.levels : null, "in the order the levels are scored, level 1 first");

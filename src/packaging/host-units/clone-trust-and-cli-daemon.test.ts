@@ -6,18 +6,24 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import "../host-units-project.ts";
 import { trustingEvery, hostWithOneUnit, matchedCodex } from "./host-units-fixture.ts";
 import { codexTrustDrift, codexTrustedProjects } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostUnitDrift } from "../../host-units.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
+import type { CodexConfigReader } from "./clone-trust-and-cli-daemon.types.ts";
 
 const cloneHost = (clones: Record<string, string> | undefined) => ({ ...homeHostConfig(), home: "/h", ...(clones === undefined ? {} : { clones }) } as never);
 const CLONES = { "agent-org": "/r/agent-org", toolchain: "/r/toolchain" };
 
+const readCodexConfig = () => trustingEvery(["/r/agent-org", "/r/other"]);
+const refuse = (code: string) => () => { throw Object.assign(new Error("boom"), { code }); };
+const skewed = (cliVersion: string) => (program: string, arguments_: string[]) => arguments_[0] === "features" ? matchedCodex(program, arguments_)
+  : JSON.stringify({ status: "running", cliVersion, appServerVersion: "0.162.0", managedCodexPath: "/daemon/codex" });
+
 test("#3702: a declared clone with no trusted table is a finding naming the clone, and the remedy edits nothing", () => {
   const host = cloneHost(CLONES);
-  const readCodexConfig = () => trustingEvery(["/r/agent-org", "/r/other"]);
   const [finding, ...rest] = codexTrustDrift({ host, readCodexConfig });
   assert.deepEqual(rest, [], "only the clone without an entry");
   assert.equal(finding?.unit, "/r/toolchain");
@@ -41,7 +47,6 @@ test("#3702: `trust_level` counts only inside the clone's own table, and only wh
 
 test("#3702: an absent or unreadable config says which, and no `clones` means nothing to check", () => {
   const host = cloneHost({ toolchain: "/r/toolchain" });
-  const refuse = (code: string) => () => { throw Object.assign(new Error("boom"), { code }); };
   const [absent] = codexTrustDrift({ host, readCodexConfig: refuse("ENOENT") });
   assert.match(absent?.detail ?? "", /it does not exist/, "absent is a finding, not 'trusts everything'");
   const [unreadable] = codexTrustDrift({ host, readCodexConfig: refuse("EACCES") });
@@ -52,15 +57,13 @@ test("#3702: an absent or unreadable config says which, and no `clones` means no
 test("#3702: `host:check` REPORTS an untrusted clone -- the check is wired in", () => {
   const clean = hostWithOneUnit("");
   const host = { ...homeHostConfig(), clones: CLONES } as never;
-  const flagged = (readCodexConfig: () => string) => hostUnitDrift({ ...clean, host, readCodexConfig }).filter((d) => d.problem === "CLONE NOT TRUSTED BY CODEX");
+  const flagged = (readCodexConfig: CodexConfigReader) => hostUnitDrift({ ...clean, host, readCodexConfig }).filter((d) => d.problem === "CLONE NOT TRUSTED BY CODEX");
   assert.deepEqual(flagged(() => trustingEvery(Object.values(CLONES))), [], "CONTROL: every declared clone trusted reads clean");
-  assert.deepEqual(flagged(() => "").map((d) => d.unit).sort(), Object.values(CLONES).sort(), "a config trusting nothing flags every declared clone");
+  assert.deepEqual(flagged(() => "").map((d) => d.unit).toSorted(compareCodeUnits), Object.values(CLONES).toSorted(compareCodeUnits), "a config trusting nothing flags every declared clone");
 });
 
 test("#4437: `host:check` REPORTS a CLI and a daemon that disagree -- the check is wired in", () => {
   const clean = hostWithOneUnit("");
-  const skewed = (cliVersion: string) => (program: string, args: string[]) => args[0] === "features" ? matchedCodex(program, args)
-    : JSON.stringify({ status: "running", cliVersion, appServerVersion: "0.162.0", managedCodexPath: "/daemon/codex" });
   const flagged = (cliVersion: string) => hostUnitDrift({ ...clean, codexDrift: { run: skewed(cliVersion) } })
     .filter((d) => d.problem === "CODEX CLIENT AND DAEMON DISAGREE");
   assert.deepEqual(flagged("0.162.0"), [], "CONTROL: the pinned fixture, one build, reads clean");

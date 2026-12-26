@@ -5,7 +5,7 @@
 // no-token: gh -- every `redCheck` here seeds the fake code host with the red check `readCiFailure` reads (A11-160, step 9); nothing reaches the real `gh`
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { CI_CLASS, classifyCiFailure, readCiFailure, rateLimitOrLostRunner, routeFor } from "./ci-failure-class.ts";
+import { CI_CLASS, classifyCiFailure, readCiFailure, isRateLimitOrLostRunner, routeFor } from "./ci-failure-class.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
@@ -27,6 +27,8 @@ async function assertOwnerGetsAssertion(attempt: number) {
   assert.deepEqual([decision.failureClass, decision.route], ["own-defect", "owner"], `attempt ${attempt}`);
 }
 
+const NO_GH_RUNNER = (): string => { throw new Error("the fake code host runs nothing"); };
+
 /**
  * The fake code host in place with one red check, #77 of o/r at `SHA`, whose job log is `log` and whose workflow run is on `attempt`. What `readCiFailure` reads of GitHub is this. The runner it is handed is the one
  * the live tool hands the code host: the fake acts on its world and never calls it.
@@ -37,7 +39,7 @@ function redCheck(log: string, attempt = 1) {
   const host = createFakeCodeHost();
   host.rowsWorld.tail.classes.failingChecksOf.set("o/r#77", { headSha: SHA, read: { branch: "agent/x-77", workflow: "CI", runAttempt: attempt, log } });
   substituteCodeHost(host);
-  return (): string => { throw new Error("the fake code host runs nothing"); };
+  return NO_GH_RUNNER;
 }
 
 const PASSING_PRINTS = "ok 1 - the backoff\n# API rate limit exceeded for user\n# 502 Bad Gateway from the mock host\n";
@@ -76,6 +78,6 @@ test("a runner lost before any assertion ran is still infrastructure, with the f
 });
 
 test("a rate limit that a failing assertion itself names is still the cause, with the flag ON", () => {
-  assert.equal(rateLimitOrLostRunner("AssertionError: expected the rate limit to reset\n", ON), true);
-  assert.equal(rateLimitOrLostRunner("not ok 1 - the thing\nAssertionError: expected 1 to equal 2\n", ON), false);
+  assert.equal(isRateLimitOrLostRunner("AssertionError: expected the rate limit to reset\n", ON), true);
+  assert.equal(isRateLimitOrLostRunner("not ok 1 - the thing\nAssertionError: expected 1 to equal 2\n", ON), false);
 });

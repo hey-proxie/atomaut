@@ -1,9 +1,9 @@
-import type { CiWeeksView, FlakesView, InterventionsView, QueueView, WeekCi } from "../api/types.ts";
+import type { InterventionsView, WeekCi } from "../api/types.ts";
 import { settingsSectionHref } from "../shell/routes.ts";
-import type { Pool } from "../settings/use-pool.ts";
 import { PauseIcon } from "./icons.tsx";
 import { idleFillText } from "../../../src/ticket-mode/board-view/idle-fill-text.ts";
 import { poolOf, poolWords } from "./runs-model.ts";
+import type { CiWeeksNoteProps, FlakyTestsProps, HealthNumberProps, OrgChecksProps, PoolBarProps, PoolControlsProps, PoolNotesProps, PoolSlotRowProps, PoolSlotsProps, PoolTitleProps } from "./PoolBar.types.ts";
 import { useCiWeeks } from "./use-ci-weeks.ts";
 import { useFlakes } from "./use-flakes.ts";
 import { useHealth } from "./use-health.ts";
@@ -16,7 +16,7 @@ import { useHealth } from "./use-health.ts";
  * @param props.pool the worker pool and its pause state
  * @param props.disabled whether the pause button is disabled
  */
-export function PoolBar({ queue, pool, disabled }: Readonly<{ queue: QueueView; pool: Pool; disabled: boolean }>) {
+export function PoolBar({ queue, pool, disabled }: PoolBarProps) {
   const words = poolWords(pool.paused === true ? "paused" : "started");
   return (
     <div className="pool-bar">
@@ -27,7 +27,7 @@ export function PoolBar({ queue, pool, disabled }: Readonly<{ queue: QueueView; 
   );
 }
 
-function PoolTitle({ words }: Readonly<{ words: ReturnType<typeof poolWords> }>) {
+function PoolTitle({ words }: PoolTitleProps) {
   return (
     <div className="pool-title">
       <span className="pool-dot" />
@@ -36,7 +36,7 @@ function PoolTitle({ words }: Readonly<{ words: ReturnType<typeof poolWords> }>)
   );
 }
 
-function PoolSlots({ queue }: Readonly<{ queue: QueueView }>) {
+function PoolSlots({ queue }: PoolSlotsProps) {
   const { slots, text } = poolOf(queue);
   const reads = usePoolReads();
   return (
@@ -48,7 +48,7 @@ function PoolSlots({ queue }: Readonly<{ queue: QueueView }>) {
   );
 }
 
-function PoolSlotRow({ slots, text }: Readonly<{ slots: ReturnType<typeof poolOf>["slots"]; text: string }>) {
+function PoolSlotRow({ slots, text }: PoolSlotRowProps) {
   return (
     <>
       <div role="img" aria-label={text} className="slots">
@@ -61,7 +61,7 @@ function PoolSlotRow({ slots, text }: Readonly<{ slots: ReturnType<typeof poolOf
   );
 }
 
-function PoolNotes({ queue, reads }: Readonly<{ queue: QueueView; reads: ReturnType<typeof usePoolReads> }>) {
+function PoolNotes({ queue, reads }: PoolNotesProps) {
   return (
     <>
       <HealthNumber health={reads.health} />
@@ -76,7 +76,7 @@ function usePoolReads() {
   return { health: useHealth(), flakes: useFlakes(), ciWeeks: useCiWeeks() };
 }
 
-function PoolControls({ words, pool, disabled }: Readonly<{ words: ReturnType<typeof poolWords>; pool: Pool; disabled: boolean }>) {
+function PoolControls({ words, pool, disabled }: PoolControlsProps) {
   return (
     <>
       <span className="pool-note">{words.note}</span>
@@ -94,7 +94,7 @@ function PoolControls({ words, pool, disabled }: Readonly<{ words: ReturnType<ty
  * @param props.org the org's open and stale checks, when the instance sends them
  * @param props.unreadable why the checks file cannot be read, when it cannot
  */
-function OrgChecks({ org, unreadable }: Readonly<{ org: QueueView["afterMergeOrg"]; unreadable: QueueView["afterMergeUnreadable"] }>) {
+function OrgChecks({ org, unreadable }: OrgChecksProps) {
   if (unreadable !== undefined) return <span className="pool-note pool-org-checks" title={unreadable}>Org checks: cannot be read</span>;
   if (org === undefined) return null;
   return <span className="pool-note pool-org-checks" title={`${org.open} After-merge checks the org verifies are open; this counts those older than 3 days and outside their window`}>Org checks open over 3 days: {org.stale}</span>;
@@ -120,7 +120,7 @@ const weekLine = ({ from, weighted, pushes, jobs }: WeekCi, soFar = ""): string 
  * @param props the CI weeks' props
  * @param props.weeks the last two complete weeks and the week so far, or the reason they cannot be read
  */
-function CiWeeksNote({ weeks }: Readonly<{ weeks: CiWeeksView | null }>) {
+function CiWeeksNote({ weeks }: CiWeeksNoteProps) {
   if (weeks === null) return null;
   if ("unreadable" in weeks) return <span className="pool-note pool-ci-weeks" title={weeks.unreadable}>CI weeks: cannot be read</span>;
   const { last, before, current } = weeks;
@@ -134,7 +134,7 @@ function CiWeeksNote({ weeks }: Readonly<{ weeks: CiWeeksView | null }>) {
  * @param props the flaky tests' props
  * @param props.flakes the tests that flaked, or the reason the log cannot be read
  */
-function FlakyTests({ flakes }: Readonly<{ flakes: FlakesView | null }>) {
+function FlakyTests({ flakes }: FlakyTestsProps) {
   if (flakes === null) return null;
   if (flakes.unreadable !== undefined) return <span className="pool-note pool-flakes" title={flakes.unreadable}>Flaky tests: the flake log cannot be read</span>;
   if (flakes.tests.length === 0) return null;
@@ -148,7 +148,7 @@ function FlakyTests({ flakes }: Readonly<{ flakes: FlakesView | null }>) {
  * @param props the health number's props
  * @param props.health the person interventions by day, or null before the read
  */
-function HealthNumber({ health }: Readonly<{ health: InterventionsView | null }>) {
+function HealthNumber({ health }: HealthNumberProps) {
   if (health === null) return null;
   const settled = health.days.at(-1)?.standoffs ?? 0;
   return <span className="pool-note pool-health" title={health.days.map(dayLine).join("\n")}>Person interventions today: {health.today}{settled > 0 ? `, stand-offs settled with no person: ${settled}` : ""}</span>;

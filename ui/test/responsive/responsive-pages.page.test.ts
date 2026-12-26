@@ -1,8 +1,8 @@
-import type { Browser } from "playwright-core";
 import { overflowProblem } from "../screenshots.ts";
-import { launchBrowser, startSite, type Site } from "../site.ts";
-import { boxOf, drawn, fitOf, hitProblems, openAt, PHONE, TABLET } from "./layout.ts";
+import { launchBrowser, startSite } from "../site.ts";
+import { boxOf, isDrawn, fitOf, hitProblems, openAt, PHONE, TABLET } from "./layout.ts";
 import { CHECK_BOX, expectBottomSheet, expectFullScreen, expectStuckUnderBar, HIT_TARGET, openScreen, OVER_TAB_BAR, PHONE_PADDING, rows, runRows, searchButton, tabBar, TOP_BAR, topBar } from "./screens.ts";
+import type { SharedSite } from "../site.types.ts";
 
 /** The tablet's notification panel: its width, how far down it opens (the bar's 57px and 7px under it), and how far it stands from the screen's right edge. */
 const NOTIFICATIONS_WIDTH = 420;
@@ -11,20 +11,19 @@ const NOTIFICATIONS_INSET = 12;
 /** How far New ticket's modal stands from a tablet's edges. */
 const MODAL_EDGE = 32;
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 describe("notifications", () => {
   it("fill the screen at 390px, with 44px clear buttons and ticket rows, and a Close button", async () => {
-    const { page, context } = await openScreen(browser, site.origin, { name: "notifications" });
+    const { page, context } = await openScreen(shared.browser, shared.site.origin, { name: "notifications" });
     const panel = page.getByRole("dialog", { name: "Notifications" });
     await expectFullScreen(panel);
     const clears = await panel.locator(".notification-clear").evaluateAll((buttons) => buttons.map((button) => [Math.round(button.getBoundingClientRect().width), Math.round(button.getBoundingClientRect().height)]));
@@ -39,21 +38,21 @@ describe("notifications", () => {
   });
 
   it("open a 420px panel under the top bar, at its right, at 820px", async () => {
-    const { page, context } = await openScreen(browser, site.origin, { name: "notifications", size: TABLET });
+    const { page, context } = await openScreen(shared.browser, shared.site.origin, { name: "notifications", size: TABLET });
     const box = await boxOf(page.getByRole("dialog", { name: "Notifications" }));
     expect([box.width, box.y, box.x + box.width]).toEqual([NOTIFICATIONS_WIDTH, NOTIFICATIONS_TOP, TABLET.width - NOTIFICATIONS_INSET]);
-    expect(await drawn(page.getByRole("button", { name: "Close notifications" }))).toBe(false);
+    expect(await isDrawn(page.getByRole("button", { name: "Close notifications" }))).toBe(false);
     await context.close();
   });
 });
 
 describe("the search palette at 390px on a touch screen", () => {
   it("fills the screen, reads Close for Esc, leaves out the footer of keys, and keeps the arrow keys, Enter and Shift+Enter", async () => {
-    const { page, context } = await openScreen(browser, site.origin, { name: "search" });
+    const { page, context } = await openScreen(shared.browser, shared.site.origin, { name: "search" });
     const palette = page.getByRole("dialog", { name: "Search tickets" });
     await expectFullScreen(palette);
     expect(await palette.getByRole("button", { name: "Close search" }).innerText()).toBe("Close");
-    expect(await drawn(palette.locator(".search-foot"))).toBe(false);
+    expect(await isDrawn(palette.locator(".search-foot"))).toBe(false);
     const input = palette.getByRole("combobox");
     const first = await input.getAttribute("aria-activedescendant");
     await page.keyboard.press("ArrowDown");
@@ -75,7 +74,7 @@ describe("the search palette at 390px on a touch screen", () => {
 describe("New ticket", () => {
   it("is a full-screen sheet at 390px: a body longer than the screen scrolls over a footer pinned to the bottom, Cancel and Write ticket as wide, the cards stacked", async () => {
     const short = { width: PHONE.width, height: 560 };
-    const { page, context } = await openScreen(browser, site.origin, { name: "new-ticket", size: short });
+    const { page, context } = await openScreen(shared.browser, shared.site.origin, { name: "new-ticket", size: short });
     const dialog = page.getByRole("dialog", { name: "New ticket" });
     const box = await boxOf(dialog);
     expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, short.width, short.height]);
@@ -100,7 +99,7 @@ describe("New ticket", () => {
   });
 
   it("is a centred modal 32px from the screen's edges at 820px", async () => {
-    const { page, context } = await openScreen(browser, site.origin, { name: "new-ticket", size: TABLET });
+    const { page, context } = await openScreen(shared.browser, shared.site.origin, { name: "new-ticket", size: TABLET });
     const box = await boxOf(page.getByRole("dialog", { name: "New ticket" }));
     expect([box.x, TABLET.width - (box.x + box.width)]).toEqual([MODAL_EDGE, MODAL_EDGE]);
     expect(box.y).toBeGreaterThanOrEqual(MODAL_EDGE);
@@ -111,7 +110,7 @@ describe("New ticket", () => {
 
 describe("Runs and a run's detail at 390px", () => {
   it("draws a run with a pull request: its icon in a 44px gutter, the words the full width, and the pull request, the time and 44px actions on one line", async () => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/runs", size: PHONE }, { ready: runRows });
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/runs", size: PHONE }, { ready: runRows });
     const row = page.locator("#run-A11-180");
     const [status, main, pull, time] = await Promise.all([".run-status", ".run-main", ".pr-pill", ".run-timing"].map((selector) => boxOf(row.locator(selector).first())));
     const actions = await row.locator(".icon-button").evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect()).map(({ width, height, top, bottom, right }) => ({ width, height, middle: (top + bottom) / 2, right })));
@@ -125,12 +124,12 @@ describe("Runs and a run's detail at 390px", () => {
       expect(Math.abs(action.middle - (pull.y + pull.height / 2))).toBeLessThanOrEqual(2);
     }
     expect(Math.abs(time.y + time.height / 2 - (pull.y + pull.height / 2))).toBeLessThanOrEqual(2);
-    expect(Math.round(actions[actions.length - 1].right)).toBe(rowBox.x + rowBox.width - 12);
+    expect(Math.round(actions.at(-1)!.right)).toBe(rowBox.x + rowBox.width - 12);
     await context.close();
   });
 
   it("draws a run's detail with 44px buttons and its properties full width beneath", async () => {
-    const { page, context } = await openScreen(browser, site.origin, { name: "run-detail" });
+    const { page, context } = await openScreen(shared.browser, shared.site.origin, { name: "run-detail" });
     const buttons = await page.locator(".run-buttons button").evaluateAll((all) => all.map((button) => Math.round(button.getBoundingClientRect().height)));
     expect(buttons.length).toBeGreaterThan(0);
     for (const height of buttons) expect(height).toBe(HIT_TARGET);
@@ -144,12 +143,14 @@ describe("Runs and a run's detail at 390px", () => {
 
 describe("Settings at 390px", () => {
   it("draws the sections as a sticky strip of pills, 36px with a 44px tap, and its inputs, selects and buttons 44px", async () => {
-    const { page, context } = await openScreen(browser, site.origin, { name: "settings" });
+    const { page, context } = await openScreen(shared.browser, shared.site.origin, { name: "settings" });
     const strip = page.getByRole("navigation", { name: "Settings sections" });
     expect(await strip.getByRole("link").allTextContents()).toEqual(["Models", "Workers", "Machine", "Plugins"]);
-    expect((await boxOf(strip)).y).toBe(TOP_BAR);
+    const stripBox = await boxOf(strip);
+    expect(stripBox.y).toBe(TOP_BAR);
     expect(await strip.evaluate((element) => getComputedStyle(element).overflowX)).toBe("auto");
-    for (const height of await strip.getByRole("link").evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().height)))) expect(height).toBe(36);
+    const linkHeights = await strip.getByRole("link").evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().height)));
+    for (const height of linkHeights) expect(height).toBe(36);
     expect(await hitProblems(page, "nav[aria-label='Settings sections']")).toEqual([]);
     const heights = await page.locator(".settings :is(select, button, input:not([type=checkbox]))").evaluateAll((all) => all.filter((element) => element.checkVisibility()).map((element) => Math.round(element.getBoundingClientRect().height)));
     expect(heights.length).toBeGreaterThan(3);
@@ -159,7 +160,7 @@ describe("Settings at 390px", () => {
   });
 
   it("stands the unsaved-changes bar over the tab bar, and opens Review changes as a full-width bottom sheet", async () => {
-    const { page, context } = await openScreen(browser, site.origin, { name: "settings" });
+    const { page, context } = await openScreen(shared.browser, shared.site.origin, { name: "settings" });
     await page.getByLabel("tickets.writer.model", { exact: true }).fill("sonnet");
     const bar = page.getByRole("region", { name: "Unsaved changes" });
     await bar.waitFor();
@@ -172,7 +173,7 @@ describe("Settings at 390px", () => {
   });
 
   it("opens Uninstall's confirm on Plugins as a full-width bottom sheet", async () => {
-    const { page, context } = await openScreen(browser, site.origin, { name: "plugins" });
+    const { page, context } = await openScreen(shared.browser, shared.site.origin, { name: "plugins" });
     await page.getByRole("button", { name: /^Publisher/ }).click();
     await page.getByRole("button", { name: "Uninstall slack" }).click();
     await expectBottomSheet(page.getByRole("dialog", { name: "Uninstall slack?" }));
@@ -183,13 +184,14 @@ describe("Settings at 390px", () => {
 describe("the Unreachable page at 390px", () => {
   it("keeps the top bar and the tab bar, with 44px buttons and 40px checkboxes", async () => {
     const link = { down: false };
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: PHONE }, { link, ready: rows });
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: PHONE }, { link, ready: rows });
     link.down = true;
     await page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
     await page.getByRole("button", { name: "Check now" }).waitFor();
-    expect(await drawn(topBar(page))).toBe(true);
-    expect(await drawn(tabBar(page))).toBe(true);
-    expect((await boxOf(page.getByRole("button", { name: "Check now" }))).height).toBe(HIT_TARGET);
+    expect(await isDrawn(topBar(page))).toBe(true);
+    expect(await isDrawn(tabBar(page))).toBe(true);
+    const checkNow = await boxOf(page.getByRole("button", { name: "Check now" }));
+    expect(checkNow.height).toBe(HIT_TARGET);
     const check = await boxOf(page.locator(".row-check").first());
     expect([check.width, check.height]).toEqual([CHECK_BOX, CHECK_BOX]);
     expect(await hitProblems(page)).toEqual([]);

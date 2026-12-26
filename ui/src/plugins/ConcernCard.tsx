@@ -4,7 +4,9 @@ import { ConcernSettings } from "./ConcernSettings.tsx";
 import { CommandLine } from "./CopyButton.tsx";
 import { usePage } from "./PageContext.ts";
 import { Dot } from "./StatusDot.tsx";
-import { buttonsOf, checkRowsOf, concernRows, hasChoice, lockReasons, pickOf, purposeOf, shownPlugin, statusOf, titleOf, type ButtonName, type CheckRow, type Choice, type Concern, type Plugin } from "./plugins-model.ts";
+import { buttonsOf, checkRowsOf, concernRows, hasChoice, lockReasons, pickOf, purposeOf, shownPlugin, statusOf, titleOf } from "./plugins-model.ts";
+import type { Concern, Plugin } from "./plugins-model.types.ts";
+import type { ActionButtonProps, ActionListProps, ActionLocksProps, ActionsProps, ActivePluginProps, BodyProps, CheckProps, ConcernCardProps, HeadProps, HeadStatusProps, OptionWordsProps, PluginOptionProps, PluginPartProps, PluginRadioProps, RefusedHeadProps, RefusedPackageProps, SecretFieldProps, SecretFormProps, SecretRowProps, SecretsProps, SettingsPartProps, WhichPluginProps } from "./ConcernCard.types.ts";
 
 /** Fixed copy under the boards' Reviewer and Code host cards: what the concern does, since neither has a setting of its own to draw. */
 const NOTES: Readonly<Partial<Record<Concern["concern"], ReactNode>>> = {
@@ -15,10 +17,6 @@ const NOTES: Readonly<Partial<Record<Concern["concern"], ReactNode>>> = {
 };
 
 const PUBLISHER_WARNING = "This is the publish run's instruction. A wrong one lets it act outside this machine, or in your accounts.";
-
-type Secret = Plugin["secrets"][number];
-
-type FieldSecret = Secret & Readonly<{ field: NonNullable<Secret["field"]> }>;
 
 /**
  * What a plugin is and where it is, as one sentence.
@@ -33,7 +31,7 @@ const placeOf = (plugin: Plugin): string => `${plugin.description} ${plugin.wher
  * @param props.open whether the card's body is open
  * @param props.onToggle called when the header is pressed
  */
-export function ConcernCard({ concern, open, onToggle }: Readonly<{ concern: Concern; open: boolean; onToggle: () => void }>) {
+export function ConcernCard({ concern, open, onToggle }: ConcernCardProps) {
   return (
     <section className="plugin-card" aria-label={titleOf(concern)}>
       <Head concern={concern} open={open} onToggle={onToggle} />
@@ -47,7 +45,7 @@ export function ConcernCard({ concern, open, onToggle }: Readonly<{ concern: Con
  * @param props the body's props
  * @param props.concern the concern whose body is drawn
  */
-function Body({ concern }: Readonly<{ concern: Concern }>) {
+function Body({ concern }: BodyProps) {
   const { unchecked } = usePage();
   const target = shownPlugin(concern) ?? (concern.plugins.length === 1 ? concern.plugins[0] : null);
   return (
@@ -59,7 +57,7 @@ function Body({ concern }: Readonly<{ concern: Concern }>) {
   );
 }
 
-function PluginPart({ concern, target }: Readonly<{ concern: Concern; target: Plugin | null }>) {
+function PluginPart({ concern, target }: PluginPartProps) {
   return (
     <>
       {target === null || hasChoice(concern) ? null : <p className="plugin-note">{placeOf(target)}</p>}
@@ -69,7 +67,7 @@ function PluginPart({ concern, target }: Readonly<{ concern: Concern; target: Pl
   );
 }
 
-function SettingsPart({ concern, target }: Readonly<{ concern: Concern; target: Plugin | null }>) {
+function SettingsPart({ concern, target }: SettingsPartProps) {
   const { view } = usePage();
   const groups = concernRows(view, concern);
   return (
@@ -87,7 +85,7 @@ function SettingsPart({ concern, target }: Readonly<{ concern: Concern; target: 
  * @param props the check's props
  * @param props.row the check to draw
  */
-function Check({ row }: Readonly<{ row: CheckRow }>) {
+function Check({ row }: CheckProps) {
   return (
     <div className="plugin-check">
       <span className="plugin-check-dot"><Dot tone={row.tone} /></span>
@@ -107,7 +105,7 @@ function Check({ row }: Readonly<{ row: CheckRow }>) {
  * @param props.concern the concern the plugin belongs to
  * @param props.plugin the plugin whose secrets are drawn
  */
-function Secrets({ concern, plugin }: Readonly<{ concern: Concern; plugin: Plugin }>) {
+function Secrets({ concern, plugin }: SecretsProps) {
   const { controls } = usePage();
   if (plugin.secrets.length === 0) return null;
   return (
@@ -119,7 +117,7 @@ function Secrets({ concern, plugin }: Readonly<{ concern: Concern; plugin: Plugi
   );
 }
 
-function SecretRow({ concern, plugin, secret, controls }: Readonly<{ concern: Concern; plugin: Plugin; secret: Secret; controls: boolean }>) {
+function SecretRow({ concern, plugin, secret, controls }: SecretRowProps) {
   const drawn = controls && plugin.installed && secret.field !== null;
   return (
     <div className="plugin-panel">
@@ -137,19 +135,19 @@ function SecretRow({ concern, plugin, secret, controls }: Readonly<{ concern: Co
  * @param props.plugin the plugin the secret is for
  * @param props.secret the secret, with the place and the key its field takes
  */
-function SecretField({ concern, plugin, secret }: Readonly<{ concern: Concern; plugin: Plugin; secret: FieldSecret }>) {
+function SecretField({ concern, plugin, secret }: SecretFieldProps) {
   const { answer, changes } = usePage();
   const [value, setValue] = useState("");
-  const ready = !changes.busy && value.trim() !== "";
+  const isReady = !changes.busy && value.trim() !== "";
   const save = () => {
-    if (!ready) return;
+    if (!isReady) return;
     changes.storeSecret(plugin, concern, { setting: secret.setting, value, answer });
     setValue("");
   };
-  return <SecretForm plugin={plugin} secret={secret} value={value} setValue={setValue} ready={ready} save={save} />;
+  return <SecretForm plugin={plugin} secret={secret} value={value} setValue={setValue} ready={isReady} save={save} />;
 }
 
-function SecretForm({ plugin, secret, value, setValue, ready, save }: Readonly<{ plugin: Plugin; secret: FieldSecret; value: string; setValue: (value: string) => void; ready: boolean; save: () => void }>) {
+function SecretForm({ plugin, secret, value, setValue, ready, save }: SecretFormProps) {
   return (
     <form className="plugin-add" onSubmit={(event) => { event.preventDefault(); save(); }}>
       <label className="plugin-add-field">
@@ -167,7 +165,7 @@ function SecretForm({ plugin, secret, value, setValue, ready, save }: Readonly<{
  * @param props the choice's props
  * @param props.concern the concern whose plugins are chosen between
  */
-function ActivePlugin({ concern }: Readonly<{ concern: Concern }>) {
+function ActivePlugin({ concern }: ActivePluginProps) {
   const { changes } = usePage();
   return (
     <div className="plugin-choice">
@@ -180,7 +178,7 @@ function ActivePlugin({ concern }: Readonly<{ concern: Concern }>) {
   );
 }
 
-function PluginOption({ concern, plugin }: Readonly<{ concern: Concern; plugin: Plugin }>) {
+function PluginOption({ concern, plugin }: PluginOptionProps) {
   const { controls, changes } = usePage();
   const pick = pickOf(plugin);
   const blocked = !controls || changes.busy || (pick !== null && (pick.action === null || pick.reason !== null));
@@ -192,7 +190,7 @@ function PluginOption({ concern, plugin }: Readonly<{ concern: Concern; plugin: 
   );
 }
 
-function PluginRadio({ concern, plugin, pick, blocked }: Readonly<{ concern: Concern; plugin: Plugin; pick: Choice | null; blocked: boolean }>) {
+function PluginRadio({ concern, plugin, pick, blocked }: PluginRadioProps) {
   const { answer, changes } = usePage();
   return (
     <input type="radio" name={`active-${concern.concern}`} checked={plugin.enabled} disabled={pick !== null && blocked} readOnly={pick === null}
@@ -200,7 +198,7 @@ function PluginRadio({ concern, plugin, pick, blocked }: Readonly<{ concern: Con
   );
 }
 
-function OptionWords({ plugin, pick }: Readonly<{ plugin: Plugin; pick: Choice | null }>) {
+function OptionWords({ plugin, pick }: OptionWordsProps) {
   return (
     <span>
       <span className="plugin-choice-name">{plugin.name}</span>
@@ -222,17 +220,17 @@ function switchedWords(concern: Concern, name: string) {
  * @param props.concern the concern the card acts for
  * @param props.plugin the plugin the buttons act on
  */
-function Actions({ concern, plugin }: Readonly<{ concern: Concern; plugin: Plugin }>) {
+function Actions({ concern, plugin }: ActionsProps) {
   const { controls } = usePage();
   if (!controls) return null;
   return <ActionList concern={concern} plugin={plugin} />;
 }
 
-function ActionList({ concern, plugin }: Readonly<{ concern: Concern; plugin: Plugin }>) {
+function ActionList({ concern, plugin }: ActionListProps) {
   const buttons = buttonsOf(plugin);
   const reasons = lockReasons(plugin);
-  const empty = buttons.length === 0 && reasons.length === 0;
-  if (empty) return null;
+  const isEmpty = buttons.length === 0 && reasons.length === 0;
+  if (isEmpty) return null;
   return (
     <div className="plugin-actions">
       {buttons.map((name) => <ActionButton key={name} concern={concern} plugin={plugin} name={name} />)}
@@ -241,7 +239,7 @@ function ActionList({ concern, plugin }: Readonly<{ concern: Concern; plugin: Pl
   );
 }
 
-function ActionButton({ concern, plugin, name }: Readonly<{ concern: Concern; plugin: Plugin; name: ButtonName }>) {
+function ActionButton({ concern, plugin, name }: ActionButtonProps) {
   const { answer, changes } = usePage();
   return (
     <button type="button" className="ghost" aria-label={`${CONTROL_LABEL[name]} ${plugin.name}`} disabled={changes.busy || plugin.controls.refused[name] !== undefined}
@@ -251,7 +249,7 @@ function ActionButton({ concern, plugin, name }: Readonly<{ concern: Concern; pl
   );
 }
 
-function ActionLocks({ plugin, reasons }: Readonly<{ plugin: Plugin; reasons: readonly string[] }>) {
+function ActionLocks({ plugin, reasons }: ActionLocksProps) {
   const keepsSettings = plugin.controls.offered.includes("disable") && plugin.controls.refused.disable === undefined;
   return (
     <>
@@ -261,7 +259,7 @@ function ActionLocks({ plugin, reasons }: Readonly<{ plugin: Plugin; reasons: re
   );
 }
 
-function Head({ concern, open, onToggle }: Readonly<{ concern: Concern; open: boolean; onToggle: () => void }>) {
+function Head({ concern, open, onToggle }: HeadProps) {
   return (
     <button type="button" className="plugin-head" aria-expanded={open} onClick={onToggle}>
       <Chevron />
@@ -273,7 +271,7 @@ function Head({ concern, open, onToggle }: Readonly<{ concern: Concern; open: bo
   );
 }
 
-function WhichPlugin({ concern }: Readonly<{ concern: Concern }>) {
+function WhichPlugin({ concern }: WhichPluginProps) {
   const shown = shownPlugin(concern);
   return (
     <span className="plugin-which">
@@ -283,7 +281,7 @@ function WhichPlugin({ concern }: Readonly<{ concern: Concern }>) {
   );
 }
 
-function HeadStatus({ concern }: Readonly<{ concern: Concern }>) {
+function HeadStatus({ concern }: HeadStatusProps) {
   const { unchecked } = usePage();
   const status = statusOf(concern, unchecked);
   return <span className={`plugin-status tone-text-${status.tone}`}><Dot tone={status.tone} />{status.text}</span>;
@@ -303,7 +301,7 @@ function Chevron() {
  * @param props.plugin the package's name
  * @param props.failure why the registry refused it, and the fix doctor suggests
  */
-export function RefusedPackage({ plugin, failure }: Readonly<{ plugin: string; failure: Readonly<{ why: string; fix: string }> }>) {
+export function RefusedPackage({ plugin, failure }: RefusedPackageProps) {
   return (
     <section className="plugin-card" aria-label={plugin}>
       <RefusedHead plugin={plugin} />
@@ -314,7 +312,7 @@ export function RefusedPackage({ plugin, failure }: Readonly<{ plugin: string; f
   );
 }
 
-function RefusedHead({ plugin }: Readonly<{ plugin: string }>) {
+function RefusedHead({ plugin }: RefusedHeadProps) {
   return (
     <div className="plugin-head plugin-head-static">
       <span className="plugin-name">{plugin}</span>

@@ -1,14 +1,15 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the clock, the fleet job service and the restart reads are injected; the pool is driven over fakes and nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { herdrName } from "../pool/pool.ts";
 import { resumeLine } from "../board-view/run-reason.ts";
 import { clockOf } from "../board-view/update-banner.ts";
-import { RESUME_PROMPT } from "./pool-resume.ts";
-import { runEnvOf } from "../run-environment/run-env.ts";
+import { RESUME_PROMPT } from "./resume-prompt.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE } from "../background-work/background-transcript-fixture.ts";
 import { MIN, T0, INTERRUPTED, PANES, createdWith, writeTranscript, restartIdle, stopOnIdleWatchRead, liveRuns } from "./pool-resume-fixture.ts";
+import type { StopRun } from "./pool-resume-environment.types.ts";
+import { runEnvironmentOf } from "../run-environment/run-environment.ts";
+import assert from "node:assert/strict";
 
 /** What every pane is given so that what runs in it stays in its scope (HEY-294). */
 const BUS_OFF = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
@@ -17,7 +18,9 @@ const BUS_OFF = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
  * The `agent start` calls: the pane each started in and what followed `--` (the first prompt, then the flags).
  * @param calls the herdr calls made, each as its arguments
  */
-const startsOf = (calls: readonly string[][]) => calls.filter((args) => args[2] === "agent" && args[3] === "start").map((args) => ({ pane: args[args.indexOf("--pane") + 1], tail: args.slice(args.indexOf("--") + 1) }));
+const startsOf = (calls: readonly string[][]) => calls.filter((arguments_) => arguments_[2] === "agent" && arguments_[3] === "start").map((arguments_) => ({ pane: arguments_[arguments_.indexOf("--pane") + 1], tail: arguments_.slice(arguments_.indexOf("--") + 1) }));
+
+const doNothing = (): void => {};
 
 test("A11-279: herdr restarts under two live runs and restores both panes without their environment: both are started again with it, resume their sessions with the resume prompt, and carry on, with no person", async () => {
   const run = await liveRuns();
@@ -81,10 +84,10 @@ test("A11-279: a workspace herdr will not close is not started a second time: th
 
 test("A11-511: a run whose folders Claude Code's config no longer trusts is not started again: its workspace is not closed, and it is prompted where it is, its environment missing", async () => {
   const trust = { refusal: null as string | null };
-  const trustDirs = () => { if (trust.refusal !== null) throw new Error(trust.refusal); };
-  const run = await liveRuns(["NBF-1"], { trustDirs });
+  const trustDirectories = () => { if (trust.refusal !== null) throw new Error(trust.refusal); };
+  const run = await liveRuns(["NBF-1"], { trustDirs: trustDirectories });
   const before = createdWith(run.herdr.calls).length;
-  const closes = () => run.herdr.calls.filter((args) => args.includes("workspace") && args.includes("close")).length;
+  const closes = () => run.herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("close")).length;
   const closedBefore = closes();
   trust.refusal = "Claude Code's config does not trust /state/tickets/NBF-1";
   await restartIdle(run);
@@ -108,9 +111,9 @@ test("A11-279: the environment start() gives a run's workspace is runEnvOf's, fo
   const run = await liveRuns(["NBF-1"]);
   const entry = run.entry("NBF-1");
   const [opened] = createdWith(run.herdr.calls);
-  assert.deepEqual(opened, { ...BUS_OFF, ...runEnvOf({ hostFile: "/work/.agent-org/host.json" }, entry) });
-  assert.deepEqual(runEnvOf({ hostFile: "/work/.agent-org/host.json" }, { ...entry, batch: "b-1" }), { ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" });
-  assert.deepEqual(runEnvOf({ hostFile: undefined }, { ...entry, batch: "b-1" }), {});
+  assert.deepEqual(opened, { ...BUS_OFF, ...runEnvironmentOf({ hostFile: "/work/.agent-org/host.json" }, entry) });
+  assert.deepEqual(runEnvironmentOf({ hostFile: "/work/.agent-org/host.json" }, { ...entry, batch: "b-1" }), { ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" });
+  assert.deepEqual(runEnvironmentOf({ hostFile: undefined }, { ...entry, batch: "b-1" }), {});
 });
 
 test("A11-279: a run noted as lacking its environment while it worked is not started again while its pane shows background work, and is once that is gone", async () => {
@@ -156,12 +159,12 @@ test("A11-279: a pane that kept its environment under a moved host file is resum
 });
 
 test("A11-279: a run a person stops while the board starts it again keeps the stop: the workspace just opened is closed", async () => {
-  let stopRun: () => void = () => {};
+  let stopRun: StopRun = doNothing;
   const run = await liveRuns(["NBF-1"], { wait: async () => { stopRun(); } });
   stopRun = () => run.pool.stop("NBF-1");
   await restartIdle(run);
-  const closed = run.herdr.calls.filter((args) => args.includes("workspace") && args.includes("close")).map((args) => args[args.indexOf("close") + 1]);
-  assert.ok(closed.includes("w2"), `the new workspace was closed (${closed.join(", ")})`);
+  const isClosed = run.herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("close")).map((arguments_) => arguments_[arguments_.indexOf("close") + 1]);
+  assert.ok(isClosed.includes("w2"), `the new workspace was closed (${isClosed.join(", ")})`);
   assert.notEqual(run.entry("NBF-1").phase, "running");
 });
 
@@ -199,11 +202,11 @@ async function restoredWithoutEnvironment() {
   return { run, before };
 }
 
-/** One live run whose pane holds `env` after a restart of herdr's service, one pass run with its agent idle, and the number of workspaces opened before it. */
-async function restartedHolding(env: Record<string, string>) {
+/** One live run whose pane holds `environment` after a restart of herdr's service, one pass run with its agent idle, and the number of workspaces opened before it. */
+async function restartedHolding(environment: Record<string, string>) {
   const run = await liveRuns(["NBF-1"]);
   run.held.herdr = "2";
-  run.herdr.envs.set("w1:p1", env);
+  run.herdr.envs.set("w1:p1", environment);
   const before = createdWith(run.herdr.calls).length;
   run.status.set(herdrName("NBF-1"), "idle");
   await run.advance(30_000);

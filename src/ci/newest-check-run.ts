@@ -1,5 +1,7 @@
 // @ts-check
 
+import type { CancellableCheck, CheckRunEntry, CheckRunRead, NamedCheckRun, NewestRun, RunStamp, StampedTimes } from "./newest-check-run.types.ts";
+
 /** A run still in flight reports this rather than null, so it must not be read as a completion time. */
 export const ZERO_DATE = "0001-01-01T00:00:00Z";
 
@@ -12,7 +14,7 @@ const real = (v: string | null | undefined) => (v && v !== ZERO_DATE ? v : "");
  * @param check.completedAt when the run finished, or null while it runs
  * @param check.startedAt when the run started, or null when it has no start
  */
-const stampOf = (check: { completedAt?: string | null; startedAt?: string | null; }) => real(check.completedAt) || real(check.startedAt) || "";
+const stampOf = (check: StampedTimes) => real(check.completedAt) || real(check.startedAt) || "";
 
 /**
  * The newest run of ONE name's conclusion, or null when that name has no run at all.
@@ -24,7 +26,7 @@ const stampOf = (check: { completedAt?: string | null; startedAt?: string | null
  * @param rollup the check runs of one head, superseded ones included
  * @param name the check's name
  */
-export function newestConclusionOf(rollup: { name?: string; conclusion?: string; completedAt?: string; startedAt?: string; }[], name: string): string | null {
+export function newestConclusionOf(rollup: CheckRunEntry[], name: string): string | null {
   const newest = newestPerName(rollup).find((c) => c.name === name);
   return newest ? (newest.conclusion || null) : null;
 }
@@ -41,16 +43,18 @@ export function newestConclusionOf(rollup: { name?: string; conclusion?: string;
  * back has passed that filter. Typing it as optional would describe what the input might be, not what the output is.
  * @param rollup the check runs of one head, superseded ones included
  */
-export function newestPerName(rollup: { name?: string; conclusion?: string; completedAt?: string; startedAt?: string; }[]): { name: string; conclusion?: string; completedAt?: string; startedAt?: string; }[] {
-  const best = new Map();
-  for (const check of rollup ?? []) {
-    if (!check?.name) continue;
-    keepIfNewest(best, check);
+export function newestPerName(rollup: CheckRunEntry[] | null = []): NamedCheckRun[] {
+  const best = new Map<string, NamedCheckRun>();
+  const checks = rollup ?? [];
+  for (const check of checks) {
+    if (isNamed(check)) keepIfNewest(best, check);
   }
-  return [...best.values()];
+  return best.values().toArray();
 }
 
-function keepIfNewest(best: Map<string | undefined, { completedAt?: string; startedAt?: string; }>, check: { name?: string; completedAt?: string; startedAt?: string; }): void {
+const isNamed = (check: CheckRunEntry): check is NamedCheckRun => Boolean(check?.name);
+
+function keepIfNewest(best: Map<string, NamedCheckRun>, check: NamedCheckRun): void {
   const seen = best.get(check.name);
   if (!seen || isAtLeastAsNew(check, seen)) best.set(check.name, check);
 }
@@ -74,7 +78,7 @@ function keepIfNewest(best: Map<string | undefined, { completedAt?: string; star
  * @param reference.startedAt when the entry started, or null when it has no start
  * @param reference.detailsUrl the run's URL, which names its workflow run, or null
  */
-export function isAtLeastAsNew(subject: { completedAt?: string | null; startedAt?: string | null; detailsUrl?: string | null; }, reference: { completedAt?: string | null; startedAt?: string | null; detailsUrl?: string | null; }): boolean {
+export function isAtLeastAsNew(subject: RunStamp, reference: RunStamp): boolean {
   const [subjectRun, referenceRun] = [workflowRunIdOf(subject), workflowRunIdOf(reference)];
   if (subjectRun !== null && referenceRun !== null && subjectRun !== referenceRun) return subjectRun > referenceRun;
   return stampOf(subject) >= stampOf(reference);
@@ -89,7 +93,7 @@ export function isAtLeastAsNew(subject: { completedAt?: string | null; startedAt
  * @param check the entry whose run is wanted
  * @param check.detailsUrl the run's URL, which names its workflow run, or null
  */
-export function workflowRunIdOf(check: { detailsUrl?: string | null; }): number | null {
+export function workflowRunIdOf(check: Pick<RunStamp, "detailsUrl">): number | null {
   const match = /\/actions\/runs\/(\d+)(?:[/?#]|$)/.exec(check?.detailsUrl ?? "");
   return match ? Number(match[1]) : null;
 }
@@ -108,10 +112,7 @@ export const SUCCESS = "success";
  * @param runs the check runs of one head
  * @param name the check's name
  */
-export function newestConclusion(runs: {
-        name?: string; conclusion?: string | null; completedAt?: string | null;
-        startedAt?: string | null;
-    }[] | null | undefined, name: string): string | null {
+export function newestConclusion(runs: CheckRunRead[] | null | undefined, name: string): string | null {
   const newest = newestRun(runs, name);
   return newest === null ? null : normaliseConclusion(newest.conclusion);
 }
@@ -124,16 +125,12 @@ export function newestConclusion(runs: {
  * @param runs the check runs of one head
  * @param name the check's name
  */
-export function newestRun(runs: {
-        name?: string; conclusion?: string | null; completedAt?: string | null;
-        startedAt?: string | null; detailsUrl?: string | null;
-    }[] | null | undefined, name: string): {
-    conclusion?: string | null; completedAt?: string | null; startedAt?: string | null;
-    detailsUrl?: string | null;
-} | null {
+export function newestRun(runs: CheckRunRead[] | null | undefined, name: string): NewestRun | null {
   const matching = (runs ?? []).filter((run) => run?.name === name);
   if (matching.length === 0) return null;
-  return matching.reduce((best, run) => (isAtLeastAsNew(run, best) ? run : best));
+  let best = matching[0];
+  for (const run of matching.slice(1)) best = isAtLeastAsNew(run, best) ? run : best;
+  return best;
 }
 
 /**
@@ -160,14 +157,14 @@ const ROLL_UP_CHECK = /(^|[\s/])gate$/i;
  */
 export const isRollUpCheck = (name: string): boolean => ROLL_UP_CHECK.test(name);
 
-const isCancelled = (check: { conclusion?: string; state?: string }): boolean => String(check?.conclusion ?? check?.state ?? "").toUpperCase() === "CANCELLED";
+const isCancelled = (check: CancellableCheck): boolean => String(check?.conclusion ?? check?.state ?? "").toUpperCase() === "CANCELLED";
 
 /**
  * `rollup` without the cancelled runs a name has another run for: a run GitHub cancelled because a later one replaced it is a duplicate, not a failure, and whichever of the two finished last it must not hold a
  * reviewer back from a head whose other run of that name passed. A name whose only run is cancelled keeps it, and so does not settle (a run is known by its `name`, as {@link newestPerName} knows it); a name's other run still running or failed decides it as before.
  * @param rollup the check runs of one head
  */
-export function withoutSupersededRuns<T extends { name?: string; conclusion?: string; state?: string }>(rollup: readonly T[]): T[] {
+export function withoutSupersededRuns<T extends CancellableCheck>(rollup: readonly T[]): T[] {
   const answered = new Set(rollup.filter((check) => !isCancelled(check)).map((check) => check?.name));
   return rollup.filter((check) => !isCancelled(check) || typeof check?.name !== "string" || !answered.has(check.name));
 }

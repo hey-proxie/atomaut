@@ -4,6 +4,7 @@
 
 import { ESCALATE_TURNS } from "../routes/engineer-escalation.ts";
 import { WINDOW_TOO_SMALL_COMPACTIONS } from "../routes/engineer-route.ts";
+import type { Calibration, FloorReading, FloorsOptions, JudgeCall, JudgedRoutings, Judged, Measured, NoteCall, OpenCall, Routing, Sample, Unjoined } from "./confidence-floors.types.ts";
 
 /** The flat floor every question has now: the routing's own floor (`engineer-route.ts`). The host's `triage.minConfidence` defaults to 0.9, which is a separate floor. */
 export const FLAT_FLOOR = 0.7;
@@ -22,20 +23,7 @@ export const COMPACTIONS_TOO_MANY = WINDOW_TOO_SMALL_COMPACTIONS;
 /** The most turns one session may take and still be a first pass: the cap a session escalates at (engineer-escalation.ts). */
 export const TURNS_TOO_MANY = ESCALATE_TURNS;
 
-/** A routing: one request line, with the outcome labels written for it after, in file order. `at` names the request when it has no `id`. */
-type Routing = { id?: string; at: number; answers: Record<string, unknown>; outcomes: string[] };
-/** A routing that carries a confidence and could not be judged: the name is its `id`, or the request's time when it has none. */
-export type Unjoined = { name: string; reason: string };
-/** One question's reading: the floor to set, whether it was measured (`calibrated`), why, and what it rests on. */
-export type FloorReading = { floor: number; calibrated: boolean; reason: string; sample: number; rightRate?: number };
-export type Calibration = { judged: number; floors: Record<string, FloorReading>; unjoined: Unjoined[] };
-type Sample = { confidence: number; right: boolean };
-type Judged = { routing: Routing; right: boolean };
-
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** What the trace store measured of a routing's session: its compactions and its turns. A figure that could not be read is absent, and absence is not a reading. */
-export type Measured = { compactions?: number; turns?: number };
 
 /**
  * THE FLOOR OF EACH QUESTION OF `options.use`, read from the decision log's parsed lines. Every routing is either judged (its outcome gives a verdict, applied to each of its
@@ -48,7 +36,7 @@ export type Measured = { compactions?: number; turns?: number };
  * @param options.flatFloor the floor that stands when no reading can be made, `FLAT_FLOOR` by default
  * @param options.measured what the trace store measured of each routing, by its id
  */
-export function calibrateFloors(lines: readonly unknown[], options: { use: string; flatFloor?: number; measured?: ReadonlyMap<string, Measured> }): Calibration {
+export function calibrateFloors(lines: readonly unknown[], options: FloorsOptions): Calibration {
   const flat = options.flatFloor ?? FLAT_FLOOR;
   const routings = routingsIn(lines, options.use);
   const questions = [...new Set(routings.flatMap((routing) => Object.keys(routing.answers)))];
@@ -57,7 +45,7 @@ export function calibrateFloors(lines: readonly unknown[], options: { use: strin
   return { judged: judged.length, floors, unjoined };
 }
 
-function judgeRoutings({ routings, questions, measured }: { routings: Routing[]; questions: string[]; measured: ReadonlyMap<string, Measured> | undefined }): { judged: Judged[]; unjoined: Unjoined[] } {
+function judgeRoutings({ routings, questions, measured }: JudgeCall): JudgedRoutings {
   const unjoined: Unjoined[] = [];
   const judged: Judged[] = [];
   for (const routing of routings) {
@@ -71,8 +59,8 @@ function judgeRoutings({ routings, questions, measured }: { routings: Routing[];
 function verdictWithFigures(routing: Routing, measured: ReadonlyMap<string, Measured> | undefined): boolean | undefined {
   const outcomeVerdict = verdictOfRouting(routing.outcomes);
   const figures = routing.id === undefined ? undefined : measured?.get(routing.id);
-  const overCapped = figures !== undefined && ((figures.compactions ?? 0) > COMPACTIONS_TOO_MANY || (figures.turns ?? 0) > TURNS_TOO_MANY);
-  return outcomeVerdict === true && overCapped ? false : outcomeVerdict;
+  const isOverCapped = figures !== undefined && ((figures.compactions ?? 0) > COMPACTIONS_TOO_MANY || (figures.turns ?? 0) > TURNS_TOO_MANY);
+  return outcomeVerdict === true && isOverCapped ? false : outcomeVerdict;
 }
 
 function unjoinedOf(routing: Routing): Unjoined {
@@ -122,7 +110,7 @@ function confidenceOf(routing: Routing, question: string): number | undefined {
  * @param outcomes the routing's outcome labels, in file order
  */
 function verdictOfRouting(outcomes: readonly string[]): boolean | undefined {
-  for (const outcome of [...outcomes].reverse()) {
+  for (const outcome of outcomes.toReversed()) {
     const verdict = verdictOf(outcome);
     if (verdict !== undefined) return verdict;
   }
@@ -151,18 +139,18 @@ function routingsIn(lines: readonly unknown[], use: string): Routing[] {
   return routings;
 }
 
-function noteRoutingLine({ line, use, routings, open }: { line: unknown; use: string; routings: Routing[]; open: Map<string, Routing> }): void {
+function noteRoutingLine({ line, use, routings, open }: NoteCall): void {
   if (!isRecord(line) || line.use !== use) return;
   const id = typeof line.id === "string" ? line.id : undefined;
   if (isRecord(line.answers)) openRouting({ routing: requestRouting(line, id, line.answers), routings, open });
-  else if (typeof line.outcome === "string" && id !== undefined) open.get(id)?.outcomes.push(line.outcome);
+  else if (id !== undefined && typeof line.outcome === "string") open.get(id)?.outcomes.push(line.outcome);
 }
 
 function requestRouting(line: Record<string, unknown>, id: string | undefined, answers: Record<string, unknown>): Routing {
   return { ...(id === undefined ? {} : { id }), at: typeof line.at === "number" ? line.at : 0, answers, outcomes: [] };
 }
 
-function openRouting({ routing, routings, open }: { routing: Routing; routings: Routing[]; open: Map<string, Routing> }): void {
+function openRouting({ routing, routings, open }: OpenCall): void {
   routings.push(routing);
   if (routing.id !== undefined) open.set(routing.id, routing);
 }

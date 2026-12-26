@@ -8,6 +8,7 @@
  * day), and the pane, where Claude Code draws it above its limit menu. Both are read here; finding the session's transcript and pane is the caller's.
  */
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import type { ReplyText, ResetWords, SaidLine, SpentAllowance, TranscriptEntry, WallClock, WallDate } from "./account-limit-message.types.ts";
 
 /**
  * The line Claude Code writes as the session's own reply when the allowance is spent. MEASURED in the host's transcripts, two forms and one qualifier:
@@ -32,9 +33,6 @@ export const TRANSCRIPT_TAIL_BYTES = 64 * 1024;
 /** What leads the message on a pane line: the reply glyph Claude Code draws (`⎿`) and the spaces around it, a no-break space among them (captured 2026-10-14). */
 const PANE_LEAD = /^[\s\u{A0}⎿]+/u;
 
-/** A spent allowance as one session said it: the message, and when the allowance returns. */
-export type SpentAllowance = Readonly<{ text: string; until: number; }>;
-
 /**
  * The allowance message a pane shows on a line of its own, or `null`. A pane has no time, so the reset is fixed from `seenAt`, the moment the pane was read:
  * the message is on screen then, so it was written no later. PURE.
@@ -48,7 +46,7 @@ export function spentOnPane(pane: string, seenAt: number): SpentAllowance | null
 
 /** Whether `text` is the allowance message, as the whole of the session's reply or of one pane line. PURE. */
 export function isLimitMessage(text: string): boolean {
-  return LIMIT_MESSAGE.test(String(text).replace(PANE_LEAD, "").trim());
+  return LIMIT_MESSAGE.test(text.replace(PANE_LEAD, "").trim());
 }
 
 /**
@@ -56,7 +54,7 @@ export function isLimitMessage(text: string): boolean {
  * {@link LIMIT_UNREADABLE_HOLD_MS} from when it was said. PURE.
  * @param said the session's last reply as an assistant, with when it was written
  */
-export function spentIn(said: Readonly<{ text: string; at: number; }>): SpentAllowance | null {
+export function spentIn(said: ReplyText): SpentAllowance | null {
   const text = said.text.trim();
   if (!isLimitMessage(text)) return null;
   return { text, until: limitResetAt(text, said.at) ?? (said.at + LIMIT_UNREADABLE_HOLD_MS) };
@@ -77,16 +75,8 @@ export function limitResetAt(text: string, writtenAt: number): number | null {
   return resetAtOrNull(reset, writtenAt);
 }
 
-interface ResetWords {
-  monthName: string;
-  dayOfMonth: string;
-  hour: number;
-  minute: number;
-  timeZone: string;
-}
-
 function resetWordsOf(text: string): ResetWords | null {
-  const match = LIMIT_MESSAGE.exec(String(text).replace(PANE_LEAD, "").trim());
+  const match = LIMIT_MESSAGE.exec(text.replace(PANE_LEAD, "").trim());
   if (!match) return null;
   const [, monthName, dayOfMonth, clockHour, minute = "0", meridiem, timeZone] = match;
   if (Number(clockHour) < 1 || Number(clockHour) > 12) return null;
@@ -96,9 +86,9 @@ function resetWordsOf(text: string): ResetWords | null {
 function resetAtOrNull(reset: ResetWords, writtenAt: number): number | null {
   try {
     return resetInstant(reset, writtenAt);
-  } catch (err: any) {
-    if (err instanceof RangeError) return null;
-    throw err;
+  } catch (error: any) {
+    if (error instanceof RangeError) return null;
+    throw error;
   }
 }
 
@@ -115,7 +105,7 @@ function resetInstant({ monthName, dayOfMonth, hour, minute, timeZone }: ResetWo
   return dated > writtenAt ? dated : at({ year: today.year + 1, month, day: Number(dayOfMonth) });
 }
 
-function dateInZone(instant: number, timeZone: string): { year: number; month: number; day: number; } {
+function dateInZone(instant: number, timeZone: string): WallDate {
   const shifted = new Date(instant + zoneOffsetMs(instant, timeZone));
   return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth(), day: shifted.getUTCDate() };
 }
@@ -145,7 +135,7 @@ function zoneOffsetMs(instant: number, timeZone: string): number {
  * @param wall.minute the minute
  * @param timeZone the IANA zone name the wall-clock time is in
  */
-function zonedInstant({ year, month, day, hour, minute }: { year: number; month: number; day: number; hour: number; minute: number; }, timeZone: string): number {
+function zonedInstant({ year, month, day, hour, minute }: WallClock, timeZone: string): number {
   const asUtc = Date.UTC(year, month, day, hour, minute);
   return asUtc - zoneOffsetMs(asUtc - zoneOffsetMs(asUtc, timeZone), timeZone);
 }
@@ -154,7 +144,7 @@ function zonedInstant({ year, month, day, hour, minute }: { year: number; month:
  * The last thing said in a transcript, read from its last {@link TRANSCRIPT_TAIL_BYTES}.
  * @param path the transcript file
  */
-export function lastSaidIn(path: string): { role: string; text: string; at: number; } | null {
+export function lastSaidIn(path: string): SaidLine | null {
   const fd = openSync(path, "r");
   try {
     return lastSaidInTail(readTail(fd));
@@ -176,24 +166,17 @@ function readTail(fd: number): string {
  * being written cannot make this throw. Sub-agent (`isSidechain`) and bookkeeping entries are not the conversation. PURE.
  * @param tail the end of a transcript file, as text
  */
-export function lastSaidInTail(tail: string): { role: string; text: string; at: number; } | null {
-  for (const line of tail.split("\n").reverse()) {
+export function lastSaidInTail(tail: string): SaidLine | null {
+  for (const line of tail.split("\n").toReversed()) {
     const said = saidOn(line);
     if (said !== null) return said;
   }
   return null;
 }
 
-interface TranscriptEntry {
-  type: string;
-  isSidechain?: boolean;
-  timestamp?: string;
-  message?: { content?: unknown; };
-}
-
-function saidOn(line: string): { role: string; text: string; at: number; } | null {
+function saidOn(line: string): SaidLine | null {
   const entry = entryOf(line);
-  if (entry === null || skipsEntry(entry)) return null;
+  if (entry === null || isNotConversation(entry)) return null;
   const content = entry.message?.content;
   const text = typeof content === "string" ? content
     : (Array.isArray(content) ? content.map((c: any) => (c?.type === "text" ? c.text : "")).join("") : "");
@@ -214,6 +197,6 @@ function entryOf(line: string): TranscriptEntry | null {
  * @param entry the parsed transcript entry
  * @returns whether the entry is skipped
  */
-function skipsEntry(entry: TranscriptEntry): boolean {
+function isNotConversation(entry: TranscriptEntry): boolean {
   return (entry.type !== "user" && entry.type !== "assistant") || Boolean(entry.isSidechain);
 }

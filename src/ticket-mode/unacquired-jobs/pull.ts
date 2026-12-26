@@ -2,22 +2,26 @@
  * module: a pull request's feedback with the jobs no runner took taken out of it (HEY-394), before anything else sees it: no round, no red on a card, no whole-run rerun. What is taken out and leaves no other red is pending, never green.
  */
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { samePull } from "../board-view/pull-url.ts";
-import { forget, lookAtRun, type LookContext, recordsOf } from "./look.ts";
-import { recordKey, type UnacquiredRecord } from "./store.ts";
+import { isSamePull } from "../board-view/pull-url.ts";
+import { forget, lookAtRun, recordsOf } from "./look.ts";
+import { recordKey } from "./store.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { LookContext } from "./look.types.ts";
+import type { IsHiddenCheck, RunNamed, SeenRun } from "./pull.types.ts";
+import type { UnacquiredRecord } from "./store.types.ts";
 
 const JOB_ADDRESS = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)\/job\/\d+/;
 
 /**
- * The records of the pull request at `url` on `ctx`.
- * @param ctx the board
+ * The records of the pull request at `url` on `context`.
+ * @param context the board
  * @param url the pull request's address
  */
-export const recordsOfPull = (ctx: LookContext, url: string): UnacquiredRecord[] =>
-  Object.values(recordsOf(ctx) ?? {}).filter((record) => record.pull !== null && samePull(record.pull, url));
+export const recordsOfPull = (context: LookContext, url: string): UnacquiredRecord[] =>
+  Object.values(recordsOf(context) ?? {}).filter((record) => record.pull !== null && isSamePull(record.pull, url));
 
-const runOf = (detailsUrl: string | null): Readonly<{ repository: string; runId: number }> | null => {
-  const match = JOB_ADDRESS.exec(detailsUrl ?? "");
+const runOf = (detailsUrl: string | null): RunNamed | null => {
+  const match = detailsUrl === null ? null : JOB_ADDRESS.exec(detailsUrl);
   return match === null ? null : { repository: match[1], runId: Number(match[2]) };
 };
 
@@ -28,37 +32,48 @@ const keyOf = (detailsUrl: string | null): string | null => {
 
 /**
  * `read` of the pull request at `url`, as the board is to act on it.
- * @param ctx the board
+ * @param context the board
  * @param url the pull request's address
  * @param read what the code host said of it
  */
-export async function withoutUnacquired(ctx: LookContext, url: string, read: PullFeedback): Promise<PullFeedback> {
-  forgetStale(ctx, url, read);
+export async function withoutUnacquired(context: LookContext, url: string, read: PullFeedback): Promise<PullFeedback> {
+  forgetStale(context, url, read);
   if (read.state !== "open") return read;
-  const hidden = await hiddenByRun(ctx, url, read);
-  return [...hidden.values()].every((names) => names.size === 0) ? read : masked(read, hidden);
+  const hidden = await hiddenByRun(context, url, read);
+  return hidden.values().every((names) => names.size === 0) ? read : masked(read, hidden);
 }
 
-/** Forget the records of `url` on `ctx` that no longer hold by what was read of it (`state`, `head`): it is not open, or its head moved. */
-function forgetStale(ctx: LookContext, url: string, { state, head }: PullFeedback): void {
+/** Forget the records of `url` on `context` that no longer hold by what was read of it (`state`, `head`): it is not open, or its head moved. */
+function forgetStale(context: LookContext, url: string, { state, head }: PullFeedback): void {
   const isStale = (record: UnacquiredRecord): boolean => state !== "open" || (head !== null && record.head !== head);
-  for (const { repository, runId } of recordsOfPull(ctx, url).filter(isStale)) forget(ctx, recordKey(repository, runId));
+  const stale = recordsOfPull(context, url).filter(isStale);
+  for (const { repository, runId } of stale) forget(context, recordKey(repository, runId));
 }
-/** The hidden job names of each run of {@link runsOfPull}, from `ctx`, `url` and `read`. */
-async function hiddenByRun(ctx: LookContext, url: string, read: PullFeedback): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+/** The hidden job names of each run of {@link runsOfPull}, from `context`, `url` and `read`. */
+async function hiddenByRun(context: LookContext, url: string, read: PullFeedback): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
   const hidden = new Map<string, ReadonlySet<string>>();
-  for (const [key, { repository, runId, addresses }] of runsOfPull(ctx, url, read)) {
-    hidden.set(key, new Set((await lookAtRun(ctx, { repository, runId, pull: url }, [...new Set(addresses)].sort().join(" "))).hidden));
-  }
+  for (const [key, run] of runsOfPull(context, url, read)) hidden.set(key, await hiddenOf(context, url, run));
   return hidden;
 }
 
-/** A run to look at, with the addresses of the checks of it that were read. */
-type SeenRun = Readonly<{ repository: string; runId: number; addresses: readonly string[] }>;
+/**
+ * The jobs of `run` that no worker is told of, as the look at it says.
+ * @param context the board
+ * @param url the pull request's address
+ * @param run the run and the addresses of its checks
+ * @param run.repository the run's repository
+ * @param run.runId the run's id
+ * @param run.addresses the addresses of the checks of the run that were read
+ */
+async function hiddenOf(context: LookContext, url: string, { repository, runId, addresses }: SeenRun): Promise<ReadonlySet<string>> {
+  const seen = [...new Set(addresses)].toSorted(compareCodeUnits).join(" ");
+  const looked = await lookAtRun(context, { repository, runId, pull: url }, seen);
+  return new Set(looked.hidden);
+}
 
-/** The runs behind the red and cancelled checks of `read`, and each run held for `url` on `ctx`, by key. */
-function runsOfPull(ctx: LookContext, url: string, read: PullFeedback): ReadonlyMap<string, SeenRun> {
-  const runs = new Map<string, SeenRun>(recordsOfPull(ctx, url).map(({ repository, runId }) => [recordKey(repository, runId), { repository, runId, addresses: [] }]));
+/** The runs behind the red and cancelled checks of `read`, and each run held for `url` on `context`, by key. */
+function runsOfPull(context: LookContext, url: string, read: PullFeedback): ReadonlyMap<string, SeenRun> {
+  const runs = new Map<string, SeenRun>(recordsOfPull(context, url).map(({ repository, runId }) => [recordKey(repository, runId), { repository, runId, addresses: [] }]));
   for (const { detailsUrl } of [...read.failures, ...(read.cancelled ?? []), ...(read.cancelledRequired ?? [])]) addAddress(runs, detailsUrl);
   return runs;
 }
@@ -86,13 +101,13 @@ function masked(read: PullFeedback, hidden: ReadonlyMap<string, ReadonlySet<stri
 }
 
 /** The failing names of `read` but those whose every failure `isHidden` took from `failures`. */
-function stillFailing(read: PullFeedback, failures: readonly FailingCheck[], isHidden: (check: FailingCheck) => boolean): readonly string[] {
+function stillFailing(read: PullFeedback, failures: readonly FailingCheck[], isHidden: IsHiddenCheck): readonly string[] {
   const gone = new Set(read.failures.filter(isHidden).map(({ name }) => name));
   return read.failing.filter((name) => !gone.has(name) || failures.some((check) => check.name === name));
 }
 
 /** The required checks of `read` that are pending once the hidden ones are: those `isHidden` names among the failing and the cancelled. */
-function pendingOf(read: PullFeedback, isHidden: (check: FailingCheck) => boolean): Pick<PullFeedback, "pendingRequired"> {
+function pendingOf(read: PullFeedback, isHidden: IsHiddenCheck): Pick<PullFeedback, "pendingRequired"> {
   const failed = read.failures.filter((check) => isHidden(check) && read.failing.includes(check.name));
   const held = [...failed, ...(read.cancelledRequired ?? []).filter(isHidden)].map(({ name }) => name);
   return held.length === 0 ? {} : { pendingRequired: [...new Set([...(read.pendingRequired ?? []), ...held])] };

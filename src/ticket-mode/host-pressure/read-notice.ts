@@ -12,12 +12,15 @@
  *
  * AN AGENT THAT WAITS ON A FOREGROUND COMMAND may read the message only when that command ends.
  */
+import { attemptAsync } from "../../lib/attempt.ts";
 import { gigabytes } from "../jobserver/budget.ts";
-import { type Cause, clip, Hold, keyOf, nameOf } from "./hold.ts";
-import type { DiskBytes } from "./host-disk.ts";
-import type { RunProcess } from "./run-processes.ts";
-import type { HostSample, Sample } from "./sample.ts";
-import { memoryPressed, type SetAside } from "./state.ts";
+import { clip, Hold, keyOf, nameOf } from "./hold.ts";
+import type { Cause } from "./hold.types.ts";
+import type { RunProcess } from "./run-processes.types.ts";
+import type { HostSample, Sample } from "./sample.types.ts";
+import { isMemoryPressed } from "./state.ts";
+import type { SetAside } from "./state.types.ts";
+import type { NoticeSeams, NoticeOptions, Stretch, Finding } from "./read-notice.types.ts";
 
 /** How long the disk is pressed before the run that reads most is told. */
 export const NOTICE_AFTER_MS = 20_000;
@@ -28,23 +31,9 @@ const READ_FLOOR_BYTES_PER_SECOND = 1024 ** 2;
 /** The share of all the disks read and wrote that a run's reads need. */
 const DISK_SHARE = 0.5;
 
-/** What the notice reads and does. */
-export type NoticeSeams = Readonly<{
-  processes: (scopes: readonly string[]) => Promise<readonly RunProcess[]>;
-  hostDisk: () => Promise<DiskBytes | null>;
-  frozen: () => readonly string[];
-  tell: (unit: string, text: string) => void;
-  log: (line: string) => void;
-}>;
 
-/** When the notice is due, and the marks of a pressed disk. */
-export type NoticeOptions = Readonly<{ noticeAfterMs: number; ioFullAtLeast: number; quietLooks: number }>;
 
-/** What one stretch keeps: the tallies of what was read since its last baseline, what the disks had moved then (null when unread), and the runs told in it. */
-type Stretch = { hold: Hold; disk: number | null; quiet: number; readonly told: Set<string> };
 
-/** A run found to stall the disk: its unit, what it read, the command that read it (null when no one command that runs and may be stopped did), the disks' traffic and the time. */
-type Finding = Readonly<{ unit: string; read: number; command: RunProcess | null; diskMoved: number; elapsedMs: number }>;
 
 export class ReadNotice {
   readonly #seams: NoticeSeams;
@@ -83,7 +72,7 @@ export class ReadNotice {
   }
 
   #pressed(sample: HostSample, setAside: readonly SetAside[]): boolean {
-    return !memoryPressed(sample) && !setAside.includes("io") && sample.psi.io.full.avg10 >= this.#options.ioFullAtLeast;
+    return !isMemoryPressed(sample) && !setAside.includes("io") && sample.psi.io.full.avg10 >= this.#options.ioFullAtLeast;
   }
 
   #quietLook(): void {
@@ -101,7 +90,8 @@ export class ReadNotice {
 
   /** What the host's disks have read and written since boot, or null when that cannot be read. */
   async #diskMoved(): Promise<number | null> {
-    const disk = await this.#seams.hostDisk().catch(() => null);
+    const attempted = await attemptAsync(() => this.#seams.hostDisk());
+    const disk = attempted.ok ? attempted.value : null;
     return disk === null ? null : disk.read + disk.written;
   }
 
@@ -125,13 +115,13 @@ export class ReadNotice {
   /** The run of `processes` that stalls the disk in `stretch` at `now`, or null. A frozen run is left out: it waits on the board. */
   async #find(stretch: Stretch, processes: readonly RunProcess[], now: number): Promise<Finding | null> {
     const moved = await this.#diskMoved();
-    if (stretch.disk === null || moved === null) return null;
+    if (moved === null || stretch.disk === null) return null;
     const frozen = new Set(this.#seams.frozen());
     stretch.hold.nameCause(processes, frozen);
     const { cause, since } = stretch.hold;
     const diskMoved = moved - stretch.disk;
     const elapsedMs = now - since;
-    if (cause === null || !stalls(cause.figure, diskMoved, elapsedMs)) return null;
+    if (cause === null || !doesStall(cause.figure, diskMoved, elapsedMs)) return null;
     return { unit: cause.unit, read: cause.figure, command: theReader(cause, processes), diskMoved, elapsedMs };
   }
 
@@ -143,7 +133,7 @@ export class ReadNotice {
 }
 
 /** Whether a run that read `read` bytes while the disks moved `diskMoved`, in `elapsedMs`, is what stalls the disk. PURE. */
-const stalls = (read: number, diskMoved: number, elapsedMs: number): boolean => read >= diskMoved * DISK_SHARE && read >= (READ_FLOOR_BYTES_PER_SECOND * elapsedMs) / 1_000;
+const doesStall = (read: number, diskMoved: number, elapsedMs: number): boolean => read >= diskMoved * DISK_SHARE && read >= (READ_FLOOR_BYTES_PER_SECOND * elapsedMs) / 1_000;
 
 /**
  * The command that did the reading of `cause`, as `processes` show it now, or null. PURE.
@@ -158,7 +148,7 @@ function theReader(cause: Cause, processes: readonly RunProcess[]): RunProcess |
 }
 
 /** The command of `process` on one line with no control character, cut. PURE. */
-const shown = (process: RunProcess): string => clip(process.command.replace(/[\s\p{Cc}]+/gu, " "));
+const shown = (process: RunProcess): string => clip(process.command.replaceAll(/[\s\p{Cc}]+/gu, " "));
 
 /** What `found` read, in how long, and its share of the disk's traffic. PURE. */
 const figuresOf = (found: Finding): string => `read ${gigabytes(found.read)} in ${Math.round(found.elapsedMs / 1_000)} s, ${Math.min(100, Math.round((found.read / found.diskMoved) * 100))}% of the disk's traffic`;

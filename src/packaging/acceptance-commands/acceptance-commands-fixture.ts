@@ -7,11 +7,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { sandboxGitEnv } from "../../lib/git-sandbox.ts";
-import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
+import { sandboxGitEnvironment } from "../../lib/git-sandbox.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
+import type { FixtureProject } from "./acceptance-commands-fixture.types.ts";
 
 /** #1604: these subtests read a11ign's own resource and corpus ban (the `RESOURCES` declaration in `.agent-org/project.json`), its tracked `packages/` tree and its `REAL_FILE` twin (docs/project-tree-dependency.md, row 1604). The fixture declares a different list and has no `packages/` tree, so they skip there and run wherever the tracked `packages/` tree is present. */
-export const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+export const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture's project declaration names no fleet, lab or corpus ban and has no packages/ tree: these assert a11ign's own resource list and tracked paths";
 
 /**
@@ -64,17 +65,17 @@ export const FIXTURE_SCRIPTS: Record<string, string> = {
  * Writes each file into a new temporary directory and returns that directory's path.
  * @param files the file names and their contents, keyed by name
  */
-export const tempFixture = (files: Record<string, string>): string => {
-  const dir = mkdtempSync(join(tmpdir(), "a11y-967-"));
-  for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), body);
-  return dir;
+export const temporaryFixture = (files: Record<string, string>): string => {
+  const directory = mkdtempSync(join(tmpdir(), "a11y-967-"));
+  for (const [name, body] of Object.entries(files)) writeFileSync(join(directory, name), body);
+  return directory;
 };
 
 /**
  * The corpus reader's name, spelled by concatenation. A literal would land in this file's own text, and the
  * self-reference tests would then classify every command that names this file as reading the corpus.
  */
-export const CORPUS_FN = `runsR${"oot"}`;
+export const CORPUS_FN = spell("runsR", "oot");
 
 /** The corpus reader that `calibrate` imports, and only its entry-guarded `main()` calls. */
 export const reader = () => `export function readCorpus() { return ${CORPUS_FN}(); }\n`;
@@ -89,12 +90,12 @@ export const FENCE = "```";
  */
 const LAUNCH_DIRECTORY = process.cwd();
 
-export function startFixtureProject(): { dir: string; restore: () => void } {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-project-"));
-  writeProject(dir, fixtureProjectFiles());
-  trackInGit(dir);
-  before(() => { process.chdir(dir); });
-  return { dir, restore: () => removeFixtureProject(LAUNCH_DIRECTORY, dir) };
+export function startFixtureProject(): FixtureProject {
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-project-"));
+  writeProject(directory, fixtureProjectFiles());
+  trackInGit(directory);
+  before(() => { process.chdir(directory); });
+  return { dir: directory, restore: () => removeFixtureProject(LAUNCH_DIRECTORY, directory) };
 }
 
 export function writeProject(root: string, files: Record<string, string>): void {
@@ -220,12 +221,12 @@ function syntheticBoardPublishLines(): string[] {
  * @param root the fixture project's directory
  */
 export function trackInGit(root: string): void {
-  for (const args of [["init", "-q"], ["add", "-A"]]) execFileSync("git", args, { cwd: root, env: sandboxGitEnv() });
+  for (const gitArguments of [["init", "-q"], ["add", "-A"]]) execFileSync("git", gitArguments, { cwd: root, env: sandboxGitEnvironment() });
 }
 
-function removeFixtureProject(launchDirectory: string, dir: string): void {
+function removeFixtureProject(launchDirectory: string, directory: string): void {
   process.chdir(launchDirectory);
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(directory, { recursive: true, force: true });
 }
 
 export function spawnLineOf(source: string): number | null {
@@ -242,15 +243,15 @@ export function spawnLineOf(source: string): number | null {
 /**
  * Writes a module with a SAFE function (pure, no `gh`) beside a RISKY one (spawns `gh`), the shape of board-document.ts.
  * Reaching a module charges the importer for every export of it, because the walk scans the whole file's text, not only the export the caller imports.
- * @param dir the directory the module is written into
- * @param riskyFnName the name of the function that spawns `gh`
+ * @param directory the directory the module is written into
+ * @param riskyFunctionName the name of the function that spawns `gh`
  */
-export function writeSyntheticMixedModule(dir: string, riskyFnName: string): string {
-  const fixture = join(dir, "mixed-module.mjs");
+export function writeSyntheticMixedModule(directory: string, riskyFunctionName: string): string {
+  const fixture = join(directory, "mixed-module.mjs");
   writeFileSync(fixture, [
     "import { execFileSync } from \"node:child_process\";",
     "export function safeRender(x) { return String(x); }",
-    `export function ${riskyFnName}() { execFileSync("${spell("g", "h")}", ["release", "view"]); }`,
+    `export function ${riskyFunctionName}() { execFileSync("${spell("g", "h")}", ["release", "view"]); }`,
   ].join("\n"));
   return fixture;
 }

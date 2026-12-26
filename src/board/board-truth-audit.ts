@@ -8,39 +8,41 @@
 import { rowsBeingFiled } from "../claims/claim-labels.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
-import { CHILD_QUESTIONS, DAY_MS, QUESTIONS, type BoardFacts, type Finding, type OtherTracker } from "../board-truth-audit/board-truth-shapes.ts";
+import { CHILD_QUESTIONS, DAY_MS, QUESTIONS } from "../board-truth-audit/board-truth-shapes.ts";
+import type { BoardFacts, Finding, OtherTracker } from "../board-truth-audit/board-truth-shapes.types.ts";
 import { epicsDone, outcomesClosedByNonBuild } from "../board-truth-audit/epic-outcome-questions.ts";
 import { closersMerged, mergedClosers } from "../board-truth-audit/merged-pr-questions.ts";
 import { noClaimants } from "../board-truth-audit/claim-questions.ts";
-import { blockersRead, parkedBare, parkedWithoutConditions, waitsTrue } from "../board-truth-audit/wait-questions.ts";
+import { isBlockersRead, parkedBare, parkedWithoutConditions, waitsTrue } from "../board-truth-audit/wait-questions.ts";
 import { duplicates } from "../board-truth-audit/duplicate-questions.ts";
-import { roadmapMismatches, roadmapsRead, stateLabels } from "../board-truth-audit/row-field-questions.ts";
+import { isRoadmapsRead, roadmapMismatches, stateLabels } from "../board-truth-audit/row-field-questions.ts";
 import { PROSE_READERS, proseAudit } from "../board-truth-audit/prose-questions.ts";
 import { gh, readProseFacts } from "../board-truth-audit/board-facts-reading.ts";
+import type { DayTableOptions, DayTableOutcome, KeyedTrackerAudit, QuestionEntry, TablePostedCheck, TrackerAudit, TruthAudit, TruthTable } from "./board-truth-audit.types.ts";
 
 export { CHILD_QUESTIONS, CLAIM_FRESH_MS, DUPLICATE_SIMILARITY, HANDOFF_GRACE_MS, MERGE_GRACE_MS, NO_CODE_LEFT_LABEL, PROSE_QUESTIONS, QUESTIONS } from "../board-truth-audit/board-truth-shapes.ts";
-export type { BoardFacts, BoardRow, DeclaredTracker, EpicChildren, Finding, MergedPr, OtherTracker, ProseEvidence, RoadmapItem, RoadmapNode, RowComment, RowRoadmaps } from "../board-truth-audit/board-truth-shapes.ts";
-export type { JudgedComment } from "../board-truth-audit/prose-questions.ts";
+export type { BoardFacts, BoardRow, DeclaredTracker, EpicChildren, Finding, MergedPr, OtherTracker, ProseEvidence, RoadmapItem, RoadmapNode, RowComment, RowRoadmaps } from "../board-truth-audit/board-truth-shapes.types.ts";
+export type { JudgedComment } from "../board-truth-audit/prose-questions.types.ts";
 export { closedRefsOf, closesOf, rulingUrlsOf } from "../board-truth-audit/row-readings.ts";
-export { namesDifferentRepos, similarity, wordsOf } from "../board-truth-audit/duplicate-questions.ts";
+export { doesNameDifferRepos, similarity, wordsOf } from "../board-truth-audit/duplicate-questions.ts";
 export { readBoardFacts, readProseFacts } from "../board-truth-audit/board-facts-reading.ts";
 export { proseAudit } from "../board-truth-audit/prose-questions.ts";
 
 /** The child question, asked only when the children were asked for (`epicChildren` not `undefined`, see `askAll`); its read is `null` when they could not be read. */
-const CHILD_READERS: [string, (f: BoardFacts) => Finding[], (f: BoardFacts) => boolean][] = [
+const CHILD_READERS: QuestionEntry[] = [
   [CHILD_QUESTIONS.OUTCOME_CLOSED, outcomesClosedByNonBuild, (f) => f.epicChildren !== null],
 ];
 
 /** The questions and the fact each needs that may be unread, `null`. */
-const READERS: [string, (f: BoardFacts) => Finding[], (f: BoardFacts) => boolean][] = [
+const READERS: QuestionEntry[] = [
   [QUESTIONS.EPIC_DONE, epicsDone, () => true],
   [QUESTIONS.CLOSER_MERGED, closersMerged, (f) => f.mergedPrs !== null],
   [QUESTIONS.NO_CLAIMANT, noClaimants, (f) => f.liveSessions !== null],
   [QUESTIONS.WAIT_TRUE, waitsTrue, (f) => f.waitFacts !== null],
   [QUESTIONS.STATE_LABEL, stateLabels, () => true],
   [QUESTIONS.DUPLICATE, duplicates, (f) => f.closedRows !== null],
-  [QUESTIONS.PARKED_BARE, parkedWithoutConditions, (f) => parkedBare(f).every(blockersRead)],
-  [QUESTIONS.ROADMAP, roadmapMismatches, roadmapsRead],
+  [QUESTIONS.PARKED_BARE, parkedWithoutConditions, (f) => parkedBare(f).every(isBlockersRead)],
+  [QUESTIONS.ROADMAP, roadmapMismatches, isRoadmapsRead],
   ...PROSE_READERS,
 ];
 
@@ -53,7 +55,7 @@ const READERS: [string, (f: BoardFacts) => Finding[], (f: BoardFacts) => boolean
  * `merging` is how many open rows were EXCUSED from `closing-pr-merged` because their PR merged inside `MERGE_GRACE_MS`, counted for the same reason.
  * @returns `notAsked` is absent with one declared tracker, so its audit is the one it always was
  */
-export function boardTruthAudit(facts: BoardFacts): { findings: Finding[]; unread: string[]; filing: number; merging: number; notAsked?: string[]; } {
+export function boardTruthAudit(facts: BoardFacts): TruthAudit {
   const own = askAll(facts);
   const others = (facts.others ?? []).map(askOther);
   const findings = [...own.findings, ...others.flatMap((o) => o.findings)];
@@ -67,10 +69,10 @@ export function boardTruthAudit(facts: BoardFacts): { findings: Finding[]; unrea
  * @param facts the board's facts
  * @returns one tracker's own answers
  */
-function askAll(facts: BoardFacts): { findings: Finding[]; unread: string[]; filing: number; merging: number; } {
+function askAll(facts: BoardFacts): TrackerAudit {
   const readers = facts.epicChildren === undefined ? READERS : [...READERS, ...CHILD_READERS];
-  const findings = readers.flatMap(([, ask]) => ask(facts)).sort((a, b) => a.number - b.number || a.question.localeCompare(b.question));
-  const unread = readers.filter(([, , read]) => !read(facts)).map(([question]) => question === CHILD_QUESTIONS.OUTCOME_CLOSED && facts.epicChildrenWhy ? `${question} (${facts.epicChildrenWhy})` : question);
+  const findings = readers.flatMap(([, ask]) => ask(facts)).toSorted((a, b) => a.number - b.number || a.question.localeCompare(b.question));
+  const unread = readers.filter((reader) => !reader[2](facts)).map(([question]) => question === CHILD_QUESTIONS.OUTCOME_CLOSED && facts.epicChildrenWhy ? `${question} (${facts.epicChildrenWhy})` : question);
   return { findings, unread, filing: rowsBeingFiled(facts.openRows, facts).length,
     merging: mergedClosers(facts).merging.length };
 }
@@ -81,13 +83,18 @@ function askAll(facts: BoardFacts): { findings: Finding[]; unread: string[]; fil
  * @param other.facts the tracker's facts, or `null` when its open rows were refused
  * @param other.why what the read said when it was refused
  */
-function askOther({ key, facts, why }: OtherTracker): { findings: Finding[]; unread: string[]; filing: number; merging: number; notAsked: string[]; } {
+function askOther({ key, facts, why }: OtherTracker): KeyedTrackerAudit {
   if (facts === null) return { findings: [], unread: [`${key}: the open rows (${why})`], filing: 0, merging: 0, notAsked: [] };
   const answered = askAll(facts);
-  const notWaits = (question: string) => question !== QUESTIONS.WAIT_TRUE;
-  return { findings: answered.findings.map((f) => ({ ...f, key })), unread: answered.unread.filter(notWaits).map((q) => `${key}: ${q}`), filing: answered.filing, merging: answered.merging,
-    notAsked: answered.unread.filter((q) => !notWaits(q)).map((q) => `${key}: ${q}`) };
+  return { findings: answered.findings.map((f) => ({ ...f, key })), unread: answered.unread.filter(isAskedOfKeyedTracker).map((q) => `${key}: ${q}`), filing: answered.filing, merging: answered.merging,
+    notAsked: answered.unread.filter((q) => !isAskedOfKeyedTracker(q)).map((q) => `${key}: ${q}`) };
 }
+
+/**
+ * Whether a question is asked of a keyed tracker: all but the wait question, whose facts are the gate's and read for the first tracker's rows only.
+ * @param question the question's name
+ */
+const isAskedOfKeyedTracker = (question: string) => question !== QUESTIONS.WAIT_TRUE;
 
 /**
  * A row's name in a table two trackers share: `agent-org#7` beside the first tracker's `#7`, because both trackers have a row 7.
@@ -128,10 +135,10 @@ const lookBackFrom = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - 
  * @param given.readProse the reader of the day's comments
  * @returns what was done; a failed ask or post THROWS, and the caller says so
  */
-export function postDaysTable({ audit, day, repo, run = gh, now = Date.now(), readProse = readProseFacts }: { audit: { findings: Finding[]; unread: string[]; } | null; day: string; repo: string; run?: (args: string[]) => string; now?: number; readProse?: typeof readProseFacts; }): "posted" | "already-posted" | "unread" | "no-audit" {
+export function postDaysTable({ audit, day, repo, run = gh, now = Date.now(), readProse = readProseFacts }: DayTableOptions): DayTableOutcome {
   if (audit === null) return "no-audit";
   if (audit.unread.length > 0) return "unread";
-  if (tableIsPosted({ repo, day, run })) return "already-posted";
+  if (isTablePosted({ repo, day, run })) return "already-posted";
   const prose = readProse({ repo, run, now });
   if (prose === null) return "unread";
   const comments = proseAudit(prose);
@@ -141,7 +148,7 @@ export function postDaysTable({ audit, day, repo, run = gh, now = Date.now(), re
   return "posted";
 }
 
-function tableIsPosted({ repo, day, run }: { repo: string; day: string; run: (args: string[]) => string; }): boolean {
+function isTablePosted({ repo, day, run }: TablePostedCheck): boolean {
   return rows().headedCommentIdsText({ repo, row: TABLE_ROW, since: lookBackFrom(day), heading: tableHeading(day), run }).trim() !== "";
 }
 
@@ -157,7 +164,7 @@ function tableIsPosted({ repo, day, run }: { repo: string; day: string; run: (ar
  * @param audit.notAsked the keyed-tracker questions that are not asked
  * @param day the edition day, `YYYY-MM-DD`
  */
-export function boardTruthTable({ findings, unread, filing = 0, merging = 0, notAsked = [] }: { findings: Finding[]; unread: string[]; filing?: number; merging?: number; notAsked?: string[]; }, day: string): string {
+export function boardTruthTable({ findings, unread, filing = 0, merging = 0, notAsked = [] }: TruthTable, day: string): string {
   const filingNote = (filing === 0 ? "" : `, ${filing} filing, not judged`) + (merging === 0 ? "" : `, ${merging} merging, not judged`);
   const unreadNote = unread.length === 0 ? "" : ` -- NOT READ, so not counted as agreeing: ${unread.join(", ")}`;
   const notAskedNote = notAsked.length === 0 ? "" : ` -- NOT ASKED: ${notAsked.join(", ")}`;

@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
-import { BODY_RERUN_START_MS, type BodyRed, bodyRedOf, soleRunOf } from "./body-rerun.ts";
+import { BODY_RERUN_START_MS, bodyRedOf, soleRunOf } from "./body-rerun.ts";
+import type { BodyRed, Asked } from "./body-rerun.types.ts";
 import { BODY_CHECKS_PATH, parseBodyChecks } from "./list.ts";
 
 const list = parseBodyChecks(readFileSync(new URL(`../../../${BODY_CHECKS_PATH}`, import.meta.url), "utf8"))!;
@@ -25,7 +26,6 @@ const GATE = job("gate", "20:40:31");
 const runOf = (jobList: readonly CiJob[], status: CiRun["status"] = "completed"): CiRun => ({ status, conclusion: status === "completed" ? "failure" : null, url: "u", name: "ci", jobs: null, jobList });
 const failure = (name: string, run = 51662316765) => ({ name, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/1` });
 
-type Asked = { names?: readonly string[]; jobs?: readonly CiJob[]; status?: CiRun["status"]; editedAt?: number | null; now?: number };
 
 const redOf = ({ names = ["test-titles", "gate"], jobs = [TITLES, GATE], status, editedAt = EDITED, now = RUN_END + 7000 }: Asked = {}): BodyRed =>
   bodyRedOf({ list, feedback: { failures: names.map((name) => failure(name)), failedAt: GATE_RED, bodyEditedAt: editedAt }, run: runOf(jobs, status), now });

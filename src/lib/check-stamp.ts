@@ -10,9 +10,8 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { sandboxGitEnv } from "./git-env.ts";
-
-export interface CheckStamp { tree: string; at: number }
+import { sandboxGitEnvironment } from "./git-environment.ts";
+import type { CheckedRun, CheckStamp } from "./check-stamp.types.ts";
 
 /** The directory `check:changed` keeps what it remembers about the checkout at `root` in. */
 export const checkCacheDirectory = (root: string): string => join(root, "node_modules", ".cache", "check-changed");
@@ -35,9 +34,9 @@ export function treeOfWorkingCopy(root: string): string {
 /** The tree of everything in the working copy at `root`, staged into the index at `index`. */
 function treeThroughIndex(root: string, index: string): string {
   copyRealIndex(root, index);
-  const env = { GIT_INDEX_FILE: index };
-  gitOutput(root, ["add", "-A"], env);
-  return gitOutput(root, ["write-tree"], env);
+  const environment = { GIT_INDEX_FILE: index };
+  gitOutput(root, ["add", "-A"], environment);
+  return gitOutput(root, ["write-tree"], environment);
 }
 
 /**
@@ -49,15 +48,12 @@ function copyRealIndex(root: string, index: string): void {
   if (existsSync(real)) cpSync(real, index, { preserveTimestamps: true });
 }
 
-/** `git` in `root` with `args` and `extraEnv`, its trimmed output; a failure throws with what `git` said. */
-export function gitOutput(root: string, args: readonly string[], extraEnv: Record<string, string> = {}): string {
-  const result = spawnSync("git", args, { cwd: root, env: sandboxGitEnv(extraEnv), encoding: "utf8" });
-  if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${(result.stderr ?? String(result.error)).trim()}`);
+/** `git` in `root` with `commandArguments` and `extraEnvironment`, its trimmed output; a failure throws with what `git` said. */
+export function gitOutput(root: string, commandArguments: readonly string[], extraEnvironment: Record<string, string> = {}): string {
+  const result = spawnSync("git", commandArguments, { cwd: root, env: sandboxGitEnvironment(extraEnvironment), encoding: "utf8" });
+  if (result.status !== 0) throw new Error(`git ${commandArguments.join(" ")} failed: ${(result.stderr ?? String(result.error)).trim()}`);
   return result.stdout.trim();
 }
-
-/** The tree a run checked, null when there is none to vouch for, and the `base` its caller named, if any. */
-export type CheckedRun = Readonly<{ tree: string | null; base?: string }>;
 
 /**
  * What a finished check leaves in the checkout at `root`, given the stages that `failed` and what was `run`. A failure, or a tree that could not be made, leaves no stamp. A pass stamps its tree, but not one

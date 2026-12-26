@@ -9,6 +9,7 @@ import { openDecisionOf, sectionsNeeded } from "../ticket-source/open-decisions.
 import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { DECISIONS_FILE } from "../run-filing/writer.ts";
+import type { TicketFolder, TicketInput } from "./grill-brief.types.ts";
 
 /**
  * A Grill run's brief (A11-134): the grill of one existing ticket, which the board holds back until its open decisions are settled. The run asks the person,
@@ -18,11 +19,11 @@ import { DECISIONS_FILE } from "../run-filing/writer.ts";
  * @param given.ticket the ticket the grill is on
  * @param given.dir the run's folder, which holds its decisions file and its outcome file
  */
-export function grillBriefText({ ticket, dir }: { ticket: Ticket; dir: string }): string {
+export function grillBriefText({ ticket, dir }: TicketFolder): string {
   return `${grillHeadText({ ticket })}${grillSettleText(ticket)}${grillModeText({ ticket, dir })}${grillOutcomeText({ ticket, dir })}`;
 }
 
-function grillHeadText({ ticket }: { ticket: Ticket }): string {
+function grillHeadText({ ticket }: TicketInput): string {
   return `# Grill ${ticket.key}: ${ticket.title}
 
 You are a ticket writer on this machine, and a person asked for a grill on ${ticket.key}. The board holds the ticket back from a worker until the person has settled its open decisions, and this run is where they settle them.
@@ -62,7 +63,7 @@ function grillBehaviourText(ticket: Ticket): string {
   return behaviour;
 }
 
-function grillModeText({ ticket, dir }: { ticket: Ticket; dir: string }): string {
+function grillModeText({ ticket, dir }: TicketFolder): string {
   return `## The mode
 
 You are interactive: the person is in this run's terminal. Ask one question at a time, and wait for each answer before the next. To ask a question, end your turn with it: the board shows the question to the person and keeps this run until they answer. Do not write an outcome to ask a question.
@@ -80,7 +81,7 @@ ${MISSING_SKILL}
 `;
 }
 
-function grillOutcomeText({ ticket, dir }: { ticket: Ticket; dir: string }): string {
+function grillOutcomeText({ ticket, dir }: TicketFolder): string {
   return `## The outcome file
 
 Write \`${dir}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:

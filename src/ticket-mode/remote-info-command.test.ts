@@ -2,12 +2,12 @@
 // no-token: gh -- the key is a file in a temporary directory; nothing is run
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { remoteInfo } from "./remote-info-command.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 
-const settingsWith = (tickets: Record<string, unknown>) => parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: tmpDir("ticket-remote-info-"), tickets });
+const settingsWith = (tickets: Record<string, unknown>) => parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: temporaryDirectory("ticket-remote-info-"), tickets });
 
 test("ticket:remote-info gives another machine's board this board's port, key and terminal address", () => {
   const settings = settingsWith({ port: 4848, terminal: "http://127.0.0.1:7318/?ws={workspace}" });

@@ -2,21 +2,24 @@
  * THE CONTRACT OF `project-tree.test.support.ts`: one list of cases, asked of a real repository and of the in-memory tree, so the stand-in cannot drift from git.
  */
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { rootFilesOnMain } from "./root-file-reading.ts";
-import { directoryReservations, slashlessDirectoryEntries, trackedTopLevelDirs } from "../specs/region-paths.ts";
-import { standInProjectTree, type ProjectTree } from "./project-tree.test.support.ts";
+import type { FolderRead } from "./project-tree.e2e.test.types.ts";
+import { trackedTopLevelDirectories, directoryReservations, slashlessDirectoryEntries } from "../specs/region-paths.ts";
+import { standInProjectTree } from "./project-tree.test.support.ts";
+import type { ProjectTree } from "./project-tree.test.support.types.ts";
+import assert from "node:assert/strict";
 
 const TRACKED = ["README.md", "package.json", "docs/a.md", "src/deep/b.ts"];
 const SCRATCH = mkdtempSync(join(tmpdir(), "project-tree-contract-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 
-const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, env: sandboxGitEnv(), stdio: "pipe" });
+const git = (cwd: string, ...arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...arguments_], { cwd, env: sandboxGitEnvironment(), stdio: "pipe" });
 
 function realRepository(name: string, { committed }: ProjectTree): string {
   const root = join(SCRATCH, name);
@@ -36,7 +39,7 @@ function realRepository(name: string, { committed }: ProjectTree): string {
  */
 const answers = (checkout: string) => {
   const root = rootFilesOnMain({ repoRoot: checkout });
-  return { files: [...root.files].sort(), source: root.source, dirs: trackedTopLevelDirs({ checkout }) };
+  return { files: [...root.files].toSorted(compareCodeUnits), source: root.source, dirs: trackedTopLevelDirectories({ checkout }) };
 };
 
 const CASES = [
@@ -78,13 +81,13 @@ function assertCase(checkout: string, { name, want }: (typeof CASES)[number], so
  * @param directory the directory to stand in
  * @param read what to ask from there
  */
-function standingIn<Answer>(directory: string, read: () => Answer): Answer {
+function standingIn<Answer>(directory: string, read: FolderRead<Answer>): Answer {
   const before = process.cwd();
   process.chdir(directory);
   return readThenReturn(before, read);
 }
 
-function readThenReturn<Answer>(directory: string, read: () => Answer): Answer {
+function readThenReturn<Answer>(directory: string, read: FolderRead<Answer>): Answer {
   try {
     return read();
   } finally {

@@ -1,8 +1,8 @@
-import { useCallback, useRef, useState, type RefObject } from "react";
+import { useCallback, useRef, useState } from "react";
 import { NO_VIEWER } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { MenuChevron, SearchIcon } from "./icons.tsx";
-import type { Menu, Segment } from "./tickets-model.ts";
 import { useDismiss } from "./use-dismiss.ts";
+import type { AssigneeGroupProps, FilterMenuProps, FilterTriggerProps, MenuItemRowProps, MenuItemsProps, MenuPanelProps, SearchBoxProps } from "./FilterBar.types.ts";
 
 /**
  * The search box: "Filter by key, title or project".
@@ -10,7 +10,7 @@ import { useDismiss } from "./use-dismiss.ts";
  * @param props.value the text in the box
  * @param props.onChange called with the text a person types
  */
-export function SearchBox({ value, onChange }: Readonly<{ value: string; onChange: (value: string) => void }>) {
+export function SearchBox({ value, onChange }: SearchBoxProps) {
   return (
     <label className="search">
       <span className="visually-hidden">Filter by key, title or project</span>
@@ -27,7 +27,7 @@ export function SearchBox({ value, onChange }: Readonly<{ value: string; onChang
  * @param props.signedIn whether a person is signed in, so Mine is offered
  * @param props.onChoose called with the scope of the choice a person presses
  */
-export function AssigneeGroup({ segments, signedIn, onChoose }: Readonly<{ segments: readonly Segment[]; signedIn: boolean; onChoose: (scope: string) => void }>) {
+export function AssigneeGroup({ segments, signedIn, onChoose }: AssigneeGroupProps) {
   return (
     <div role="group" aria-label="Assignee" className="segments" {...(signedIn ? {} : { title: NO_VIEWER })}>
       {segments.map(({ scope, text, pressed, count }) => (
@@ -47,7 +47,7 @@ export function AssigneeGroup({ segments, signedIn, onChoose }: Readonly<{ segme
  * @param props.menu the filter's menu: its name and its items
  * @param props.onChoose called with the id of the item a person chooses
  */
-export function FilterMenu({ menu, onChoose }: Readonly<{ menu: Menu; onChoose: (itemId: string) => void }>) {
+export function FilterMenu({ menu, onChoose }: FilterMenuProps) {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -60,7 +60,7 @@ export function FilterMenu({ menu, onChoose }: Readonly<{ menu: Menu; onChoose: 
   );
 }
 
-function FilterTrigger({ name, open, trigger, onToggle }: Readonly<{ name: string; open: boolean; trigger: RefObject<HTMLButtonElement | null>; onToggle: () => void }>) {
+function FilterTrigger({ name, open, trigger, onToggle }: FilterTriggerProps) {
   return (
     <button ref={trigger} type="button" className="ghost ghost-dashed" aria-expanded={open} aria-haspopup="true" onClick={onToggle}>
       {name}
@@ -68,8 +68,6 @@ function FilterTrigger({ name, open, trigger, onToggle }: Readonly<{ name: strin
     </button>
   );
 }
-
-type PanelProps = Readonly<{ menu: Menu; onChoose: (itemId: string) => void; close: () => void; anchor: RefObject<HTMLElement | null>; trigger: RefObject<HTMLElement | null> }>;
 
 /**
  * The open menu: its items as native checkboxes or radios, closed by Escape or a click outside.
@@ -80,7 +78,7 @@ type PanelProps = Readonly<{ menu: Menu; onChoose: (itemId: string) => void; clo
  * @param props.anchor the element the menu is anchored to
  * @param props.trigger the button that opens the menu
  */
-function MenuPanel({ menu, onChoose, close, anchor, trigger }: PanelProps) {
+function MenuPanel({ menu, onChoose, close, anchor, trigger }: MenuPanelProps) {
   useDismiss(close, anchor, trigger);
   return (
     <div role="group" aria-label={menu.label} className="popover menu-panel">
@@ -89,11 +87,11 @@ function MenuPanel({ menu, onChoose, close, anchor, trigger }: PanelProps) {
   );
 }
 
-function MenuItems({ menu, onChoose }: Readonly<{ menu: Menu; onChoose: (itemId: string) => void }>) {
+function MenuItems({ menu, onChoose }: MenuItemsProps) {
   return <>{menu.items.map((item) => <MenuItemRow key={item.id} menu={menu} item={item} onChoose={onChoose} />)}</>;
 }
 
-function MenuItemRow({ menu, item, onChoose }: Readonly<{ menu: Menu; item: Menu["items"][number]; onChoose: (itemId: string) => void }>) {
+function MenuItemRow({ menu, item, onChoose }: MenuItemRowProps) {
   return (
     <label className="menu-item">
       <input type={menu.multiple ? "checkbox" : "radio"} name={menu.id} checked={item.chosen} onChange={() => onChoose(item.id)} />

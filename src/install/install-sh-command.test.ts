@@ -8,24 +8,25 @@
  * this checkout's own bin, so the check that runs is the one under test. The run has no controlling terminal (`detached`), so nobody is asked: the unattended path, which replaces and says so.
  */
 import { test } from "node:test";
+import type { ReleaseOptions } from "./install-sh-command.types.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { launcherText } from "./shell-command/launcher.ts";
 
 const INSTALL_SH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "install.sh");
 const REAL_BIN = join(dirname(INSTALL_SH), "src", "bin.ts");
-const GIT_ENV = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
+const GIT_ENV = sandboxGitEnvironment({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
 const PROGRAMS = ["git", "tar", "gzip", "curl", "grep", "sed", "sort", "tail", "head", "dirname", "mktemp", "mv", "rm", "mkdir", "cat", "chmod", "uname", "readlink", "date", "basename"];
 /** spawnSync takes `detached` at run time though its types omit it: the child becomes a session leader, so it has no controlling terminal and `/dev/tty` cannot be opened. */
 const NO_CONTROLLING_TERMINAL: object = { detached: true };
 const ORIGINAL_ALIAS = "alias atomaut='node ~/old/agent-org/src/bin.ts'";
 
-const git = (cwd: string, ...args: string[]): string => execFileSync("git", ["-c", "user.name=f", "-c", "user.email=f@example.invalid", ...args], { cwd, env: GIT_ENV, encoding: "utf8" }).trim();
+const git = (cwd: string, ...commandArguments: string[]): string => execFileSync("git", ["-c", "user.name=f", "-c", "user.email=f@example.invalid", ...commandArguments], { cwd, env: GIT_ENV, encoding: "utf8" }).trim();
 const programPath = (name: string): string => execFileSync("/bin/sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).trim();
 
 /** A stand-in `zsh`: `type atomaut` answered from the start-up file and the shim's folder, as zsh would, with the file's own noise first. */
@@ -52,13 +53,13 @@ function installOver(rcText: string) {
 
 /** A bare repository with one release, v0.10.0, whose bin forwards to this checkout's, and a working copy of an older one (v0.2.0) as the checkout the alias names. */
 function world() {
-  const root = tmpDir("install-sh-command-");
+  const root = temporaryDirectory("install-sh-command-");
   const home = join(root, "home");
   mkdirSync(join(home, "old"), { recursive: true });
   const work = join(root, "work");
   mkdirSync(join(work, "src", "install"), { recursive: true });
   git(work, "init", "--quiet", "--initial-branch=main");
-  const release = (tag: string, bin: string, { withCheck = true }: { withCheck?: boolean } = {}): void => {
+  const release = (tag: string, bin: string, { withCheck = true }: ReleaseOptions = {}): void => {
     writeFileSync(join(work, "package.json"), `${JSON.stringify({ name: "atomaut", type: "module", version: tag.slice(1) })}\n`);
     writeFileSync(join(work, "src", "bin.ts"), bin);
     const check = join(work, "src", "install", "shell-command-cli.ts");
@@ -78,12 +79,12 @@ function world() {
   symlinkSync(process.execPath, join(bin, "node"));
   for (const name of PROGRAMS) symlinkSync(programPath(name), join(bin, name));
   writeFileSync(join(bin, "npm"), "#!/bin/sh\nmkdir -p node_modules\n", { mode: 0o755 });
-  const zshDir = join(root, "shell");
-  mkdirSync(zshDir);
-  writeFileSync(join(zshDir, "zsh"), STAND_IN_ZSH, { mode: 0o755 });
-  const install = (extra: Record<string, string> = {}, args: string[] = []) => spawnSync("/bin/bash", [INSTALL_SH, ...args], {
+  const zshDirectory = join(root, "shell");
+  mkdirSync(zshDirectory);
+  writeFileSync(join(zshDirectory, "zsh"), STAND_IN_ZSH, { mode: 0o755 });
+  const install = (extra: Record<string, string> = {}, commandArguments: string[] = []) => spawnSync("/bin/bash", [INSTALL_SH, ...commandArguments], {
     encoding: "utf8", ...NO_CONTROLLING_TERMINAL,
-    env: { ...GIT_ENV, NVM_DIR: "", FNM_DIR: "", FNM_MULTISHELL_PATH: "", HOME: home, PATH: bin, SHELL: join(zshDir, "zsh"), ATOMAUT_REPO: join(root, "agent-org.git"), ATOMAUT_HOME: "", ATOMAUT_HOST: "", ...extra },
+    env: { ...GIT_ENV, NVM_DIR: "", FNM_DIR: "", FNM_MULTISHELL_PATH: "", HOME: home, PATH: bin, SHELL: join(zshDirectory, "zsh"), ATOMAUT_REPO: join(root, "agent-org.git"), ATOMAUT_HOME: "", ATOMAUT_HOST: "", ...extra },
   });
   return { root, home, install, shim: join(home, ".local", "bin", "atomaut"), agentOrgHome: join(home, ".atomaut") };
 }

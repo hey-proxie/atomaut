@@ -1,11 +1,12 @@
 // @ts-check
-import type { PluginCheck, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
 
 /** The command that sets the publish run, with the placeholders named. */
-export const RUN_FIX = "atomaut plugin config slack run='<the publish run\\'s instruction, naming {prs} and {dir}>'";
+export const RUN_FIX = String.raw`atomaut plugin config slack run='<the publish run\'s instruction, naming {prs} and {dir}>'`;
 
 /** The command that sets the connectors the publish run may call. */
 export const CONNECTORS_FIX = "atomaut plugin config slack connectors='[\"^mcp__<server>__<send tool>\"]'";
@@ -46,12 +47,12 @@ function isRegExpSource(source: string): boolean {
  */
 export function slackChecks(settings: PluginSettings): PluginCheck[] {
   const { run, connectors } = settings;
-  const noConnector = connectors === undefined || (Array.isArray(connectors) && connectors.length === 0);
+  const isNoConnector = connectors === undefined || (Array.isArray(connectors) && connectors.length === 0);
   return [
     isRun(run) ? ok("slack run", "the publish run's instruction names {prs} and {dir}")
       : failed("slack run", run === undefined ? "the publish block names no run" : "the publish run's instruction must name {prs}, filled in with the pull requests, and {dir}, filled in with its folder", RUN_FIX),
     isConnectors(connectors) ? ok("slack connectors", `the publish run may call ${connectors.length === 1 ? "one connector pattern" : `${connectors.length} connector patterns`}, ${connectors.join(", ")}`)
-      : failed("slack connectors", noConnector ? "the publish block names no connector, so the publish run has no tool to post with"
+      : failed("slack connectors", isNoConnector ? "the publish block names no connector, so the publish run has no tool to post with"
         : "connectors must be a list of patterns anchored at \"^mcp__\", each a regular expression", CONNECTORS_FIX),
   ];
 }

@@ -4,6 +4,9 @@ import { standOf as settingsOf } from "../../test/settings/settings-stand.ts";
 const selectIn = (group: string, name: "Model" | "Effort"): HTMLSelectElement => within(section(group)).getByLabelText(name) as HTMLSelectElement;
 const stateIn = (group: string): string[] => [...section(group).querySelectorAll(".save-state")].map((element) => element.textContent ?? "");
 
+const maxInput = () => screen.getByLabelText("Workers at once") as HTMLInputElement;
+const poolState = () => [...section("Worker pool").querySelectorAll(".save-state")].map((element) => element.textContent ?? "");
+
 describe("model and effort choices save as soon as they change", () => {
   it("sends the one part that changed to /api/choice, says Saved beside it, and never previews", async () => {
     const { fetchWith } = await pageOn("models");
@@ -40,11 +43,13 @@ describe("model and effort choices save as soon as they change", () => {
     await waitFor(() => expect(model.value).toBe("sonnet"));
     fireEvent.change(model, { target: { value: "" } });
     await waitFor(() => expect(posts(fetchWith, "/api/choice")).toHaveLength(2));
-    expect(posts(fetchWith, "/api/choice").map((request) => request.body)).toEqual([{ writerModel: "sonnet" }, { writerModel: "" }]);
+    const bodies = posts(fetchWith, "/api/choice").map((request) => request.body);
+    expect(bodies).toEqual([{ writerModel: "sonnet" }, { writerModel: "" }]);
   });
 
   it("shows only the groups the instance has: no Planning without a planner, no Ticket writer without a writer", async () => {
-    await pageOn("models", { stand: standOf(instanceOf({ config: { ...instanceOf().config!, planner: false, writer: false } })) });
+    const planless = instanceOf({ config: { ...instanceOf().config!, planner: false, writer: false } });
+    await pageOn("models", { stand: standOf(planless) });
     expect(screen.getByRole("heading", { name: "New runs" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Planning" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Ticket writer" })).toBeNull();
@@ -79,8 +84,6 @@ describe("model and effort choices save as soon as they change", () => {
 });
 
 describe("the worker pool saves as it changes", () => {
-  const maxInput = () => screen.getByLabelText("Workers at once") as HTMLInputElement;
-  const poolState = () => [...section("Worker pool").querySelectorAll(".save-state")].map((element) => element.textContent ?? "");
 
   it("shows the number of workers, saves a new one on change, and says Saved", async () => {
     const { fetchWith } = await pageOn("workers");

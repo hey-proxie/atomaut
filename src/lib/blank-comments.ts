@@ -1,3 +1,4 @@
+import type { BlankCommentsOptions, Reader, CodeFrame, CodeFrameInput, Comment, ElementFrame, Frame, JsxSetting, Step, TagFrame, TemplateFrame } from "./blank-comments.types.ts";
 /**
  * COPIED FROM `@hey-proxie/toolchain/lib/blank-comments` at 0.18.1 (the original came from this file, HEY-81, HEY-88, HEY-99; moved by A11-615, a11ign/toolchain#82): the tick's own copy, so `work-gate.ts`, `work-tick.ts` and `wake.ts` run before any install (ADR 0040, decision 4; agent-org#522).
  * COMPARED IN `src/packaging/bootstrap-copies-match-toolchain.test.ts`: by exported names and by behaviour, against the toolchain version `package.json` declares.
@@ -33,8 +34,8 @@ const OPERAND = ")";
 const STATEMENT_START = ";";
 const BRACE_DEPTH_CHANGE: Readonly<Record<string, number>> = { "{": 1, "}": -1 };
 
-const endOfWord = readerOf(/[#$\p{ID_Continue}\u200c\u200d]+/uy);
-const endOfLine = readerOf(/[^\n\r\u2028\u2029]*/y);
+const endOfWord = readerOf(/[#$\p{ID_Continue}\u{200C}\u{200D}]+/uy);
+const endOfLine = readerOf(/[^\n\r\u{2028}\u{2029}]*/uy);
 /** An attribute's value in a JSX tag: it may span lines and has no escapes. One with no closing quote takes the rest of the text, and so leaves its tag unclosed. */
 const endOfAttributeString = readerOf(/"[^"]*"?|'[^']*'?/y);
 /** The text between the tags and braces of a JSX element. TypeScript refuses a `>` or a `}` there (TS1382, TS1381), so neither is read. */
@@ -50,9 +51,6 @@ const endOfString = readerOf(/"[^"\\\n\r]*(?:\\(?:\r\n|[\s\S])[^"\\\n\r]*)*"?|'[
 /** The text of a template literal, up to its closing backtick or its next `${`. */
 const endOfTemplateText = readerOf(/[^`\\$]*(?:(?:\\[\s\S]|\$(?!\{))[^`\\$]*)*/y);
 const endOfRegexLiteral = readerOf(/\/(?:\\.|\[(?:\\.|[^\]\\\n\r])*\]|[^\\/[\n\r])+\/[a-z]*/y);
-
-/** A comment the scan found: the index it starts at and the index after it ends, both in the text. */
-type Comment = [start: number, end: number];
 
 /**
  * The state one scan of a file's text accumulates: the comments it found, the `(` still open in the code read,
@@ -119,44 +117,8 @@ class Scan {
   get notElements(): Set<number> { return this.#notElements; }
 }
 
-/** Where the next token starts, and the last token that was not space or a comment. */
-type Step = Readonly<{ end: number; previous: string }>;
-/**
- * The elements open somewhere in a JSX element, the innermost first, each with the index of its `<`. `clean` says no `(` was open in the attempt when its tag was read: only then does an attempt
- * that starts at its `<`, with no `(` open, read what follows as this one did.
- */
-type Open = Readonly<{ name: string; outer: Open; at: number; clean: boolean }> | null;
-
-/**
- * THE SCAN IS ONE LOOP OVER A STACK OF FRAMES, NEVER A RECURSION (A11-690): a `${` or a `<a>{` 20,000 deep costs memory, not stack, and used to throw a RangeError at 3,000 to 5,000. Where a reader
- * once called another, the loop pushes a frame; where it returned, the frame is popped and its end index goes to the frame beneath. A frame that is not on top waits for what it pushed.
- * - `code`: code read token by token, from the start of the text, from a `${` or from the `{` of a JSX element. It ends below `lowestDepth` braces, or at the end of the text.
- *   With `types` set it reads the type arguments of a tag instead: no element in it, and it ends where every `<` it opened is closed.
- * - `template`: a template literal, up to its closing backtick; each `${…}` in it is a `code` frame.
- * - `element`: a JSX element, from its `<` until nothing is open. If it fails, what it recorded is undone and its own `<` is its result.
- * - `tag`: one opening, closing or self-closing tag of an element.
- */
-type CodeFrame = {
-  readonly kind: "code";
-  readonly jsx: boolean;
-  readonly types: boolean;
-  readonly lowestDepth: number;
-  depth: number;
-  open: number;
-  started: boolean;
-  end: number;
-  previous: string;
-  /** What this frame waits for from the frame above: a template, or an element read where an expression may start (its `<` is `waitingAt`). */
-  waitingFor: "template" | "element" | null;
-  waitingAt: number;
-};
-type TemplateFrame = { readonly kind: "template"; readonly jsx: boolean; end: number };
-type ElementFrame = { readonly kind: "element"; readonly at: number; readonly commentsMark: number; readonly savedParentheses: boolean[]; open: Open; end: number };
-type TagFrame = { readonly kind: "tag"; readonly at: number; end: number; previous: string; waitingFor: "braces" | "types" | "value" | null };
-type Frame = CodeFrame | TemplateFrame | ElementFrame | TagFrame;
-
 /** The last text blanked, with its answer. A walk asks for one file's imports and then for the names each binds, so one text arrives several times in a row (HEY-88). */
-let lastBlanking = { text: "", jsx: false, blanked: "" };
+const lastBlanking = { text: "", jsx: false, blanked: "" };
 
 /** Whether the file at `path` is one TypeScript reads JSX in, by its extension: what `jsx` asks of a caller that has a path. */
 export function isJsxFile(path: string): boolean {
@@ -167,12 +129,12 @@ export function isJsxFile(path: string): boolean {
  * `text` with each comment turned to spaces and its line breaks kept, so every offset and line number is the file's own. A `#!` line is left as written.
  * `jsx` says that `text` is a `.tsx` or `.jsx` file's.
  */
-export function blankComments(text: string, { jsx = false }: Readonly<{ jsx?: boolean }> = {}): string {
-  if (text !== lastBlanking.text || jsx !== lastBlanking.jsx) lastBlanking = { text, jsx, blanked: scanAndBlank(text, { jsx }) };
+export function blankComments(text: string, { jsx = false }: BlankCommentsOptions = {}): string {
+  if (text !== lastBlanking.text || jsx !== lastBlanking.jsx) Object.assign(lastBlanking, { text, jsx, blanked: scanAndBlank(text, { jsx }) });
   return lastBlanking.blanked;
 }
 
-function scanAndBlank(text: string, { jsx }: { jsx: boolean }): string {
+function scanAndBlank(text: string, { jsx }: JsxSetting): string {
   const scan = new Scan(text);
   const stack: Frame[] = [codeFrame({ from: text.startsWith("#!") ? endOfLine(text, 0) : 0, jsx, lowestDepth: -Infinity })];
   while (stack.length > 0) advance(scan, stack);
@@ -187,11 +149,11 @@ function blankRanges(scan: Scan): string {
 }
 
 function spacesFor(comment: string): string {
-  return comment.replace(/[^\n\r\u2028\u2029]+/g, (run) => " ".repeat(run.length));
+  return comment.replaceAll(/[^\n\r\u{2028}\u{2029}]+/gu, (run) => " ".repeat(run.length));
 }
 
 /** A frame reading code from `from` in a `jsx` file's: until the braces open since then fall below `lowestDepth`, or, as `types`, until the `<` at `from` is closed. */
-function codeFrame({ from, jsx, lowestDepth, types = false }: { from: number; jsx: boolean; lowestDepth: number; types?: boolean }): CodeFrame {
+function codeFrame({ from, jsx, lowestDepth, types = false }: CodeFrameInput): CodeFrame {
   return { kind: "code", jsx, types, lowestDepth, depth: 0, open: 0, started: false, end: from, previous: "", waitingFor: null, waitingAt: 0 };
 }
 
@@ -244,10 +206,12 @@ function resumeTag(scan: Scan, stack: Frame[], end: number): void {
 
 function moveTo(stack: Frame[], step: Step): void {
   const frame = stack.at(-1);
-  if (frame?.kind === "code" || frame?.kind === "tag") {
-    frame.end = step.end;
-    frame.previous = step.previous;
+  if (!(frame?.kind === "code" || frame?.kind === "tag")) {
+    return;
   }
+
+  frame.end = step.end;
+  frame.previous = step.previous;
 }
 
 /** The code on top of `stack` goes on in `scan` after the template, or the element, that its token began, to `end`. An element that is none is read as the punctuator it begins with. */
@@ -311,22 +275,22 @@ function readSlash(scan: Scan, at: number, previous: string): Step {
   const { text } = scan;
   const commentEnd = scan.endOfComment(at);
   if (commentEnd > at) return { end: scan.record([at, commentEnd]), previous };
-  const end = mayBeginRegex(text, at, previous) ? endOfRegexLiteral(text, at) : at;
+  const end = canBeginRegex(text, at, previous) ? endOfRegexLiteral(text, at) : at;
   return end > at ? { end, previous: OPERAND } : { end: at + 1, previous: "/" };
 }
 
 /** Whether the `/` at `at` in `text` may open a regex literal after the token `previous`. `</` closes a JSX tag: nothing compares a value with a regex literal. */
-function mayBeginRegex(text: string, at: number, previous: string): boolean {
-  return text[at - 1] !== "<" && (!endsAnOperand(previous) || followsABlock(text, at, previous));
+function canBeginRegex(text: string, at: number, previous: string): boolean {
+  return text[at - 1] !== "<" && (!doesEndAnOperand(previous) || doesFollowABlock(text, at, previous));
 }
 
 /** Whether the `/` at `at` in `text` starts its line after a `}` (`previous`): there it follows a block far more often than it divides a value. `/>` closes a JSX tag. */
-function followsABlock(text: string, at: number, previous: string): boolean {
-  return previous === "}" && text[at + 1] !== ">" && startsItsLine(text, at);
+function doesFollowABlock(text: string, at: number, previous: string): boolean {
+  return previous === "}" && text[at + 1] !== ">" && doesStartItsLine(text, at);
 }
 
 /** Whether the `/` at `at` in `text` starts its line: only whitespace is written before it on that line. It reads back over that whitespace and no further, so a long line costs nothing (A11-690). */
-function startsItsLine(text: string, at: number): boolean {
+function doesStartItsLine(text: string, at: number): boolean {
   for (let index = at - 1; index >= 0; index--) {
     if (text[index] === "\n") return true;
     if (!/\s/.test(text[index])) return false;
@@ -345,10 +309,10 @@ function readWordOrPunctuator(text: string, at: number, previous: string): Step 
 
 /** Whether `at` in `text` is TypeScript's postfix `!`, written against its operand (`previous`): what follows it reads as what follows the operand. */
 function isNonNullAssertion(text: string, at: number, previous: string): boolean {
-  return text[at] === "!" && text[at + 1] !== "=" && !/\s/.test(text[at - 1] ?? " ") && endsAnOperand(previous);
+  return text[at] === "!" && text[at + 1] !== "=" && !/\s/.test(text[at - 1] ?? " ") && doesEndAnOperand(previous);
 }
 
-function endsAnOperand(token: string): boolean {
+function doesEndAnOperand(token: string): boolean {
   return !KEYWORDS_EXPECTING_A_VALUE.has(token) && ENDS_AN_OPERAND.test(token);
 }
 
@@ -359,22 +323,21 @@ function endsAnOperand(token: string): boolean {
 function readAngle(scan: Scan, stack: Frame[], at: number): void {
   const frame = stack.at(-1);
   if (frame?.kind !== "code") return;
-  if (endsAnOperand(frame.previous) || !mayStartElement(scan, at)) return moveTo(stack, readWordOrPunctuator(scan.text, at, frame.previous));
+  if (doesEndAnOperand(frame.previous) || !canStartElement(scan, at)) return moveTo(stack, readWordOrPunctuator(scan.text, at, frame.previous));
   frame.waitingFor = "element";
   frame.waitingAt = at;
   pushElement(scan, stack, at);
 }
 
 /** Whether the `<` at `at` in `scan` may start a JSX element: it is not one already found to start none, and its text opens one. */
-function mayStartElement(scan: Scan, at: number): boolean {
+function canStartElement(scan: Scan, at: number): boolean {
   return !scan.notElements.has(at) && endOfElementOpener(scan.text, at) > at;
 }
 
 /** Pushes onto `stack`, in `scan`, the element whose `<` is at `at`, and its first tag. The element reads its own comments and parentheses: if it fails, they are dropped and the caller's are as they were. */
 function pushElement(scan: Scan, stack: Frame[], at: number): void {
   const savedParentheses = scan.takeParentheses();
-  stack.push({ kind: "element", at, commentsMark: scan.comments.length, savedParentheses, open: null, end: at });
-  stack.push({ kind: "tag", at, end: at + 1, previous: "", waitingFor: null });
+  stack.push({ kind: "element", at, commentsMark: scan.comments.length, savedParentheses, open: null, end: at }, { kind: "tag", at, end: at + 1, previous: "", waitingFor: null });
 }
 
 /** The next piece of the element `frame` on top of `stack`, in `scan`: its next tag, its next `{…}` of code, its next JSX text, or its end, which is a failure where something is left open. */
@@ -426,7 +389,7 @@ function advanceTag(scan: Scan, stack: Frame[], frame: TagFrame): void {
 
 /** The tag `frame`, on top of `stack` in `scan`, ends at its `>`. TypeScript closes only the innermost open element, and only by its own name. */
 function endTag(scan: Scan, stack: Frame[], frame: TagFrame): void {
-  const element = stack[stack.length - 2] as ElementFrame;
+  const element = stack.at(-2) as ElementFrame;
   const name = tagName(scan.text, frame.at);
   if (scan.text[frame.at + 1] !== "/") element.open = frame.previous === "/" ? element.open : { name, outer: element.open, at: frame.at, clean: scan.openParentheses.length === 0 };
   else if (element.open?.name === name) element.open = element.open.outer;
@@ -468,7 +431,7 @@ function readAngleInTag(scan: Scan, stack: Frame[], at: number): void {
   if (frame.previous !== "=") {
     frame.waitingFor = "types";
     stack.push(codeFrame({ from: at, jsx: false, lowestDepth: 0, types: true }));
-  } else if (mayStartElement(scan, at)) {
+  } else if (canStartElement(scan, at)) {
     frame.waitingFor = "value";
     pushElement(scan, stack, at);
   } else moveTo(stack, { end: scan.text.length, previous: ">" });
@@ -481,7 +444,7 @@ function angleChange(text: string, at: number): number {
 }
 
 /** A reader of the sticky `pattern`: the index after its match at `at` in `text`, or `at` itself where it does not match there. */
-function readerOf(pattern: RegExp): (text: string, at: number) => number {
+function readerOf(pattern: RegExp): Reader {
   const sticky = new RegExp(pattern);
   return (text, at) => {
     sticky.lastIndex = at;

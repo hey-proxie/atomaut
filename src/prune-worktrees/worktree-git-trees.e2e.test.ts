@@ -5,7 +5,9 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { contract, type Scene } from "./worktree-git-contract-fixture.ts";
+import { contract } from "./worktree-git-contract-fixture.ts";
+import type { EntryKind } from "./worktree-git-trees.types.ts";
+import type { Scene } from "./worktree-git-contract-fixture.types.ts";
 
 function arrange(scene: Scene) {
   const clean = scene.addTree("clean");
@@ -19,7 +21,7 @@ function arrange(scene: Scene) {
   return { clean, dirty, ita, detached, missing: join(scene.root, "no-such-tree") };
 }
 
-const entry = (path: string, kind: { untracked?: boolean; intentToAdd?: boolean } = {}) => ({ path, untracked: false, intentToAdd: false, ...kind });
+const entry = (path: string, kind: EntryKind = {}) => ({ path, untracked: false, intentToAdd: false, ...kind });
 
 contract(arrange, [
   ["statusOf() lists tracked, untracked and intent-to-add entries, never ignored ones, and unknown is not empty", ({ git }, facts) => {
@@ -45,8 +47,8 @@ contract(arrange, [
     assert.equal(git.isIgnoredBy(root, "../../../etc/passwd"), "unknown");
   }],
   ["gitDirOf() is the private git directory, whose index moves with git activity", ({ git }, facts) => {
-    const gitDir = git.gitDirOf(facts.clean);
-    assert.equal(existsSync(join(gitDir, "index")), true);
+    const gitDirectory = git.gitDirOf(facts.clean);
+    assert.equal(existsSync(join(gitDirectory, "index")), true);
     assert.equal(git.gitDirOf(facts.missing), "unknown");
   }],
   ["hasBranch() tells a branch from a detached HEAD", ({ git }, facts) => {

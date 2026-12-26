@@ -1,21 +1,23 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every port, `claude` and provider call is an injected stub; nothing here reaches a tracker or a model.
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { loadClasses, whyNotClass } from "../registry.ts";
+import { serveByRun } from "../../readings/serve-by-run.ts";
+import type { ServeOrder } from "../../readings/serve-by-run.types.ts";
+import type { DecisionOrder } from "../registry.types.ts";
+import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.types.ts";
+import assert from "node:assert/strict";
 import cls, {
   ALLOWED, ESCALATE, HOLD, PROMOTE, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, TIER_DEFAULT, TIER_LARGER, actionsFor, buildQuestion, itemOf, tierQuestion,
 } from "./unclaimed-blocker-cleared.ts";
-import { loadClasses, whyNotClass, type DecisionOrder } from "../registry.ts";
-import { serveByRun, type ServeOrder } from "../../readings/serve-by-run.ts";
-import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
 
 const ROOT = mkdtempSync(join(tmpdir(), "unclaimed-blocker-cleared-907-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));
-let made = 0;
-const fresh = (): string => { const dir = join(ROOT, `case-${made += 1}`); mkdirSync(dir, { recursive: true }); return dir; };
+const made = { count: 0 };
+const fresh = (): string => { const directory = join(ROOT, `case-${(made.count += 1)}`); mkdirSync(directory, { recursive: true }); return directory; };
 
 const REF: ItemRef = { tracker: "github", scope: "a11ign/agent-org", id: 907 };
 const HEAD = "c0cf4112";
@@ -59,7 +61,8 @@ test("POSITIVE CONTROL: the question holds the order, the default and the allowe
 
 test("POSITIVE CONTROL: the file is a loadable class, the role excerpt is under its cap, and the tier question defaults to Haiku", async () => {
   assert.equal(whyNotClass(cls), null);
-  assert.equal((await loadClasses(join(import.meta.dirname))).get("unclaimed-blocker-cleared")?.cause, "unclaimed-blocker-cleared");
+  const classes = await loadClasses(join(import.meta.dirname));
+  assert.equal(classes.get("unclaimed-blocker-cleared")?.cause, "unclaimed-blocker-cleared");
   assert.ok(Buffer.byteLength(ROLE_EXCERPT, "utf8") <= ROLE_EXCERPT_CAP_BYTES, "under the named cap");
   assert.deepEqual(tierQuestion(), { text: tierQuestion().text, default: TIER_DEFAULT, allowed: [TIER_DEFAULT, TIER_LARGER] });
   assert.equal(cls.allowed.includes(PROMOTE), true);
@@ -119,40 +122,42 @@ function assertNotPromoted([name, over, order, answer]: [string, Partial<TicketI
   if (name !== "another head" && name !== "no head re-read") assert.equal(actionsFor({ answer: "hold", text: "why" }, order).length, 1, name);
 }
 
+/** Runs the order through `serveByRun` with a run that answers `structured`, against the first row. */
+async function runServed(structured: unknown) {
+  const directory = fresh();
+  writeFileSync(join(directory, "seats.json"), JSON.stringify({ "unclaimed-blocker-cleared": "run" }));
+  const { port, log } = stubPort(itemWith());
+  const result = await serveByRun(ORDER, {
+    classes: new Map([["unclaimed-blocker-cleared", cls]]), seats: { path: join(directory, "seats.json") }, itemOf: () => REF, port: () => port, stateDir: fresh(),
+    roleExcerpt: () => ROLE_EXCERPT, now: () => NOW,
+    run: { cwd: directory, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: structured, session_id: "run-1" }), timedOut: false }) },
+  });
+  return { result, log };
+}
+
 test("through serveByRun: a promotion posts and sets `ready`; a hold posts and changes nothing; an escalate falls back to the seat", async () => {
-  const run = async (structured: unknown) => {
-    const dir = fresh();
-    writeFileSync(join(dir, "seats.json"), JSON.stringify({ "unclaimed-blocker-cleared": "run" }));
-    const { port, log } = stubPort(itemWith());
-    const result = await serveByRun(ORDER, {
-      classes: new Map([["unclaimed-blocker-cleared", cls]]), seats: { path: join(dir, "seats.json") }, itemOf: () => REF, port: () => port, stateDir: fresh(),
-      roleExcerpt: () => ROLE_EXCERPT, now: () => NOW,
-      run: { cwd: dir, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: structured, session_id: "run-1" }), timedOut: false }) },
-    });
-    return { result, log };
-  };
-  const promoted = await run(PROMOTE_ANSWER);
+  const promoted = await runServed(PROMOTE_ANSWER);
   assert.equal(promoted.result.outcome, "served");
   assert.equal(promoted.log.posts.length, 1);
   assert.deepEqual(promoted.log.changes, [{ state: "ready" }]);
-  const held = await run({ answer: "hold", text: "Premise is stale." });
+  const held = await runServed({ answer: "hold", text: "Premise is stale." });
   assert.equal(held.result.outcome, "served");
   assert.deepEqual(held.log.changes, []);
   assert.equal(held.log.posts.length, 1);
-  const escalated = await run({ answer: "escalate", text: "Needs the seat." });
+  const escalated = await runServed({ answer: "escalate", text: "Needs the seat." });
   assert.deepEqual(escalated.result, { outcome: "fallback", reason: "no-action" });
   assert.deepEqual(escalated.log, { posts: [], changes: [] });
 });
 
 test("NEGATIVE CONTROL: the tier is Haiku with no provider configured and Sonnet for a low-confidence pick", async () => {
   const tierOf = async (decide?: NonNullable<Parameters<typeof serveByRun>[1]["decide"]>) => {
-    const dir = fresh();
-    writeFileSync(join(dir, "seats.json"), JSON.stringify({ "unclaimed-blocker-cleared": "run" }));
+    const directory = fresh();
+    writeFileSync(join(directory, "seats.json"), JSON.stringify({ "unclaimed-blocker-cleared": "run" }));
     const { port } = stubPort(itemWith());
     const result = await serveByRun(ORDER, {
-      classes: new Map([["unclaimed-blocker-cleared", cls]]), seats: { path: join(dir, "seats.json") }, itemOf: () => REF, port: () => port, stateDir: fresh(),
+      classes: new Map([["unclaimed-blocker-cleared", cls]]), seats: { path: join(directory, "seats.json") }, itemOf: () => REF, port: () => port, stateDir: fresh(),
       roleExcerpt: () => ROLE_EXCERPT, now: () => NOW, decisionDeps: { host: {} }, ...(decide === undefined ? {} : { decide }),
-      run: { cwd: dir, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: { answer: "hold", text: "Stale." }, session_id: "r" }), timedOut: false }) },
+      run: { cwd: directory, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: { answer: "hold", text: "Stale." }, session_id: "r" }), timedOut: false }) },
     });
     assert.equal(result.outcome, "served");
     return result.outcome === "served" ? result.tier : "";

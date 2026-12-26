@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 import { COMMANDS } from "./commands.ts";
+import type { Manifest, SubpathCheck } from "./public-interface.types.ts";
 
 /** subpath -> the names a project's callers import from it (counted in a11ign/a11ign on origin/main, 2026-10-09). */
 const DECLARED_EXPORTS: Readonly<Record<string, readonly string[]>> = {
@@ -43,11 +44,17 @@ const DATA_EXPORTS = ["./package.json"];
 /** the `bin` subcommands a project runs, and so the ones a rename of their program must not remove. */
 const DECLARED_COMMANDS = ["acceptance-commands", "owned-path-signoff", "board:document", "worktree:whose", "worktree:stamp", "state:path"];
 
+/**
+ * Orders two strings by their code units, the order the plain `.sort()` gives.
+ * @param a the first string
+ * @param b the second string
+ */
+const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("the exports map holds exactly the declared subpaths", () => {
-  const actual = Object.keys(readManifest(ROOT).exports ?? {}).sort();
-  assert.deepEqual(actual, [...Object.keys(DECLARED_EXPORTS), ...DATA_EXPORTS].sort());
+  const actual = Object.keys(readManifest(ROOT).exports ?? {}).toSorted(compareCodeUnits);
+  assert.deepEqual(actual, [...Object.keys(DECLARED_EXPORTS), ...DATA_EXPORTS].toSorted(compareCodeUnits));
 });
 
 test("Node resolves each declared subpath, through the package name, to the file the map names", () => {
@@ -66,7 +73,7 @@ test("every declared subpath carries every name a project's callers use", () => 
 test("every declared subcommand is in the command table and names a program that exists", () => {
   const table = COMMANDS as Record<string, string>;
   for (const command of DECLARED_COMMANDS) {
-    assert.ok(command in table, `${command} is not an atomaut subcommand`);
+    assert.ok(Object.hasOwn(table, command), `${command} is not an atomaut subcommand`);
     assert.ok(existsSync(join(ROOT, "src", table[command] as string)), `${command} names ${table[command]}, which is no file`);
   }
 });
@@ -133,8 +140,6 @@ function assertRenamedTargetFailsUntilMapMoves(root: string) {
   assert.deepEqual(interfaceProblems(root, FIXTURE_DECLARES), []);
 }
 
-type Manifest = { name: string; exports?: Record<string, string> };
-
 /**
  * Every way the declaration at `root` fails to deliver `declared`: the subpath missing, its file missing, or a name not exported.
  * A renamed target passes once its map entry names the new file, so the name a project holds does not change.
@@ -148,13 +153,15 @@ function interfaceProblems(root: string, declared: Readonly<Record<string, reado
   return problems;
 }
 
-function subpathProblems({ root, map, subpath, names }: { root: string; map: Record<string, string>; subpath: string; names: readonly string[] }): string[] {
+function subpathProblems({ root, map, subpath, names }: SubpathCheck): string[] {
   const target = map[subpath];
   if (target === undefined) return [`${subpath}: not in "exports"`];
   if (!existsSync(join(root, target))) return [`${subpath}: "exports" names ${target}, which is no file`];
   const problems: string[] = [];
   const exported = exportedNames(join(root, target));
-  names.forEach((name) => { if (!exported.has(name)) problems.push(`${subpath}: ${target} does not export ${name}`); });
+  for (const name of names) {
+    if (!exported.has(name)) problems.push(`${subpath}: ${target} does not export ${name}`);
+  }
   return problems;
 }
 

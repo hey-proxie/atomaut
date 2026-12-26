@@ -4,10 +4,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
+import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
 import { A11_232, A11_256_ASK, healthOf, MINUTE, NOW, queueOf, REAL_CASES } from "../board-cases.test.support.ts";
-import type { BoardClient } from "../board-client.ts";
-import { fakeBoard, type Routes } from "../fake-board.test.support.ts";
+import type { BoardClient } from "../board-client.types.ts";
+import { fakeBoard } from "../fake-board.test.support.ts";
+import type { Routes, Work } from "../fake-board.test.support.types.ts";
+import type { AsksJson, CheckInRecordJson, PaperworkHoldsJson, TimedWork, TimerDone } from "./check-in-tool.types.ts";
 import { checkInTools, PART_MS } from "./check-in-tool.ts";
 
 const GB = 1024 ** 3;
@@ -33,7 +35,7 @@ const ERRORS = { since: SINCE, failedUnits: [], errors: Array.from({ length: 7 }
 
 const ROUTES: Routes = {
   "GET /api/queue": queueOf(REAL_CASES),
-  "GET /api/health": healthOf(),
+  "GET /api/health": healthOf({}),
   "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK] },
   "GET /api/board-signals": { at: NOW, signals: [] },
   "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
@@ -45,8 +47,12 @@ const ROUTES: Routes = {
 };
 
 const toolOf = (board: BoardClient) => checkInTools({ board, now: () => NOW })[0]!;
-const call = (args: Record<string, unknown> = {}, routes: Routes = ROUTES) => toolOf(fakeBoard(routes)).call(args);
-const textOf = async (routes: Routes, args: Record<string, unknown> = {}) => (await call(args, routes)).text;
+const callWith = (routes: Routes, arguments_: Record<string, unknown>) => toolOf(fakeBoard(routes)).call(arguments_);
+const call = (arguments_: Record<string, unknown> = {}) => callWith(ROUTES, arguments_);
+const textOf = async (routes: Routes, arguments_: Record<string, unknown> = {}) => {
+  const answer = await callWith(routes, arguments_);
+  return answer.text;
+};
 
 test("the check-in says the lanes, what changed, the runs, what cannot start, the host and the errors, in that order", async () => {
   const { text, isError } = await call();
@@ -54,7 +60,7 @@ test("the check-in says the lanes, what changed, the runs, what cannot start, th
   const heads = ["needs you: ", "Since 17:40Z:", "Under way (1):", "Cannot start (1):", "Host: load 17.2", "Errors since 17:40Z"];
   const places = heads.map((head) => text.indexOf(head));
   assert.ok(places.every((place) => place >= 0), text);
-  assert.deepEqual(places, [...places].sort((a, b) => a - b), text);
+  assert.deepEqual(places, places.toSorted((a, b) => a - b), text);
 });
 
 test("an item that needs a person is given whole, with what acts on it", async () => {
@@ -116,9 +122,9 @@ testEach("since is 20 minutes, a number of minutes, or an ISO time", [
   { name: "a number", args: { since: 45 }, at: NOW - 45 * MINUTE },
   { name: "a number as text", args: { since: "45" }, at: NOW - 45 * MINUTE },
   { name: "an ISO time", args: { since: "2026-12-04T17:00:00Z" }, at: NOW - 60 * MINUTE },
-], async ({ args, at }) => {
+], async ({ args: arguments_, at }) => {
   const board = fakeBoard(ROUTES);
-  await toolOf(board).call(args);
+  await toolOf(board).call(arguments_);
   assert.ok(board.calls.some(({ path }) => path === `/api/run-changes?since=${at}`), JSON.stringify(board.calls));
 });
 
@@ -148,19 +154,25 @@ testEach("a source that fails costs only its part, which says so", [
  * Runs `work` with every timer of {@link PART_MS} due at once, and answers how many were set: the other sources answer without a timer, so they still beat it.
  * @param work what runs while the timers are due at once
  */
-async function withPartTimeDue<T>(work: () => Promise<T>): Promise<{ result: T; timers: number }> {
+async function withPartTimeDue<T>(work: Work<T>): Promise<TimedWork<T>> {
   const real = globalThis.setTimeout;
   let timers = 0;
-  globalThis.setTimeout = ((done: () => void, ms: number) => real(done, ms === PART_MS && ++timers ? 0 : ms)) as typeof setTimeout;
+  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the global timer is the only seam the part timers read, so the test must swap it itself
+  globalThis.setTimeout = ((done: TimerDone, ms: number) => real(done, ms === PART_MS && ++timers ? 0 : ms)) as typeof setTimeout;
   const result = await thenRestore(work, real);
   return { result, timers };
 }
 
-/** `work`, with `real` put back as the global `setTimeout` however it ends. */
-async function thenRestore<T>(work: () => Promise<T>, real: typeof setTimeout): Promise<T> {
+/**
+ * Runs `work`, and puts the global `setTimeout` back to `real` however it ends.
+ * @param work what runs
+ * @param real the timer to put back
+ */
+async function thenRestore<T>(work: Work<T>, real: typeof setTimeout): Promise<T> {
   try {
     return await work();
   } finally {
+    // eslint-disable-next-line unicorn/no-global-object-property-assignment -- putting the real timer back is the other half of the swap above
     globalThis.setTimeout = real;
   }
 }
@@ -170,12 +182,12 @@ test("a source that does not answer in time says so and the rest answers", async
   const board: BoardClient = { ...inner, read: (path) => (path === "/api/host" ? new Promise(() => {}) : inner.read(path)) };
   const { result: { text }, timers } = await withPartTimeDue(() => toolOf(board).call({}));
   assert.ok(timers > 0, "each source is waited for PART_MS and no other time");
-  assert.match(text, new RegExp(`Host: unknown \\(/api/host: no answer within ${PART_MS / 1000} s`));
+  assert.match(text, new RegExp(String.raw`Host: unknown \(/api/host: no answer within ${PART_MS / 1000} s`));
   assert.match(text, /needs you: 1/);
 });
 
 test("detail: true answers the whole record as JSON", async () => {
-  const record = JSON.parse(await textOf(ROUTES, { detail: true })) as { counts: unknown; items: unknown[]; changes: unknown[]; errors: unknown[]; running: unknown[]; queued: unknown[] };
+  const record = JSON.parse(await textOf(ROUTES, { detail: true })) as CheckInRecordJson;
   assert.equal(record.changes.length, 4);
   assert.equal(record.errors.length, 7);
   assert.equal(record.running.length, 1);
@@ -198,12 +210,13 @@ test("HEY-393: the check-in names each pull request held for paperwork with how 
   assert.doesNotMatch(await held([]), /Held for paperwork/);
   assert.doesNotMatch(await held(undefined), /Held for paperwork/, "an older board sends no such field");
   assert.match(await held(null), /^Held for paperwork: could not be read$/m);
-  const detail = JSON.parse(await textOf({ ...ROUTES, [`GET /api/run-changes?since=${SINCE}`]: { ...CHANGES, paperworkHolds: [{ url: PULL, head: "h", misses: ["a"], since }] } }, { detail: true })) as { paperworkHolds: unknown[] };
+  const detail = JSON.parse(await textOf({ ...ROUTES, [`GET /api/run-changes?since=${SINCE}`]: { ...CHANGES, paperworkHolds: [{ url: PULL, head: "h", misses: ["a"], since }] } }, { detail: true })) as PaperworkHoldsJson;
   assert.equal(detail.paperworkHolds.length, 1);
 });
 
+const counted = (sendBacks: unknown) => textOf({ ...ROUTES, [`GET /api/run-changes?since=${SINCE}`]: { ...CHANGES, sendBacks } });
+
 test("HEY-375: the check-in says how many reviews sent a pull request back for code and for paperwork, and how many heads were held back before one", async () => {
-  const counted = (sendBacks: unknown) => textOf({ ...ROUTES, [`GET /api/run-changes?since=${SINCE}`]: { ...CHANGES, sendBacks } });
   assert.match(await counted({ code: 3, paperwork: 1, unnamed: 0, held: 4 }), /^Sent back: 3 for code, 1 for paperwork\. Held back before a review: 4\.$/m);
   assert.match(await counted({ code: 2, paperwork: 0, unnamed: 2, held: 0 }), /^Sent back: 2 for code, 0 for paperwork \(2 with no Send-back: line, counted as code\)\.$/m);
   assert.match(await counted({ code: 0, paperwork: 0, unnamed: 0, held: 0 }), /^Sent back: none\.$/m);
@@ -218,7 +231,7 @@ test("HEY-395: an ask that cannot start is listed with its words once it has wai
   assert.doesNotMatch(await textOf(withAsks([{ ...STUCK_ASK, waitedMs: 10 * MINUTE - 1 }])), /replay/);
   const text = await textOf(withAsks([STUCK_ASK]));
   assert.ok(text.includes(`Cannot start (2):\n- A11-232 replay: ${STUCK}\n- A11-232: `), text);
-  const detail = JSON.parse(await textOf(withAsks([STUCK_ASK]), { detail: true })) as { asks: unknown[] };
+  const detail = JSON.parse(await textOf(withAsks([STUCK_ASK]), { detail: true })) as AsksJson;
   assert.deepEqual(detail.asks, [{ key: "A11-232", name: "replay", why: STUCK }]);
 });
 

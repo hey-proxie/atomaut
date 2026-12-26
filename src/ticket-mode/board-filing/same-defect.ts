@@ -5,14 +5,15 @@
  * ({@link foundTooComment}), so a wrong match costs a misplaced comment and not a lost defect.
  */
 import type { Ticket } from "../ticket-source/source.ts";
-import { type Covering, coveredBy, type Tracker } from "./covering.ts";
-import { joins, type Likeness, tokensOf, weightsOf } from "./held.ts";
+import { coveredBy } from "./covering.ts";
+import type { Covering, SayLine, Tracker } from "./covering.types.ts";
+import { doesJoin, tokensOf, weightsOf } from "./held.ts";
+import type { Likeness } from "./held.types.ts";
+import type { Text } from "./descent/subject.types.ts";
+import type { Compared } from "./same-defect.types.ts";
 
 /** What an open ticket's title and a finding's must have in common. No title of the 51 a host held on 2026-12-17 covers another, but within the one known group (`same-defect.test.ts`): raise it if one ever does, never lower it. */
 export const TICKET_LIKENESS: Likeness = { sharedTokens: 4, similarity: 0.6 };
-
-/** A finding as it is compared: its title, the runs that found it, whose own tickets never cover it, and the titles held beside it, which say how common each word is. */
-export type Compared = Readonly<{ title: string; runKeys: readonly string[]; heldTitles: readonly string[] }>;
 
 /**
  * What the tracker says of the finding `compared`: a ticket that contains its title, an open one whose title is like it (`alike`), none, or (said through `say`) that it could not be asked.
@@ -20,7 +21,7 @@ export type Compared = Readonly<{ title: string; runKeys: readonly string[]; hel
  * @param say where a line is said
  * @param compared the finding
  */
-export const coveringOf = (tracker: Tracker, say: (line: string) => void, compared: Compared): Promise<Covering> =>
+export const coveringOf = (tracker: Tracker, say: SayLine, compared: Compared): Promise<Covering> =>
   coveredBy(tracker, say, { text: compared.title, alike: (open) => alikeTicket(compared, open) });
 
 /**
@@ -32,12 +33,12 @@ export function alikeTicket(compared: Compared, open: readonly Pick<Ticket, "key
   const others = open.filter(({ key }) => !compared.runKeys.includes(key));
   const found = tokensOf(compared.title);
   const weights = weightsOf([...new Set([compared.title, ...compared.heldTitles, ...others.map(({ title }) => title)])].map(tokensOf));
-  return others.find(({ title }) => joins([found, tokensOf(title)], weights, TICKET_LIKENESS))?.key ?? null;
+  return others.find(({ title }) => doesJoin([found, tokensOf(title)], weights, TICKET_LIKENESS))?.key ?? null;
 }
 
 /**
  * The comment that keeps the text of a finding the board joined to a ticket by its title. PURE.
  * @param filing the finding as it would have been filed: its title, and its description, which names who found it
  */
-export const foundTooComment = (filing: Readonly<{ title: string; description: string }>): string =>
+export const foundTooComment = (filing: Text): string =>
   `**${filing.title}**\n\n${filing.description.trimEnd()}\n\nThe board joined this finding to this ticket because their titles are alike, and filed no ticket for it. If it is another defect, file it by hand.\n`;

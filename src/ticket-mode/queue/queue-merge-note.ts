@@ -2,6 +2,7 @@
 import { find, replace, type Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent, shortReason } from "./run-log.ts";
 import { WAITS_ON_REVIEW, workStatus } from "../board-view/pull-status-and-notes.ts";
+import type { NoteAt } from "./queue-pull-heads.types.ts";
 
 /**
  * The board's note on a finished run whose pull request is approved and green and that nothing merges: it becomes the run's `mergeNote`, which reads Needs you, and a null note (the pull request is queued, merged, moved on or no longer ready) clears it,
@@ -15,7 +16,7 @@ import { WAITS_ON_REVIEW, workStatus } from "../board-view/pull-status-and-notes
  * @param options.note the note text, or null to clear it
  * @param options.now the time the Needs you event is logged at, when given
  */
-export function recordMergeNote(queue: Queue, key: string, { note, now }: { note: string | null; now?: number }): Queue {
+export function recordMergeNote(queue: Queue, key: string, { note, now }: NoteAt): Queue {
   const before = find(queue, key);
   if (before === undefined) return queue;
   if (note === null) return before.mergeNote === undefined ? queue : replace(queue, key, ({ mergeNote: _cleared, ...rest }) => rest);

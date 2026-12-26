@@ -4,8 +4,9 @@
 import { openBlockersOf } from "../pulls/arm-pr.ts";
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../claims/claim-stall.ts";
-import { type RepoKey, subjectRef } from "../review/review-attribution.ts";
+import { subjectRef } from "../review/review-attribution.ts";
 import { rowsNamedBy } from "./pr-owners.ts";
+import type { StampedPr, StampSeams, WaitingEdgesSeams } from "./pr-waits.types.ts";
 
 /** The file, beside the wake ledger: `{ "<subjectRef>": "<head sha the wait was first seen at>" }`. */
 export const PR_WAITS_FILE = "pr-waits.json";
@@ -24,22 +25,20 @@ export const PR_WAITS_KEPT = 200;
  * @param prs the pull requests to stamp
  * @param openRows the open rows the edges are read from
  * @param [seams] where the memory lives and the repository its rows are read in
- * @param seams.dir where the memory lives; absent means NOT ASKED, and nothing is stamped
- * @param seams.rowsRepo the repository `openRows` are rows of, as `withClosingRowOwners` takes it
+ * @param seams.directory where the memory lives; absent means NOT ASKED, and nothing is stamped
+ * @param seams.rowsRepository the repository `openRows` are rows of, as `withClosingRowOwners` takes it
  */
-export function withWaitingEdges(prs: any[], openRows: any[], { dir, rowsRepo }: { dir?: string; rowsRepo?: string; } = {}): any[] {
-  if (dir === undefined) return prs;
-  return stampWaits(prs, { dir, openRows, rowsRepo });
+export function withWaitingEdges(prs: any[], openRows: any[], { directory, rowsRepository }: WaitingEdgesSeams = {}): any[] {
+  if (directory === undefined) return prs;
+  return stampWaits(prs, { directory, openRows, rowsRepository });
 }
 
-type StampedPr = { repoKey?: RepoKey; number: number | string; headRefOid?: string | null; };
-
-function stampWaits(prs: Parameters<typeof withWaitingEdges>[0], { dir, openRows, rowsRepo }: { dir: string; openRows: Parameters<typeof withWaitingEdges>[1]; rowsRepo?: string; }): ReturnType<typeof withWaitingEdges> {
-  const { path, before, after } = memoryOf(dir);
+function stampWaits(prs: any[], { directory, openRows, rowsRepository }: StampSeams): any[] {
+  const { path, before, after } = memoryOf(directory);
   const stamped = prs.map((pr) => {
-    const { ref, edges, head } = waitReading(pr, openRows, rowsRepo);
+    const { ref, edges, head } = waitReading(pr, openRows, rowsRepository);
     if (edges.length === 0) delete after[ref];
-    if (edges.length === 0 || head === "") return pr;
+    if (head === "" || edges.length === 0) return pr;
     after[ref] ??= head;
     return { ...pr, waitingOn: { edges, head: String(after[ref]) } };
   });
@@ -47,15 +46,15 @@ function stampWaits(prs: Parameters<typeof withWaitingEdges>[0], { dir, openRows
   return stamped;
 }
 
-function memoryOf(dir: string) {
-  const path = `${dir}/${PR_WAITS_FILE}`;
+function memoryOf(directory: string) {
+  const path = `${directory}/${PR_WAITS_FILE}`;
   const before = readJsonObject(path);
   const after: Record<string, string> = { ...before };
   return { path, before, after };
 }
 
-function waitReading(pr: StampedPr, openRows: Parameters<typeof withWaitingEdges>[1], rowsRepo?: string) {
-  return { ref: subjectRef(pr.repoKey, pr.number), edges: openEdgesOf(pr, openRows, rowsRepo), head: String(pr.headRefOid ?? "") };
+function waitReading(pr: StampedPr, openRows: any[], rowsRepository?: string) {
+  return { ref: subjectRef(pr.repoKey, pr.number), edges: openEdgesOf(pr, openRows, rowsRepository), head: String(pr.headRefOid ?? "") };
 }
 
 /**
@@ -63,12 +62,12 @@ function waitReading(pr: StampedPr, openRows: Parameters<typeof withWaitingEdges
  * is not an open one either, and the failure it can have is one more order, never a hidden red. An unreadable edge list (`null`) is the same.
  * @param pr the pull request whose rows are read
  * @param openRows the open rows the edges are read from
- * @param rowsRepo the repository `openRows` are rows of, as `withWaitingEdges` takes it
+ * @param rowsRepository the repository `openRows` are rows of, as `withWaitingEdges` takes it
  */
-function openEdgesOf(pr: any, openRows: any[], rowsRepo?: string): number[] {
+function openEdgesOf(pr: any, openRows: any[], rowsRepository?: string): number[] {
   const byNumber = new Map(openRows.map((row) => [Number(row?.number), row]));
-  const edges = rowsNamedBy(pr, rowsRepo).flatMap(({ row }) => openBlockersOf(byNumber.get(row) ?? null) ?? []);
-  return [...new Set(edges)].sort((a, b) => a - b);
+  const edges = rowsNamedBy(pr, rowsRepository).flatMap(({ row }) => openBlockersOf(byNumber.get(row) ?? null) ?? []);
+  return [...new Set(edges)].toSorted((a, b) => a - b);
 }
 
 function remember(path: string, before: Record<string, any>, after: Record<string, string>) {
@@ -80,7 +79,7 @@ function remember(path: string, before: Record<string, any>, after: Record<strin
 function writeKept(path: string, kept: Record<string, string>) {
   try {
     writeJsonObject(path, kept);
-  } catch (err: any) {
-    process.stderr.write(`pr-waits: could not write ${path} (${String(err?.message ?? err).split("\n")[0]}) -- a wait is remembered for this tick only.\n`);
+  } catch (error: any) {
+    process.stderr.write(`pr-waits: could not write ${path} (${String(error?.message ?? error).split("\n", 1)[0]}) -- a wait is remembered for this tick only.\n`);
   }
 }

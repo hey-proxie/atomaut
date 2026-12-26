@@ -3,17 +3,19 @@ import { createHash } from "node:crypto";
 import { stateEntryPath } from "../host/host-config.ts";
 import { CI_RERUN_LEDGER_FILE, rerunOn5xx } from "../ci/ci-rerun-on-5xx.ts";
 import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
-import type { FlagLedger } from "../flags/flag-switch-ledger.ts";
-import { tickHealthLine, tickRecordUnwrittenLine, tickWallIsHigh, type TickHealth, type TickRecordState } from "../ticks/work-tick-health.ts";
-import { MAX_REASON_CHARS, MS_PER_MINUTE, SIGNALS, clear, isoOf, type Reading, unknown } from "./thresholds.ts";
+import { tickHealthLine, tickRecordUnwrittenLine, isTickWallHigh } from "../ticks/work-tick-health.ts";
+import { MAX_REASON_CHARS, MS_PER_MINUTE, SIGNALS, clear, isoOf, unknown } from "./thresholds.ts";
+import type { Reading, ReadText } from "./index.types.ts";
+import type {
+  ClaimRefusal, ClaimRefusalStormInput, FlagLine, FlagSwitchDetailInput, FlagSwitchInput, LedgerFileSource, ManualRerunsInput, PersonRerunInput, QueueHeadInput,
+  QueueNoRunInput, RequiredRedInput, RerunOn5xx, TickRecordReadingInput, TickWallReadingInput,
+} from "./claim-and-tick-readings.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { CLAIM_REFUSAL_STORM_MINUTES, CLAIM_REFUSAL_STORM_REFUSALS } from "./overdue-readings.ts";
 import { CANARY_STATE_FILE } from "../ticket-mode/seat-prompt/canary-state.ts";
 export { CANARY_STATE_FILE } from "../ticket-mode/seat-prompt/canary-state.ts";
 
-/** One refused claim, as the failure ledger holds it: when, and the claim's own words for why (a line, never a path through a stack). */
-export type ClaimRefusal = { at: number; reason: string };
-
-const squashed = (text: string): string => text.replace(/\s+/g, " ").trim();
+const squashed = (text: string): string => text.replaceAll(/\s+/g, " ").trim();
 
 /**
  * SIGNAL 26: CLAIMS ARE BEING REFUSED IN A STORM -- MORE THAN `CLAIM_REFUSAL_STORM_REFUSALS` REFUSALS IN THE LAST `CLAIM_REFUSAL_STORM_MINUTES`. It names the MOST FREQUENT REASON and
@@ -26,11 +28,11 @@ const squashed = (text: string): string => text.replace(/\s+/g, " ").trim();
  * `refusals` is `null` for a ledger that could not be read, a stated unknown and never "no storm". Keyed on the commonest reason, so one storm is one order however many ticks
  * it lasts and a storm that changes its cause is a second.
  */
-export function claimRefusalStormReading({ now, refusals }: { now: number; refusals: ClaimRefusal[] | null; }): Reading {
+export function claimRefusalStormReading({ now, refusals }: ClaimRefusalStormInput): Reading {
   const signal = SIGNALS.CLAIM_REFUSAL_STORM;
   if (refusals === null) return unknown(signal, "the failure ledger could not be read, so whether claims are being refused in a storm is not known");
   const window = CLAIM_REFUSAL_STORM_MINUTES * MS_PER_MINUTE;
-  const recent = refusals.filter((refusal) => now - refusal.at <= window).sort((a, b) => a.at - b.at);
+  const recent = refusals.filter((refusal) => now - refusal.at <= window).toSorted((a, b) => a.at - b.at);
   if (recent.length <= CLAIM_REFUSAL_STORM_REFUSALS) return clear(signal);
   const [reason, count] = mostFrequentReason(recent);
   const shown = reason.length > MAX_REASON_CHARS ? `${reason.slice(0, MAX_REASON_CHARS)}...` : reason;
@@ -42,7 +44,7 @@ export function claimRefusalStormReading({ now, refusals }: { now: number; refus
 function mostFrequentReason(recent: ClaimRefusal[]): [string, number] {
   const counts = new Map<string, number>();
   for (const { reason } of recent) counts.set(squashed(reason), (counts.get(squashed(reason)) ?? 0) + 1);
-  return [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0];
+  return [...counts].toSorted(([a, x], [b, y]) => y - x || a.localeCompare(b))[0];
 }
 
 /**
@@ -53,7 +55,7 @@ function mostFrequentReason(recent: ClaimRefusal[]): [string, number] {
  * @param given.path the failure ledger's file, the state's own entry for it when none is given
  * @param given.read how the file's text is read, from disk when none is given
  */
-export function readClaimRefusals({ path, read = (file) => readFileSync(file, "utf8") }: { path?: string; read?: (path: string) => string; } = {}): ClaimRefusal[] | null {
+export function readClaimRefusals({ path, read = (file) => readFileSync(file, "utf8") }: LedgerFileSource = {}): ClaimRefusal[] | null {
   try {
     return claimRefusalsIn(path ?? stateEntryPath(FAILURE_LEDGER_FILE), read);
   } catch {
@@ -61,24 +63,19 @@ export function readClaimRefusals({ path, read = (file) => readFileSync(file, "u
   }
 }
 
-function claimRefusalsIn(file: string, read: (path: string) => string): ClaimRefusal[] {
+function claimRefusalsIn(file: string, read: ReadText): ClaimRefusal[] {
   return parseFailureLedger(textOrEmpty(file, read), file).filter((entry) => entry.classKey === CLAIM_REFUSED_KIND || entry.classKey === CLAIM_GUARD_HELD_KIND).map(({ at, ref }) => ({ at, reason: ref }));
 }
 
 /** The text `read` gives for `file`, empty when the file is not there. Any other failure is thrown. */
-function textOrEmpty(file: string, read: (path: string) => string): string {
+function textOrEmpty(file: string, read: ReadText): string {
   try {
     return read(file);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") return "";
-    throw err;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") return "";
+    throw error;
   }
 }
-
-/**
- * One API budget as a real call's answer gave it (`poolFromHeaders`, or a `rateLimit` field in a query the gate was sending anyway), NEVER `/rate_limit`, which has reported a full pool during a total outage (#1967). `account` is the login the call ran as, `null` when the answer did not name one.
- */
-export type PoolReading = { account: string | null, resource: string, remaining: number, limit: number, resetAt: string | null };
 
 /**
  * SIGNAL: A FLAG THE CODE SHIPS OFF AND NOBODY SET (agent-org#1135). `ledger` is `readFlagLedger`'s answer: `null` is a refused read and `{ unknown }` a read that named why it could not be
@@ -90,25 +87,26 @@ export type PoolReading = { account: string | null, resource: string, remaining:
  * @param given.day the day the reading is keyed on
  * @param given.ledger the flags the code ships and which of them are unset, `null` for a refused read
  */
-export function flagSwitchReading({ day, ledger }: { day: string; ledger: FlagLedger | null; }): Reading {
+export function flagSwitchReading({ day, ledger }: FlagSwitchInput): Reading {
   const signal = SIGNALS.FLAG_WITHOUT_SWITCH;
   if (ledger === null) return unknown(signal, "the flags the code ships could not be read against the declarations");
   if ("unknown" in ledger) return unknown(signal, ledger.unknown);
   const absent = ledger.canaryAbsent ?? [];
   if (ledger.unset.length === 0 && absent.length === 0) return clear(signal);
   return { signal, status: "tripped", firstTrippedAt: null,
-    discriminator: `${signal}@${day}:${[...ledger.unset, ...absent].map((flag) => flag.key).sort().join(",")}`,
+    discriminator: `${signal}@${day}:${[...ledger.unset, ...absent].map((flag) => flag.key).toSorted(compareCodeUnits).join(",")}`,
     detail: flagSwitchDetail({ unset: ledger.unset, shipped: ledger.shipped, absent }) };
 }
 
-type FlagLine = { key: string; name: string; file: string; mergedAt: string | null; pr: number | null; };
-
-function flagSwitchDetail({ unset, shipped, absent }: { unset: FlagLine[]; shipped: number; absent: FlagLine[]; }): string {
-  const line = (flag: FlagLine) => `- \`${flag.key}\` (${flag.name} in ${flag.file}), merged ${flag.mergedAt === null ? "on a date git did not give" : flag.mergedAt.slice(0, 10)}${flag.pr === null ? "" : ` in #${flag.pr}`}`;
+function flagSwitchDetail({ unset, shipped, absent }: FlagSwitchDetailInput): string {
   const parts: string[] = [];
-  if (unset.length > 0) parts.push(`${unset.length} of ${shipped} flags the code ships ${unset.length === 1 ? "is" : "are"} OFF because no declaration sets ${unset.length === 1 ? "it" : "them"}:\n${unset.map(line).join("\n")}`);
-  if (absent.length > 0) parts.push(`${absent.length} ${absent.length === 1 ? "flag is" : "flags are"} merged and ABSENT from ${CANARY_STATE_FILE} for over two hours, with no open \`ready\` or \`in-progress\` row naming ${absent.length === 1 ? "it" : "them"}:\n${absent.map(line).join("\n")}`);
+  if (unset.length > 0) parts.push(`${unset.length} of ${shipped} flags the code ships ${unset.length === 1 ? "is" : "are"} OFF because no declaration sets ${unset.length === 1 ? "it" : "them"}:\n${unset.map(flagLineText).join("\n")}`);
+  if (absent.length > 0) parts.push(`${absent.length} ${absent.length === 1 ? "flag is" : "flags are"} merged and ABSENT from ${CANARY_STATE_FILE} for over two hours, with no open \`ready\` or \`in-progress\` row naming ${absent.length === 1 ? "it" : "them"}:\n${absent.map(flagLineText).join("\n")}`);
   return parts.join("\n");
+}
+
+function flagLineText(flag: FlagLine): string {
+  return `- \`${flag.key}\` (${flag.name} in ${flag.file}), merged ${flag.mergedAt === null ? "on a date git did not give" : flag.mergedAt.slice(0, 10)}${flag.pr === null ? "" : ` in #${flag.pr}`}`;
 }
 
 /**
@@ -119,7 +117,7 @@ function flagSwitchDetail({ unset, shipped, absent }: { unset: FlagLine[]; shipp
  * @param given.now the time the reading is made at, in epoch ms
  * @param given.state the tick's own record state file, as the gate read it
  */
-export function tickRecordReading({ now, state }: { now: number; state: TickRecordState; }): Reading {
+export function tickRecordReading({ now, state }: TickRecordReadingInput): Reading {
   const signal = SIGNALS.TICK_RECORD_UNWRITTEN;
   const line = tickRecordUnwrittenLine(state, now);
   if (line === null || state.unwritten === null) return clear(signal);
@@ -134,16 +132,13 @@ export function tickRecordReading({ now, state }: { now: number; state: TickReco
  * @param given.day the day the reading is keyed on
  * @param given.health the tick health read from the record's cost file, `null` when it was not read
  */
-export function tickWallReading({ day, health }: { day: string; health: TickHealth | null; }): Reading {
+export function tickWallReading({ day, health }: TickWallReadingInput): Reading {
   const signal = SIGNALS.TICK_WALL_HIGH;
   if (health === null || health.ticks === 0) return clear(signal);
   const detail = tickHealthLine(health);
-  if (!tickWallIsHigh(health)) return { signal, status: "clear", detail };
+  if (!isTickWallHigh(health)) return { signal, status: "clear", detail };
   return { signal, status: "tripped", firstTrippedAt: null, discriminator: `${signal}@${day}`, detail };
 }
-
-/** What the merge-queue detector counted: the day's re-queues, and each entry that stood with no run AGAIN after its one re-queue (`why` says what that re-queue came to). */
-export type QueueNoRunFact = { today: number; repeats: { pull: number; sha: string; minutes: number; why: string }[] };
 
 /**
  * SIGNAL: A MERGE-QUEUE ENTRY WHOSE CHECKS NEVER STARTED (agent-org#1195). It COUNTS the day's re-queues, which is the chairman's "so we know how often GitHub drops the event", and it names an INCIDENT
@@ -153,17 +148,14 @@ export type QueueNoRunFact = { today: number; repeats: { pull: number; sha: stri
  * @param given.day the day the reading is keyed on
  * @param given.fact the day's re-queues, and each entry that stood with no run after its one re-queue
  */
-export function queueEntryNoRunReading({ day, fact }: { day: string; fact: QueueNoRunFact; }): Reading {
+export function queueEntryNoRunReading({ day, fact }: QueueNoRunInput): Reading {
   const signal = SIGNALS.QUEUE_ENTRY_NO_RUN;
   if (fact.today === 0 && fact.repeats.length === 0) return clear(signal);
   const lines = fact.repeats.map((repeat) => `INCIDENT: #${repeat.pull} has stood AWAITING_CHECKS ${repeat.minutes} minutes with no run on ${repeat.sha.slice(0, 12)} AGAIN after its one re-queue (${repeat.why}); the gate does not re-queue it a second time`);
   return { signal, status: "tripped", firstTrippedAt: null,
-    discriminator: `${signal}@${day}:${fact.today}:${fact.repeats.map((repeat) => repeat.pull).sort((a, b) => a - b).join(",")}`,
+    discriminator: `${signal}@${day}:${fact.today}:${fact.repeats.map((repeat) => repeat.pull).toSorted((a, b) => a - b).join(",")}`,
     detail: [`${fact.today} merge-queue entr${fact.today === 1 ? "y was" : "ies were"} re-queued today because no run of its group ever started`, ...lines].join("\n") };
 }
-
-/** One line of the `checks rerun on 5xx` ledger the tick writes (agent-org#1217): when, which run, and the repository it was in. */
-export type RerunOn5xx = { at: number; runId: number; repo: string };
 
 const RERUN_LEDGER_LINE = /^(\d+)\tchecks rerun on 5xx: (\S+) run (\d+) head \S+: /;
 
@@ -175,7 +167,7 @@ const RERUN_LEDGER_LINE = /^(\d+)\tchecks rerun on 5xx: (\S+) run (\d+) head \S+
  * @param given.path the rerun ledger's file, the state's own entry for it when none is given
  * @param given.read how the file's text is read, from disk when none is given
  */
-export function readRerunsOn5xx({ path, read = (file) => readFileSync(file, "utf8") }: { path?: string; read?: (path: string) => string; } = {}): RerunOn5xx[] | null {
+export function readRerunsOn5xx({ path, read = (file) => readFileSync(file, "utf8") }: LedgerFileSource = {}): RerunOn5xx[] | null {
   try {
     return rerunsIn(path ?? stateEntryPath(CI_RERUN_LEDGER_FILE), read);
   } catch {
@@ -183,10 +175,10 @@ export function readRerunsOn5xx({ path, read = (file) => readFileSync(file, "utf
   }
 }
 
-function rerunsIn(file: string, read: (path: string) => string): RerunOn5xx[] | null {
+function rerunsIn(file: string, read: ReadText): RerunOn5xx[] | null {
   const matches = textOrEmpty(file, read).split("\n").filter((line) => line.trim() !== "").map((line) => RERUN_LEDGER_LINE.exec(line));
-  if (!matches.every((match) => match !== null)) return null;
-  return matches.map((match) => ({ at: Number(match[1]), repo: match[2], runId: Number(match[3]) }));
+  if (matches.includes(null)) return null;
+  return matches.filter((match): match is RegExpExecArray => match !== null).map((match) => ({ at: Number(match[1]), repo: match[2], runId: Number(match[3]) }));
 }
 
 /**
@@ -198,7 +190,7 @@ function rerunsIn(file: string, read: (path: string) => string): RerunOn5xx[] | 
  * @param given.now the time the reading is made at, in epoch ms
  * @param given.reruns the ledger's reruns, `null` for a ledger that could not be read
  */
-export function requiredRedOn5xxReading({ now, reruns }: { now: number; reruns: RerunOn5xx[] | null; }): Reading {
+export function requiredRedOn5xxReading({ now, reruns }: RequiredRedInput): Reading {
   const signal = SIGNALS.REQUIRED_RED_ON_5XX;
   if (reruns === null) return unknown(signal, "the `checks rerun on 5xx` ledger could not be read, so how often a required check was rerun on a 5xx is not known");
   const day = isoOf(now).slice(0, 10);
@@ -216,16 +208,10 @@ export function rerunsPerDay(reruns: RerunOn5xx[]): Map<string, number[]> {
   const days = new Map<string, number[]>();
   for (const { at, runId } of reruns) {
     const day = isoOf(at).slice(0, 10);
-    days.set(day, [...(days.get(day) ?? []), runId].sort((a, b) => a - b));
+    days.set(day, [...(days.get(day) ?? []), runId].toSorted((a, b) => a - b));
   }
   return days;
 }
-
-/**
- * One rerun made at attempt 2 or later, as a reader of the code host saw it: the run, when, the log's own text (`lastErrorLine` reads it), and whether a person asked for it. `byPerson`
- * is the caller's to decide from the run's triggering actor, because this file holds no tracker call (the call baseline).
- */
-export type RerunSeen = { runId: number; at: number; log: string; byPerson: boolean };
 
 /**
  * SIGNAL: A PERSON RERAN A RUN WHOSE LAST ERROR WAS A GITHUB 5xx (agent-org#1218): THE DETECTOR'S MISSES MADE VISIBLE. The decider (`rerunOn5xx`) answers `rerun` for such a log with no prior
@@ -237,7 +223,7 @@ export type RerunSeen = { runId: number; at: number; log: string; byPerson: bool
  * @param given.seen the reruns read from the code host, `null` for a read that was refused
  * @param given.ledger the tick's own rerun ledger, `null` for an unreadable one
  */
-export function manualRerunsReading({ now, seen, ledger }: { now: number; seen: RerunSeen[] | null; ledger: RerunOn5xx[] | null; }): Reading {
+export function manualRerunsReading({ now, seen, ledger }: ManualRerunsInput): Reading {
   const signal = SIGNALS.MANUAL_RERUNS;
   if (seen === null) return unknown(signal, "the reruns on the code host could not be read, so how often a person reran a 5xx by hand is not known");
   if (ledger === null) return unknown(signal, "the `checks rerun on 5xx` ledger could not be read, so a person's rerun cannot be told from the tick's");
@@ -248,11 +234,11 @@ export function manualRerunsReading({ now, seen, ledger }: { now: number; seen: 
   return { signal, status: "tripped", firstTrippedAt: null, discriminator: `${signal}@${day}:${ids.join(",")}`, detail };
 }
 
-function personRerunIds({ seen, day, tick }: { seen: RerunSeen[]; day: string; tick: Set<number> }): number[] {
+function personRerunIds({ seen, day, tick }: PersonRerunInput): number[] {
   return seen
     .filter((rerun) => rerun.byPerson && isoOf(rerun.at).slice(0, 10) === day && !tick.has(rerun.runId))
     .filter((rerun) => rerunOn5xx({ log: rerun.log, conclusion: "failure", rerunsOnThisHead: false }).action === "rerun")
-    .map((rerun) => rerun.runId).sort((a, b) => a - b);
+    .map((rerun) => rerun.runId).toSorted((a, b) => a - b);
 }
 
 /**
@@ -263,10 +249,10 @@ function personRerunIds({ seen, day, tick }: { seen: RerunSeen[]; day: string; t
  * @param facts.head the merge queue's position-1 entry, `null` for an empty queue
  * @param facts.limit the age past which it trips: the detector's own, so the two agree on what "too long" is
  */
-export function queueHeadAgeReading({ day, head, limit }: { day: string; head: { pull: number | null; minutes: number; state: string; runs: number | null } | null; limit: number; }): Reading {
+export function queueHeadAgeReading({ day, head, limit }: QueueHeadInput): Reading {
   const signal = SIGNALS.QUEUE_HEAD_AGE;
   if (head === null || head.minutes <= limit) return clear(signal);
-  const runs = head.runs === null ? "its runs were not read" : head.runs === 0 ? "no run exists on its group" : `${head.runs} run${head.runs === 1 ? "" : "s"} on its group`;
+  const runs = head.runs === null ? "its runs were not read" : (head.runs === 0 ? "no run exists on its group" : `${head.runs} run${head.runs === 1 ? "" : "s"} on its group`);
   return { signal, status: "tripped", firstTrippedAt: null, discriminator: `${signal}@${day}:#${head.pull ?? "unknown"}`,
     detail: `the merge queue's position-1 entry (${head.pull === null ? "no pull request named" : `#${head.pull}`}) has stood ${head.minutes} minutes, past ${limit}, in ${head.state}; ${runs}` };
 }
@@ -286,10 +272,3 @@ export const HOLDS_PER_PR = 3;
 export const APPROVED_DIRTY_SIGNAL = "approved-pr-dirty";
 export const HOLDS_PER_PR_SIGNAL = "holds-per-pr";
 export const SAME_WAY_RERUN_SIGNAL = "rerun-failed-the-same-way";
-
-/**
- * One open pull request as the approved-DIRTY reading needs it. `dirtySince` is when the caller FIRST SAW it DIRTY, kept across ticks by the caller, because GitHub gives no time for a merge state;
- * `null` when no tick has seen it DIRTY. `headPushedAt` is the push time of its head commit, `null` when that is not known.
- */
-export type DirtyPr = { number: number | string, approved: boolean, mergeStateStatus: string, dirtySince: number | null, headPushedAt: number | null };
-

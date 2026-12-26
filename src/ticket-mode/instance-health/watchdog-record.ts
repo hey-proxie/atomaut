@@ -1,22 +1,9 @@
 // @ts-check
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { Clock, WatchdogRecord, WatchdogRestart, WatchdogReason, WatchdogView, WatchdogViewKept, WatchdogViewReader } from "./watchdog-record.types.ts";
 
-/** Why the watchdog restarted the instance: queued runs could start and none did, no `fill()` pass completed, or `/api/health` did not answer. */
-export type WatchdogReason = "no-start" | "no-fill" | "no-answer";
 export const WATCHDOG_REASONS: readonly WatchdogReason[] = ["no-start", "no-fill", "no-answer"];
-
-/** One restart: when, why, and the sentence the watchdog logged for it. */
-export type WatchdogRestart = Readonly<{ at: number; reason: WatchdogReason; detail: string }>;
-
-export type WatchdogRecord = Readonly<{
-  /** Every restart the watchdog has made, counted. */
-  count: number;
-  /** The restarts of the last RETAINED_MS, oldest first. */
-  restarts: readonly WatchdogRestart[];
-  /** When `/api/health` first failed to answer in the run of failures that is still going on, or null while it answers. */
-  unansweredSince: number | null;
-}>;
 
 /** More restarts than this in an hour ask for a defect ticket. */
 export const DEFECT_RESTARTS = 2;
@@ -32,9 +19,9 @@ export const emptyRecord = (): WatchdogRecord => ({ count: 0, restarts: [], unan
 /**
  * The file the record is kept in. Only the watchdog writes it: it runs outside the board, so a stalled board cannot keep it from writing.
  *
- * @param stateDir the instance's state directory, whose `tickets/` holds the file
+ * @param stateDirectory the instance's state directory, whose `tickets/` holds the file
  */
-export const watchdogPath = (stateDir: string): string => join(stateDir, "tickets", "watchdog.json");
+export const watchdogPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "watchdog.json");
 
 const isReason = (value: unknown): value is WatchdogReason => WATCHDOG_REASONS.includes(value as WatchdogReason);
 
@@ -58,7 +45,7 @@ const isRecord = (value: unknown): value is Pick<WatchdogRecord, "count" | "rest
  * @param at when it is set aside, in ms since the epoch, which names the copy
  */
 export function setUnreadableAside(path: string, at: number): string | null {
-  const aside = `${path}.unreadable-${new Date(at).toISOString().replace(/[:.]/g, "-")}`;
+  const aside = `${path}.unreadable-${new Date(at).toISOString().replaceAll(/[:.]/g, "-")}`;
   try {
     renameSync(path, aside);
     return aside;
@@ -101,11 +88,6 @@ export const restartsInHour = (record: WatchdogRecord, hourStart: number): reado
 /** The whole hour `at` is in, as ms since the epoch. PURE. */
 export const hourOf = (at: number): number => Math.floor(at / HOUR_MS) * HOUR_MS;
 
-/** What `/api/health` serves of the record, and the header and `doctor` flag: any restart in the last day. */
-export type WatchdogView = Readonly<{ restartsLastHour: number; restartsLastDay: number; restartsTotal: number; last: WatchdogRestart | null;
-  /** Why the record cannot be read, when it cannot: its restarts are then not counted, and the header and `doctor` say so instead of showing none. */
-  unreadable?: string }>;
-
 /** How long the page's thread keeps the view it read, in ms: the record changes a few times a day, and `/api/health` is read every few seconds. */
 export const VIEW_CACHE_MS = 5_000;
 
@@ -115,8 +97,8 @@ export const VIEW_CACHE_MS = 5_000;
  * @param path the record file to read
  * @param now the clock the view's age is measured on, `Date.now` by default
  */
-export function cachedWatchdogView(path: string, now: () => number = Date.now): () => WatchdogView | null {
-  let kept: Readonly<{ at: number; view: WatchdogView | null }> | null = null;
+export function cachedWatchdogView(path: string, now: Clock = Date.now): WatchdogViewReader {
+  let kept: WatchdogViewKept | null = null;
   return () => {
     const at = now();
     if (kept === null || at - kept.at >= VIEW_CACHE_MS) {
@@ -151,8 +133,8 @@ export function recordProblem(path: string): string | null {
   try {
     readRecord(path);
     return null;
-  } catch (err) {
-    return String((err as Error)?.message ?? err).split("\n")[0] ?? "it cannot be read";
+  } catch (error) {
+    return String((error as Error)?.message ?? error).split("\n", 1)[0] ?? "it cannot be read";
   }
 }
 
@@ -163,5 +145,5 @@ export function recordProblem(path: string): string | null {
  */
 export function watchdogView(record: WatchdogRecord, now: number): WatchdogView {
   const within = (ms: number) => record.restarts.filter(({ at }) => at > now - ms).length;
-  return { restartsLastHour: within(HOUR_MS), restartsLastDay: within(DAY_MS), restartsTotal: record.count, last: record.restarts[record.restarts.length - 1] ?? null };
+  return { restartsLastHour: within(HOUR_MS), restartsLastDay: within(DAY_MS), restartsTotal: record.count, last: record.restarts.at(-1) ?? null };
 }

@@ -1,4 +1,5 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RepositoryArguments, RepositoryLimitArguments } from "../index.types.ts";
+import type { ReleaseJobsArguments, RepositoryWindowArguments, TeamRepositoriesArguments } from "./health-rows.types.ts";
 
 /** One repository per line, tab-separated with its six permission flags: what the access reading parses. */
 const TEAM_LISTING_JQ = ".[]|[.full_name,.permissions.admin,.permissions.maintain,.permissions.push,.permissions.triage,.permissions.pull]|@tsv";
@@ -11,7 +12,7 @@ const TEAM_PAGE_SIZE = 100;
  * @param options.team the team's slug
  * @param options.run the executor each `gh` call goes through
  */
-export function teamRepositoriesTextOf({ org, team, run }: { org: string; team: string; run: RowsRun }): string {
+export function teamRepositoriesTextOf({ org, team, run }: TeamRepositoriesArguments): string {
   return run(["api", `orgs/${org}/teams/${team}/repos?per_page=${TEAM_PAGE_SIZE}`, "--paginate", "--jq", TEAM_LISTING_JQ]);
 }
 
@@ -22,7 +23,7 @@ export function teamRepositoriesTextOf({ org, team, run }: { org: string; team: 
  * @param options.window how many closed pull requests to read
  * @param options.run the executor each `gh` call goes through
  */
-export function lastMergeTextOf({ repo, window, run }: { repo: string; window: number; run: RowsRun }): string {
+export function lastMergeTextOf({ repo, window, run }: RepositoryWindowArguments): string {
   return run(["api", `repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=${window}`, "--jq", "[.[] | select(.merged_at != null) | .merged_at] | max"]);
 }
 
@@ -33,7 +34,7 @@ export function lastMergeTextOf({ repo, window, run }: { repo: string; window: n
  * @param options.window how many runs to read
  * @param options.run the executor each `gh` call goes through
  */
-export function releaseRunsOf({ repo, window, run }: { repo: string; window: number; run: RowsRun }): any {
+export function releaseRunsOf({ repo, window, run }: RepositoryWindowArguments): any {
   return JSON.parse(run(["api", "--method", "GET", `repos/${repo}/actions/workflows/release.yml/runs`, "-f", "branch=main", "-f", `per_page=${window}`,
     "--jq", "[.workflow_runs[] | {id, event, status, conclusion, sha: .head_sha, createdAt: .created_at, updatedAt: .updated_at, url: .html_url}]"]));
 }
@@ -47,7 +48,7 @@ export function releaseRunsOf({ repo, window, run }: { repo: string; window: num
  * @param options.shape `named` for each job's name and conclusion, `failed` for the failed jobs and their failed steps
  * @param options.run the executor each `gh` call goes through
  */
-export function releaseJobsOf({ repo, runId, window, shape, run }: { repo: string; runId: number; window: number; shape: "named" | "failed"; run: RowsRun }): any {
+export function releaseJobsOf({ repo, runId, window, shape, run }: ReleaseJobsArguments): any {
   const jq = shape === "named" ? "[.jobs[] | {name, conclusion}]" : "[.jobs[] | select(.conclusion == \"failure\") | {id, name, steps: [.steps[] | select(.conclusion == \"failure\") | .name]}]";
   return JSON.parse(run(["api", `repos/${repo}/actions/runs/${runId}/jobs?per_page=${window}`, "--jq", jq]));
 }
@@ -63,7 +64,7 @@ const CHANGESET_TREE_JQ = "{truncated, names: [.tree[] | select(.type == \"blob\
  * @param options.repo the repository, as `owner/name`
  * @param options.run the executor each `gh` call goes through
  */
-export function changesetNamesOf({ repo, run }: { repo: string; run: RowsRun }): string[] {
+export function changesetNamesOf({ repo, run }: RepositoryArguments): string[] {
   const tree = JSON.parse(run(["api", `repos/${repo}/git/trees/main:.changeset`, "--jq", CHANGESET_TREE_JQ]));
   if (tree?.truncated !== false || !Array.isArray(tree.names)) {
     throw new Error(`the .changeset/ tree of ${repo} on main was cut short by GitHub's Git Trees API (its limit is 100,000 entries), so its list of changesets is not whole`);
@@ -78,7 +79,7 @@ export function changesetNamesOf({ repo, run }: { repo: string; run: RowsRun }):
  * @param options.limit how many open rows to read
  * @param options.run the executor each `gh` call goes through
  */
-export function openRowLabelsOf({ repo, limit, run }: { repo: string; limit: number; run: RowsRun }): any[] {
+export function openRowLabelsOf({ repo, limit, run }: RepositoryLimitArguments): any[] {
   return JSON.parse(run(["issue", "list", "-R", repo, "--state", "open", "--limit", String(limit), "--json", "number,labels"]));
 }
 
@@ -89,7 +90,8 @@ export function openRowLabelsOf({ repo, limit, run }: { repo: string; limit: num
  * @param options.limit how many open pull requests to read
  * @param options.run the executor each `gh` call goes through
  */
-export function openPullsNamingRowsOf({ repo, limit, run }: { repo: string; limit: number; run: RowsRun }): any[] {
+export function openPullsNamingRowsOf({ repo, limit, run }: RepositoryLimitArguments): any[] {
+
   return JSON.parse(run(["pr", "list", "-R", repo, "--state", "open", "--limit", String(limit), "--json", "number,body,headRefName,labels"]));
 }
 

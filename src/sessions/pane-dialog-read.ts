@@ -1,4 +1,6 @@
-/** Imports nothing, on purpose: pane-dialog.ts imports worker-state.ts, and through it the GitHub ticket adapter, so ticket mode can read a pane without loading them. */
+import type { Dialog, Line, DialogLines, MenuTail, OptionRun, OptionRunContext, QuestionParagraph, GapSeams } from "./pane-dialog-read.types.ts";
+
+/** Imports nothing at run time, on purpose: pane-dialog.ts imports worker-state.ts, and through it the GitHub ticket adapter, so ticket mode can read a pane without loading them. */
 
 /** The pane lines read: the dialog is at the bottom of the screen, so the tail is enough and a long scrollback is not parsed. */
 const WINDOW = 60;
@@ -7,9 +9,8 @@ const QUESTION_CHARS = 300;
 const CHOICE_CHARS = 120;
 const MAX_CHOICES = 8;
 
-export type Dialog = { question: string; choices: string[] };
 
-const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+const ANSI = /\u{1B}\[[0-9;?]*[ -/]*[@-~]/gu;
 /** A line that is only a frame: box drawing, rules. Blank lines are `""` and are tested separately. */
 const FRAME = /^[\s─━═│┃┌┐└┘╭╮╰╯├┤┬┴┼\-_=+|]+$/;
 /** The footer a menu draws under its options. `esc to interrupt` is a WORKING pane, not a menu, and is deliberately absent. */
@@ -22,7 +23,6 @@ const HINTS: readonly RegExp[] = [
 /** `[indent][selector + spaces][number + . or ) + spaces]text`. A bare `>` is a selector only before a number, because `> text` is a quotation. */
 const LINE = /^( *)(?:([›❯▶➤]|>(?=\s+\d{1,2}[.)]\s))( +))?(?:(\d{1,2})[.)]( +))?(\S.*?)\s*$/;
 
-type Line = { indent: number; col: number; marker: boolean; number: number | null; text: string };
 
 const isHint = (line: string): boolean => HINTS.some((hint) => hint.test(line));
 export const isFrame = (line: string): boolean => line !== "" && FRAME.test(line);
@@ -31,13 +31,13 @@ export const isFrame = (line: string): boolean => line !== "" && FRAME.test(line
  *
  * @param pane the pane's text, as the terminal drew it
  */
-export const paneLines = (pane: string): string[] => pane.replace(ANSI, "").split("\n").map(cleaned);
+export const paneLines = (pane: string): string[] => pane.replaceAll(ANSI, "").split("\n").map(cleaned);
 const isMenuTail = (line: string): boolean => line === "" || isFrame(line) || isHint(line);
 const isUnnumberedText = (line: Line | null | undefined): boolean => line !== null && line?.number === null && !line?.marker;
 const isParagraphLine = (line: string, parsedLine: Line | null | undefined): boolean => line !== "" && !isFrame(line)
-  && !(parsedLine?.marker === true || (parsedLine?.number ?? null) !== null);
+  && parsedLine?.marker !== true && (parsedLine?.number ?? null) === null;
 
-const squeeze = (text: string, chars: number): string => text.replace(/\s+/g, " ").trim().slice(0, chars);
+const squeeze = (text: string, chars: number): string => text.replaceAll(/\s+/g, " ").trim().slice(0, chars);
 
 /**
  * A line below an option that continues it: not blank, not itself an option, and indented past it.
@@ -45,10 +45,8 @@ const squeeze = (text: string, chars: number): string => text.replace(/\s+/g, " 
  * @param line the line below the option, or `null` when there is none
  * @param option the option the line may continue
  */
-const continues = (line: Line | null, option: Line): boolean => line !== null && line.number === null && !line.marker && line.indent > option.indent;
+const isContinuation = (line: Line | null, option: Line): boolean => line !== null && line.number === null && !line.marker && line.indent > option.indent;
 
-/** A dialog with the lines it was read from: the question's paragraph as the pane draws it, every line above that paragraph, trimmed, and which choice the selector is on, null when the pane marks none. */
-export type DialogLines = { dialog: Dialog; paragraph: string[]; above: string[]; selected: number | null };
 
 /**
  * Does this pane text show a menu or dialog waiting for a choice? `null` for a text that is not one, and for `null`: a pane that could not be read shows no dialog and is not
@@ -78,11 +76,11 @@ export function readDialogLines(pane: string | null): DialogLines | null {
   return dialogFromTail(raw, tail);
 }
 
-function dialogFromTail(raw: string[], { end, hinted }: { end: number; hinted: boolean; }): DialogLines | null {
+function dialogFromTail(raw: string[], { end, hinted }: MenuTail): DialogLines | null {
   const lines = raw.map((line) => (line === "" || isFrame(line) ? null : parsed(line)));
   const found = optionRunOf(lines, end);
   if (found === null) return null;
-  if (!found.selector && !hinted) return null;
+  if (!hinted && !found.selector) return null;
   return dialogFromOptions({ raw, lines, run: found.run, end });
 }
 
@@ -92,14 +90,14 @@ function dialogFromTail(raw: string[], { end, hinted }: { end: number; hinted: b
  * @param lines the parsed lines, blanks and frames as `null`
  * @param end the index of the menu's last non-tail line
  */
-function optionRunOf(lines: (Line | null)[], end: number): { run: number[]; selector: boolean; } | null {
+function optionRunOf(lines: (Line | null)[], end: number): OptionRun | null {
   const numbered = numberedRun(lines, end);
   const run = numbered ?? selectorRun(lines, end);
   if (run === null) return null;
   return { run, selector: numbered !== null && run.some((at) => lines[at]?.marker === true) };
 }
 
-function dialogFromOptions({ raw, lines, run, end }: { raw: string[]; lines: (Line | null)[]; run: number[]; end: number; }): DialogLines | null {
+function dialogFromOptions({ raw, lines, run, end }: OptionRunContext): DialogLines | null {
   const { paragraph, aboveAt } = questionParagraph(raw, lines, run[0]);
   if (paragraph.length === 0) return null;
   const choices = choiceTexts({ raw, lines, run, end });
@@ -116,15 +114,15 @@ function dialogFromOptions({ raw, lines, run, end }: { raw: string[]; lines: (Li
  * @param raw the pane's lines, the tail last
  * @returns the index of the last non-tail line with whether a hint was among the tail, or `null` when the whole window is tail
  */
-function menuTail(raw: string[]): { end: number; hinted: boolean; } | null {
+function menuTail(raw: string[]): MenuTail | null {
   let end = raw.length - 1;
-  let hinted = false;
+  let isHinted = false;
   while (end >= 0 && isMenuTail(raw[end])) {
-    if (isHint(raw[end])) hinted = true;
+    if (isHint(raw[end])) isHinted = true;
     end--;
   }
   if (end < 0) return null;
-  return { end, hinted };
+  return { end, hinted: isHinted };
 }
 
 /**
@@ -136,7 +134,7 @@ function menuTail(raw: string[]): { end: number; hinted: boolean; } | null {
  * @param start the index of the first option line
  * @returns the paragraph's lines, first to last, trimmed, and the index the `above` slice ends at
  */
-function questionParagraph(raw: string[], lines: (Line | null)[], start: number): { paragraph: string[]; aboveAt: number; } {
+function questionParagraph(raw: string[], lines: (Line | null)[], start: number): QuestionParagraph {
   let at = start - 1;
   for (let skipped = 0; skipped < 2 && at >= 0 && (raw[at] === "" || isFrame(raw[at])); skipped++) at--;
   const paragraph: string[] = [];
@@ -155,7 +153,7 @@ function questionParagraph(raw: string[], lines: (Line | null)[], start: number)
  * @param seams.end the index of the last option line
  * @returns the option texts, in the run's order
  */
-function choiceTexts({ raw, lines, run, end }: { raw: string[]; lines: (Line | null)[]; run: number[]; end: number; }): string[] {
+function choiceTexts({ raw, lines, run, end }: OptionRunContext): string[] {
   return run.map((index, position) => {
     const next = position + 1 < run.length ? run[position + 1] : end + 1;
     const continued = raw.slice(index + 1, next).filter((line) => line !== "" && !isFrame(line)).map((line) => line.trim());
@@ -175,10 +173,10 @@ function selectorRun(lines: (Line | null)[], end: number): number[] | null {
   while (at >= 0 && !(lines[at]?.marker === true && lines[at]?.number === null)) at--;
   if (at < 0) return null;
   const selected = lines[at] as Line;
-  const aligned = (line: Line | null): boolean => line !== null && !line.marker && line.number === null && line.indent === selected.col;
-  for (let below = at + 1; below <= end; below++) if (!aligned(lines[below])) return null;
+  const isAligned = (line: Line | null): boolean => line !== null && !line.marker && line.number === null && line.indent === selected.col;
+  for (let below = at + 1; below <= end; below++) if (!isAligned(lines[below])) return null;
   let first = at;
-  while (first > 0 && aligned(lines[first - 1])) first--;
+  while (first > 0 && isAligned(lines[first - 1])) first--;
   const run = Array.from({ length: end - first + 1 }, (_, i) => first + i);
   return run.length >= 2 ? run : null;
 }
@@ -195,7 +193,7 @@ function numberedRun(lines: (Line | null)[], end: number): number[] | null {
   while (last >= 0 && (lines[last]?.number ?? null) === null) last--;
   if (last < 0) return null;
   const lastLine = lines[last] as Line;
-  for (let at = last + 1; at <= end; at++) if (!continues(lines[at], lastLine)) return null;
+  for (let at = last + 1; at <= end; at++) if (!isContinuation(lines[at], lastLine)) return null;
   const found = numbersBelow(lines, last, lastLine.number as number);
   if (found === null) return null;
   return found.length >= 2 ? found : null;
@@ -214,23 +212,23 @@ function numberedRun(lines: (Line | null)[], end: number): number[] | null {
 function numbersBelow(lines: (Line | null)[], last: number, lastNumber: number): number[] | null {
   const found = [last];
   for (let want = lastNumber - 1; want >= 1; want--) {
-    if (!extendRunUpward(lines, found, want)) return null;
+    if (!canExtendRunUpward(lines, found, want)) return null;
   }
   return found;
 }
 
-function extendRunUpward(lines: (Line | null)[], run: number[], want: number): boolean {
+function canExtendRunUpward(lines: (Line | null)[], run: number[], want: number): boolean {
   let at = run[0] - 1;
   while (at >= 0 && isUnnumberedText(lines[at])) at--;
   const line = at >= 0 ? lines[at] : null;
-  if (line === null || line === undefined || line.number !== want) return false;
-  if (!gapContinues({ lines, from: at + 1, to: run[0], line })) return false;
+  const isJoinable = line !== null && line !== undefined && line.number === want && isGapContinued({ lines, from: at + 1, to: run[0], line });
+  if (!isJoinable) return false;
   run.unshift(at);
   return true;
 }
 
-function gapContinues({ lines, from, to, line }: { lines: (Line | null)[]; from: number; to: number; line: Line; }): boolean {
-  for (let between = from; between < to; between++) if (!continues(lines[between], line)) return false;
+function isGapContinued({ lines, from, to, line }: GapSeams): boolean {
+  for (let between = from; between < to; between++) if (!isContinuation(lines[between], line)) return false;
   return true;
 }
 
@@ -248,5 +246,5 @@ function parsed(line: string): Line | null {
  * @param raw the pane line, as it was drawn
  */
 function cleaned(raw: string): string {
-  return raw.replace(/\t/g, "  ").replace(/^(\s*)[│┃]/, "$1 ").replace(/[│┃]\s*$/, "").replace(/\s+$/, "");
+  return raw.replaceAll('\t', "  ").replace(/^(\s*)[│┃]/, "$1 ").replace(/[│┃]\s*$/, "").replace(/\s+$/, "");
 }

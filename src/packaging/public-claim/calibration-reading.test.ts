@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { REPO, claimBlockIn, SKIP_FIXTURE } from "./claim-fixture.ts";
+import type { CalibrationReadingCopies } from "./calibration-reading.types.ts";
 
 /**
  * The README's copy is the anchor: CLAUDE.md and the record are compared to it, not to a literal, since a literal would enforce staleness.
@@ -38,7 +39,7 @@ function recordReadingSection(): string {
  * @param copies.claude the calibration reading as CLAUDE.md states it
  * @param copies.record the calibration reading as the record's current-reading section states it
  */
-function assertReadingCopies(copies: { readme: string; claude: string; record: string }): void {
+function assertReadingCopies(copies: CalibrationReadingCopies): void {
   const anchor = readingPairsIn(copies.readme);
   assert.ok(anchor.length <= 1,
     `README's claim block states the calibration reading ${anchor.length} times (${anchor.join(" | ")}), so `
@@ -65,8 +66,8 @@ function assertReadingWithdrawn(readme: string, claude: string, record: string):
 }
 
 function readingPairsIn(text: string): string[] {
-  return [...text.matchAll(READING_PAIR)]
-    .map(([, wrong, referred]) => `${wrong.replace(/,/g, "")} asserted wrongly, ${referred.replace(/,/g, "")} referred`);
+  return text.matchAll(READING_PAIR)
+    .map(([, wrong, referred]) => `${wrong.replaceAll(',', "")} asserted wrongly, ${referred.replaceAll(',', "")} referred`).toArray();
 }
 
 test("the calibration reading is the same pair in README, CLAUDE.md and the record", { skip: SKIP_FIXTURE }, () => {
@@ -77,16 +78,17 @@ test("the calibration reading is the same pair in README, CLAUDE.md and the reco
   });
 });
 
-test("PROOF (#2451): editing the pair in any ONE of the three files turns the comparison red, and only then", () => {
-  const pair = (wrong: number, referred: number, sep = " ") =>
-    `**${wrong} criteria asserted wrongly,${sep}${referred} referred**`;
-  const copies = (over: Partial<Record<"readme" | "claude" | "record", string>> = {}) => ({
-    readme: `On our own corpus ... Measured 2026-09-24 ...: ${pair(0, 395)}. The 2026-08-24 figure is superseded: 0 asserted wrongly, 180 referred.`,
-    claude: `Measured 2026-09-24 on the calibration set at protocol 21: ${pair(0, 395)} -- a reading at a moment.`,
-    record: `${pair(0, 395, "\n")}.\n\n**Superseded readings.** 2026-09-14: 0 asserted wrongly, 422 referred.`,
-    ...over,
-  });
+const pair = (wrong: number, referred: number, separator = " ") =>
+  `**${wrong} criteria asserted wrongly,${separator}${referred} referred**`;
 
+const copies = (over: Partial<Record<"readme" | "claude" | "record", string>> = {}) => ({
+  readme: `On our own corpus ... Measured 2026-09-24 ...: ${pair(0, 395)}. The 2026-08-24 figure is superseded: 0 asserted wrongly, 180 referred.`,
+  claude: `Measured 2026-09-24 on the calibration set at protocol 21: ${pair(0, 395)} -- a reading at a moment.`,
+  record: `${pair(0, 395, "\n")}.\n\n**Superseded readings.** 2026-09-14: 0 asserted wrongly, 422 referred.`,
+  ...over,
+});
+
+test("PROOF (#2451): editing the pair in any ONE of the three files turns the comparison red, and only then", () => {
   assert.doesNotThrow(() => assertReadingCopies(copies()));
 
   assert.throws(() => assertReadingCopies(copies({ claude: pair(0, 394) })), /CLAUDE\.md/);

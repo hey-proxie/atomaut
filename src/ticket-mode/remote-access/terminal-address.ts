@@ -26,6 +26,6 @@ export function localTerminal(template: string | null, local: number | null): st
 export function terminalPort(template: string | null): number | null {
   const match = template === null ? null : LOOPBACK_ORIGIN.exec(template);
   if (match === null) return null;
-  const port = match[2] !== undefined ? Number(match[2]) : match[1] === "https" ? 443 : 80;
+  const port = match[2] === undefined ? (match[1] === "https" ? 443 : 80) : Number(match[2]);
   return port >= 1 && port <= 65535 ? port : null;
 }

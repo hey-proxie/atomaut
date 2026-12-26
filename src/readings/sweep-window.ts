@@ -1,6 +1,7 @@
 // @ts-check
-import { declaresSweep, openRestListing } from "../trunk/blast-radius.ts";
-import { claimRecordOf, type RowComment } from "../claims/claim-record.ts";
+import { openRestListing, doesDeclareSweep } from "../trunk/blast-radius.ts";
+import { claimRecordOf } from "../claims/claim-record.ts";
+import type { RowComment } from "../claims/claim-record.types.ts";
 import { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND, recordFailures } from "../failures/failure-ledger.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
@@ -11,6 +12,7 @@ import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
 import { rows } from "../plugins/rows.ts";
 import { claimedRegionOverlapReason, claimedRegionsOf, declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
 import { declaredRegionFiles } from "../specs/region-paths.ts";
+import type { PullOpeningsOf, Clock, ClaimOf, ListedRow, PullRequestDate, RecordOverrunRefusalOptions, ReportLine, ReportOneSweepInput, ReportSweepWindowsOptions, SweepFilingAtFilingOptions, SweepFilingReasonOptions, SweepFreezeAtClaimOptions, SweepFreezeOfOptions, SweepFreezeReasonOptions, SweepReads, SweepRow, SweepWindowState, WriteAction } from "./sweep-window.types.ts";
 
 const MS_PER_MINUTE = 60_000;
 
@@ -27,9 +29,6 @@ export const OVERRUN_ADVICE = "revert or split; do not hold the lock";
 export const STALLED_MARKER = "<!-- sweep-window: stalled -->";
 export const OVERRUN_MARKER = "<!-- sweep-window: overrun -->";
 
-export type SweepWindowState = "open" | "stalled" | "overrun";
-type Clock = { claimedAt: number; prOpenedAt: number | null; now: number };
-
 /**
  * WHEN THE CI BOX STARTS: at the pull request opening, and for a sweep with none at the deadline for opening one. A sweep that never opens a pull request must not hold the lock
  * for ever, so its box runs from the moment its pull request was due.
@@ -39,16 +38,6 @@ type Clock = { claimedAt: number; prOpenedAt: number | null; now: number };
  */
 const boxStartOf = ({ claimedAt, prOpenedAt }: Pick<Clock, "claimedAt" | "prOpenedAt">): number => prOpenedAt ?? claimedAt + SWEEP_PR_OPEN_MINUTES * MS_PER_MINUTE;
 
-/** One claimed sweep row, as the freeze reads it. */
-export type SweepRow = {
-  number: number; session: string | null; files: string[]; claimedAt: number; prOpenedAt: number | null;
-  /** which reports are already on the row since the claim */
-  reported: { stalled: boolean; overrun: boolean };
-};
-export type SweepReads = { run?: (args: string[]) => string; repo?: string; repos?: readonly { key: string; repo: string }[] };
-
-type ListedRow = { number: number; labels?: { name: string }[]; body?: string | null };
-
 const sessionOf = (row: ListedRow): string | null => (row.labels ?? []).map((label) => label.name).find((name) => name.startsWith(SESSION_PREFIX))?.slice(SESSION_PREFIX.length) ?? null;
 
 /**
@@ -57,7 +46,7 @@ const sessionOf = (row: ListedRow): string | null => (row.labels ?? []).map((lab
  * @param claimedAt the time the claim was made
  * @param marker the text that marks the report
  */
-const reportedSince = (comments: RowComment[], claimedAt: number, marker: string): boolean =>
+const isReportedSince = (comments: RowComment[], claimedAt: number, marker: string): boolean =>
   comments.some((comment) => String(comment.body ?? "").includes(marker) && Date.parse(String(comment.createdAt ?? "")) >= claimedAt);
 
 const stateOf = (sweep: SweepRow, now: number): SweepWindowState => sweepWindowState({ claimedAt: sweep.claimedAt, prOpenedAt: sweep.prOpenedAt, now });
@@ -78,13 +67,8 @@ export function sweepWindowState(clock: Clock): SweepWindowState {
  * @param now the time to judge their windows at
  */
 const holdingAt = (sweeps: SweepRow[], now: number): SweepRow[] => sweeps.filter((sweep) => stateOf(sweep, now) !== "overrun");
-const sharesAFile = (mine: string[], sweep: SweepRow): boolean => claimedRegionOverlapReason(mine, [{ number: sweep.number, files: sweep.files }]) !== null;
+const doesShareAFile = (mine: string[], sweep: SweepRow): boolean => claimedRegionOverlapReason(mine, [{ number: sweep.number, files: sweep.files }]) !== null;
 const unread = (then: string): string => `the sweeps already claimed could not be read, so this ${then} cannot be compared with their windows. INCONCLUSIVE, not clear -- retry.`;
-
-/** The seams of the row writes: the comment, the ledger append and where the ledger is. Each defaults to the live one. */
-export type ReportIo = {
-  comment?: (row: number, body: string) => void; record?: typeof recordFailures; logPath?: () => string; report?: (line: string) => void;
-};
 
 const stalledText = (sweep: SweepRow): string => `${STALLED_MARKER}\n**Sweep window: STALLED.** #${sweep.number} declares a \`Sweep:\` and has had no open pull request for ${SWEEP_PR_OPEN_MINUTES} minutes since its claim. `
   + `Its freeze still holds and its ${SWEEP_CI_BOX_MINUTES}-minute CI box starts at the deadline for opening one: open the pull request, or release the row.`;
@@ -103,7 +87,7 @@ const overrunText = (sweep: SweepRow): string => `${OVERRUN_MARKER}\n**Sweep win
  * @param options.now the time of the refusal, in ms
  * @param options.io the seams of the ledger write, the live ones when omitted
  */
-export function recordOverrunRefusal(refusal: string, { issueNumber, reads = {}, now = Date.now(), io = {} }: { issueNumber: number; reads?: SweepReads; now?: number; io?: ReportIo }): void {
+export function recordOverrunRefusal(refusal: string, { issueNumber, reads = {}, now = Date.now(), io = {} }: RecordOverrunRefusalOptions): void {
   const named = /\boverlaps the Region of #(\d+)/.exec(refusal);
   if (named === null) return;
   const { record = recordFailures, logPath = () => stateEntryPath(FAILURE_LEDGER_FILE), report = (line) => process.stderr.write(`${line}\n`) } = io;
@@ -120,11 +104,11 @@ export function recordOverrunRefusal(refusal: string, { issueNumber, reads = {},
  * @param write the row write or ledger append to make
  * @param report where the stderr line goes
  */
-function attempt(what: string, write: () => void, report: (line: string) => void): void {
+function attempt(what: string, write: WriteAction, report: ReportLine): void {
   try {
     write();
-  } catch (cause) {
-    report(`sweep-window: could not ${what} (${String((cause as Error).message).split("\n")[0]}); the next claim tries again`);
+  } catch (error) {
+    report(`sweep-window: could not ${what} (${String((error as Error).message).split("\n", 1)[0]}); the next claim tries again`);
   }
 }
 
@@ -139,12 +123,12 @@ function attempt(what: string, write: () => void, report: (line: string) => void
  * @param reads.repo the tracker repository the claimed rows are in
  * @param reads.repos the code repositories whose pull requests are read
  */
-export function readSweepWindows({ run = gh, repo = REPO, repos = homeProjectDeclaration().code }: SweepReads = {}): SweepRow[] | null {
-  return lookup(() => claimedSweepRows({ run, repo, repos }));
+export function readSweepWindows({ run = gh, repo: repository = REPO, repos = homeProjectDeclaration().code }: SweepReads = {}): SweepRow[] | null {
+  return lookup(() => claimedSweepRows({ run, repo: repository, repos }));
 }
 
 function claimedSweepRows({ run, repo, repos }: Required<SweepReads>): SweepRow[] {
-  const sweeps = listClaimedRows({ run, repo }).filter((row) => declaresSweep(String(row.body ?? "")));
+  const sweeps = listClaimedRows({ run, repo }).filter((row) => doesDeclareSweep(String(row.body ?? "")));
   if (sweeps.length === 0) return [];
   const regions = new Map((claimedRegionsOf(sweeps) ?? []).map((region) => [region.number, region.files]));
   const opened = prOpenTimes({ run, repo, repos });
@@ -174,14 +158,19 @@ function listClaimedRows({ run, repo }: Required<Pick<SweepReads, "run" | "repo"
  */
 function prOpenTimes({ run, repo, repos }: Required<SweepReads>): Map<number, number> {
   const opened = new Map<number, number>();
-  repos.forEach(({ repo: codeRepo }) => {
-    openRestListing<{ created_at?: string; body?: string | null }>(run, codeRepo, "pulls").forEach((pr) => {
-      const at = Date.parse(String(pr.created_at ?? ""));
-      if (Number.isNaN(at)) return;
-      declaredClosedRows(pr.body, { prRepo: codeRepo, trackerRepo: repo }).forEach((row) => opened.set(row, Math.min(at, opened.get(row) ?? at)));
-    });
-  });
+  for (const { repo: codeRepository } of repos) recordOpenings(opened, openRestListing<PullRequestDate>(run, codeRepository, "pulls"), { codeRepository, trackerRepo: repo });
   return opened;
+}
+
+function recordOpenings(opened: Map<number, number>, pulls: PullRequestDate[], options: PullOpeningsOf): void {
+  for (const pr of pulls) recordOpening(opened, pr, options);
+}
+
+function recordOpening(opened: Map<number, number>, pr: PullRequestDate, { codeRepository, trackerRepo }: PullOpeningsOf): void {
+  const at = Date.parse(String(pr.created_at ?? ""));
+  if (Number.isNaN(at)) return;
+  const rows = declaredClosedRows(pr.body, { prRepo: codeRepository, trackerRepo });
+  for (const row of rows) opened.set(row, Math.min(at, opened.get(row) ?? at));
 }
 
 /**
@@ -191,11 +180,11 @@ function prOpenTimes({ run, repo, repos }: Required<SweepReads>): Map<number, nu
  * @param reads.run runs a `gh` call and returns its output
  * @param reads.repo the tracker repository the row is in
  */
-function claimOf(row: number, { run, repo }: Required<Pick<SweepReads, "run" | "repo">>): { claimedAt: number; reported: SweepRow["reported"] } {
+function claimOf(row: number, { run, repo }: Required<Pick<SweepReads, "run" | "repo">>): ClaimOf {
   const comments: RowComment[] = rows().commentsOfRowIn({ repo, number: row, run });
   const record = claimRecordOf(comments);
   if (record === null) throw new Error(`#${row} is claimed but carries no claim record`);
-  return { claimedAt: record.at, reported: { stalled: reportedSince(comments, record.at, STALLED_MARKER), overrun: reportedSince(comments, record.at, OVERRUN_MARKER) } };
+  return { claimedAt: record.at, reported: { stalled: isReportedSince(comments, record.at, STALLED_MARKER), overrun: isReportedSince(comments, record.at, OVERRUN_MARKER) } };
 }
 
 /**
@@ -207,7 +196,7 @@ function claimOf(row: number, { run, repo }: Required<Pick<SweepReads, "run" | "
  * @param options.now the time to judge the windows at, in ms
  * @param options.io the seams of the row writes, the live ones when omitted
  */
-export function sweepFreezeAtClaim({ myFiles, issueNumber, reads = {}, now = Date.now(), io }: { myFiles: string[]; issueNumber: number; reads?: SweepReads; now?: number; io?: ReportIo }): string | null {
+export function sweepFreezeAtClaim({ myFiles, issueNumber, reads = {}, now = Date.now(), io }: SweepFreezeAtClaimOptions): string | null {
   if (myFiles.length === 0) return null;
   const sweeps = readSweepWindows(reads);
   if (sweeps !== null) reportSweepWindows(sweeps, { now, repo: reads.repo, run: reads.run, ...(io === undefined ? {} : { io }) });
@@ -224,20 +213,22 @@ export function sweepFreezeAtClaim({ myFiles, issueNumber, reads = {}, now = Dat
  * @param options.run runs a `gh` call and returns its output
  * @param options.io the seams of the row writes, the live ones when omitted
  */
-export function reportSweepWindows(sweeps: SweepRow[], { now, repo = REPO, run = gh, io = {} }: { now: number; repo?: string; run?: (args: string[]) => string; io?: ReportIo }): void {
-  const { comment = (row, body) => void rows().commentOnIssue({ repo, issue: row, body, run }), record = recordFailures,
+export function reportSweepWindows(sweeps: SweepRow[], { now, repo: repository = REPO, run = gh, io = {} }: ReportSweepWindowsOptions): void {
+  const { comment = (row, body) => void rows().commentOnIssue({ repo: repository, issue: row, body, run }), record = recordFailures,
     logPath = () => stateEntryPath(FAILURE_LEDGER_FILE), report = (line) => process.stderr.write(`${line}\n`) } = io;
-  for (const sweep of sweeps) reportOneSweep(sweep, { now, repo, writes: { comment, record, logPath, report } });
+  for (const sweep of sweeps) reportOneSweep(sweep, { now, repo: repository, writes: { comment, record, logPath, report } });
 }
 
-function reportOneSweep(sweep: SweepRow, { now, repo, writes }: { now: number; repo: string; writes: Required<ReportIo> }): void {
+function reportOneSweep(sweep: SweepRow, { now, repo, writes }: ReportOneSweepInput): void {
   const { comment, record, logPath, report } = writes;
   const state = stateOf(sweep, now);
   if (state === "stalled" && !sweep.reported.stalled) attempt(`report #${sweep.number} stalled`, () => comment(sweep.number, stalledText(sweep)), report);
-  if (state === "overrun" && !sweep.reported.overrun) {
-    attempt(`record #${sweep.number}'s overrun`, () => record({ logPath: logPath(), events: [{ classKey: SWEEP_WINDOW_RELEASED_KIND, ref: `${repo}#${sweep.number}` }], now }), report);
-    attempt(`tell #${sweep.number}'s holder it overran`, () => comment(sweep.number, overrunText(sweep)), report);
+  if (state !== "overrun" || sweep.reported.overrun) {
+    return;
   }
+
+  attempt(`record #${sweep.number}'s overrun`, () => record({ logPath: logPath(), events: [{ classKey: SWEEP_WINDOW_RELEASED_KIND, ref: `${repo}#${sweep.number}` }], now }), report);
+  attempt(`tell #${sweep.number}'s holder it overran`, () => comment(sweep.number, overrunText(sweep)), report);
 }
 
 /**
@@ -248,7 +239,7 @@ function reportOneSweep(sweep: SweepRow, { now, repo, writes }: { now: number; r
  * @param options.sweeps the claimed sweep rows, or null when they could not be read
  * @param options.now the time to judge the windows at, in ms, the current time when omitted
  */
-export function sweepFreezeOf({ myFiles, issueNumber, sweeps, now = Date.now() }: { myFiles: string[]; issueNumber: number; sweeps: SweepRow[] | null; now?: number }): string | null {
+export function sweepFreezeOf({ myFiles, issueNumber, sweeps, now = Date.now() }: SweepFreezeOfOptions): string | null {
   if (myFiles.length === 0) return null;
   return sweeps === null ? unread("row's Region") : sweepFreezeReason({ myFiles, issueNumber, sweeps, now });
 }
@@ -263,9 +254,9 @@ export function sweepFreezeOf({ myFiles, issueNumber, sweeps, now = Date.now() }
  * @param options.sweeps the claimed sweep rows
  * @param options.now the time to judge the windows at, in ms
  */
-export function sweepFreezeReason({ myFiles, issueNumber, sweeps, now }: { myFiles: string[]; issueNumber: number; sweeps: SweepRow[]; now: number }): string | null {
+export function sweepFreezeReason({ myFiles, issueNumber, sweeps, now }: SweepFreezeReasonOptions): string | null {
   const askerIsSweep = sweeps.some((sweep) => sweep.number === issueNumber);
-  const holder = holdingAt(sweeps, now).find((sweep) => sweep.number !== issueNumber && !(askerIsSweep && sweep.number > issueNumber) && sharesAFile(myFiles, sweep));
+  const holder = holdingAt(sweeps, now).find((sweep) => sweep.number !== issueNumber && !(askerIsSweep && sweep.number > issueNumber) && doesShareAFile(myFiles, sweep));
   if (holder === undefined) return null;
   const left = sweepMinutesLeft({ claimedAt: holder.claimedAt, prOpenedAt: holder.prOpenedAt, now });
   return `overlaps the Region of #${holder.number}, a declared SWEEP (a \`Sweep:\` row) whose freeze window is ${stateOf(holder, now)} with ${left} minute${left === 1 ? "" : "s"} left `
@@ -290,7 +281,7 @@ export function sweepMinutesLeft(clock: Clock): number {
  * @param options.now the time to judge the windows at, in ms
  * @param options.io the seams of the row writes, the live ones when omitted
  */
-export function sweepFilingAtFiling({ session, body, reads = {}, now = Date.now(), io }: { session: string; body: string; reads?: SweepReads; now?: number; io?: ReportIo }): string | null {
+export function sweepFilingAtFiling({ session, body, reads = {}, now = Date.now(), io }: SweepFilingAtFilingOptions): string | null {
   const sweeps = readSweepWindows(reads);
   if (sweeps === null) return `row-file: REFUSING to file -- ${unread("filing")} Nothing was filed.`;
   reportSweepWindows(sweeps, { now, repo: reads.repo, run: reads.run, ...(io === undefined ? {} : { io }) });
@@ -306,9 +297,9 @@ export function sweepFilingAtFiling({ session, body, reads = {}, now = Date.now(
  * @param options.sweeps the claimed sweep rows
  * @param options.now the time to judge the windows at, in ms
  */
-export function sweepFilingReason({ session, body, sweeps, now }: { session: string; body: string; sweeps: SweepRow[]; now: number }): string | null {
+export function sweepFilingReason({ session, body, sweeps, now }: SweepFilingReasonOptions): string | null {
   const filing = declaredRegionFiles(body) ?? [];
-  const held = holdingAt(sweeps, now).find((sweep) => sweep.session === session && sharesAFile(filing, sweep));
+  const held = holdingAt(sweeps, now).find((sweep) => sweep.session === session && doesShareAFile(filing, sweep));
   if (held === undefined) return null;
   return `row-file: REFUSING to file -- ${session} holds #${held.number}, a claimed SWEEP, and this row's Region overlaps the sweep's. Follow-ups are filed only after the merge `
     + `(lock-gridlock, #4437): file this row once #${held.number} has merged, or if its window overruns (${SWEEP_CI_BOX_MINUTES} minutes from its pull request opening, `

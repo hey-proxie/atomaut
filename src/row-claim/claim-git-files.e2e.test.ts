@@ -6,7 +6,8 @@
 import { join } from "node:path";
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { assertAsGit, gone, type Step } from "./claim-git-contract.test.support.ts";
+import { assertAsGit, gone } from "./claim-git-contract.test.support.ts";
+import type { Step } from "./claim-git-contract.test.support.types.ts";
 
 const excluding: Step = {
   named: "excluded",

@@ -6,8 +6,14 @@ import { parseRollup, rollupPathOf, renderPerHour, perHour, perHourCallers } fro
 import { renderByQuery, topQueries } from "./gh-ledger/top-queries.ts";
 import { renderByRead, readGroups } from "./gh-ledger/read-groups.ts";
 import { renderReport } from "./gh-ledger/top-callers.ts";
+import type { Asked, CliOptions, Ledger } from "./gh-ledger.types.ts";
 
-type CliOptions = { file?: string; account?: string; resource?: string; limit?: number; perHour?: boolean; byRead?: boolean; byQuery?: boolean; since?: number; until?: number; };
+/**
+ * The file's text, or "" for a file that is not there: a ledger with no rollup yet is a ledger.
+ * @param path the rollup file to read
+ * @returns the text of the file
+ */
+const readIfThere = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
 
 /**
  * The command: prints the report that `argv`, the words after the program, asks for.
@@ -31,6 +37,13 @@ function takeArgument(out: CliOptions, argv: string[], index: number): number {
   return valued ? index + 1 : index;
 }
 
+function switchOrFile(argument: string): CliOptions {
+  if (argument === "--per-hour") return { perHour: true };
+  if (argument === "--by-read") return { byRead: true };
+  if (argument === "--by-query") return { byQuery: true };
+  return { file: argument };
+}
+
 function valueOption(flag: string, value: string): CliOptions | undefined {
   if (flag === "--account") return { account: value };
   if (flag === "--resource") return { resource: value };
@@ -39,23 +52,6 @@ function valueOption(flag: string, value: string): CliOptions | undefined {
   if (flag === "--until") return { until: Date.parse(value) };
   return undefined;
 }
-
-function switchOrFile(argument: string): CliOptions {
-  if (argument === "--per-hour") return { perHour: true };
-  if (argument === "--by-read") return { byRead: true };
-  if (argument === "--by-query") return { byQuery: true };
-  return { file: argument };
-}
-
-/**
- * The file's text, or "" for a file that is not there: a ledger with no rollup yet is a ledger.
- * @param path the rollup file to read
- * @returns the text of the file
- */
-const readIfThere = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
-
-type Ledger = { entries: ReturnType<typeof parseLedger>, rollup: ReturnType<typeof parseRollup>, where: Pick<CliOptions, "account" | "resource" | "limit"> };
-type Asked = Pick<CliOptions, "perHour" | "byRead" | "byQuery" | "since" | "until">;
 
 if (import.meta.url === `file://${process.argv[1]}`) main();
 

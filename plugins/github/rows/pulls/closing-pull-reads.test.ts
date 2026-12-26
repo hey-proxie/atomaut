@@ -9,10 +9,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildRowOf, closingRowsOfMergedPull, declaredBuildRowOf, declaredRowOf, isPullRequestNumber, mergedPullClosingOf } from "./closing-pull-reads.ts";
 
+/** A `run` that throws GitHub's answer that no issue or pull request has the number. */
+const notFound = (): string => { throw new Error("GraphQL: Could not resolve to an issue or pull request with the number of 9. (repository.issueOrPullRequest)"); };
+
 /** A `run` that records the argument list it was given and answers `answer`. */
 const recording = (answer: unknown) => {
   const seen: string[][] = [];
-  return { seen, run: (args: string[]): string => { seen.push(args); return JSON.stringify(answer); } };
+  return { seen, run: (commandArguments: string[]): string => { seen.push(commandArguments); return JSON.stringify(answer); } };
 };
 const refused = (): string => { throw new Error("HTTP 502"); };
 
@@ -79,7 +82,8 @@ test("the sweep's declared row also carries its build; one whose title was not r
   });
   assert.deepEqual(seen, [["api", "graphql", "-f", 'query={repository(owner:"a11ign",name:"agent-org"){issue(number:560){number state title body milestone{title} parent{number} '
     + `labels(first:20){nodes{name}} ${REOPENED}}}}`, "--jq", ".data.repository.issue"]]);
-  assert.equal(declaredBuildRowOf({ repo: "o/r", number: 560, run: recording(node()).run })?.build, null);
+  const declaredNode = recording(node()).run;
+  assert.equal(declaredBuildRowOf({ repo: "o/r", number: 560, run: declaredNode })?.build, null);
   assert.equal(declaredBuildRowOf({ repo: "o/r", number: 9, run: recording(null).run }), null);
   assert.throws(() => declaredBuildRowOf({ repo: "o/r", number: 9, run: refused }), /HTTP 502/);
 });
@@ -99,7 +103,6 @@ test("a number is a pull request only when `issueOrPullRequest` answers PullRequ
   assert.deepEqual(seen, [["api", "graphql", "-f", 'query={repository(owner:"a11ign",name:"a11ign"){issueOrPullRequest(number:5749){__typename}}}', "--jq", ".data.repository.issueOrPullRequest"]]);
   assert.equal(isPullRequestNumber({ repo: "o/r", number: 560, run: recording({ __typename: "Issue" }).run }), false);
   assert.equal(isPullRequestNumber({ repo: "o/r", number: 9, run: recording(null).run }), false);
-  const notFound = (): string => { throw new Error("GraphQL: Could not resolve to an issue or pull request with the number of 9. (repository.issueOrPullRequest)"); };
   assert.throws(() => isPullRequestNumber({ repo: "o/r", number: 9, run: notFound }), /Could not resolve/);
   assert.throws(() => isPullRequestNumber({ repo: "o/r", number: 9, run: refused }), /HTTP 502/);
 });

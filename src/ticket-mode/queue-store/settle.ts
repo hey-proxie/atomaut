@@ -5,12 +5,7 @@
  * what the transition rebuilt. A field that is `undefined` equals one that is absent, as the two are the same once saved.
  */
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-
-/** An object whose fields are read by name. */
-type Fields = Readonly<Record<string, unknown>>;
-
-/** What a queue keeps by ticket key: each ticket's run log, or its CI record. */
-type ByTicket<T> = Readonly<Record<string, T>>;
+import type { ByTicket, Fields } from "./settle.types.ts";
 
 /**
  * `next`, with every part that says what `current` says replaced by `current`'s own: each entry, each ticket's run log and CI record, and each other field. `current` itself when nothing differs. PURE.
@@ -43,12 +38,12 @@ function settledRecords<T>(current: ByTicket<T> | undefined, next: ByTicket<T> |
 }
 
 /** `next`, or `current` when the two say the same. PURE. */
-const keptIfSame = <T>(current: T, next: T): T => (sameContent(current, next) ? current : next);
+const keptIfSame = <T>(current: T, next: T): T => (isSameContent(current, next) ? current : next);
 
 /** Whether the JSON values `left` and `right` say the same: lists in the same order, objects field by field in any order, an `undefined` field as an absent one. PURE. */
-function sameContent(left: unknown, right: unknown): boolean {
+function isSameContent(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
-  if (Array.isArray(left) && Array.isArray(right)) return left.length === right.length && left.every((item, at) => sameContent(item, right[at]));
+  if (Array.isArray(left) && Array.isArray(right)) return left.length === right.length && left.every((item, at) => isSameContent(item, right[at]));
   return isFields(left) && isFields(right) && changedFields(left, right).length === 0;
 }
 
@@ -57,5 +52,5 @@ const isFields = (value: unknown): value is Fields => typeof value === "object" 
 /** The names of the fields that differ in content between `before` and `after`. PURE. */
 export function changedFields(before: object, after: object): string[] {
   const [was, is] = [before as Fields, after as Fields];
-  return [...new Set([...Object.keys(was), ...Object.keys(is)])].filter((name) => !sameContent(was[name], is[name]));
+  return [...new Set([...Object.keys(was), ...Object.keys(is)])].filter((name) => !isSameContent(was[name], is[name]));
 }

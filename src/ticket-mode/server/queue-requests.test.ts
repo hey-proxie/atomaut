@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { refusal } from "../board-routes/local-http.ts";
 import { createBoard } from "../server.ts";
@@ -74,11 +74,12 @@ test("A11-543: a ticket queued again while it runs answers that the change appli
   assert.deepEqual([ticketBoard.store.get().entries[0].phase, ticketBoard.store.get().entries[0].model], ["running", "sonnet"]);
 });
 
+const child = (key: string, parent: string | null) => ({ ...ticket(key), parent });
+
 test("/api/parents reads the parents of the person's tickets that are not the person's own, and leaves out one it cannot read", async () => {
-  const dir = tmpDir("ticket-server-parents-");
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir });
+  const directory = temporaryDirectory("ticket-server-parents-");
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory });
   const reads: string[] = [];
-  const child = (key: string, parent: string | null) => ({ ...ticket(key), parent });
   const source: TicketSource = {
     assigned: async () => [child("VE-65", "NBF-1917"), child("NBF-1936", "NBF-1917"), child("NBF-1", null), child("NBF-2", "NBF-1"), child("VAL-11", "NBF-404"), child("X-1", "NBF-500")],
     read: async (key) => {
@@ -89,7 +90,7 @@ test("/api/parents reads the parents of the person's tickets that are not the pe
     download: async () => [],
   };
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
-  const { api } = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: KEY, queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool, now: () => 7 });
+  const { api } = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: KEY, queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, now: () => 7 });
   await api("GET", "/api/tickets", { body: {} });
   const [status, parents] = await api("GET", "/api/parents", { body: {} }) as [number, Ticket[]];
   assert.equal(status, 200);
@@ -110,7 +111,7 @@ test("queueing takes the tickets you selected with the model and effort sent, no
   await served.api("GET", "/api/tickets", { body: {} });
   const [status, queue] = await served.api("POST", "/api/queue", { body: { keys: ["NBF-2", "VE-9"], model: "opus", effort: "max" } }) as [number, any];
   assert.equal(status, 200);
-  assert.deepEqual(queue.entries.map((e: any) => [e.ticket.key, e.repos, e.model, e.effort]), [
+  assert.deepEqual(queue.entries.map((entry: any) => [entry.ticket.key, entry.repos, entry.model, entry.effort]), [
     ["NBF-2", [], "opus", "max"],
     ["VE-9", [], "opus", "max"],
   ], "VE-9 was not in the assigned list, so it was read by key");
@@ -156,7 +157,7 @@ test("queueing with plan first plans each ticket without a plan of its own, on t
   await served.api("GET", "/api/tickets", { body: {} });
   await served.api("POST", "/api/choice", { body: { planModel: "opus", planEffort: "max" } });
   const [, queue] = await served.api("POST", "/api/queue", { body: { keys: ["NBF-1", "NBF-2"], model: "sonnet", effort: "high", plan: true } }) as [number, any];
-  assert.deepEqual(queue.entries.map((e: any) => [e.ticket.key, e.model, e.plan ?? null]), [["NBF-1", "sonnet", null], ["NBF-2", "sonnet", { model: "opus", effort: "max" }]]);
+  assert.deepEqual(queue.entries.map((entry: any) => [entry.ticket.key, entry.model, entry.plan ?? null]), [["NBF-1", "sonnet", null], ["NBF-2", "sonnet", { model: "opus", effort: "max" }]]);
   const [, config] = await served.api("GET", "/api/config", { body: {} }) as [number, any];
   assert.equal(config.planner, true, "the page is told this board plans");
 });
@@ -165,7 +166,7 @@ async function assertPlannedInBatches(run: string, batches: readonly (string | n
   const served = planningBoard(async () => null, run);
   await served.api("GET", "/api/tickets", { body: {} });
   const [, queue] = await served.api("POST", "/api/queue", { body: { keys: ["NBF-1", "NBF-2", "NBF-3"], model: "sonnet", effort: "high", plan: true } }) as [number, any];
-  assert.deepEqual(queue.entries.slice(1).map((e: any) => e.batch ?? null), batches, run);
+  assert.deepEqual(queue.entries.slice(1).map((entry: any) => entry.batch ?? null), batches, run);
   assert.equal(queue.entries[0].batch, undefined, "a ticket with a plan of its own is in no batch");
 }
 
@@ -205,7 +206,7 @@ test("an amend is held to the rules queueing uses: an unknown model or effort is
   await assert.rejects(served.api("POST", "/api/queue/NBF-1/amend", { body: { effort: "extreme" } }), /effort must be one of/);
   assert.equal(JSON.stringify(served.store.get()), before);
   await served.api("POST", "/api/queue/NBF-1/amend", { body: { model: "sonnet" } });
-  assert.deepEqual(served.store.get().entries.map((e) => [e.model, e.effort]), [["sonnet", "high"]]);
+  assert.deepEqual(served.store.get().entries.map((entry) => [entry.model, entry.effort]), [["sonnet", "high"]]);
 });
 
 test("the board's queue starts paused, and Start and Pause go through the API", async () => {

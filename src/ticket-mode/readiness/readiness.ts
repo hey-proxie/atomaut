@@ -1,13 +1,16 @@
 // @ts-check
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ExecResult } from "../../plugins/manifest.ts";
-import type { Json } from "../board-routes/local-http.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { objectIn, replyOf } from "../retro/retro-prompt.ts";
-import { askHeadless, type ClaudeBounds } from "./headless-claude.ts";
+import { askHeadless } from "./headless-claude.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
+import type { ClaudeBounds } from "./headless-claude.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import type { KeptFile, KeptRecords, ReadinessAnswer, ReadinessBoard, ReadinessDependencies, ReadinessRecord, ReadinessRequest, ReadinessView, RawScoreReply, ScoreFailure, ScoreJob, ScoreReply, ScoreResult } from "./readiness.types.ts";
 
 /** The longest one score may take before its run is cut. */
 const READINESS_TIMEOUT_MS = 120_000;
@@ -33,38 +36,18 @@ const REASON_CHARS = 200;
 /** The longest part of a description the model is given: a longer one is cut, and the score is still kept by the whole description's hash. */
 const DESCRIPTION_CHARS = 20_000;
 
-/** A score as it is kept: the hash of the description it was made from, the score (0 to 100) and its reasons, or the reason it could not be made; and when. */
-export type ReadinessRecord = Readonly<{ hash: string; at: number } & ({ score: number; reasons: readonly string[] } | { failed: string })>;
-
-/** One ticket's readiness as the page is told it. */
-export type ReadinessView = Readonly<{ state: "scored"; score: number; reasons: readonly string[]; low: boolean } | { state: "pending" } | { state: "failed"; reason: string }>;
-
-/** What `POST /api/readiness` answers: whether the feature is on, and each named ticket's readiness. A ticket the page has no copy of is left out. */
-export type ReadinessAnswer = Readonly<{ on: boolean; scores: Readonly<Record<string, ReadinessView>> }>;
-
-export type ReadinessDeps = Readonly<{
-  stateDir: string;
-  /** Ask the model `prompt`, headless: the board's is `askClaude` with {@link READINESS_BOUNDS}. */
-  ask: (prompt: string) => Promise<ExecResult>;
-  now: () => number;
-  log: (line: string) => void;
-}>;
-
 /**
  * The file the scores are kept in.
  *
- * @param stateDir the board's state folder
+ * @param stateDirectory the board's state folder
  */
-export const readinessPath = (stateDir: string): string => join(stateDir, "tickets", "readiness.json");
-
-/** The kept scores, by ticket key, or why the file that holds them cannot be read. */
-type KeptRecords = Readonly<{ records: Map<string, ReadinessRecord> } | { unreadable: string }>;
+export const readinessPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "readiness.json");
 
 /** Whether `value` is a plain object, as the file's `scores` must be. PURE. */
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Whether `kept` is what the board writes: a plain object with an own `scores` that is a plain object. `{}` and `{ scores: null }` are not. PURE. */
-const holdsScores = (kept: unknown): kept is { scores: Record<string, unknown> } => isPlainObject(kept) && Object.hasOwn(kept, "scores") && isPlainObject(kept.scores);
+const isHoldingScores = (kept: unknown): kept is KeptFile => isPlainObject(kept) && Object.hasOwn(kept, "scores") && isPlainObject(kept.scores);
 
 /** The fields a scored record has, and a failed one: a record has exactly one of these sets, and nothing else. */
 const SCORED_FIELDS = ["at", "hash", "reasons", "score"] as const;
@@ -78,18 +61,18 @@ const isScore = (value: unknown): boolean => typeof value === "number" && Number
  *
  * @param answer the headless run's result, whose status and output say what failed
  */
-const failureOf = (answer: ExecResult): string => `the model's answer could not be read (exit ${String(answer.status)}): ${(answer.stderr || answer.stdout).trim().split("\n")[0] ?? ""}`.slice(0, REASON_CHARS);
+const failureOf = (answer: ExecResult): string => `the model's answer could not be read (exit ${String(answer.status)}): ${(answer.stderr || answer.stdout).trim().split("\n", 1)[0] ?? ""}`.slice(0, REASON_CHARS);
 
 export type Readiness = ReturnType<typeof createReadiness>;
 
 /**
- * The instance's scorer over `stateDir`: the cheap model asked through `realExecAsync`, unless `ask` is given (a test's), and a failure said on stderr. It runs under `execFile`, so the board's loop is never held.
+ * The instance's scorer over `stateDirectory`: the cheap model asked through `realExecAsync`, unless `ask` is given (a test's), and a failure said on stderr. It runs under `execFile`, so the board's loop is never held.
  *
- * @param stateDir the board's state folder
+ * @param stateDirectory the board's state folder
  * @param ask asks the model a prompt, unless a test gives its own
  */
-export function instanceReadiness(stateDir: string, ask: ReadinessDeps["ask"] = askHeadless(realExecAsync, stateDir, READINESS_BOUNDS)): Readiness {
-  return createReadiness({ stateDir, ask, now: Date.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`) });
+export function instanceReadiness(stateDirectory: string, ask: ReadinessDependencies["ask"] = askHeadless(realExecAsync, stateDirectory, READINESS_BOUNDS)): Readiness {
+  return createReadiness({ stateDir: stateDirectory, ask, now: Date.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`) });
 }
 
 /**
@@ -99,15 +82,15 @@ export function instanceReadiness(stateDir: string, ask: ReadinessDeps["ask"] = 
  * Calls are keyed by hash, so one description is never asked twice at once, and an answer for an older description that ends after a newer one's is dropped rather than kept over it.
  * `idle` is a test's way to wait for the background, never the board's.
  *
- * @param deps the state folder, the model asked through `ask`, the clock and the log
+ * @param dependencies the state folder, the model asked through `ask`, the clock and the log
  */
-export function createReadiness(deps: ReadinessDeps) {
-  const state: Scorer = { deps, store: keptScores(deps), asked: new Set<string>(), latest: new Map<string, string>(), waiting: [], settling: new Set<Promise<void>>(), slots: runSlots() };
+export function createReadiness(dependencies: ReadinessDependencies) {
+  const state: Scorer = { deps: dependencies, store: keptScores(dependencies), asked: new Set<string>(), latest: new Map<string, string>(), waiting: [], settling: new Set<Promise<void>>(), slots: runSlots() };
   return { readinessOf: (ticket: Ticket) => readinessOf(state, ticket), idle: () => idle(state) };
 }
 
 type Scorer = {
-  deps: ReadinessDeps;
+  deps: ReadinessDependencies;
   store: KeptScores;
   asked: Set<string>;
   latest: Map<string, string>;
@@ -164,37 +147,48 @@ function startScore(state: Scorer): void {
   const ticket = state.waiting.shift()!;
   const hash = descriptionHash(ticket.description);
   state.slots.take();
-  const call = score(state, ticket, hash).catch((error: unknown) => state.deps.log(`the readiness of ${ticket.key} could not be kept: ${(error as Error).message}`)).finally(() => {
-    state.slots.free();
-    state.asked.delete(`${ticket.key} ${hash}`);
-    state.settling.delete(call);
-    drain(state);
-  });
+  const job: ScoreJob = { ticket, hash, forget: () => state.settling.delete(call) };
+  const call = settleScore(state, job);
   state.settling.add(call);
+}
+
+/**
+ * Scores the ticket of `job`, logs what went wrong, and frees its slot.
+ * @param state the scorer whose slots and asked set this scoring uses
+ * @param job the ticket being scored, its description's hash, and how it leaves the settling set
+ */
+async function settleScore(state: Scorer, job: ScoreJob): Promise<void> {
+  const { ticket, hash, forget } = job;
+  const outcome = await attemptAsync(() => score(state, ticket, hash));
+  if (!outcome.ok) state.deps.log(`the readiness of ${ticket.key} could not be kept: ${messageOf(outcome.error)}`);
+  state.slots.free();
+  state.asked.delete(`${ticket.key} ${hash}`);
+  forget();
+  drain(state);
 }
 
 async function score(state: Scorer, ticket: Ticket, hash: string): Promise<void> {
   const answer = await askModel(state.deps, ticket);
-  const scored = answerOf(answer);
   if (state.latest.get(ticket.key) !== hash) return;
+  const scored = answerOf(answer);
   if ("failed" in scored) state.deps.log(`the readiness of ${ticket.key} could not be scored: ${scored.failed}`);
   keep(state, ticket.key, { hash, at: state.deps.now(), ...scored });
 }
 
-async function askModel(deps: ReadinessDeps, ticket: Ticket): Promise<ExecResult> {
+async function askModel(dependencies: ReadinessDependencies, ticket: Ticket): Promise<ExecResult> {
   try {
-    return await deps.ask(readinessPrompt(ticket));
+    return await dependencies.ask(readinessPrompt(ticket));
   } catch (error) {
     return { status: null, stdout: "", stderr: (error as Error).message };
   }
 }
 
 async function idle(state: Scorer): Promise<void> {
-  while (state.settling.size > 0) await Promise.all([...state.settling]);
+  while (state.settling.size > 0) await Promise.all(state.settling);
 }
 
-function writeRecords(stateDir: string, records: ReadonlyMap<string, ReadinessRecord>): void {
-  const path = readinessPath(stateDir);
+function writeRecords(stateDirectory: string, records: ReadonlyMap<string, ReadinessRecord>): void {
+  const path = readinessPath(stateDirectory);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify({ scores: Object.fromEntries(records) })}\n`);
 }
@@ -232,18 +226,18 @@ function viewOf(record: ReadinessRecord): ReadinessView {
 }
 
 /** What a headless run's `answer` comes to: the score and reasons its reply holds, or why it holds none. The board's scorer and the offline check (`scripts/check-readiness.ts`) both read it so. PURE. */
-export function answerOf(answer: ExecResult): { score: number; reasons: string[] } | { failed: string } {
+export function answerOf(answer: ExecResult): ScoreResult | ScoreFailure {
   const reply = answer.status === 0 ? replyOf(answer.stdout) : null;
   return (reply === null ? null : scoreOf(reply)) ?? { failed: failureOf(answer) };
 }
 
 /** The score and reasons in the model's `reply`, checked: a whole number from 0 to 100, and at most {@link MAX_REASONS} reasons, each on one line. Null when the reply holds no score. PURE. */
-export function scoreOf(reply: string): { score: number; reasons: string[] } | null {
-  const answer = objectIn(reply) as { score?: unknown; reasons?: unknown } | null;
-  if (!holdsScore(answer)) return null;
+export function scoreOf(reply: string): ScoreResult | null {
+  const answer = objectIn(reply) as RawScoreReply | null;
+  if (!isHoldingScore(answer)) return null;
   const score = Math.min(MAX_SCORE, Math.max(0, Math.round(answer.score)));
   const listed = Array.isArray(answer.reasons) ? answer.reasons : [];
-  const reasons = listed.filter((reason): reason is string => typeof reason === "string").map((reason) => reason.replace(/\s+/g, " ").trim().slice(0, REASON_CHARS)).filter(Boolean);
+  const reasons = listed.filter((reason): reason is string => typeof reason === "string").map((reason) => reason.replaceAll(/\s+/g, " ").trim().slice(0, REASON_CHARS)).filter(Boolean);
   return { score, reasons: reasons.slice(0, MAX_REASONS) };
 }
 
@@ -252,17 +246,17 @@ export function scoreOf(reply: string): { score: number; reasons: string[] } | n
  *
  * @param answer the model's answer, or null when there is none
  */
-function holdsScore(answer: { score?: unknown; reasons?: unknown } | null): answer is { score: number; reasons?: unknown } {
+function isHoldingScore(answer: RawScoreReply | null): answer is ScoreReply {
   return answer !== null && typeof answer === "object" && typeof answer.score === "number" && Number.isFinite(answer.score);
 }
 
 class KeptScores {
-  readonly #deps: Pick<ReadinessDeps, "stateDir" | "log">;
+  readonly #deps: Pick<ReadinessDependencies, "stateDir" | "log">;
   #records: Map<string, ReadinessRecord> | null = null;
   #saidUnreadable: string | null = null;
 
-  constructor(deps: Pick<ReadinessDeps, "stateDir" | "log">) {
-    this.#deps = deps;
+  constructor(dependencies: Pick<ReadinessDependencies, "stateDir" | "log">) {
+    this.#deps = dependencies;
   }
 
   load(): KeptRecords {
@@ -279,9 +273,9 @@ class KeptScores {
   }
 }
 
-function reportedUnreadable(deps: Pick<ReadinessDeps, "log">, said: string | null, unreadable: string): string | null {
+function reportedUnreadable(dependencies: Pick<ReadinessDependencies, "log">, said: string | null, unreadable: string): string | null {
   if (said === unreadable) return said;
-  deps.log(`the readiness scores are not used, and none is asked for or written, until the file is put right or removed: ${unreadable}`);
+  dependencies.log(`the readiness scores are not used, and none is asked for or written, until the file is put right or removed: ${unreadable}`);
   return unreadable;
 }
 
@@ -290,21 +284,21 @@ function reportedUnreadable(deps: Pick<ReadinessDeps, "log">, said: string | nul
  * restart, and until then the scorer asks nothing of the model and writes nothing. The unreadable file is said once per reason, not on every page read.
  * `loaded` runs only after `load` has succeeded, since the scorer keeps a score only after a load that succeeded.
  *
- * @param deps the state folder the scores are kept in, and the log
+ * @param dependencies the state folder the scores are kept in, and the log
  */
-function keptScores(deps: Pick<ReadinessDeps, "stateDir" | "log">): KeptScores {
-  return new KeptScores(deps);
+function keptScores(dependencies: Pick<ReadinessDependencies, "stateDir" | "log">): KeptScores {
+  return new KeptScores(dependencies);
 }
 
 /**
- * The kept scores, by ticket key. A missing file is none: nothing has been scored yet. A file that is there but cannot be read, does not hold `{ scores: {...} }` (see {@link holdsScores}), or holds
+ * The kept scores, by ticket key. A missing file is none: nothing has been scored yet. A file that is there but cannot be read, does not hold `{ scores: {...} }` (see {@link isHoldingScores}), or holds
  * one record that is not a {@link ReadinessRecord} (see {@link recordFault}), FAILS CLOSED: it is answered `unreadable`, naming the key and the field at fault, so the scorer neither asks the model
  * again for scores it may already hold nor writes over the file. The whole file is checked to every depth, not only the record a page asks for.
  *
- * @param stateDir the board's state folder
+ * @param stateDirectory the board's state folder
  */
-function readRecords(stateDir: string): KeptRecords {
-  const path = readinessPath(stateDir);
+function readRecords(stateDirectory: string): KeptRecords {
+  const path = readinessPath(stateDirectory);
   if (!existsSync(path)) return { records: new Map() };
   return readKeptFile(path);
 }
@@ -318,7 +312,7 @@ function readKeptFile(path: string): KeptRecords {
 }
 
 function recordsOf(kept: unknown, path: string): KeptRecords {
-  if (!holdsScores(kept)) return { unreadable: `${path} does not hold { "scores": { ... } }` };
+  if (!isHoldingScores(kept)) return { unreadable: `${path} does not hold { "scores": { ... } }` };
   const fault = firstRecordFault(kept.scores, path);
   if (fault !== null) return { unreadable: fault };
   return { records: new Map(Object.entries(kept.scores as Record<string, ReadinessRecord>)) };
@@ -338,7 +332,7 @@ function firstRecordFault(scores: Record<string, unknown>, path: string): string
  */
 export function recordFault(record: unknown): string | null {
   if (!isPlainObject(record)) return "the record is not an object";
-  const fields = Object.keys(record).sort().join(",");
+  const fields = Object.keys(record).toSorted(compareCodeUnits).join(",");
   if (fields !== SCORED_FIELDS.join(",") && fields !== FAILED_FIELDS.join(",")) return `its fields are {${fields}}, not {${SCORED_FIELDS.join(",")}} or {${FAILED_FIELDS.join(",")}}`;
   if (typeof record.hash !== "string" || record.hash === "") return "hash is not a non-empty string";
   if (typeof record.at !== "number" || !Number.isFinite(record.at)) return "at is not a finite number";
@@ -361,10 +355,10 @@ const MAX_KEYS = 1000;
  * @param request.path the request's path
  * @param request.body the parsed JSON body, which names the tickets as `keys`
  */
-export function readinessRoute(board: Readonly<{ on: boolean; readiness: Readiness; known: ReadonlyMap<string, Ticket> }>, request: Readonly<{ method: string; path: string; body: Json }>): [number, ReadinessAnswer] | undefined {
+export function readinessRoute(board: ReadinessBoard, request: ReadinessRequest): [number, ReadinessAnswer] | undefined {
   const { method, path, body } = request;
   if (method !== "POST" || path !== "/api/readiness") return undefined;
-  if (!Array.isArray(body.keys) || body.keys.length > MAX_KEYS || !body.keys.every((key) => typeof key === "string")) throw new Error(`keys must be a list of at most ${MAX_KEYS} ticket keys`);
+  if (!Array.isArray(body.keys) || body.keys.length > MAX_KEYS || body.keys.some((key) => typeof key !== "string")) throw new Error(`keys must be a list of at most ${MAX_KEYS} ticket keys`);
   if (!board.on) return [200, { on: false, scores: {} }];
   const scores: Record<string, ReadinessView> = {};
   for (const key of body.keys as string[]) {

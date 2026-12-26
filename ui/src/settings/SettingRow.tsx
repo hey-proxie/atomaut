@@ -1,10 +1,9 @@
-import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.ts";
+import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
 import { baselineOf } from "./settings-model.ts";
+import type { Edit, RowInputProps, SettingControlProps, SettingRowProps, SettingTextProps, SwitchInputProps } from "./SettingRow.types.ts";
 
 /** What a provider's row says of how it is changed: a provider is chosen by `atomaut onboard`, which may need secrets or installs, so it is changed from the Plugins page or the CLI. */
 export const PROVIDER_HINT = "Change the provider with the Plugins section or atomaut plugin.";
-
-type Edit = Readonly<{ draft: string | undefined; onType: (text: string) => void; readOnly: boolean }>;
 
 /**
  * Whether the row can be returned to its default: it is edited in place, the file holds a value for it, and nothing has been emptied on it yet.
@@ -22,7 +21,7 @@ const canReturnToDefault = (row: Row, edit: Edit | null): edit is Edit => edit !
  * @param props.staged true when the row has a staged change
  * @param props.problem the sentence saying what is wrong with the draft, if anything
  */
-export function SettingRow({ row, edit, staged, problem }: Readonly<{ row: Row; edit: Edit | null; staged: boolean; problem: string | undefined }>) {
+export function SettingRow({ row, edit, staged, problem }: SettingRowProps) {
   const classes = ["setting-row", staged ? "setting-row-staged" : "", row.nest === null ? "" : "setting-row-nested"].filter((name) => name !== "").join(" ");
   return (
     <div className={classes} data-key={row.key}>
@@ -32,7 +31,7 @@ export function SettingRow({ row, edit, staged, problem }: Readonly<{ row: Row; 
   );
 }
 
-function settingText({ row, problem }: Readonly<{ row: Row; problem: string | undefined }>) {
+function settingText({ row, problem }: SettingTextProps) {
   return (
     <div className="setting-text">
       <code className="setting-key">{row.key}</code><span className="setting-words">{row.explanation}</span>
@@ -55,10 +54,10 @@ function settingDetails(row: Row) {
   );
 }
 
-function settingControl({ row, edit }: Readonly<{ row: Row; edit: Edit | null }>) {
-  const json = row.input === "json" && edit !== null;
+function settingControl({ row, edit }: SettingControlProps) {
+  const isJson = row.input === "json" && edit !== null;
   return (
-    <div className={json ? "setting-control setting-control-wide" : "setting-control"}>
+    <div className={isJson ? "setting-control setting-control-wide" : "setting-control"}>
       {edit === null ? <span className="setting-value">{row.alias ?? row.value}</span> : <RowInput row={row} edit={edit} />}
       {canReturnToDefault(row, edit) ? (
         <button type="button" className="ghost ghost-small setting-reset" aria-label={`Return ${row.key} to default`} onClick={(event) => returnToDefault(event.currentTarget, edit)}>Return to default</button>
@@ -84,7 +83,7 @@ function returnToDefault(button: HTMLElement, edit: Edit): void {
  * @param props.row the row the input changes
  * @param props.edit the row's edit: its draft, what typing does and whether it is read-only
  */
-function RowInput({ row, edit }: Readonly<{ row: Row; edit: Edit }>) {
+function RowInput({ row, edit }: RowInputProps) {
   const text = edit.draft ?? baselineOf(row);
   const name = { "aria-label": row.key } as const;
   if (row.input === "boolean") return switchInput({ row, edit, text, name });
@@ -94,12 +93,12 @@ function RowInput({ row, edit }: Readonly<{ row: Row; edit: Edit }>) {
   return <input {...name} className="settings-input" type={row.input === "number" ? "number" : "text"} value={text} readOnly={edit.readOnly} onChange={(event) => edit.onType(event.target.value)} />;
 }
 
-function switchInput({ row, edit, text, name }: Readonly<{ row: Row; edit: Edit; text: string; name: Readonly<{ "aria-label": string }> }>) {
-  const unknown = row.raw === null && row.default !== "true" && row.default !== "false";
+function switchInput({ row, edit, text, name }: SwitchInputProps) {
+  const isUnknown = row.raw === null && row.default !== "true" && row.default !== "false";
   return (
     <label className="settings-switch">
       <input type="checkbox" {...name} checked={text === "true"} disabled={edit.readOnly} onChange={(event) => edit.onType(String(event.target.checked))} />
-      <span>{text === "" ? "default" : unknown && edit.draft === undefined ? "not set" : text}</span>
+      <span>{text === "" ? "default" : (isUnknown && edit.draft === undefined ? "not set" : text)}</span>
     </label>
   );
 }

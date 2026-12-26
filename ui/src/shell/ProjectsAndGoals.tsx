@@ -1,6 +1,7 @@
 import { SidebarSkeleton } from "../lifecycle/Skeleton.tsx";
 import { useShell } from "./ShellProvider.tsx";
 import { projectLabel } from "./shell-model.ts";
+import type { ChoiceButtonProps } from "./index.types.ts";
 
 /**
  * The Tickets page's middle section: the projects the tickets are in, then the goals of the chosen project, read from the tracker through the API. While the tickets load it is
@@ -50,7 +51,7 @@ function GoalFilters() {
  * @param props.pressed whether it is the one shown
  * @param props.onPress the call made when it is pressed
  */
-function FilterButton({ label, count, pressed, onPress }: Readonly<{ label: string; count: number | null; pressed: boolean; onPress: () => void }>) {
+function FilterButton({ label, count, pressed, onPress }: ChoiceButtonProps) {
   return (
     <button type="button" className="filter-button" aria-pressed={pressed} onClick={onPress}>
       <span className="filter-label">{label}</span>

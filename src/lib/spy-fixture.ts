@@ -19,12 +19,12 @@ export function writeSpy(path: string, name: string, log: string): void {
 }
 
 /**
- * Every file under `dir` with its text, by relative path: what a run left there.
- * @param dir the folder to read
- * @param prefix the path of `dir` below the folder the caller started from
+ * Every file under `directory` with its text, by relative path: what a run left there.
+ * @param directory the folder to read
+ * @param prefix the path of `directory` below the folder the caller started from
  */
-export function tree(dir: string, prefix = ""): Record<string, string> {
-  return Object.fromEntries(readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory()
-    ? Object.entries(tree(join(dir, entry.name), `${prefix}${entry.name}/`))
-    : [[`${prefix}${entry.name}`, readFileSync(join(dir, entry.name), "utf8")]])));
+export function tree(directory: string, prefix = ""): Record<string, string> {
+  return Object.fromEntries(readdirSync(directory, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory()
+    ? Object.entries(tree(join(directory, entry.name), `${prefix}${entry.name}/`))
+    : [[`${prefix}${entry.name}`, readFileSync(join(directory, entry.name), "utf8")]])));
 }

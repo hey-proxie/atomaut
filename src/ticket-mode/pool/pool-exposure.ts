@@ -2,12 +2,14 @@
 /**
  * This module never changes a port another entry holds.
  */
-import { setTimeout as sleep } from "node:timers/promises";
-import { defaultServiceDeps, reapplyServes, runWithin, type ServeCheck } from "../../install/service.ts";
-import type { Run } from "../../install/service/service-types.ts";
-import { isBoardStopping } from "./board-stop.ts";
-import { type PoolContext } from "./pool-context.ts";
+import { defaultServiceDependencies, reapplyServes, runWithin } from "../../install/service.ts";
+import type { ServeCheck } from "../../install/service.ts";
 import { log } from "./pool-state.ts";
+import type { PoolContext } from "./pool-context.types.ts";
+import type { ExposureState, NotedRun, ServeCheckRead, ServeCheckSeams } from "./pool-exposure.types.ts";
+import { setTimeout as sleep } from "node:timers/promises";
+import type { Run } from "../../install/service/index.types.ts";
+import { isBoardStopping } from "./board-stop.ts";
 
 /** The least time between two checks: the instance ticks every 30 s, and a request to the board wakes a tick sooner, so a check is not made for each. */
 export const EXPOSURE_EVERY_MS = 25_000;
@@ -21,14 +23,8 @@ const REFUSED_BACKOFF = 5;
 /** How long a check that a signal cut waits before it asks whether the board is stopping: the check's calls hold the event loop, so the board's own signal has not been taken yet. */
 const STOP_SIGNAL_MS = 500;
 
-/** What the pool last read of its serves: when, and each service's check. Kept in memory: an instance that starts checks at once. */
-export type ExposureState = { at: number | null; checks: readonly ServeCheck[]; said: Map<string, string> };
-
-/** What a serve check is made of: the runner of its calls, the check over that runner, the wait for the board's signal to be taken, and whether the board is stopping. A test gives its own. */
-export type ServeCheckSeams = Readonly<{ run: Run; check: (run: Run) => Promise<readonly ServeCheck[]>; settle: () => Promise<unknown>; isStopping: () => boolean }>;
-
 /** A serve check over `seams` (`run`, `check`, `settle` and `isStopping`) that answers null when the board's stop cut one of its calls: what it found then says nothing about the serves. */
-export function serveCheckBy({ run, check, settle, isStopping }: ServeCheckSeams): () => Promise<readonly ServeCheck[] | null> {
+export function serveCheckBy({ run, check, settle, isStopping }: ServeCheckSeams): ServeCheckRead {
   return async () => {
     const calls = notingSignals(run);
     const checks = await check(calls.run);
@@ -39,20 +35,20 @@ export function serveCheckBy({ run, check, settle, isStopping }: ServeCheckSeams
 }
 
 /** `run`, noting whether a signal ended any call made through it. */
-function notingSignals(run: Run): Readonly<{ run: Run; wasCut: () => boolean }> {
-  let cut = false;
-  const noting: Run = (file, args) => {
-    const result = run(file, args);
-    cut ||= Boolean(result.signal);
+function notingSignals(run: Run): NotedRun {
+  let isCut = false;
+  const noting: Run = (file, arguments_) => {
+    const result = run(file, arguments_);
+    isCut ||= Boolean(result.signal);
     return result;
   };
-  return { run: noting, wasCut: () => cut };
+  return { run: noting, wasCut: () => isCut };
 }
 
 /** The machine's own check: the exposure the host file enables, asked about each registered service, with a time limit on every `tailscale` call. The instance passes it as `serveCheck`; no test does. */
 export const liveServeCheck = serveCheckBy({
-  run: (file, args) => runWithin(file, args, SERVE_CALL_MS),
-  check: (run) => reapplyServes({ ...defaultServiceDeps(), run }),
+  run: (file, arguments_) => runWithin(file, arguments_, SERVE_CALL_MS),
+  check: (run) => reapplyServes({ ...defaultServiceDependencies(), run }),
   settle: () => sleep(STOP_SIGNAL_MS),
   isStopping: isBoardStopping,
 });
@@ -60,29 +56,29 @@ export const liveServeCheck = serveCheckBy({
 /**
  * Check the serves if none was checked in the last {@link EXPOSURE_EVERY_MS}, and keep the result. A check that throws is said, and tried again at the next. Null when no check is due (or the pool has none), so a pass
  * that has nothing to check gives up no turn of the event loop: a caller awaits only a promise. A pool made without `deps.serveCheck` checks nothing: every test omits it, and the instance passes the machine's. The first check runs on the instance's first pass, which starts after the host, tailscaled and herdr.
- * @param ctx the pool's context
+ * @param context the pool's context
  */
-export function reconcileExposure(ctx: PoolContext): Promise<void> | null {
-  const { exposure } = ctx;
+export function reconcileExposure(context: PoolContext): Promise<void> | null {
+  const { exposure } = context;
   const every = exposure.checks.some(({ state }) => state === "refused") ? EXPOSURE_EVERY_MS * REFUSED_BACKOFF : EXPOSURE_EVERY_MS;
-  const due = exposure.at === null || ctx.now() - exposure.at >= every;
-  return ctx.deps.serveCheck === undefined || !due ? null : checkServes(ctx, ctx.deps.serveCheck);
+  const isDue = exposure.at === null || context.now() - exposure.at >= every;
+  return !isDue || context.deps.serveCheck === undefined ? null : checkServes(context, context.deps.serveCheck);
 }
 
-async function checkServes(ctx: PoolContext, check: () => Promise<readonly ServeCheck[] | null>): Promise<void> {
-  const { exposure } = ctx;
-  exposure.at = ctx.now();
+async function checkServes(context: PoolContext, check: ServeCheckRead): Promise<void> {
+  const { exposure } = context;
+  exposure.at = context.now();
   const checks = await readServeChecks(check);
   if (checks === null) return;
   exposure.checks = checks;
   say(exposure, checks);
 }
 
-async function readServeChecks(check: () => Promise<readonly ServeCheck[] | null>): Promise<readonly ServeCheck[] | null> {
+async function readServeChecks(check: ServeCheckRead): Promise<readonly ServeCheck[] | null> {
   try {
     return await check();
-  } catch (err) {
-    log(`the serves could not be checked: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`);
+  } catch (error) {
+    log(`the serves could not be checked: ${Error.isError(error) ? error.message.split("\n", 1)[0] : String(error)}`);
     return null;
   }
 }

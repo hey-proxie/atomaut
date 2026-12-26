@@ -9,20 +9,20 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-
 import { declaredClosedRows } from "./row-claim/file-overlap-rule.ts";
 import { declaredGhAccount } from "./gh/gh-identity.ts";
 import { repeatingLinesTick } from "./ticks/repeating-lines.ts";
 import { readToolAgreement } from "./org-health/board-truth-and-access-readings.ts";
-import { fileReleaseIncidents, type ReleaseRuns } from "./org-health/sweep-readings.ts";
-import { machineryFlagOn, type CanaryState } from "./org-health/fleet-build-readings.ts";
+import { fileReleaseIncidents } from "./org-health/sweep-readings.ts";
+import type { BoardSeen, HomeRead, OtherScopeRead, ReleaseSeen, RowPredicate, WaitReadsInput } from "./work-gate.types.ts";
+import { machineryFlagOn } from "./org-health/fleet-build-readings.ts";
+import type { CanaryState } from "./org-health/fleet-build-readings.ts";
 import { stateEntryPath } from "./host/host-config.ts";
 import { TICK_RECORD_FILE, readTickRecordState } from "./ticks/work-tick-health.ts";
 import { tickHealthNow } from "./work-gate/tick-health-reading.ts";
 import { readFlagSwitchesFor } from "./flags/flag-switch-ledger.ts";
 import { readNodeStrips } from "./host/node-strips-types.ts";
 import { liveClassRepeatIo, readClassRepeat } from "./failures/class-repeat.ts";
-
 import { tapShadowReads } from "./readings/shadow-reads.ts";
 import { holdersOf } from "./pulls/pr-hold-state.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
@@ -30,7 +30,7 @@ import { verifyCheckoutOf, withVerifyStamps } from "./specs/verify-stamp.ts";
 import { readTrunkRed } from "./trunk/trunk-red.ts";
 import { requiredWhenNeeded, ownerOfPr } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { fileOutsideIdleTriage } from "./work-gate/pr-orders.ts";
-import { prOwnerRoutingFlagOn, ownerlessUnreached, outsideSessionPrFlagOn } from "./work-gate/tick/tick-decisions-and-flags.ts";
+import { isPrOwnerRoutingFlagOn, ownerlessUnreached, outsideSessionPrFlagOn, blockerClearedReading, decide, exitPartial, homeRowsOf, labJobRecordsOrSay, markOutageReads, otherScopeTicks, outageThisTick, promotedWhenUnblocked, pullRequestsOfOthers, readArmingOf, readHostDrift, recordTickFailures, rowsOffBoardOrSay, withEjections, withStaleRefusals } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { sessionPrOutsideNow } from "./work-gate/outside-session-pr.ts";
 import { declaredIdentities, VERDICT_DELIVERY_FLAG } from "./review/review-trust.ts";
 import { orgHealthTogether, readSweepFact, rulingOrdersNow, waitTickFacts } from "./work-gate/org-health.ts";
@@ -39,9 +39,8 @@ import { recordRouteOutcomesOnHost } from "./work-gate/route-outcome-pass.ts";
 import { quietOrgHealth } from "./work-gate/org-health-suppression.ts";
 import { unparkOtherTrackers, unparkingWaits, withTrackerRows } from "./queue/unpark-satisfied.ts";
 import { withWaitingEdges } from "./work-gate/pr-waits.ts";
-import { withPrOwners } from "./work-gate/pr-owners.ts";
+import { withPrOwners, resolverDefectsOf } from "./work-gate/pr-owners.ts";
 import { rowCallCountSignals, liveClaudeTurns, readWaitClearedAt } from "./work-gate/row-call-count-orders.ts";
-
 import { performActions, reportWithheld } from "./work-gate/orders.ts";
 import { chainWaitOrders } from "./work-gate/causes/org-health-chain-wait.ts";
 import { authorFallbackTimes, holdForIncidentNow, startGithubStatus } from "./work-gate/causes/org-health-github-incident.ts";
@@ -51,41 +50,42 @@ import { blockingImpactOrders, fileResolverDefects } from "./work-gate/causes/or
 import { reviewerAuthTick } from "./work-gate/causes/org-health-reviewer-auth.ts";
 import { baseTipWhenRed } from "./work-gate/causes/pr-checks.ts";
 import { readReenqueueState } from "./work-gate/causes/pr-ejected.ts";
-
 import { stampLookup, withEvidenceLabelAges, withPatchIds, withCheckMarkers } from "./work-gate/causes/pr-reviews.ts";
-import { EXIT, defaultRun, draining, readPrs, releaseBehindNow, repoNow } from "./work-gate/reads/read-memo-and-exit.ts";
+import { EXIT, defaultRun, draining, readPrs, releaseBehindNow, repositoryNow } from "./work-gate/reads/read-memo-and-exit.ts";
 import { claimedCommentsForClock, readBranchPrsOfUnclaimed, readReadyRows, readRowBranches, eventUnreadForTick, rememberOtherScopesRead, primaryDue } from "./work-gate/reads.ts";
 import { orgHealthSkipped, pacedUnread, primaryRefusedLanes, primaryUnread } from "./work-gate/pacing.ts";
 import { answerGivenOrders, bareAnswerLabelOrders, closedAnswerRows, endedSessionLabels, liveWorkspaceLabels, rowsOwingAnswers, withAnswerLabel } from "./work-gate/causes/rows-answers.ts";
-
 import { chairmanReadsRefused } from "./work-gate/causes/rows-chairman.ts";
 import { offeredRefusalStreaks, partitionUnclaimed } from "./work-gate/causes/rows-claims.ts";
-
 import { closedUnderHalfOrders } from "./work-gate/causes/rows-closed-under-half.ts";
 import { queueEntryNoRunOrders } from "./work-gate/causes/queue-entry-no-run.ts";
 import { epicRowsOf } from "./work-gate/causes/rows-epics.ts";
-
 import { engineerShareReads } from "./work-gate/causes/rows-offer.ts";
-import { blockerClearedReading, decide, exitPartial, homeRowsOf, labJobRecordsOrSay, markOutageReads, otherScopeTicks, outageThisTick, promotedWhenUnblocked, pullRequestsOfOthers, readArmingOf, readHostDrift, readLanes, recordTickFailures, rowsOffBoardOrSay, withEjections, withStaleRefusals } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { boardingPortOf, claimStallsWithFacts, ghQueueTickOrSay, offerHierarchyNow, portOf, reportClearingDrops, settleCitedRepeatingLines, settleOffBoardRows, settleOverdueLists, withClosedClaims } from "./work-gate/tick.ts";
-import { REVIEWER_STATE_DIR, type Scope, comparablePrFiles, labelsOf, scopesOf } from "./work-gate/vocabulary.ts";
+import { REVIEWER_STATE_DIR, comparablePrFiles, labelsOf, scopesOf } from "./work-gate/vocabulary.ts";
 import { endGateSpan } from "./lib/spawn-census.ts";
 import { retrospectiveTick } from "./org-retro.ts";
-import { resolverDefectsOf } from "./work-gate/pr-owners.ts";
 import { holdHolderOrdersNow } from "./work-gate/causes/pr-holds.ts";
 import { partitionFleetBatch } from "./work-gate/causes/rows-fleet-batch.ts";
 import { repeatedOrdersTick } from "./ownership/order-verify.ts";
 import { conflictingIdleNow, pullReadOf, verdictUndeliveredNow } from "./pulls/verdict-delivery.ts";
-
-export { hostDriftOrders } from "./work-gate/host-drift-orders.ts";
-export { readLanesAfterOutageCheck, readOtherScopes, tickPacing } from "./work-gate/tick-lane-reads.ts";
 import { homeScopeOf, readLanesAfterOutageCheck, tickPacing } from "./work-gate/tick-lane-reads.ts";
-export { trackerReadings, readOpenRowFollowUps } from "./work-gate/row-follow-up-reads.ts";
-export { cannotAskExit, tickLanes } from "./work-gate/tick-lane-outcomes.ts";
-export { stripClosedClaims } from "./work-gate/closed-claim-labels.ts";
 import { stripClosedClaims } from "./work-gate/closed-claim-labels.ts";
 import { readOpenRowFollowUps } from "./work-gate/row-follow-up-reads.ts";
 import { cannotAskExit, tickLanes } from "./work-gate/tick-lane-outcomes.ts";
+export { hostDriftOrders } from "./work-gate/host-drift-orders.ts";
+export { readLanesAfterOutageCheck, readOtherScopes, tickPacing } from "./work-gate/tick-lane-reads.ts";
+export { trackerReadings, readOpenRowFollowUps } from "./work-gate/row-follow-up-reads.ts";
+export { cannotAskExit, tickLanes } from "./work-gate/tick-lane-outcomes.ts";
+export { stripClosedClaims } from "./work-gate/closed-claim-labels.ts";
+
+
+
+
+
+
+
+
 
 /**
  * #2161: the rows an open pull request DECLARES it closes -- the holders who have demonstrably acted.
@@ -99,7 +99,8 @@ import { cannotAskExit, tickLanes } from "./work-gate/tick-lane-outcomes.ts";
  * A reference is read against the tracker the row is in, so `Closes a11ign/agent-org#806` names another tracker's row.
  * @param openPrs the open pull requests as read, or `null` when refused
  */
-export function rowsWithOpenPr(openPrs: any[] | null | undefined): (row: any) => boolean {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused list is `null`, which a default would not turn into the empty list the pull requests count as
+export function rowsWithOpenPr(openPrs: any[] | null | undefined): RowPredicate {
   const open = (openPrs ?? []).filter((pr) => holdersOf(labelsOf(pr)).length === 0);
   return (row) => open.some((pr) => declaredClosedRows(pr?.body, { prRepo: pr?.repo, trackerRepo: row.repoKey ? row.repo : undefined })
     .includes(Number(row.number)));
@@ -107,10 +108,10 @@ export function rowsWithOpenPr(openPrs: any[] | null | undefined): (row: any) =>
 
 /**
  * `blockerClearedReading`'s orders alone, for every caller that has no use for what was dropped (`decide`: the drops are said by `main`, once).
- * @param args the arguments of `blockerClearedReading`, passed on unchanged
+ * @param readingArguments the arguments of `blockerClearedReading`, passed on unchanged
  */
-export function blockerClearedOrders(...args: Parameters<typeof blockerClearedReading>) {
-  return blockerClearedReading(...args).orders;
+export function blockerClearedOrders(...readingArguments: Parameters<typeof blockerClearedReading>) {
+  return blockerClearedReading(...readingArguments).orders;
 }
 
 function main() {
@@ -159,7 +160,7 @@ function readFirstLanes() {
   const readyRows = endGateSpan("readReadyRows", readReadyRows());
   const cannotAsk = cannotAskExit({ prs, readyRows, identity: () => declaredGhAccount() });
   if (cannotAsk !== null) process.exit(cannotAsk);
-  fileOutsideIdleTriage(prs ?? [], { declared: declaredIdentities(), nowMs: Date.now(), run: defaultRun, log: (line) => process.stderr.write(line), enabled: prOwnerRoutingFlagOn() });
+  fileOutsideIdleTriage(prs ?? [], { declared: declaredIdentities(), nowMs: Date.now(), run: defaultRun, log: (line) => process.stderr.write(line), enabled: isPrOwnerRoutingFlagOn() });
   return { githubStatus, diskOrders, prs, readyRows };
 }
 
@@ -173,6 +174,7 @@ function readHomeLanes() {
   return { pacing, declaredOthers, primaryRead, promotableRows, chairmanBlocked, openRowsRead, otherScopes, eventUnread };
 }
 
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused chairman read is `null`, which a default would not turn into the empty list the check reads
 function readWaitState({ prs, otherScopes, openRowsRead, chairmanBlocked, pacing, primaryRead, eventUnread, declaredOthers }: FirstAndHome) {
   const pacedSkips = [{ refused: pacedUnread(pacing, { others: declaredOthers.length > 0 }) }, { refused: primaryUnread(pacing, { primaryRead }) }, { refused: eventUnread }];
   const reenqueueState = readReenqueueState();
@@ -183,6 +185,7 @@ function readWaitState({ prs, otherScopes, openRowsRead, chairmanBlocked, pacing
   return { pacedSkips, reenqueueState, waitReads };
 }
 
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused open-row read is `null`, which a default would not turn into the empty list the promotion reads
 function readOpenRowsOf({ prs, readyRows, otherScopes, openRowsRead }: FirstAndHome) {
   const { openPrs, rows } = coalescedLanes(prs, readyRows);
   const prFiles = endGateSpan("prFiles", comparablePrFiles([...openPrs, ...pullRequestsOfOthers(otherScopes)]));
@@ -205,22 +208,30 @@ function readTrackerRows({ rows, allOpen }: ReturnType<typeof readOpenRowsOf>) {
 }
 
 function decideTick(lanes: GateLanes) {
-  const pools: import("./org-health/claim-and-tick-readings.ts").PoolReading[] = [];
+  const pools: import("./org-health/claim-and-tick-readings.types.ts").PoolReading[] = [];
   const offBoard = rowsOffBoardOrSay(undefined, pools), primaryDrift = readPrimaryDriftNow(); endGateSpan("offBoard+primaryDrift");
   const required = endGateSpan("required", requiredWhenNeeded(lanes.openPrs));
   const baseTip = endGateSpan("baseTip", baseTipWhenRed(lanes.openPrs)), armingSplit = endGateSpan("arming", readArmingOf(lanes.openPrs, required));
   const settled: DecideLanes = { ...lanes, offBoard, primaryDrift, required, baseTip, armingSplit };
-  const decideArgs = { primaryDrift, primaryPaced: !settled.primaryRead, prs: withPrReads(settled),
-    ...decideRowArgs(settled), ...decideClaimArgs(settled), ...decideHostArgs(settled) };
-  const decided = endGateSpan("decide", withStalePrimaryNotice(decideAndTap(decideArgs), primaryDrift));
-  return { pools, offBoard, primaryDrift, required, baseTip, armingSplit, decideArgs, decided };
+  const decideArguments = { primaryDrift, primaryPaced: !settled.primaryRead, prs: withPrReads(settled),
+    ...decideRowArguments(settled), ...decideClaimArguments(settled), ...decideHostArguments(settled) };
+  const decided = endGateSpan("decide", withStalePrimaryNotice(decideAndTap(decideArguments), primaryDrift));
+  return { pools, offBoard, primaryDrift, required, baseTip, armingSplit, decideArgs: decideArguments, decided };
 }
 
 function withPrReads({ openPrs, allOpen, required, armingSplit }: Pick<DecideLanes, "openPrs" | "allOpen" | "required" | "armingSplit">) {
-  return endGateSpan("withStaleRefusals", withStaleRefusals(endGateSpan("withVerifyStamps", withVerifyStamps(endGateSpan("withEjections", withEjections(endGateSpan("withWaitingEdges", withWaitingEdges(endGateSpan("withPrOwners", withPrOwners(endGateSpan("withEvidenceLabelAges", withEvidenceLabelAges(endGateSpan("withPatchIds", withPatchIds(withCheckMarkers(openPrs, defaultRun, required), defaultRun, required)))), allOpen, { stampOf: stampLookup(), io: { agents: liveWorkspaceLabels, ended: endedSessionLabels } })), allOpen, { dir: REVIEWER_STATE_DIR })), armingSplit?.ejections)), { checkout: verifyCheckoutOf("") })), required));
+  const checked = withCheckMarkers(openPrs, defaultRun, required);
+  const patched = endGateSpan("withPatchIds", withPatchIds(checked, defaultRun, required));
+  const aged = endGateSpan("withEvidenceLabelAges", withEvidenceLabelAges(patched));
+  const owned = endGateSpan("withPrOwners", withPrOwners(aged, allOpen, { stampOf: stampLookup(), io: { agents: liveWorkspaceLabels, ended: endedSessionLabels } }));
+  const waited = endGateSpan("withWaitingEdges", withWaitingEdges(owned, allOpen, { directory: REVIEWER_STATE_DIR }));
+  const ejected = endGateSpan("withEjections", withEjections(waited, armingSplit?.ejections));
+  const stamped = endGateSpan("withVerifyStamps", withVerifyStamps(ejected, { checkout: verifyCheckoutOf("") }));
+  return endGateSpan("withStaleRefusals", withStaleRefusals(stamped, required));
 }
 
-function decideRowArgs(lanes: DecideLanes) {
+function decideRowArguments(lanes: DecideLanes) {
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- a refused claimed-comments read is `null`, which a default would not turn into the empty list the decision reads
   const { allOpen, openPrs, closedRows, claimedComments } = lanes;
   return { readyRows: lanes.rows, promotableRows: lanes.promotableRows ?? [], chairmanBlocked: lanes.chairmanBlocked ?? [], prFiles: lanes.prFiles, drain: lanes.drain,
     required: lanes.required, baseTip: lanes.baseTip, waitFacts: lanes.waitReads?.facts ?? null, epics: epicRowsOf(allOpen),
@@ -228,14 +239,14 @@ function decideRowArgs(lanes: DecideLanes) {
     openRows: allOpen, claimedComments: claimedComments ?? [] };
 }
 
-function decideClaimArgs(lanes: DecideLanes) {
+function decideClaimArguments(lanes: DecideLanes) {
   return { ...endGateSpan("claimStalls", withClosedClaims(claimStallsWithFacts(lanes.openRowsRead, lanes.claimedComments, { prs: lanes.prs, otherScopes: lanes.otherScopes, seams: { openRowsPaced: !lanes.primaryRead }, waitFacts: lanes.waitReads?.facts ?? null }), lanes.closedClaims)),
     unarmed: lanes.armingSplit === null ? null : lanes.armingSplit.unarmed, rowBranches: lanes.rowBranches, branchPrs: lanes.branchPrs,
     claimRefusals: endGateSpan("claimRefusals", offeredRefusalStreaks(lanes.rows, lanes.prFiles, { rowBranches: lanes.rowBranches, branchPrs: lanes.branchPrs, openRows: lanes.allOpen, chairmanRows: lanes.offerHierarchy.chairmanRows })),
     offerHierarchy: lanes.offerHierarchy };
 }
 
-function decideHostArgs(lanes: DecideLanes) {
+function decideHostArguments(lanes: DecideLanes) {
   return { hostDrift: endGateSpan("hostDrift", readHostDrift()), closings: lanes.closings, trunkRed: endGateSpan("trunkRed", readTrunkRed()),
     offBoard: endGateSpan("settleOffBoard", settleOffBoardRows(lanes.offBoard, { openRows: lanes.allOpen, portFor: boardingPortOf })),
     callCountSignals: endGateSpan("callCountSignals", rowCallCountSignals(lanes.allOpen, liveClaudeTurns(), { claimedComments: lanes.claimedComments, waitClearedAt: readWaitClearedAt })),
@@ -263,12 +274,12 @@ function performTickOrders(lanes: GateLanes & ReturnType<typeof decideTick> & { 
  * #2849: `decide`, with the call RECORDED for the shadow-window runner (#2846): the arguments it was given and its RAW return, before
  * `withStalePrimaryNotice`. A helper rather than three lines in `main`, which is at its physical-line limit. DORMANT unless
  * `<stateDir>/shadow-window-open` exists, and a failed write is a stderr line, never a different tick (`shadow-reads.ts`).
- * @param args the arguments `decide` is given, recorded for the shadow runner
+ * @param decideArguments the arguments `decide` is given, recorded for the shadow runner
  */
-function decideAndTap(args: Parameters<typeof decide>[0]): ReturnType<typeof decide> {
-  const orders = decide(args);
-  tapShadowReads({ args, orders, stateDir: REVIEWER_STATE_DIR });
-  reportClearingDrops(args);
+function decideAndTap(decideArguments: Parameters<typeof decide>[0]): ReturnType<typeof decide> {
+  const orders = decide(decideArguments);
+  tapShadowReads({ args: decideArguments, orders, stateDir: REVIEWER_STATE_DIR });
+  reportClearingDrops(decideArguments);
   return orders;
 }
 
@@ -281,7 +292,7 @@ function decideAndTap(args: Parameters<typeof decide>[0]): ReturnType<typeof dec
  * @param given.openRowsRead the open rows as read, or `null` when refused
  * @param given.state the reenqueue state, from which the other trackers' rows are read
  */
-function waitReadsBeforeDecide({ prs, otherScopes, openRowsRead, state }: { prs: any[] | null; otherScopes: Parameters<typeof pullRequestsOfOthers>[0]; openRowsRead: any[] | null; state: CanaryState; }) {
+function waitReadsBeforeDecide({ prs, otherScopes, openRowsRead, state }: WaitReadsInput) {
   return waitTickFacts({ prsRead: prs === null ? null : [...prs, ...pullRequestsOfOthers(otherScopes)], openRowsRead: withTrackerRows(openRowsRead, otherScopes, state), now: Date.now() });
 }
 
@@ -290,13 +301,13 @@ function waitReadsBeforeDecide({ prs, otherScopes, openRowsRead, state }: { prs:
  * reader and the gate's import closure does not grow. `null` for every unreadable case (a spawn that failed, a non-zero exit,
  * unparseable output, `asked: false`), which is silence and never a clean primary.
  */
-function readPrimaryDriftNow(): import("./update-primary.ts").PrimaryDrift | null {
+function readPrimaryDriftNow(): import("./update-primary.types.ts").PrimaryDrift | null {
   const run = spawnSync(process.execPath, [fileURLToPath(new URL("./update-primary.ts", import.meta.url)), "--drift"], { encoding: "utf8" });
   if (run.status !== 0 || typeof run.stdout !== "string") return null;
   return primaryDriftOf(run.stdout);
 }
 
-function primaryDriftOf(stdout: string): import("./update-primary.ts").PrimaryDrift | null {
+function primaryDriftOf(stdout: string): import("./update-primary.types.ts").PrimaryDrift | null {
   try {
     const parsed = JSON.parse(stdout);
     return parsed?.asked === true && parsed.drift ? parsed.drift : null;
@@ -327,7 +338,7 @@ function emitTick(tick: ReturnType<typeof readGateTick>) {
   const holder = holderOrdersOf(tick);
   tick.orders.push(...holder.orders);
   const lanes = tickLanesOf(tick, holder);
-  endGateSpan("approvedUnqueued", approvedUnqueuedNow({ prs: prsPlusOthers(tick.prs, tick.otherScopes), repos: homeProjectDeclaration().tracker.map((t) => t.repo), repo: repoNow(), stateDir: REVIEWER_STATE_DIR, run: defaultRun }));
+  endGateSpan("approvedUnqueued", approvedUnqueuedNow({ prs: prsPlusOthers(tick.prs, tick.otherScopes), repos: homeProjectDeclaration().tracker.map((t) => t.repo), repo: repositoryNow(), stateDir: REVIEWER_STATE_DIR, run: defaultRun }));
   tick.orders.unshift(...tick.diskOrders);
   tick.orders.push(...endGateSpan("repeatedOrders", repeatedOrdersTick()));
   emitOrders(tick, lanes, shelvedHere);
@@ -344,9 +355,9 @@ function rowOrdersOf(tick: ReturnType<typeof readGateTick>, shelvedHere: ReturnT
   return [
     ...endGateSpan("blockingImpact", blockingImpactOrders({ shelved: [...shelvedHere, ...shelvedElsewhere], openRows: allOpen, trackers: Object.fromEntries(keyedTrackers), prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], stateDir: REVIEWER_STATE_DIR })),
     ...endGateSpan("chainWait", chainWaitOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], rows: allOpen, stateDir: REVIEWER_STATE_DIR, state: readReenqueueState(), now: Date.now(), log: (line) => process.stderr.write(line) })),
-    ...endGateSpan("closedUnderHalf", closedUnderHalfOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], homeRepo: repoNow(), stateDir: REVIEWER_STATE_DIR, state: readReenqueueState(), log: (line) => process.stderr.write(line),
-      trackers: [{ repo: repoNow(), rows: openRowsRead }, ...otherScopes.flatMap(({ scope, read }) => (scope.tracker === null ? [] : [{ repo: scope.tracker.repo, rows: read.openRows }]))] })),
-    ...endGateSpan("queueEntryNoRun", queueEntryNoRunOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], scope: repoNow(), run: defaultRun, state: readReenqueueState(), stateDir: REVIEWER_STATE_DIR, now: Date.now(), log: (line) => process.stderr.write(line) })),
+    ...endGateSpan("closedUnderHalf", closedUnderHalfOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], homeRepo: repositoryNow(), stateDir: REVIEWER_STATE_DIR, state: readReenqueueState(), log: (line) => process.stderr.write(line),
+      trackers: [{ repo: repositoryNow(), rows: openRowsRead }, ...otherScopes.flatMap(({ scope, read }) => (scope.tracker === null ? [] : { repo: scope.tracker.repo, rows: read.openRows }))] })),
+    ...endGateSpan("queueEntryNoRun", queueEntryNoRunOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], scope: repositoryNow(), run: defaultRun, state: readReenqueueState(), stateDir: REVIEWER_STATE_DIR, now: Date.now(), log: (line) => process.stderr.write(line) })),
   ];
 }
 
@@ -366,23 +377,23 @@ function holderOrdersOf(tick: ReturnType<typeof readGateTick>) {
 function holderSidesOf(tick: ReturnType<typeof readGateTick>) {
   const sessionPrOutsideOn = outsideSessionPrFlagOn({ asked: undefined }, () => tick.reenqueueState);
   const sessionPrNamed = sessionPrOutsideNow({ on: sessionPrOutsideOn, prs: tick.prs, declared: declaredIdentities() });
-  const releaseSeen: { runs?: ReleaseRuns | null } = {};
-  const boardSeen: { offers?: number | null } = {};
+  const releaseSeen: ReleaseSeen = {};
+  const boardSeen: BoardSeen = {};
   return { sessionPrOutsideOn, sessionPrNamed, releaseSeen, boardSeen };
 }
 
 function orgHealthOrdersOf(tick: ReturnType<typeof readGateTick>, sides: ReturnType<typeof holderSidesOf>) {
   const { prs, otherScopes, readyRows, openRowsRead, allOpen, claimedComments, decideArgs, decided, incident, pools } = tick;
   return endGateSpan("orgHealth", orgHealthSkipped(tick.pacing, { primaryRead: tick.primaryRead }) ? [] : orgHealthTogether({ prsRead: prs, keyedPrsRead: pullRequestsOfOthers(otherScopes), readyRead: readyRows, openRowsRead, claimedComments: claimedCommentsForClock(allOpen, claimedComments), decideArgs, decided, held: incident.held, pools }, { readToolAgreement, readNodeStrips,
-    raiseReleaseIncidents: (reads) => { fileReleaseIncidents(reads, { run: defaultRun, tracker: repoNow() }); },
-    readClassRepeat: () => readClassRepeat(defaultRun, repoNow(), liveClassRepeatIo()), readReleaseBehind: releaseBehindNow, readFlagSwitches: readFlagSwitchesFor(tick.openRowsRead), readTickRecord: () => readTickRecordState(stateEntryPath(TICK_RECORD_FILE)), readTickHealth: tickHealthNow, readSweeps: readSweepFact, readWaits: unparkingWaits(() => tick.waitReads, { run: defaultRun }), readSessionPrOutside: () => ({ enabled: sides.sessionPrOutsideOn, prs: sides.sessionPrNamed === null ? null : sides.sessionPrNamed.map((pr) => ({ ...pr, since: tick.reenqueueState.memo[`outside:${pr.number}`] ?? Date.now() })) }) },
+    raiseReleaseIncidents: (reads) => { fileReleaseIncidents(reads, { run: defaultRun, tracker: repositoryNow() }); },
+    readClassRepeat: () => readClassRepeat(defaultRun, repositoryNow(), liveClassRepeatIo()), readReleaseBehind: releaseBehindNow, readFlagSwitches: readFlagSwitchesFor(tick.openRowsRead), readTickRecord: () => readTickRecordState(stateEntryPath(TICK_RECORD_FILE)), readTickHealth: tickHealthNow, readSweeps: readSweepFact, readWaits: unparkingWaits(() => tick.waitReads, { run: defaultRun }), readSessionPrOutside: () => ({ enabled: sides.sessionPrOutsideOn, prs: sides.sessionPrNamed === null ? null : sides.sessionPrNamed.map((pr) => ({ ...pr, since: tick.reenqueueState.memo[`outside:${pr.number}`] ?? Date.now() })) }) },
     orgHealthClockOf(sides, tick)));
 }
 
 function orgHealthClockOf(sides: ReturnType<typeof holderSidesOf>, { openRowsRead, allOpen, claimedComments }: ReturnType<typeof readGateTick>): Parameters<typeof orgHealthTogether>[2] {
   const { releaseSeen, boardSeen } = sides;
   return {
-    repo: repoNow(), openRowsRead, claimedComments: claimedCommentsForClock(allOpen, claimedComments), now: Date.now(),
+    repo: repositoryNow(), openRowsRead, claimedComments: claimedCommentsForClock(allOpen, claimedComments), now: Date.now(),
     onReleaseRuns: (runs) => {
       releaseSeen.runs = runs;
     },
@@ -394,7 +405,8 @@ function orgHealthClockOf(sides: ReturnType<typeof holderSidesOf>, { openRowsRea
 
 function tickLanesOf(tick: ReturnType<typeof readGateTick>, holder: ReturnType<typeof holderOrdersOf>) {
   const verdictDeliveryOn = machineryFlagOn(tick.reenqueueState, VERDICT_DELIVERY_FLAG);
-  const lanes = tickLanes({ prs: tick.prs, readyRows: tick.readyRows, others: tick.others, pacedSkips: tick.pacedSkips, primaryRefused: primaryRefusedLanes({ promotableRows: tick.promotableRows, chairmanBlocked: tick.chairmanBlocked, openRowsRead: tick.openRowsRead }, { primaryRead: tick.primaryRead }), unarmed: tick.armingSplit === null ? null : tick.armingSplit.unarmed, releaseRuns: holder.releaseSeen.runs ?? null, boardTruthOffers: holder.boardSeen.offers ?? null, suppressions: tick.incident.suppressions, stranded: tick.armingSplit?.stranded ?? [], ownerless: ownerlessUnreached(tick.prs, tick.required), authorFallbacks: authorFallbackTimes(), sessionPrOutside: holder.sessionPrNamed === null ? null : holder.sessionPrNamed.map((pr) => pr.number), conflictingIdle: conflictingIdleNow({ on: verdictDeliveryOn, prs: tick.prs, agents: tick.herdrListing, ownerOf: ownerOfPr }), verdictUndelivered: verdictUndeliveredNow({ on: verdictDeliveryOn, dir: REVIEWER_STATE_DIR, pull: pullReadOf(defaultRun, repoNow()) }), ejectedNetwork: tick.armingSplit === null ? null : tick.armingSplit.networkNotRequeued.flatMap((ejection) => (ejection.at === null ? [] : [ejection.at])) });
+  const repository = repositoryNow();
+  const lanes = tickLanes({ prs: tick.prs, readyRows: tick.readyRows, others: tick.others, pacedSkips: tick.pacedSkips, primaryRefused: primaryRefusedLanes({ promotableRows: tick.promotableRows, chairmanBlocked: tick.chairmanBlocked, openRowsRead: tick.openRowsRead }, { primaryRead: tick.primaryRead }), unarmed: tick.armingSplit === null ? null : tick.armingSplit.unarmed, releaseRuns: holder.releaseSeen.runs ?? null, boardTruthOffers: holder.boardSeen.offers ?? null, suppressions: tick.incident.suppressions, stranded: tick.armingSplit?.stranded ?? [], ownerless: ownerlessUnreached(tick.prs, tick.required), authorFallbacks: authorFallbackTimes(), sessionPrOutside: holder.sessionPrNamed === null ? null : holder.sessionPrNamed.map((pr) => pr.number), conflictingIdle: conflictingIdleNow({ on: verdictDeliveryOn, prs: tick.prs, agents: tick.herdrListing, ownerOf: ownerOfPr }), verdictUndelivered: verdictUndeliveredNow({ on: verdictDeliveryOn, dir: REVIEWER_STATE_DIR, pull: pullReadOf(defaultRun, repository) }), ejectedNetwork: tick.armingSplit === null ? null : tick.armingSplit.networkNotRequeued.flatMap((ejection) => (ejection.at === null ? [] : [ejection.at])) });
   tick.orders.push(...lanes.orders);
   endGateSpan("machineryCanary");
   return lanes;
@@ -429,9 +441,7 @@ function exitAfterEmitting(lanes: ReturnType<typeof tickLanes>, emittedCount: nu
  * @param options.openRowsRead the open rows read, or the refused `null`
  * @param options.otherScopes the other repositories' lists, each with its lanes read once
  */
-function rememberHomeRead({ primaryRead, promotableRows, chairmanBlocked, openRowsRead, otherScopes }: {
-  primaryRead: boolean; promotableRows: unknown; chairmanBlocked: unknown; openRowsRead: unknown; otherScopes: Parameters<typeof rememberOtherScopesRead>[0];
-}) {
+function rememberHomeRead({ primaryRead, promotableRows, chairmanBlocked, openRowsRead, otherScopes }: HomeRead) {
   const isHomeRead = primaryRead && promotableRows !== null && chairmanBlocked !== null && openRowsRead !== null;
   rememberOtherScopesRead(otherScopes, isHomeRead ? (homeScopeOf()?.key ?? null) : null);
 }
@@ -442,8 +452,8 @@ function rememberHomeRead({ primaryRead, promotableRows, chairmanBlocked, openRo
  * @param otherScopes the other repositories' lists, each with its lanes read once
  * @param waitReads the wait reads made ahead of the decision, or the refused `null`
  */
-function unparkOtherTrackersNow(reenqueueState: CanaryState, otherScopes: { scope: Scope; read: ReturnType<typeof readLanes>; }[], waitReads: ReturnType<typeof waitReadsBeforeDecide>) {
-  unparkOtherTrackers({ state: reenqueueState, scopes: otherScopes.flatMap(({ scope, read }) => (scope.tracker === null ? [] : [{ repo: scope.tracker.repo, rows: read.openRows }])), facts: waitReads?.facts ?? null, now: Date.now(), run: defaultRun, log: (line) => process.stderr.write(line) });
+function unparkOtherTrackersNow(reenqueueState: CanaryState, otherScopes: OtherScopeRead[], waitReads: ReturnType<typeof waitReadsBeforeDecide>) {
+  unparkOtherTrackers({ state: reenqueueState, scopes: otherScopes.flatMap(({ scope, read }) => (scope.tracker === null ? [] : { repo: scope.tracker.repo, rows: read.openRows })), facts: waitReads?.facts ?? null, now: Date.now(), run: defaultRun, log: (line) => process.stderr.write(line) });
 }
 
 /**
@@ -459,6 +469,7 @@ function sayUnreadChairmanRows(unreadChairmanRows: number[]): void {
  * @param prs the pull-request lane as read, or `null` when refused
  * @param readyRows the ready-rows lane as read, or `null` when refused
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused lane is `null`, which a default would not turn into the empty list the lane reads as
 function coalescedLanes(prs: any[] | null, readyRows: any[] | null) {
   return { openPrs: prs ?? [], rows: readyRows ?? [] };
 }

@@ -6,5 +6,5 @@
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 /** Whether `entry` is running and idle in a declared wait that names at least one ask for the person's session. PURE. */
-export const waitsOnPerson = (entry: ViewEntry): boolean =>
+export const isWaitingOnPerson = (entry: ViewEntry): boolean =>
   entry.phase === "running" && entry.working?.waiting === true && (entry.working.waits ?? []).some(({ kind }) => kind === "session");

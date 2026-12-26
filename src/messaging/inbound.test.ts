@@ -9,9 +9,10 @@ import { after, describe, test } from "node:test";
 import { acceptUpdate, actionData, BUTTON_ACTIONS, createInbound, DROP_REASON, isAccepted, optionData, parseButtonData } from "./inbound.ts";
 import { parseChairmanOptions } from "./sources/requests.ts";
 import { createLedger } from "./ledger/ledger.ts";
-import { CHAIRMAN, CHANNEL_ID, GITHUB_TOKEN, GROUP_ID, harness, message, PASSWORD_LINE, PRIVATE_KEY_HEADER, press, scratchDir, STRANGER_ID, update } from "./inbound-fixture.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { CHAIRMAN, CHANNEL_ID, GITHUB_TOKEN, GROUP_ID, harness, message, PASSWORD_LINE, PRIVATE_KEY_HEADER, press, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
 
-after(() => rmSync(scratchDir(), { recursive: true, force: true }));
+after(() => rmSync(scratchDirectory(), { recursive: true, force: true }));
 
 function assertPressMalformed(updateId: number, fields: Record<string, unknown>) {
   const result = acceptUpdate(press(updateId, fields), { chairman: CHAIRMAN });
@@ -93,7 +94,7 @@ describe("identity (done-when 1)", () => {
 });
 
 describe("identity (done-when 1)", () => {
-  const DROPPED_THROUGH_HANDLE = FIVE.filter(([, , reason]) => reason !== DROP_REASON.channelPost);
+  const DROPPED_THROUGH_HANDLE = FIVE.filter((row) => row[2] !== DROP_REASON.channelPost);
 
   test("through `handle`, each is ignored (nothing forwarded, nothing said to a stranger) and leaves one line with its reason", () => {
     const run = harness();
@@ -102,7 +103,7 @@ describe("identity (done-when 1)", () => {
       assertIgnored(handled, expected, name);
     }
     assert.equal(DROPPED_THROUGH_HANDLE.length, FIVE.length - 1, "the control: only the channel post was set aside");
-    assert.deepEqual(run.lines().map((line) => line.reason), DROPPED_THROUGH_HANDLE.map(([, , reason]) => reason));
+    assert.deepEqual(run.lines().map((line) => line.reason), DROPPED_THROUGH_HANDLE.map((row) => row[2]));
     assert.ok(run.lines().every((line) => line.verdict === "drop" && line.direction === "in"));
   });
 
@@ -142,20 +143,25 @@ describe("identity (done-when 1)", () => {
 
   test("a chairman with an id missing refuses to run, rather than accepting an update that also has no id", () => {
     const sendersWithoutId = update(50, { from: {} });
+    const unusedPath = join(scratchDirectory(), "unused.jsonl");
     for (const chairman of [{ userId: undefined, chatId: 1 }, { userId: 1, chatId: undefined }, {}, null, { userId: "4242", chatId: "4242" }]) {
       assert.throws(() => acceptUpdate(sendersWithoutId, { chairman: (chairman) }), TypeError);
-      assert.throws(() => createInbound({ ledger: createLedger({ path: join(scratchDir(), "unused.jsonl"), now: Date.now }), chairman: (chairman) }), TypeError);
+      assert.throws(() => createInbound({ ledger: createLedger({ path: unusedPath, now: Date.now }), chairman: (chairman) }), TypeError);
     }
   });
 });
 
-describe("the reply target travels in the minted value (a11ign/a11ign#3062 done-whens 1 and 4)", () => {
-  const minted = (payload: unknown): Record<string, any> => {
-    const handled = harness().handle(payload);
-    assert.equal(handled.action, "forward", `the update was not forwarded: ${JSON.stringify(handled)}`);
-    return handled.action === "forward" ? handled.accepted : {};
-  };
+/**
+ * The value an update is minted into when it is forwarded; a refusal fails the test.
+ * @param payload the update as the provider sends it
+ */
+const minted = (payload: unknown): Record<string, any> => {
+  const handled = harness().handle(payload);
+  assert.equal(handled.action, "forward", `the update was not forwarded: ${JSON.stringify(handled)}`);
+  return handled.action === "forward" ? handled.accepted : {};
+};
 
+describe("the reply target travels in the minted value (a11ign/a11ign#3062 done-whens 1 and 4)", () => {
   test("a reply to bot message 501 IS minted with replyToMessageId 501: the positive control, so a value that drops it fails here", () => {
     const accepted = minted(update(1, { reply_to_message: { message_id: 501 } }));
     assert.equal(accepted.replyToMessageId, 501);
@@ -246,7 +252,7 @@ describe("secrets and refusals (done-whens 2 and 3), through `handle`", () => {
     assert.equal(line.length, text.length);
     assert.equal(line.sha256, createHash("sha256").update(text).digest("hex"));
     assert.ok(!run.raw().includes("merge queue"), "no part of the text");
-    assert.deepEqual(Object.keys(line).sort(), ["chatId", "chatType", "direction", "kind", "length", "reason", "sha256", "ts", "updateId", "userId", "verdict"]);
+    assert.deepEqual(Object.keys(line).toSorted(compareCodeUnits), ["chatId", "chatType", "direction", "kind", "length", "reason", "sha256", "ts", "updateId", "userId", "verdict"]);
   });
 
   test("a stranger's text is recorded as length and hash only", () => {
@@ -334,8 +340,8 @@ describe("a button's callback_data is a closed vocabulary", () => {
   test("the option-id shape is the one a brief's options block accepts: they cannot drift, because this module cannot import it", () => {
     const ids = ["A", "B", "a-1", "x_y", "0", "A".repeat(16), "A".repeat(17), "", "a b", "a;b", "é", "a.b"];
     for (const id of ids) {
-      const parsedByBrief = parseChairmanOptions(`<!-- chairman-options: ${id}=label -->`).options.length === 1;
-      assert.equal(parseButtonData(optionData(id)) !== null, parsedByBrief, JSON.stringify(id));
+      const isParsedByBrief = parseChairmanOptions(`<!-- chairman-options: ${id}=label -->`).options.length === 1;
+      assert.equal(parseButtonData(optionData(id)) !== null, isParsedByBrief, JSON.stringify(id));
     }
   });
 });

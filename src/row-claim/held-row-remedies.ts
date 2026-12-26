@@ -3,6 +3,7 @@
  */
 import { ANSWER_PREFIX } from "../holds/waiting-condition.ts";
 import { CHANGES_REQUESTED } from "./review-dispute-reading.ts";
+import type { RefusedRowAndReview } from "./held-row-remedies.types.ts";
 
 /**
  * The remedy for a pull request that proposes the row's commits but must not close the row, because its done-when needs a host install, a deploy or a measurement after the merge. It is the third way out because `decline` would orphan a green, reviewed pull request whose commits are already proposed.
@@ -32,7 +33,7 @@ export function waitingRemedy(issueNumber: number): string {
     + "has passed, or one that is malformed, is not one), so the row counts as work you can do today.";
 }
 
-export function unansweredRefusalStatement({ rowNumber, reviewNumber }: { rowNumber: number; reviewNumber: number; }): string {
+export function unansweredRefusalStatement({ rowNumber, reviewNumber }: RefusedRowAndReview): string {
   return `#${rowNumber}'s pull request #${reviewNumber} carries an UNANSWERED REFUSAL: its `
     + `\`reviewDecision\` reads ${CHANGES_REQUESTED}, so a reviewer has asked for changes and nobody has `
     + "answered. That is work needing YOUR action rather than a row waiting on a reviewer, and B2 caps work "
@@ -43,7 +44,7 @@ export function unansweredRefusalStatement({ rowNumber, reviewNumber }: { rowNum
     + "a reply with no commit does not.\n";
 }
 
-export function unansweredRefusalCaveats({ rowNumber, reviewNumber }: { rowNumber: number; reviewNumber: number; }): string {
+export function unansweredRefusalCaveats({ rowNumber, reviewNumber }: RefusedRowAndReview): string {
   return "  A BOT MERGE DOES NOT LIFT THIS, and a guard keyed on the head would have been decorative: "
     + "`dismiss_stale_reviews` is false, so `reviewDecision` outlives every automatic `Merge branch "
     + "'main'` the freshness sweep makes. Measured on #2107, whose 10:37:46Z refusal at `dfe72936` survived "

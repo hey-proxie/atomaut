@@ -3,22 +3,24 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 
 import { createFakeProvider } from "../providers/fake-provider.ts";
+import type { SpokenCapabilities } from "./reply-spoken.types.ts";
 import { createReply } from "./reply.ts";
 import { fixtureReaders, freshLedger, NOW, STAMP } from "./reply-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 
 afterEach(() => forgetActivation());
 
+function said({ spoken, maxText }: SpokenCapabilities) {
+  const provider = createFakeProvider();
+  const ledger = freshLedger();
+  const { readers } = fixtureReaders();
+  const reply = createReply({ send: (message) => provider.send(message), ledger, readers, now: () => NOW, spoken, maxText });
+  return { provider, ledger, reply };
+}
+
 describe("HEY-68: a spoken reply", () => {
   const TEXT = "{{ready.count}} are ready, see https://example.test/board.";
 
-  function said({ spoken, maxText }: { spoken?: boolean; maxText?: number }) {
-    const provider = createFakeProvider();
-    const ledger = freshLedger();
-    const { readers } = fixtureReaders();
-    const reply = createReply({ send: (message) => provider.send(message), ledger, readers, now: () => NOW, spoken, maxText });
-    return { provider, ledger, reply };
-  }
 
   test("goes out with no stamp and no URL, and the ledger line keeps the time of the reads and the values", async () => {
     const run = said({ spoken: true });
@@ -54,11 +56,12 @@ describe("HEY-68: a spoken reply", () => {
   test("may say a count, a number in words and a state word in its own words, which a written reply may not, but a row number still comes from a placeholder", async () => {
     const words = "Fifteen of the 26 tickets are still in triage, and two look approved.";
     const spoken = said({ spoken: true });
-    assert.equal((await spoken.reply.send(words)).outcome, "sent");
+    const spokenOutcome = await spoken.reply.send(words);
+    assert.equal(spokenOutcome.outcome, "sent");
     assert.equal(spoken.provider.sent[0].text, words);
     const written = await said({}).reply.send(words);
     assert.ok(written.outcome === "refused");
-    assert.deepEqual(written.problems.map((problem) => problem.reason.split(" outside")[0]), ['"26" is a number', '"Fifteen" is a count in words', '"two" is a count in words', '"approved" is a state word']);
+    assert.deepEqual(written.problems.map((problem) => problem.reason.split(" outside", 1)[0]), ['"26" is a number', '"Fifteen" is a count in words', '"two" is a count in words', '"approved" is a state word']);
     const numbered = await said({ spoken: true }).reply.send("Look at #12 first.");
     assert.ok(numbered.outcome === "refused");
     assert.match(numbered.problems[0].reason, /"#12" is a row or pull request number outside a placeholder/);

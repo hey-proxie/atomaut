@@ -7,12 +7,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { defaultGit, type Git } from "../worktree-ready/worktree.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { defaultGit } from "../worktree-ready/worktree.ts";
 import { behindOf, isDetached, knownOriginRef } from "./behind.ts";
 import { memoryCheckoutGit } from "./checkout-git-memory.test.support.ts";
+import type { WorldMaker } from "./checkout-git.types.ts";
 
 const OLDER = 1_700_000_000;
 const NEWER = OLDER + 3_600;
@@ -29,17 +30,15 @@ const real = copiedRepository("checkout-git-contract-", (root) => {
   return { checkout };
 });
 
-function commitAt(repo: string, seconds: number): void {
-  const env = { ...sandboxGitEnv(), GIT_COMMITTER_DATE: `@${seconds} +0000`, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
-  execFileSync("git", ["commit", "--quiet", "--allow-empty", "-m", "c"], { cwd: repo, env });
+function commitAt(repository: string, seconds: number): void {
+  const environment = { ...sandboxGitEnvironment(), GIT_COMMITTER_DATE: `@${seconds} +0000`, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  execFileSync("git", ["commit", "--quiet", "--allow-empty", "-m", "c"], { cwd: repository, env: environment });
 }
 
-type World = { git: Git; checkout: string; onBranch: () => void; nowhere: string };
-
-const worlds: [string, () => World][] = [
+const worlds: [string, WorldMaker][] = [
   ["git", () => {
     const { checkout } = real();
-    return { git: defaultGit, checkout, onBranch: () => fixtureGit(checkout, "checkout", "--quiet", "-B", "work"), nowhere: tmpDir("checkout-git-plain-") };
+    return { git: defaultGit, checkout, onBranch: () => fixtureGit(checkout, "checkout", "--quiet", "-B", "work"), nowhere: temporaryDirectory("checkout-git-plain-") };
   }],
   ["memory", () => {
     const state = { lacks: [OLDER, NEWER], branch: null as string | null, fetched: true };
@@ -49,7 +48,7 @@ const worlds: [string, () => World][] = [
 
 for (const [name, world] of worlds) casesFor(name, world);
 
-function casesFor(name: string, world: () => World): void {
+function casesFor(name: string, world: WorldMaker): void {
   test(`${name}: what HEAD lacks is counted, and its age is the oldest commit's`, async () => {
     const { git, checkout } = world();
     assert.deepEqual(await behindOf(git, checkout, "origin/main"), { commits: 2, since: OLDER * 1000 });

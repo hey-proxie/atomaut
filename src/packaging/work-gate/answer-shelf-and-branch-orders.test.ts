@@ -17,6 +17,7 @@ import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
 import { connectionOf } from "../rows-by-label-fixtures.ts";
 import { readyRow, decide } from "./gate-builders-fixture.ts";
+import type { NumberedRow, OrderedCause, OrderSubject } from "./index.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -26,11 +27,9 @@ beforeEach(() => forgetRefusedReads());
  * A ready row that carries an `answer:` label, so no path offers it to a session while its answer is owed.
  * @param n the row's issue number
  * @param session the session the `answer:` label names as owing the answer
- * @param extra further label names to add to the row
  */
-const answerRow = (n: number, session: string, extra: string[] = []) =>
-  ({ number: n, labels: [{ name: "ready" }, { name: `${ANSWER_PREFIX}${session}` },
-    ...extra.map((e) => ({ name: e }))] });
+const answerRow = (n: number, session: string) =>
+  ({ number: n, labels: [{ name: "ready" }, { name: `${ANSWER_PREFIX}${session}` }] });
 
 test("#2005: a READY row carrying answer:<session> is SHELVED, and the shelf line names who owes it", () => {
   const { offerable, blocked } = partitionUnclaimed([answerRow(2002, "ceo")], []);
@@ -46,23 +45,23 @@ test("#2005 done-when 3: removing the label restores the row, with no other acti
   const held = answerRow(2002, "ceo");
   const answered = { number: 2002, labels: [{ name: "ready" }] };
   assert.deepEqual(partitionUnclaimed([held], []).offerable, []);
-  assert.deepEqual(partitionUnclaimed([answered], []).offerable.map((r: { number: number }) => r.number),
+  assert.deepEqual(partitionUnclaimed([answered], []).offerable.map((r: NumberedRow) => r.number),
     [2002], "the ONLY change is the label, so nothing else can be what restored it");
   assert.deepEqual(partitionUnclaimed([answered], []).blocked, []);
 
   const withLabel = decide({ prs: [], readyRows: [held] });
-  assert.deepEqual(withLabel.filter((o: { cause: string }) => o.cause === "ready-row-unclaimed"), []);
+  assert.deepEqual(withLabel.filter((o: OrderedCause) => o.cause === "ready-row-unclaimed"), []);
   const without = decide({ prs: [], readyRows: [answered] });
-  assert.deepEqual(without.filter((o: { cause: string }) => o.cause === "ready-row-unclaimed")
-    .map((o: { subject: string }) => o.subject), ["row-2002"],
+  assert.deepEqual(without.filter((o: OrderedCause) => o.cause === "ready-row-unclaimed")
+    .map((o: OrderSubject) => o.subject), ["row-2002"],
     "and the positive control: with the question answered, the row is offered exactly as before");
 });
 
 test("#2005 done-when 4: the answer-owed wake is UNCHANGED -- this holds the row, it does not quieten "
   + "the question", () => {
   const held = answerRow(2002, "ceo");
-  assert.deepEqual(withAnswerLabel([held]).map((r: { number: number }) => r.number), [2002]);
-  assert.deepEqual([...answersOwed([held]).keys()], ["ceo"]);
+  assert.deepEqual(withAnswerLabel([held]).map((r: NumberedRow) => r.number), [2002]);
+  assert.deepEqual(answersOwed([held]).keys().toArray(), ["ceo"]);
   const orders = answerOrders([held]);
   assert.equal(orders.length, 1, "still exactly one order, at the session that owes the answer");
   assert.deepEqual([orders[0].session, orders[0].cause, orders[0].causeKey], ["ceo", "answer-owed", "ceo/answer-owed/row-2002"]);
@@ -194,7 +193,7 @@ function assertStillNamesTheExits(rows: Parameters<typeof rowBranchOrders>[0], b
 test("#2031: the withheld row is SHELVED with its reason, never silently dropped", () => {
   const { offerable, blocked } = partitionUnclaimed([readyRow(2000), readyRow(2001)], [],
     { rowBranches: [{ branch: BRANCH_2000, head: SHA_2000, row: 2000 }] });
-  assert.deepEqual(offerable.map((r: { number: number }) => r.number), [2001]);
+  assert.deepEqual(offerable.map((r: NumberedRow) => r.number), [2001]);
   assert.equal(blocked.length, 1, "a row that vanishes silently is the failure `blocked` already is");
   assert.ok(blocked[0].reason.includes(BRANCH_2000), "the `SHELVED row #N:` line names the branch");
   assert.ok(/NOT a claim that the work is finished/.test(blocked[0].reason),
@@ -203,8 +202,8 @@ test("#2031: the withheld row is SHELVED with its reason, never silently dropped
 
 test("#2031: the detection makes NO `gh` call -- the pool is gone in the outage it exists for", () => {
   const calls: [string, string[]][] = [];
-  const found = readRowBranches((cmd: string, args: string[]) => {
-    calls.push([cmd, args]);
+  const found = readRowBranches((command: string, commandArguments: string[]) => {
+    calls.push([command, commandArguments]);
     return LISTING;
   });
   assert.deepEqual(calls, [["git", ["-C", HOME_CHECKOUT, "ls-remote", "--heads", "origin"]]],
@@ -220,22 +219,22 @@ test("#2031: the detection makes NO `gh` call -- the pool is gone in the outage 
 
 test("#3091: the row-branch scan asks the PROJECT's origin, so a branch only the tool repository holds shelves nothing", () => {
   const seen: string[][] = [];
-  const projectOrigin = (_cmd: string, args: string[]) => {
-    seen.push(args);
-    return args[0] === "-C" && args[1] === HOME_CHECKOUT ? LISTING : `${SHA_2000.replace(/./g, "f")}\trefs/heads/agent/tool-only-3064\n`;
+  const projectOrigin = (_command: string, commandArguments: string[]) => {
+    seen.push(commandArguments);
+    return commandArguments[0] === "-C" && commandArguments[1] === HOME_CHECKOUT ? LISTING : `${SHA_2000.replaceAll(/./g, "f")}\trefs/heads/agent/tool-only-3064\n`;
   };
   assert.deepEqual(readRowBranches(projectOrigin),
     [{ branch: BRANCH_2000, head: SHA_2000, row: 2000 }],
     "positive control: a branch on the PROJECT's origin is still listed");
   assert.deepEqual(seen[0].slice(0, 2), ["-C", HOME_CHECKOUT], "git is pointed at the project checkout before it asks");
-  const toolOnly = readRowBranches((_cmd: string, args: string[]) => (args[0] === "-C" ? "" : `${SHA_2000}\trefs/heads/agent/tool-only-3064\n`));
+  const toolOnly = readRowBranches((_command: string, commandArguments: string[]) => (commandArguments[0] === "-C" ? "" : `${SHA_2000}\trefs/heads/agent/tool-only-3064\n`));
   assert.deepEqual(toolOnly, [], "a branch only the tool repository holds is not the project's, so nothing is shelved");
 });
 
 test("#3091: the worktree-stamp read has the same defect and the same remedy -- the tool's `worktree list` names the tool's trees", () => {
   const asked: string[][] = [];
-  readWorktreeStamps((_cmd: string, args: string[]) => {
-    asked.push(args);
+  readWorktreeStamps((_command: string, commandArguments: string[]) => {
+    asked.push(commandArguments);
     return "";
   });
   assert.deepEqual(asked, [["-C", HOME_CHECKOUT, "worktree", "list", "--porcelain"]]);

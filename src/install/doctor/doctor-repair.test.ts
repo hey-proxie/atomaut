@@ -3,10 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { join } from "node:path";
 import type { Repair } from "../../plugins/manifest.ts";
-import { agentOrgRepair, editHostFile, realRepairSeams, repairAll, type RepairableRow, type RepairSeams } from "./doctor-repair.ts";
+import { agentOrgRepair, editHostFile, realRepairSeams, repairAll } from "./doctor-repair.ts";
+import type { RecordingOptions, RepairableRow, RepairSeams } from "./doctor-repair.types.ts";
 
 /**
  * A repair that records its name in `ran` when it runs, and answers `answer`.
@@ -15,10 +16,8 @@ import { agentOrgRepair, editHostFile, realRepairSeams, repairAll, type Repairab
  * @param options the repair fields and the answer
  * @param options.over the repair fields that replace the defaults
  * @param options.answer what the repair answers when it runs
- * @param options.answer.ok whether the repair worked
- * @param options.answer.line the line the repair prints
  */
-const recording = (ran: string[], name: string, { over = {}, answer = { ok: true, line: `${name} done` } }: { over?: Partial<Extract<Repair, { run: unknown }>>; answer?: { ok: boolean; line: string } } = {}): Repair =>
+const recording = (ran: string[], name: string, { over = {}, answer = { ok: true, line: `${name} done` } }: RecordingOptions = {}): Repair =>
   ({ says: `fix ${name}`, run: () => { ran.push(name); return Promise.resolve(answer); }, ...over });
 
 const failing = (name: string, repair: Repair | undefined): RepairableRow => ({ name, ok: false, ...(repair === undefined ? {} : { repair }) });
@@ -56,7 +55,8 @@ test("A11-500: the first row that carries a fix decides it, so core's service ro
   assert.equal(held.length, 2);
   for (const line of held) assert.match(line, /^waits until no run is live/);
   assert.deepEqual(asked, ["asked"], "the queue is read once for the whole run");
-  for (const line of await repairAll([core("start"), plugin("restart")], { ...DOCTOR, context: "update" })) assert.match(line, /^left as it is by the update/);
+  const updateLines = await repairAll([core("start"), plugin("restart")], { ...DOCTOR, context: "update" });
+  for (const line of updateLines) assert.match(line, /^left as it is by the update/);
   assert.deepEqual(ran, []);
   assert.deepEqual(await repairAll([core("start"), plugin("restart")], live), ["repaired instance answering: instance done"]);
   assert.deepEqual(await repairAll([core(), plugin("start")], { ...DOCTOR, context: "update" }), ["repaired instance answering: instance done"]);
@@ -103,7 +103,7 @@ test("A11-500: a repair that fails is one line, and the others still run", async
 
 test("A11-500: the --move repair waits while a run is live", async () => {
   const ran: string[] = [];
-  const seams = { agentOrg: (args: readonly string[]) => { ran.push(args.join(" ")); return Promise.resolve({ status: 0, stdout: "", stderr: "" }); } } as unknown as RepairSeams;
+  const seams = { agentOrg: (arguments_: readonly string[]) => { ran.push(arguments_.join(" ")); return Promise.resolve({ status: 0, stdout: "", stderr: "" }); } } as unknown as RepairSeams;
   const rows = [failing("herdr scope", agentOrgRepair(seams, ["start", "herdr", "--move"], "restart"))];
   assert.deepEqual(await repairAll(rows, { ...DOCTOR, runsLive: () => true }), ["waits until no run is live, since it restarts what the live runs use: herdr scope: run `atomaut start herdr --move`"]);
   assert.deepEqual(ran, [], "no pane is restarted under a live run");
@@ -113,7 +113,7 @@ test("A11-500: the --move repair waits while a run is live", async () => {
 
 test("A11-500: the update does not run a repair that runs the update, and doctor --fix does", async () => {
   const ran: string[] = [];
-  const seams = { agentOrg: (args: readonly string[]) => { ran.push(args.join(" ")); return Promise.resolve({ status: 1, stdout: "", stderr: "atomaut: the lock is held\n" }); } } as unknown as RepairSeams;
+  const seams = { agentOrg: (arguments_: readonly string[]) => { ran.push(arguments_.join(" ")); return Promise.resolve({ status: 1, stdout: "", stderr: "atomaut: the lock is held\n" }); } } as unknown as RepairSeams;
   const rows = [failing("update lag", agentOrgRepair(seams, ["update"], "update"))];
   assert.deepEqual(await repairAll(rows, { ...DOCTOR, context: "update" }), ["left to the update that is running now: update lag: run `atomaut update`"]);
   assert.deepEqual(ran, []);
@@ -123,7 +123,7 @@ test("A11-500: the update does not run a repair that runs the update, and doctor
 
 test("A11-500: the update leaves a service that is not running as it is, since it may be a person's choice, and doctor --fix starts it", async () => {
   const ran: string[] = [];
-  const seams = { agentOrg: (args: readonly string[]) => { ran.push(args.join(" ")); return Promise.resolve({ status: 0, stdout: "", stderr: "" }); } } as unknown as RepairSeams;
+  const seams = { agentOrg: (arguments_: readonly string[]) => { ran.push(arguments_.join(" ")); return Promise.resolve({ status: 0, stdout: "", stderr: "" }); } } as unknown as RepairSeams;
   const rows = [failing("ui answering", agentOrgRepair(seams, ["start", "ui"], "start"))];
   assert.deepEqual(await repairAll(rows, { ...DOCTOR, context: "update" }), ["left as it is by the update, since a service that is not running may be a person's choice (`atomaut stop`, an onboard opt-out); `atomaut doctor --fix` starts it: ui answering: run `atomaut start ui`"]);
   assert.deepEqual(ran, [], "the update starts nothing a person may have chosen to leave off");
@@ -133,8 +133,10 @@ test("A11-500: the update leaves a service that is not running as it is, since i
 
 test("A11-500: the real seams start no program under the test runner", async () => {
   const seams = realRepairSeams({ env: { A11Y_PRIVATE_TMP_RUN: "/tmp/run" }, home: "/home/me", platform: "linux", arch: "x64" });
-  assert.match((await seams.agentOrg(["start", "instance"])).stderr, /a test never runs a repair's real program/);
-  assert.match((await seams.run("herdr", ["integration", "install", "claude"])).stderr, /a test never runs a repair's real program/);
+  const agentOrg = await seams.agentOrg(["start", "instance"]);
+  assert.match(agentOrg.stderr, /a test never runs a repair's real program/);
+  const herdr = await seams.run("herdr", ["integration", "install", "claude"]);
+  assert.match(herdr.stderr, /a test never runs a repair's real program/);
   await assert.rejects(seams.installHerdr(), /a test never runs a repair's real program/);
   await assert.rejects(seams.cloneRepository("a11ign/x", {}), /a test never runs a repair's real program/);
   assert.throws(() => seams.moveAside("/home/me/flakes.json"), /a test never runs a repair's real program/);
@@ -143,11 +145,11 @@ test("A11-500: the real seams start no program under the test runner", async () 
 });
 
 test("A11-500: a host file edit keeps every other byte and the old file, writes through a link, and writes nothing when there is nothing to change", () => {
-  const dir = tmpDirForFile("repair-host-");
-  const real = join(dir, "real.json");
+  const directory = temporaryDirectoryForFile("repair-host-");
+  const real = join(directory, "real.json");
   const text = '{\n  "clones": { "x": "/src/x" },\n  "tickets": {}\n}\n';
   writeFileSync(real, text);
-  const link = join(dir, "host.json");
+  const link = join(directory, "host.json");
   symlinkSync(real, link);
   const now = new Date("2026-12-05T10:00:00.000Z");
   assert.equal(editHostFile(link, () => [], now), null);

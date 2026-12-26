@@ -6,7 +6,7 @@ import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { inProcess } from "../lib/in-process-command.test.support.ts";
 import { main } from "./gate-snapshot-read.ts";
 import { REPO, gateState } from "./gate-snapshot-read.test.support.ts";
@@ -15,22 +15,23 @@ const READER = fileURLToPath(new URL("./gate-snapshot-read.ts", import.meta.url)
 
 test("(f) the command runs with no gh call: a gh on PATH that records a call is never reached", async () => {
   const state = gateState();
-  const bin = tmpDir("gate-snapshot-read-bin-");
+  const bin = temporaryDirectory("gate-snapshot-read-bin-");
   const calls = join(bin, "calls");
   writeFileSync(join(bin, "gh"), `#!/bin/sh\necho called >> "${calls}"\nexit 9\n`);
   chmodSync(join(bin, "gh"), 0o755);
-  const run = (args: string[]) => inProcess(() => main(args, { root: state }), { PATH: `${bin}:${process.env.PATH}` }, state);
+  const run = (commandArguments: string[]) => inProcess(() => main(commandArguments, { root: state }), { PATH: `${bin}:${process.env.PATH}` }, state);
 
   const prs = await run(["prs", "--repo", REPO, "--state", state]);
   assert.equal(prs.status, 0, prs.stderr);
   assert.match(prs.stdout, /ago, 2 item\(s\)/);
   assert.match(prs.stdout, /#1520 Manager reads/);
-  assert.equal((await run(["rows", "--repo", REPO, "--state", state])).status, 0);
+  const rowsRun = await run(["rows", "--repo", REPO, "--state", state]);
+  assert.equal(rowsRun.status, 0);
   assert.equal(existsSync(calls), false, "the reader made no gh call");
 });
 
 test("run as a program, a snapshot it cannot read ends it with exit 1, its reason on stderr", () => {
-  const missing = spawnSync(process.execPath, [READER, "prs", "--repo", REPO, "--state", tmpDir("gate-snapshot-read-none-")], { encoding: "utf8" });
+  const missing = spawnSync(process.execPath, [READER, "prs", "--repo", REPO, "--state", temporaryDirectory("gate-snapshot-read-none-")], { encoding: "utf8" });
   assert.deepEqual([missing.status, missing.stdout], [1, ""]);
   assert.match(missing.stderr, /no snapshot \(missing: no memory file\)/);
 });

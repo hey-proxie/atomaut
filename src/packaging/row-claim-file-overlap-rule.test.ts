@@ -77,8 +77,8 @@ test("MUTATION target: the overlap check compares actual paths, not merely count
 });
 
 test("#941: a zero-declaration row's Region, read through the REAL parser, now overlaps an open PR under it", () => {
-  const mine = declaredRegionFiles("## Region\n\n```\npackages/control/ansible/\n```\n") ?? [];
-  const { reason } = fileOverlapReason(mine, [pr(950, ["packages/control/ansible/lab-reset.yml"])]);
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- declaredRegionFiles answers null, not undefined, and a default parameter would not turn null into the empty list
+  const { reason } = fileOverlapReason(declaredRegionFiles("## Region\n\n```\npackages/control/ansible/\n```\n") ?? [], [pr(950, ["packages/control/ansible/lab-reset.yml"])]);
   assert.match(reason ?? "", /overlaps #950, which already touches: packages\/control\/ansible\/lab-reset\.yml/);
 });
 

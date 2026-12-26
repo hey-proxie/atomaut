@@ -17,53 +17,59 @@
  *   (3) `machinery:flag on|off holds.recheck` is what writes that state, so the switch and the reader are one record.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { main as machineryFlag } from "../flags/machinery-flag.ts";
 import { perPullRequestOrders } from "./pr-orders.ts";
 import { readReenqueueState } from "./causes/pr-ejected.ts";
 import { RECHECK_FLAG, sharedFileOrders } from "./shared-file-orders.ts";
 import { decide, recheckFlagOn } from "./tick/tick-decisions-and-flags.ts";
+import type { RecheckOptions, RecheckOrder, RecheckPr, RecheckSwitch } from "./shared-file-orders-recheck-switch.types.ts";
+import assert from "node:assert/strict";
 
-type Order = { session: string; cause: string; subject: string; prompt: string; causeKey: string };
-type Pr = { number: number; files: { path: string }[]; changedFiles: number; labels: { name: string }[]; body: string; comments: unknown[]; headRefName: string;
-  mergeStateStatus: string; statusCheckRollup: unknown[]; reviewDecision: string | null; isDraft: boolean };
 
 const NOW = Date.parse("2026-10-12T12:00:00Z");
 const SESSION = "worker-agent-org-1187";
 const quiet = () => undefined;
 const RELEASE = /#149 is held behind #148 \(`Waiting-for: merged`\), but it no longer shares an open file with it/;
 
-const prOf = (number: number, paths: string[], over: Partial<Pr> = {}): Pr => ({
+const prOf = (number: number, paths: string[], over: Partial<RecheckPr> = {}): RecheckPr => ({
   number, files: paths.map((path) => ({ path })), changedFiles: paths.length, headRefName: `agent/some-slug-${number}`, labels: [{ name: `session:worker-${number}` }],
   body: "", comments: [], mergeStateStatus: "CLEAN", statusCheckRollup: [], reviewDecision: null, isDraft: false, ...over });
 /**
  * #148 dropped the shared file; #149 is still held behind it. The only fact the flag changes the reading of.
  * The fixture pull requests have no `isCrossRepository: false`, so a held one reads as outside and its release is withheld while owner routing is on. An omitted reading is the host's `prs.ownerRouting` (#1325), which is ON here, so the calls pin it OFF.
  */
-const HELD = (): Pr[] => [prOf(148, ["src/a.ts"]), prOf(149, ["src/shared.ts"], { labels: [{ name: "session:worker-149" }, { name: "hold:worker-149" }], body: "Waiting-for: merged #148" })];
+const HELD = (): RecheckPr[] => [prOf(148, ["src/a.ts"]), prOf(149, ["src/shared.ts"], { labels: [{ name: "session:worker-149" }, { name: "hold:worker-149" }], body: "Waiting-for: merged #148" })];
 /** The same two with the overlap still there: a sequence the hold is doing its job for, which the flag leaves alone. */
-const OVERLAPPING = (): Pr[] => [prOf(148, ["src/a.ts", "src/shared.ts"]), HELD()[1]];
+const OVERLAPPING = (): RecheckPr[] => [prOf(148, ["src/a.ts", "src/shared.ts"]), HELD()[1]];
 
-const releases = (orders: Order[]) => orders.filter((order) => RELEASE.test(order.prompt));
-const perPr = (prs: Pr[], now?: number | { nowMs?: number; recheck?: boolean }) => perPullRequestOrders(prs, null, { baseTip: null, now }) as Order[];
+const releases = (orders: RecheckOrder[]) => orders.filter((order) => RELEASE.test(order.prompt));
+const perPr = (prs: RecheckPr[], now?: number | RecheckOptions) => perPullRequestOrders(prs, null, { baseTip: null, now }) as RecheckOrder[];
+const releasedPerPr = (prs: RecheckPr[], now?: number | RecheckOptions) => releases(perPr(prs, now));
 
 test("(1) perPullRequestOrders passes `recheck` to sharedFileOrders: ON orders the release of the hold whose overlap has gone, and OFF does not", () => {
-  assert.equal(releases(sharedFileOrders(HELD(), quiet, { recheck: true }) as Order[]).length, 1, "POSITIVE CONTROL: the fixture is one the re-check releases");
+  const sharedOn = sharedFileOrders(HELD(), { say: quiet, recheck: true }) as RecheckOrder[];
+  assert.equal(releases(sharedOn).length, 1, "POSITIVE CONTROL: the fixture is one the re-check releases");
   const on = releases(perPr(HELD(), { nowMs: NOW, recheck: true }));
   assert.equal(on.length, 1, "on: the release reaches the order path");
   assert.equal(on[0].session, "worker-149", "to the owner of the held pull request");
   assert.equal(on[0].cause, "pr-merge-conflict", "filed under the existing cause");
-  assert.equal(releases(perPr(HELD(), { nowMs: NOW, recheck: false })).length, 0, "off, said");
-  assert.equal(releases(perPr(HELD(), { nowMs: NOW })).length, 0, "off, by omission: an options bag with no `recheck` is today's call");
+  assert.equal(releasedPerPr(HELD(), { nowMs: NOW, recheck: false }).length, 0, "off, said");
+  assert.equal(releasedPerPr(HELD(), { nowMs: NOW }).length, 0, "off, by omission: an options bag with no `recheck` is today's call");
 });
 
-function assertOffIsToday(make: () => Pr[]) {
+function assertOffIsToday(make: typeof HELD) {
   const today = JSON.stringify(perPr(make(), NOW));
-  assert.equal(JSON.stringify(perPr(make(), { nowMs: NOW, recheck: false })), today, "`{ recheck: false }` is the bare clock");
-  assert.equal(JSON.stringify(perPr(make(), { nowMs: NOW })), today, "an omitted `recheck` is the bare clock");
-  const shared = (orders: Order[]) => orders.filter((order) => order.causeKey.includes("/shares/") || RELEASE.test(order.prompt));
-  assert.equal(JSON.stringify(shared(perPr(make(), NOW))), JSON.stringify(shared(sharedFileOrders(make(), quiet) as Order[])), "the shared-file part is `sharedFileOrders(prs)` unchanged");
+  const offFlag = JSON.stringify(perPr(make(), { nowMs: NOW, recheck: false }));
+  assert.equal(offFlag, today, "`{ recheck: false }` is the bare clock");
+  const omitted = JSON.stringify(perPr(make(), { nowMs: NOW }));
+  assert.equal(omitted, today, "an omitted `recheck` is the bare clock");
+  const shared = (orders: RecheckOrder[]) => orders.filter((order) => order.causeKey.includes("/shares/") || RELEASE.test(order.prompt));
+  const nowOrders = perPr(make(), NOW);
+  const fileOrders = sharedFileOrders(make(), { say: quiet }) as RecheckOrder[];
+  const sharedNow = JSON.stringify(shared(nowOrders));
+  const sharedFile = JSON.stringify(shared(fileOrders));
+  assert.equal(sharedNow, sharedFile, "the shared-file part is `sharedFileOrders(prs)` unchanged");
 }
 
 test("(1) OFF is today's output byte for byte, whichever way the clock is passed, and it is what sharedFileOrders says with no option", () => {
@@ -71,33 +77,36 @@ test("(1) OFF is today's output byte for byte, whichever way the clock is passed
 });
 
 test("(1) ON changes nothing for a hold that is still a sequence, which is the control for the release above", () => {
-  assert.equal(JSON.stringify(perPr(OVERLAPPING(), { nowMs: NOW, recheck: true })), JSON.stringify(perPr(OVERLAPPING(), NOW)), "overlap still there: the flag has nothing to say");
+  const onOverlap = JSON.stringify(perPr(OVERLAPPING(), { nowMs: NOW, recheck: true }));
+  const offOverlap = JSON.stringify(perPr(OVERLAPPING(), NOW));
+  assert.equal(onOverlap, offOverlap, "overlap still there: the flag has nothing to say");
 });
 
+const ordersOf = ({ recheck }: RecheckSwitch) => decide({ prs: HELD(), readyRows: [], nowMs: NOW, recheck, prOwnerRouting: false }) as RecheckOrder[];
+
 test("(2) decide passes the reading through: `recheck: true` orders the release, `false` does not, and the order is the one perPullRequestOrders made", () => {
-  const ordersOf = ({ recheck }: { recheck: boolean }) => decide({ prs: HELD(), readyRows: [], nowMs: NOW, recheck, prOwnerRouting: false }) as Order[];
   assert.equal(releases(ordersOf({ recheck: true })).length, 1, "on");
   assert.equal(releases(ordersOf({ recheck: false })).length, 0, "off");
 });
 
 test("(2) recheckFlagOn: a caller's reading wins, and absent it the flag is read from the state directory it is given", () => {
-  const dir = tmpDir("recheck-flag-on-");
-  const read = () => readReenqueueState(dir, quiet);
+  const directory = temporaryDirectory("recheck-flag-on-");
+  const read = () => readReenqueueState(directory, quiet);
   assert.equal(recheckFlagOn({ asked: undefined }, read), false, "POSITIVE CONTROL: no state file reads OFF");
-  assert.equal(machineryFlag(["on", RECHECK_FLAG, `--session=${SESSION}`], { dir, now: NOW, out: quiet, err: quiet }), 0);
+  assert.equal(machineryFlag(["on", RECHECK_FLAG, `--session=${SESSION}`], { dir: directory, now: NOW, out: quiet, err: quiet }), 0);
   assert.equal(recheckFlagOn({ asked: undefined }, read), true, "after `machinery:flag on holds.recheck`, the reader says ON");
   assert.equal(recheckFlagOn({ asked: false }, read), false, "a caller that passes `false` is not overridden by the file");
-  assert.equal(machineryFlag(["off", RECHECK_FLAG, `--session=${SESSION}`], { dir, now: NOW, out: quiet, err: quiet }), 0);
+  assert.equal(machineryFlag(["off", RECHECK_FLAG, `--session=${SESSION}`], { dir: directory, now: NOW, out: quiet, err: quiet }), 0);
   assert.equal(recheckFlagOn({ asked: undefined }, read), false, "after `off`, the reader says OFF again");
   assert.equal(recheckFlagOn({ asked: true }, read), true, "and a caller that passes `true` is not overridden by it");
 });
 
 test("(3) `machinery:flag on holds.recheck` is accepted: the flag is in the registry the command checks, and `list` names it", () => {
-  const dir = tmpDir("recheck-flag-switch-");
+  const directory = temporaryDirectory("recheck-flag-switch-");
   const out: string[] = [];
-  const err: string[] = [];
-  const code = machineryFlag(["list"], { dir, now: NOW, out: (text) => out.push(text), err: (text) => err.push(text) });
-  assert.equal(code, 0, err.join(""));
-  assert.match(out.join(""), new RegExp(`^${RECHECK_FLAG.replace(".", "\\.")}  OFF$`, "m"), "listed as a flag a module reads (no `(no module reads it)`), and OFF");
-  assert.equal(machineryFlag(["on", RECHECK_FLAG, `--session=${SESSION}`], { dir, now: NOW, out: quiet, err: (text) => err.push(text) }), 0, err.join(""));
+  const error: string[] = [];
+  const code = machineryFlag(["list"], { dir: directory, now: NOW, out: (text) => { out.push(text); }, err: (text) => { error.push(text); } });
+  assert.equal(code, 0, error.join(""));
+  assert.match(out.join(""), new RegExp(`^${RECHECK_FLAG.replace(".", String.raw`\.`)}  OFF$`, "m"), "listed as a flag a module reads (no `(no module reads it)`), and OFF");
+  assert.equal(machineryFlag(["on", RECHECK_FLAG, `--session=${SESSION}`], { dir: directory, now: NOW, out: quiet, err: (text) => { error.push(text); } }), 0, error.join(""));
 });

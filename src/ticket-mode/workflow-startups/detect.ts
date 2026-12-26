@@ -6,18 +6,14 @@
  */
 import { parse } from "yaml";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
+import type { StuckWorkflow, DeclaredEvents } from "./detect.types.ts";
+import type { WorkflowTrigger } from "./detect.types.ts";
 
 /** How many newest completed runs on one event must all have ended `startup_failure`: the ticket's "N≈3". One run that started among them clears it. */
 export const STUCK_AFTER = 3;
 
 /** The conclusion of a run GitHub refused to start. */
 export const STARTUP_FAILURE = "startup_failure";
-
-/**
- * A workflow stuck on an event: its path and name, the event, how many of its newest runs on it ended `startup_failure` in a row (`streak`, at least {@link STUCK_AFTER}), the oldest of them (`first`, the first failing run the
- * reads saw) and the newest.
- */
-export type StuckWorkflow = Readonly<{ workflow: string; name: string; event: string; streak: number; first: WorkflowRunBrief; newest: WorkflowRunBrief }>;
 
 /**
  * The workflows stuck after a read of `runs`, given those found stuck before (`previous`). A trigger found stuck before stays stuck until a run on it is read that started (or {@link withoutUndeclared} drops it, its workflow no longer declaring the event): one read sees only the newest runs, and a stuck trigger
@@ -30,7 +26,7 @@ export function stillStuck(previous: readonly StuckWorkflow[], runs: readonly Wo
     const read = triggers.get(triggerKey(before)) ?? [];
     if (read.every(({ conclusion }) => conclusion === STARTUP_FAILURE)) found.set(triggerKey(before), extended(before, read));
   }
-  return [...found.values()].sort((a, b) => b.newest.createdAt - a.newest.createdAt);
+  return found.values().toArray().toSorted((a, b) => b.newest.createdAt - a.newest.createdAt);
 }
 
 /**
@@ -38,20 +34,15 @@ export function stillStuck(previous: readonly StuckWorkflow[], runs: readonly Wo
  * newest run on the event that did not end `startup_failure`, or to the oldest run read. Listed in the order of their newest failing run, newest first. PURE.
  */
 export function stuckWorkflows(runs: readonly WorkflowRunBrief[], atLeast: number = STUCK_AFTER): StuckWorkflow[] {
-  return [...byTrigger(runs.filter(({ conclusion }) => conclusion !== null)).values()].flatMap((trigger) => {
-    const streak = leadingFailures(trigger);
-    return streak >= atLeast ? [{ workflow: trigger[0].workflow, name: trigger[0].name, event: trigger[0].event, streak, first: trigger[streak - 1], newest: trigger[0] }] : [];
-  }).sort((a, b) => b.newest.createdAt - a.newest.createdAt);
+  return byTrigger(runs.filter(({ conclusion }) => conclusion !== null)).values()
+    .map((trigger): StuckWorkflow | null => {
+      const streak = leadingFailures(trigger);
+      return streak >= atLeast ? { workflow: trigger[0].workflow, name: trigger[0].name, event: trigger[0].event, streak, first: trigger[streak - 1], newest: trigger[0] } : null;
+    })
+    .filter((stuck): stuck is StuckWorkflow => stuck !== null)
+    .toArray()
+    .toSorted((a, b) => b.newest.createdAt - a.newest.createdAt);
 }
-
-/**
- * What a workflow file declares, by its path: the events its `on:` names, `"missing"` when the file is gone from the default branch, or null when that could not be told (the read failed, or the text does not parse).
- * A path with no entry is one nobody asked about. Null and no entry are both "could not tell".
- */
-export type DeclaredEvents = ReadonlyMap<string, DeclaredIn>;
-
-/** What one workflow file declares: its events, `"missing"` when it is gone, or null when that could not be told. */
-export type DeclaredIn = ReadonlySet<string> | "missing" | null;
 
 /**
  * The stuck triggers that remain once each is checked against its workflow file as it is on the default branch (`declared`). A trigger whose file is `"missing"`, or whose `on:` lacks its event, can never create another run, so no run
@@ -101,12 +92,13 @@ function extended(before: StuckWorkflow, read: readonly WorkflowRunBrief[]): Stu
 export const workflowTarget = (repository: string, stuck: Pick<StuckWorkflow, "workflow">): string => `${repository}:${stuck.workflow}`;
 
 /** The key of the trigger a run or a stuck workflow is of: its `workflow` and its `event`. PURE. */
-const triggerKey = ({ workflow, event }: Readonly<{ workflow: string; event: string }>): string => `${workflow}\n${event}`;
+const triggerKey = ({ workflow, event }: Readonly<WorkflowTrigger>): string => `${workflow}\n${event}`;
 
 /** `runs` by workflow and event, each list newest first. PURE. */
 function byTrigger(runs: readonly WorkflowRunBrief[]): Map<string, WorkflowRunBrief[]> {
   const groups = new Map<string, WorkflowRunBrief[]>();
-  for (const run of [...runs].sort((a, b) => b.createdAt - a.createdAt)) {
+  const newestFirst = runs.toSorted((a, b) => b.createdAt - a.createdAt);
+  for (const run of newestFirst) {
     const key = triggerKey(run);
     groups.set(key, [...(groups.get(key) ?? []), run]);
   }

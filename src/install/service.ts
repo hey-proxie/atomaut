@@ -8,35 +8,39 @@ import { attempt } from "../lib/attempt.ts";
 import { readLiveRuns } from "./instance-queue.ts";
 import { cgroupPath, hostHerdrPlace } from "./herdr/herdr-place.ts";
 import { REFUSED_EXIT } from "./refused-exit.ts";
-import { readOrNull, TOOL_ROOT, type Env } from "./paths.ts";
-import type { UnitEnvironment } from "./service/unit-environment.ts";
-import type { MoveDeps } from "./herdr/herdr-move.ts";
+import { readOrNull, TOOL_ROOT } from "./paths.ts";
+import type { Environment } from "./paths.types.ts";
+import type { UnitEnvironment } from "./service/unit-environment.types.ts";
+import type { Cli, HerdrStart, MainOptions, RenameOptions, RenameSeams, WarnLine } from "./service.types.ts";
 import { procPortHost } from "./terminal-holder/proc-host.ts";
-import { toolEntryOf, UPDATE_INTERVAL_SECONDS } from "./tool-copy/tool-versions.ts";
+import { toolEntryOf } from "./tool-copy/tool-versions.ts";
 import { writeAtomic } from "./write-atomic.ts";
 import { ServiceRefusal } from "./service/service-refusal.ts";
 import { defaultRun } from "./service/command-runs.ts";
 import { herdrSessionOfHost } from "./service/host-file-reads.ts";
 import { isLoaded, isOwnUpdaterJob, LABEL_NOT_LOADED } from "./service/launchd-control.ts";
-import { areUpdatesMarkedOff, hasOldUnit, ioWeightWarning, isOldScheduleActive, oldUnitEnv, oldUnitNames, serviceName, serviceState, unitProblem } from "./service/service-state.ts";
-import { SERVICE_NAMES, UPDATER, type LaunchdAgent, type ServiceDeps, type ServiceName, type ServiceState } from "./service/service-types.ts";
+import { areUpdatesMarkedOff, hasOldUnit, ioWeightWarning, isOldScheduleActive, oldUnitNames, serviceName, serviceState, unitProblem } from "./service/service-state.ts";
+import { oldUnitEnvironment } from "./service/service-state.ts";
+import { SERVICE_NAMES, UPDATER, type ServiceName } from "./service/service-types.ts";
+import type { LaunchdAgent, ServiceDependencies, ServiceState } from "./service/index.types.ts";
 import { unitFor } from "./service/unit-files.ts";
 import { installUnit, startService, stopService } from "./service/unit-install.ts";
 
-export { ServiceRefusal };
-export { UPDATE_INTERVAL_SECONDS };
+export { ServiceRefusal } from "./service/service-refusal.ts";
+export { UPDATE_INTERVAL_SECONDS } from "./tool-copy/tool-versions.ts";
 export { SERVICE_COMMANDS, WATCHDOG_INTERVAL_SECONDS, servicePath, updateChannel, updateChannelPath } from "./service/unit-programs.ts";
 export { SERVICE_NAMES, TOOL_SERVICES, UPDATER } from "./service/service-types.ts";
-export type { Companion, DisabledProbe, Run, RunResult, ScheduleNames, ServiceDeps, ServiceName, ServiceState, Started, Unit, UpdateChannel } from "./service/service-types.ts";
+export type { ServiceName } from "./service/service-types.ts";
+export type { Companion, DisabledProbe, Run, RunResult, ScheduleNames, ServiceDependencies, ServiceState, Started, Unit, UpdateChannel } from "./service/index.types.ts";
 export { runWithin } from "./service/command-runs.ts";
 export { herdrSessionOfHost } from "./service/host-file-reads.ts";
 export { CLAUDE_ENV_LINE, CLAUDE_ENV_UNITS, unitFor } from "./service/unit-files.ts";
-export { reloadRewrittenLaunchd } from "./service/launchd-control.ts";
-export { activeForMs, areUpdatesMarkedOff, areUpdatesOff, disabledProbe, hasOldUnit, ioWeightWarning, oldUnitEnv, oldUnitNames, serviceName, serviceState, serviceStateAsync, unitProblem, UPDATER_NAMES } from "./service/service-state.ts";
+export { didReloadRewrittenLaunchd } from "./service/launchd-control.ts";
+export { activeForMs, areUpdatesMarkedOff, areUpdatesOff, disabledProbe, hasOldUnit, ioWeightWarning, oldUnitEnvironment, oldUnitNames, serviceName, serviceState, serviceStateAsync, unitProblem, UPDATER_NAMES } from "./service/service-state.ts";
 export { keepRunsSlice, resetFailed } from "./service/systemd-control.ts";
 export { reapplyServes, TailnetRefusal } from "./service/exposure-serving.ts";
-export type { ServeCheck } from "./service/exposure-serving.ts";
-export { prepareUnit, registerService, reloadService, restartFreedTerminal, restartService, runAutoUpdateNow, startService, stopService, unloadLaunchdService } from "./service/unit-install.ts";
+export type { ServeCheck } from "./service/exposure-serving.types.ts";
+export { prepareUnit, registerService, reloadService, restartFreedTerminal, restartService, runAutoUpdateNow, startService, stopService, didUnloadLaunchdService } from "./service/unit-install.ts";
 
 /**
  * The rename migration an update runs: each service whose OLD-named unit is on this machine has it stopped, its new-named unit written, enabled
@@ -51,20 +55,20 @@ export { prepareUnit, registerService, reloadService, restartFreedTerminal, rest
  * rename is finished. A queue that cannot be read (null) is a machine with no org to hold, so herdr migrates. One service's refusal is said on `warn` and the others go on.
  *
  * AN UPDATE A PERSON RUNS INSIDE AN OLD UNIT, such as in a pane of herdr, does not rename that unit: stopping it would end the update.
- * @param deps the machine
- * @param opts the services to rename, the live-runs reader and where warnings go
- * @param opts.names the services to rename, or every one when none are given
- * @param opts.liveRuns the reader of the instance's live runs, or the queue's own when none is given
- * @param opts.warn where warnings go
+ * @param dependencies the machine
+ * @param options the services to rename, the live-runs reader and where warnings go
+ * @param options.names the services to rename, or every one when none are given
+ * @param options.liveRuns the reader of the instance's live runs, or the queue's own when none is given
+ * @param options.warn where warnings go
  * @returns one line per migrated service; none when nothing carried an old name
  */
-export function migrateRenamedUnits(deps: ServiceDeps, opts: { names?: readonly ServiceName[]; liveRuns?: () => number | null; warn?: (line: string) => void } = {}): string[] {
-  const { names = SERVICE_NAMES, liveRuns = () => readLiveRuns(deps.env), warn = console.error } = opts;
+export function migrateRenamedUnits(dependencies: ServiceDependencies, options: RenameOptions = {}): string[] {
+  const { names = SERVICE_NAMES, liveRuns = () => readLiveRuns(dependencies.env), warn = console.error } = options;
   const lines: string[] = [];
   for (const name of names) {
-    const moved = attempt(() => migrateOneRenamedUnit(name, deps, { liveRuns, warn }));
-    if (!moved.ok) warn(`atomaut update: the unit rename for ${name} was not finished: ${(moved.error as Error).message}`);
-    else lines.push(...moved.value);
+    const moved = attempt(() => migrateOneRenamedUnit(name, dependencies, { liveRuns, warn }));
+    if (moved.ok) {lines.push(...moved.value);}
+    else {warn(`atomaut update: the unit rename for ${name} was not finished: ${(moved.error as Error).message}`);}
   }
   return lines;
 }
@@ -73,33 +77,33 @@ export function migrateRenamedUnits(deps: ServiceDeps, opts: { names?: readonly 
  * One service's rename: the new-named unit takes the place of the old-named ones. Returns the line to say, or none when
  * the service carries no old name here, its old herdr server holds live runs, or it is the auto-update and a person turned that off.
  * @param name the service
- * @param deps the machine
+ * @param dependencies the machine
  * @param seams the live-runs reader and where warnings go
  * @param seams.liveRuns the reader of the instance's live runs
  * @param seams.warn where warnings go
  */
-function migrateOneRenamedUnit(name: ServiceName, deps: ServiceDeps, seams: { liveRuns: () => number | null; warn: (line: string) => void }): string[] {
+function migrateOneRenamedUnit(name: ServiceName, dependencies: ServiceDependencies, seams: RenameSeams): string[] {
   const old = oldUnitNames(name);
-  if (!hasOldUnit(name, deps) || runsInsideOldUnit(name, deps, seams.warn)) return [];
-  if (name === UPDATER && areUpdatesMarkedOff(deps) && !isOldScheduleActive(deps)) return [];
-  if (name === "herdr" && mayHoldPanes(deps) && liveRunsHold(seams)) return [];
-  const moved = unitFor(name, { ...deps, env: keepingOwnEnv(deps.env, oldUnitEnv(name, deps)) });
-  if (isOwnUpdaterJob(old.launchd, deps) && isLoadedAsWritten({ name, unit: moved, deps })) return [];
-  installUnit(name, { unit: moved, warn: seams.warn }, deps);
+  if (!hasOldUnit(name, dependencies) || isRunningInsideOldUnit(name, dependencies, seams.warn)) return [];
+  if (name === UPDATER && areUpdatesMarkedOff(dependencies) && !isOldScheduleActive(dependencies)) return [];
+  if (name === "herdr" && canHoldPanes(dependencies) && hasLiveRunsHold(seams)) return [];
+  const moved = unitFor(name, { ...dependencies, env: keepingOwnEnvironment(dependencies.env, oldUnitEnvironment(name, dependencies)) });
+  if (isOwnUpdaterJob(old.launchd, dependencies) && isLoadedAsWritten({ name, unit: moved, deps: dependencies })) return [];
+  installUnit(name, { unit: moved, warn: seams.warn }, dependencies);
   return [`moved ${name} from its old unit (${old.systemd}, ${old.launchd}) to the new name, enabled and started`];
 }
 
 /**
  * Whether this process runs inside the old unit of `name`, which is said on `warn`. The auto-update's is left out: it is never stopped.
  * @param name the service
- * @param deps the machine
+ * @param dependencies the machine
  * @param warn where a unit that keeps its old name is said
  */
-function runsInsideOldUnit(name: ServiceName, deps: ServiceDeps, warn: (line: string) => void): boolean {
+function isRunningInsideOldUnit(name: ServiceName, dependencies: ServiceDependencies, warn: WarnLine): boolean {
   const old = oldUnitNames(name);
-  const isInside = deps.platform === "darwin"
-    ? deps.env.XPC_SERVICE_NAME === old.launchd
-    : (cgroupPath(deps.read("/proc/self/cgroup") ?? "") ?? "").split("/").includes(old.systemd);
+  const isInside = dependencies.platform === "darwin"
+    ? dependencies.env.XPC_SERVICE_NAME === old.launchd
+    : (cgroupPath(dependencies.read("/proc/self/cgroup") ?? "") ?? "").split("/").includes(old.systemd);
   if (name === UPDATER || !isInside) return false;
   warn(`atomaut update: this update runs inside the old ${name} unit, and stopping that would end it, so the unit keeps its old name; the next update from outside it renames it`);
   return true;
@@ -108,9 +112,9 @@ function runsInsideOldUnit(name: ServiceName, deps: ServiceDeps, warn: (line: st
 /**
  * Whether a herdr server that a new unit would start beside may be running: in the old-named unit, or outside any unit, as one an older instance
  * started is.
- * @param deps the machine
+ * @param dependencies the machine
  */
-const mayHoldPanes = (deps: ServiceDeps): boolean => isOldHerdrUp(deps) || !["none", "unit"].includes(hostHerdrPlace(deps, herdrSessionOfHost(deps)).kind);
+const canHoldPanes = (dependencies: ServiceDependencies): boolean => isOldHerdrUp(dependencies) || !["none", "unit"].includes(hostHerdrPlace(dependencies, herdrSessionOfHost(dependencies)).kind);
 
 /**
  * Whether launchd has the agent's job loaded and its plist is the one it would be written with.
@@ -120,15 +124,15 @@ const isLoadedAsWritten = (agent: LaunchdAgent): boolean => agent.deps.read(agen
 
 /**
  * Whether the old-named herdr unit may still hold panes: anything but an answer that says it is stopped.
- * @param deps the machine
+ * @param dependencies the machine
  */
-function isOldHerdrUp(deps: ServiceDeps): boolean {
+function isOldHerdrUp(dependencies: ServiceDependencies): boolean {
   const old = oldUnitNames("herdr");
-  if (deps.platform === "darwin") {
-    const printed = deps.run("launchctl", ["print", `gui/${deps.uid}/${old.launchd}`]);
+  if (dependencies.platform === "darwin") {
+    const printed = dependencies.run("launchctl", ["print", `gui/${dependencies.uid}/${old.launchd}`]);
     return !LABEL_NOT_LOADED.includes(printed.status) && !/^\s*state = not running\s*$/m.test(printed.stdout);
   }
-  return !["inactive", "failed", "unknown"].includes(deps.run("systemctl", ["--user", "is-active", old.systemd]).stdout.trim());
+  return !["inactive", "failed", "unknown"].includes(dependencies.run("systemctl", ["--user", "is-active", old.systemd]).stdout.trim());
 }
 
 /**
@@ -137,7 +141,7 @@ function isOldHerdrUp(deps: ServiceDeps): boolean {
  * @param seams.liveRuns the reader of the instance's live runs
  * @param seams.warn where warnings go
  */
-function liveRunsHold(seams: { liveRuns: () => number | null; warn: (line: string) => void }): boolean {
+function hasLiveRunsHold(seams: RenameSeams): boolean {
   const live = seams.liveRuns();
   if (live === null || live === 0) return false;
   seams.warn(`atomaut update: the herdr unit keeps its old name while ${live} ${live === 1 ? "run is" : "runs are"} live; it migrates on the next quiet update`);
@@ -147,12 +151,12 @@ function liveRunsHold(seams: { liveRuns: () => number | null; warn: (line: strin
 /**
  * The caller's `env` with the old unit's `PATH` and `GH_CONFIG_DIR` over it (HEY-179): what `atomaut start` gave the unit beats the shell
  * that runs the migration.
- * @param env the caller's environment
+ * @param environment the caller's environment
  * @param own the old unit's environment, or null when it cannot be read
  */
-function keepingOwnEnv(env: Env, own: UnitEnvironment | null): Env {
-  if (own === null) return env;
-  return { ...env, PATH: own.PATH ?? env.PATH, GH_CONFIG_DIR: own.GH_CONFIG_DIR };
+function keepingOwnEnvironment(environment: Environment, own: UnitEnvironment | null): Environment {
+  if (own === null) return environment;
+  return { ...environment, PATH: own.PATH ?? environment.PATH, GH_CONFIG_DIR: own.GH_CONFIG_DIR };
 }
 
 const STATE_WORDS: Readonly<Record<ServiceState, string>> = { "not-registered": "not registered", stopped: "stopped", running: "running" };
@@ -163,23 +167,22 @@ const NOT_RUNNING = 3;
  * `atomaut start|stop|status [herdr|instance|ui|terminal|auto-update]`, and `start herdr --move`.
  * It is called from `service-cli.ts`, never by a top-level `await` in this file: `herdr-move.ts` imports this file and is imported by `main`, so each would wait on the other and Node would exit 13 on `start herdr`.
  * @param argv the arguments after the program name
- * @param deps the machine
+ * @param dependencies the machine
  * @param options the lines' writer and a test's seams for the move of herdr
  * @param options.out where the lines go
  * @param options.moveDeps a test's seams for the move of herdr
  * @returns the exit code
  */
-export async function main(argv: string[], deps: ServiceDeps = defaultServiceDeps(), { out = console, moveDeps }: { out?: Pick<Console, "log" | "error">; moveDeps?: MoveDeps } = {}): Promise<number> {
+export async function main(argv: string[], dependencies: ServiceDependencies, { out = console, moveDeps }: MainOptions = {}): Promise<number> {
   try {
-    return await runAction(argv, { deps, out, moveDeps });
-  } catch (err) {
-    out.error(`atomaut: ${(err as Error).message}`);
+    return await runAction(argv, { deps: dependencies, out, moveDeps });
+  } catch (error) {
+    out.error(`atomaut: ${(error as Error).message}`);
     return REFUSED_EXIT;
   }
 }
 
 /** What an action runs with: the machine's seams, where its lines go, and a test's seams for the move of herdr. */
-type Cli = Readonly<{ deps: ServiceDeps; out: Pick<Console, "log" | "error">; moveDeps?: MoveDeps }>;
 
 /** Runs the action `argv` names with `cli`. @returns the exit code */
 async function runAction(argv: string[], cli: Cli): Promise<number> {
@@ -205,27 +208,29 @@ function commandLineOf(argv: string[]) {
  * `start herdr` has its own path, over `deps`, saying to `out`: a server outside the unit is refused unless `move`, and a start never restarts the one in the unit. `moveDeps` are a test's.
  * `herdr-move.ts` is a DYNAMIC import, and it imports this file: this file must never be an entry module again (`service-cli.ts` is), or the import waits on the entry's own `await main()` and nothing settles (A11-225).
  * With `--move`, the result line is said by `startHerdr` after its four steps, so nothing more is printed here.
+ * @param dependencies the machine's seams
+ * @param dependencies.move whether the herdr service is moved as well as started
  */
-async function startHerdrService({ move }: Readonly<{ move: boolean }>, { deps, out, moveDeps }: Cli): Promise<number> {
-  const { defaultMoveDeps, startHerdr } = await import("./herdr/herdr-move.ts");
-  const started = await startHerdr({ move }, moveDeps ?? defaultMoveDeps(deps), (line) => out.log(line));
+async function startHerdrService({ move }: HerdrStart, { deps: dependencies, out, moveDeps }: Cli): Promise<number> {
+  const { defaultMoveDependencies, startHerdr } = await import("./herdr/herdr-move.ts");
+  const started = await startHerdr({ move }, moveDeps ?? defaultMoveDependencies(dependencies), (line) => out.log(line));
   if (!move) out.log(`started the herdr service (${started.manager} ${started.id}), logging to ${started.log ?? "`journalctl --user -u atomaut-herdr`"}`);
-  for (const line of ioWeightWarning(deps)) out.error(`atomaut: ${line}`);
+  for (const line of ioWeightWarning(dependencies)) out.error(`atomaut: ${line}`);
   return 0;
 }
 
-async function startAndReport(name: ServiceName, { deps, out }: Cli): Promise<number> {
-  const unit = await startService(name, deps);
+async function startAndReport(name: ServiceName, { deps: dependencies, out }: Cli): Promise<number> {
+  const unit = await startService(name, dependencies);
   const journal = unit.companion === null ? unit.id : basename(unit.companion.path);
   const where = unit.address === null ? "" : `, served at ${unit.address}`;
   out.log(`started the ${name} service (${unit.manager} ${unit.id})${where}${unit.log ? `, logging to ${unit.log}` : `, logging to \`journalctl --user -u ${journal}\``}`);
-  if (name === "instance") for (const line of ioWeightWarning(deps)) out.error(`atomaut: ${line}`);
+  if (name === "instance") for (const line of ioWeightWarning(dependencies)) out.error(`atomaut: ${line}`);
   return 0;
 }
 
-async function stopAndReport(name: ServiceName, { deps, out }: Cli): Promise<number> {
-  const isMarkedOnly = !deps.exists(unitFor(name, deps).path) && !hasOldUnit(name, deps);
-  await stopService(name, deps);
+async function stopAndReport(name: ServiceName, { deps: dependencies, out }: Cli): Promise<number> {
+  const isMarkedOnly = !dependencies.exists(unitFor(name, dependencies).path) && !hasOldUnit(name, dependencies);
+  await stopService(name, dependencies);
   if (isMarkedOnly) {
     out.log(`the ${name} service is not registered; it is marked as off on purpose until \`atomaut start ${name}\``);
     return 0;
@@ -235,15 +240,15 @@ async function stopAndReport(name: ServiceName, { deps, out }: Cli): Promise<num
   return 0;
 }
 
-function reportStatus(name: ServiceName, { deps, out }: Cli): number {
-  const state = serviceState(name, deps);
-  const unit = unitFor(name, deps);
-  const problem = unitProblem(name, deps);
+function reportStatus(name: ServiceName, { deps: dependencies, out }: Cli): number {
+  const state = serviceState(name, dependencies);
+  const unit = unitFor(name, dependencies);
+  const problem = unitProblem(name, dependencies);
   out.log(`${name}: ${STATE_WORDS[state]} (${unit.manager} ${unit.id})${problem === null ? "" : `. ${problem}. \`atomaut start ${name}\` writes the unit again`}`);
   return state === "running" ? 0 : NOT_RUNNING;
 }
 
-export function defaultServiceDeps(): ServiceDeps {
+export function defaultServiceDependencies(): ServiceDependencies {
   return Object.freeze({
     platform: process.platform, env: process.env, home: homedir(), uid: userInfo().uid, node: process.execPath, toolRoot: toolEntryOf(TOOL_ROOT),
     run: defaultRun, exists: existsSync, read: readOrNull, write: (path, text) => writeAtomic(path, text, 0o644), commands: COMMANDS,

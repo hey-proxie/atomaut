@@ -11,7 +11,9 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { SAMPLE_RATE } from "./levels.ts";
-import type { CaptureSource } from "./settings.ts";
+import type { CaptureSource } from "./settings.types.ts";
+import type { LogSink } from "./index.types.ts";
+import type { Embed, KeptVoiceprint, Sherpa, VoiceMatchOptions, Voiceprint } from "./voiceprint.types.ts";
 
 /** The embedding model, pinned by its digest: k2-fsa's release of WeSpeaker's VoxCeleb ResNet34. */
 export const VOICEPRINT_MODEL = Object.freeze({
@@ -21,21 +23,16 @@ export const VOICEPRINT_MODEL = Object.freeze({
 });
 const FULL_SCALE = 32_768;
 
-/** What turns 16 kHz speech into a speaker embedding. */
-export type Embed = (samples: Float32Array) => ArrayLike<number>;
-/** A voiceprint, with the `capture` it was recorded through. One kept before `capture` was recorded was recorded through ffmpeg: no other enrolment existed then. */
-export type Voiceprint = Readonly<{ model: string; embedding: readonly number[]; capture?: CaptureSource }>;
-
 /** What the voiceprint `print` was recorded through: ffmpeg when it does not say. */
 export const captureOfPrint = (print: Voiceprint): CaptureSource => print.capture ?? "ffmpeg";
 
-/** Where the voiceprint of the state directory `stateDir` is kept. */
-export const voiceprintPath = (stateDir: string): string => join(stateDir, "voice", "voiceprint.json");
-/** Where the embedding model of the state directory `stateDir` is kept. */
-export const modelPath = (stateDir: string): string => join(stateDir, "voice", "models", VOICEPRINT_MODEL.file);
+/** Where the voiceprint of the state directory `stateDirectory` is kept. */
+export const voiceprintPath = (stateDirectory: string): string => join(stateDirectory, "voice", "voiceprint.json");
+/** Where the embedding model of the state directory `stateDirectory` is kept. */
+export const modelPath = (stateDirectory: string): string => join(stateDirectory, "voice", "models", VOICEPRINT_MODEL.file);
 
 /** The voiceprint of `embeddings`, without those that score under `outlierBelow` against the mean of the others: a cough or a voice in the room during enrolment. */
-export function voiceprintOf(embeddings: readonly ArrayLike<number>[], outlierBelow: number): Readonly<{ embedding: number[]; kept: number }> {
+export function voiceprintOf(embeddings: readonly ArrayLike<number>[], outlierBelow: number): KeptVoiceprint {
   const kept = embeddings.filter((embedding, at) => similarity(embedding, averaged(embeddings.filter((_, other) => other !== at))) >= outlierBelow);
   return { embedding: averaged(kept.length > 0 ? kept : embeddings), kept: kept.length };
 }
@@ -68,10 +65,13 @@ export class VoiceMatch {
   readonly #embed: Embed;
   readonly #print: readonly number[];
   readonly #threshold: number;
-  readonly #log: (line: string) => void;
+  readonly #log: LogSink;
 
-  constructor({ embed, print, threshold, log }: Readonly<{ embed: Embed; print: readonly number[]; threshold: number; log: (line: string) => void }>) {
-    [this.#embed, this.#print, this.#threshold, this.#log] = [embed, print, threshold, log];
+  constructor({ embed, print, threshold, log }: VoiceMatchOptions) {
+    this.#embed = embed;
+    this.#print = print;
+    this.#threshold = threshold;
+    this.#log = log;
   }
 
   /** Whether `samples` are the enrolled person speaking. */
@@ -81,10 +81,6 @@ export class VoiceMatch {
     return score >= this.#threshold;
   }
 }
-
-type SherpaStream = { acceptWaveform: (wave: { sampleRate: number; samples: Float32Array }) => void; inputFinished: () => void };
-type SherpaExtractor = { createStream: () => SherpaStream; compute: (stream: SherpaStream) => Float32Array };
-type Sherpa = { SpeakerEmbeddingExtractor: new (config: { model: string; numThreads: number; debug: boolean }) => SherpaExtractor };
 
 /** The embedder of the model at `path`, run by sherpa-onnx. THROWS a refusal when sherpa-onnx-node is not installed, or the model cannot be loaded. */
 export function sherpaEmbed(path: string): Embed {
@@ -105,26 +101,26 @@ function sherpa(): Sherpa {
   }
 }
 
-/** The voiceprint enrolled in the state directory `stateDir`. THROWS a refusal when none is, or it is for another model. */
-export function readVoiceprint(stateDir: string): Voiceprint {
-  const print = parsedPrint(stateDir);
+/** The voiceprint enrolled in the state directory `stateDirectory`. THROWS a refusal when none is, or it is for another model. */
+export function readVoiceprint(stateDirectory: string): Voiceprint {
+  const print = parsedPrint(stateDirectory);
   if (print.model !== VOICEPRINT_MODEL.file) throw refusal(`the voiceprint is for ${print.model}, not ${VOICEPRINT_MODEL.file}: enrol again`);
   return print;
 }
 
-function parsedPrint(stateDir: string): Voiceprint {
+function parsedPrint(stateDirectory: string): Voiceprint {
   try {
-    return JSON.parse(readFileSync(voiceprintPath(stateDir), "utf8")) as Voiceprint;
+    return JSON.parse(readFileSync(voiceprintPath(stateDirectory), "utf8")) as Voiceprint;
   } catch (error) {
-    throw Object.assign(refusal(`messaging.voiceprint is on, and no voiceprint is enrolled at ${voiceprintPath(stateDir)}: run plugins/voice/enrol.ts`), { cause: error });
+    throw Object.assign(refusal(`messaging.voiceprint is on, and no voiceprint is enrolled at ${voiceprintPath(stateDirectory)}: run plugins/voice/enrol.ts`), { cause: error });
   }
 }
 
 const refusal = (text: string): Error => Object.assign(new Error(`voice: ${text}`), { refusal: true });
 
-/** Keeps `embedding`, recorded through `capture`, as the voiceprint of the state directory `stateDir`, written whole or not at all. */
-export function writeVoiceprint(stateDir: string, embedding: readonly number[], capture: CaptureSource): void {
-  const path = voiceprintPath(stateDir);
+/** Keeps `embedding`, recorded through `capture`, as the voiceprint of the state directory `stateDirectory`, written whole or not at all. */
+export function writeVoiceprint(stateDirectory: string, embedding: readonly number[], capture: CaptureSource): void {
+  const path = voiceprintPath(stateDirectory);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.partial`, `${JSON.stringify({ model: VOICEPRINT_MODEL.file, capture, embedding })}\n`, { mode: 0o600 });
   renameSync(`${path}.partial`, path);

@@ -86,11 +86,13 @@ describe("createGhReaders: the real reads, over the fake code host and a fake sy
     const provider = createFakeProvider();
     const ledger = createLedger({ path: join(scratch, "e2e.jsonl"), now: () => NOW });
     const reply = createReply({ send: (m) => provider.send(m), ledger, readers: readersOver(), now: () => NOW });
-    assert.equal((await reply.send(PLACEHOLDERS_ONLY.replace("; {{ready.count}} ready", ""))).outcome, "sent");
+    const sentText = await reply.send(PLACEHOLDERS_ONLY.replace("; {{ready.count}} ready", ""));
+    assert.equal(sentText.outcome, "sent");
     assert.equal(provider.sent[0].text, `#2881 is merged, review APPROVED.\n\n${STAMP}`);
     world.failures.set("restGetAsync", new Error("HTTP 502"));
     const down = createReply({ send: (m) => provider.send(m), ledger, readers: readersOver(), now: () => NOW });
-    assert.equal((await down.send("{{pr:2881.state}}")).outcome, "refused");
+    const refusedDown = await down.send("{{pr:2881.state}}");
+    assert.equal(refusedDown.outcome, "refused");
     assert.equal(provider.sent.length, 1);
   });
 });

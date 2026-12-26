@@ -1,5 +1,6 @@
-import type { NamingPull } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh, Gh } from "../gh.ts";
+import type { AsyncGh, Gh } from "../index.types.ts";
+import type { SearchedPull } from "./ticket-pulls.types.ts";
+import type { NamingPull } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** The most one search returns. A list AT this length may be cut short, so it is no reading (`null`). */
 export const TICKET_PULLS_LIMIT = 100;
@@ -7,12 +8,9 @@ export const TICKET_PULLS_LIMIT = 100;
 /** The fields asked of `gh search prs`. */
 export const TICKET_PULLS_FIELDS = "url,repository,state,body,title";
 
-const STATES: readonly string[] = ["open", "merged", "closed"];
+const STATES: ReadonlySet<string> = new Set(["open", "merged", "closed"]);
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** The repository, state and title of a search result, as the search gives them. */
-type SearchedPull = { repo: unknown; state: unknown; title: unknown };
+const escapeRegExp = (text: string): string => RegExp.escape(text);
 
 /**
  * Whether a search result has the address, repository, state and title the contract's pull request is read from.
@@ -23,7 +21,7 @@ type SearchedPull = { repo: unknown; state: unknown; title: unknown };
  * @param options.state the pull request's state: open, merged or closed
  * @param options.title the pull request's title
  */
-const isReadable = (url: unknown, { repo, state, title }: SearchedPull): boolean => typeof url === "string" && typeof repo === "string" && STATES.includes(state as string) && typeof title === "string";
+const isReadable = (url: unknown, { repo, state, title }: SearchedPull): boolean => typeof url === "string" && typeof repo === "string" && STATES.has(state as string) && typeof title === "string";
 
 /**
  * The `gh` arguments that search `repositories` for the pull requests that mention `key`.
@@ -31,8 +29,8 @@ const isReadable = (url: unknown, { repo, state, title }: SearchedPull): boolean
  * @param key the ticket's key, such as `A11-240`
  * @param repositories the repositories to search, as `owner/name`
  */
-const searchArgs = (key: string, repositories: readonly string[]): string[] =>
-  ["search", "prs", `"${key}"`, ...repositories.flatMap((repo) => ["--repo", repo]), "--match", "title,body", "--limit", String(TICKET_PULLS_LIMIT), "--json", TICKET_PULLS_FIELDS];
+const searchArguments = (key: string, repositories: readonly string[]): string[] =>
+  ["search", "prs", `"${key}"`, ...repositories.flatMap((repository) => ["--repo", repository]), "--match", "title,body", "--limit", String(TICKET_PULLS_LIMIT), "--json", TICKET_PULLS_FIELDS];
 
 /**
  * The pull requests of `repositories` whose title or body names `key`, or null for "could not ask". It names only the pull requests that mention the key: whether one is the ticket's or only mentions it is the caller's to judge.
@@ -57,7 +55,7 @@ export function pullsNaming(key: string, repositories: readonly string[], gh: Gh
  */
 function searchNaming(key: string, repositories: readonly string[], gh: Gh): readonly NamingPull[] | null {
   try {
-    return namingIn(gh(searchArgs(key, repositories)), key);
+    return namingIn(gh(searchArguments(key, repositories)), key);
   } catch (error) {
     void error;
     return null;
@@ -87,8 +85,8 @@ function namingIn(text: string, key: string): readonly NamingPull[] | null {
  */
 function pullOf(found: any): NamingPull | null {
   const { url, state, body, title } = found ?? {};
-  const repo = found?.repository?.nameWithOwner;
-  return isReadable(url, { repo, state, title }) ? { url, repo, state, body: typeof body === "string" ? body : "" } : null;
+  const repository = found?.repository?.nameWithOwner;
+  return isReadable(url, { repo: repository, state, title }) ? { url, repo: repository, state, body: typeof body === "string" ? body : "" } : null;
 }
 
 /**
@@ -113,7 +111,7 @@ export async function pullsNamingAsync(key: string, repositories: readonly strin
  */
 async function searchNamingAsync(key: string, repositories: readonly string[], gh: AsyncGh): Promise<readonly NamingPull[] | null> {
   try {
-    return namingIn(await gh(searchArgs(key, repositories)), key);
+    return namingIn(await gh(searchArguments(key, repositories)), key);
   } catch (error) {
     void error;
     return null;

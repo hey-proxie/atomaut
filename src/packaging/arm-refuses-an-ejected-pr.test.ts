@@ -9,6 +9,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
+import type { EjectionCase } from "./arm-refuses-an-ejected-pr.types.ts";
 
 const REPO = "a11ign/a11ign";
 const LAST_REMOVAL = "2026-10-04T14:48:06Z";
@@ -16,8 +17,7 @@ const LAST_REMOVAL = "2026-10-04T14:48:06Z";
 afterEach(() => forgetActivation());
 
 /** What #3460 looked like to the queue, and the one thing each control changes. */
-type Case = { ejectedAt?: string | null; queued?: boolean; unread?: boolean; refuse?: Error };
-const EJECTED_3460: Case = { ejectedAt: LAST_REMOVAL };
+const EJECTED_3460: EjectionCase = { ejectedAt: LAST_REMOVAL };
 
 test("#3487 (1): #3460's ejection reads EJECTED, and the reason carries the ejection time and the remedy", () => {
   world3460(EJECTED_3460);
@@ -32,7 +32,7 @@ test("#3487 (1): #3460's ejection reads EJECTED, and the reason carries the ejec
 const PUSHED_SINCE = "(2)(3) not ejected: a push since, no history, another reason";
 
 /** Each control is #3460 with ONE thing changed. */
-const CONTROLS: Record<string, Case> = {
+const CONTROLS: Record<string, EjectionCase> = {
   [PUSHED_SINCE]: { ejectedAt: null },
   "it is IN the queue now, whatever the history says": { ...EJECTED_3460, queued: true },
 };
@@ -51,32 +51,32 @@ test("#3487 (4): a refused read is `cannot-ask` -- not clear, and not ejected --
   }
 });
 
-function assertCannotAsk(scenario: Case) {
+function assertCannotAsk(scenario: EjectionCase) {
   world3460(scenario);
   const verdict = ejectionVerdict({ number: 3460, repo: REPO });
   assert.equal(verdict.kind, "cannot-ask");
   assert.match("why" in verdict ? verdict.why : "", /#3460/);
 }
 
-function assertDoesNotArmAndCannotAsk(scenario: Case) {
+function assertDoesNotArmAndCannotAsk(scenario: EjectionCase) {
   const out = driveArm(scenario);
   assert.equal(out.merged, false, out.said);
   assert.equal(out.code, EXIT.CANNOT_ASK);
 }
 
-function driveArm(scenario: Case) {
+function driveArm(scenario: EjectionCase) {
   const { pull } = world3460(scenario);
   const said: string[] = [];
   const code = runArmPr({ argv: ["--pr=3460", `--repo=${REPO}`], env: {}, sleep: () => "ok" as const,
-    log: (line: string) => said.push(line), error: (line: string) => said.push(line), lanes: { lanes: [] } });
+    log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(line); }, lanes: { lanes: [] } });
   return { code, said: said.join("\n"), merged: pull.armed };
 }
 
 /**
  * The fake code host with pull request #3460 (an org-less author, the row it closes unblocked) in the state `scenario` says.
- * @param scenario the Case that sets #3460's ejection time, queue entry and failures
+ * @param scenario the EjectionCase that sets #3460's ejection time, queue entry and failures
  */
-function world3460(scenario: Case) {
+function world3460(scenario: EjectionCase) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   world.repo = REPO;
@@ -109,7 +109,7 @@ test("#3487 (4) arm-pr: a refused read does not arm and exits CANNOT_ASK, the co
 });
 
 test("#3487 sweep: `refusalBeforeArming` -- ejected is refused, a push since is clear, a refused read is `cannot-ask`", () => {
-  const ask = (scenario: Case) => {
+  const ask = (scenario: EjectionCase) => {
     const { world } = world3460(scenario);
     const verdict = refusalBeforeArming({ number: "3460", repo: REPO, author: "worker-1", prBody: "Closes: none — a fixture" });
     assert.ok(world.calls.every((call) => call === `readQueueEjection ${REPO}#3460`), `the only read for a non-lane author is the queue history: ${world.calls.join(" | ")}`);

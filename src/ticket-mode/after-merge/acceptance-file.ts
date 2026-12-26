@@ -9,9 +9,9 @@ import { join } from "node:path";
  * @param toolRoot the tool folder this instance runs from
  * @param key the ticket's key
  */
-export function holdsChange(toolRoot: string, key: string): boolean {
-  const dir = join(toolRoot, ".acceptance");
-  if (!existsSync(dir)) return false;
+export function hasAcceptanceFile(toolRoot: string, key: string): boolean {
+  const directory = join(toolRoot, ".acceptance");
+  if (!existsSync(directory)) return false;
   const named = new RegExp(`(?:^(?:[^~-]+-)?|~)${key.toLowerCase()}-`);
-  return readdirSync(dir).some((name) => named.test(name.toLowerCase()));
+  return readdirSync(directory).some((name) => named.test(name.toLowerCase()));
 }

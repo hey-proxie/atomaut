@@ -8,12 +8,13 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { uiSteps } from "../ticket-mode/reviewer-gate/review-install.ts";
 import { linkReviewTreeAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async.ts";
+import type { Cleanup, PnpmStep } from "./review-tree-ui-dependencies.types.ts";
 
 const realFs = { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync };
-const cleanups: (() => void)[] = [];
+const cleanups: Cleanup[] = [];
 afterEach(() => { while (cleanups.length > 0) cleanups.pop()?.(); });
 
 /**
@@ -24,9 +25,9 @@ afterEach(() => { while (cleanups.length > 0) cleanups.pop()?.(); });
  * @param given.lock whether that package has a lockfile of its own
  */
 function world({ ui = true, lock = true } = {}) {
-  const dir = tmpDir("review-tree-ui-");
-  const primary = join(dir, "primary");
-  const tree = join(dir, "tree");
+  const directory = temporaryDirectory("review-tree-ui-");
+  const primary = join(directory, "primary");
+  const tree = join(directory, "tree");
   mkdirSync(join(primary, "node_modules", "yaml"), { recursive: true });
   mkdirSync(join(primary, "packages"), { recursive: true });
   mkdirSync(join(tree, "packages"), { recursive: true });
@@ -50,12 +51,12 @@ function writeUiManifest(tree: string) {
  */
 function recordingInstall(tree: string, failOn?: string) {
   const calls: string[] = [];
-  const run = ({ cwd, args }: { cwd: string; args: string[]; }) => {
+  const run = ({ cwd, args }: PnpmStep) => {
     calls.push(`${cwd.slice(tree.length + 1)}: ${args.join(" ")}`);
     if (failOn !== undefined && args.includes(failOn)) throw new Error(`ERR_PNPM_TEST ${failOn} failed`);
     if (args[0] === "install") mkdirSync(join(cwd, "node_modules"), { recursive: true });
   };
-  return { calls, async: async (step: { cwd: string; args: string[]; }) => run(step) };
+  return { calls, async: async (step: PnpmStep) => run(step) };
 }
 
 const INSTALL = "ui: install --frozen-lockfile --ignore-scripts";

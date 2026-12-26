@@ -12,100 +12,99 @@ import { copiedRepository } from "./copied-repository-fixture.ts";
 import { fixtureGit } from "./git-fixture.ts";
 import { MemoryRepository } from "./memory-repository.test.support.ts";
 import { memoryPinGit } from "./pin-git-memory.test.support.ts";
-import { pinGitCli, type PinGit } from "./pin-git.ts";
+import { pinGitCli } from "./pin-git.ts";
+import type { World, WorldFactory } from "./pin-git.types.ts";
 import { judgePin, TOOL_REPO_ENV } from "./pin-ratchet.ts";
-import { tmpDir } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./temporary-fixture.ts";
 
-/** A repository whose `main` (also `origin/main`) holds `a`, `b` and `gone`, on a branch `next` that edits `a`, adds `added` and removes `gone`, with `b` edited and not committed, and `loose` untracked. */
-type World = { dir: string; base: string; head: string; git: PinGit };
-
-const write = (dir: string, path: string, text: string): void => {
-  mkdirSync(join(dir, path, ".."), { recursive: true });
-  writeFileSync(join(dir, path), text);
+const write = (directory: string, path: string, text: string): void => {
+  mkdirSync(join(directory, path, ".."), { recursive: true });
+  writeFileSync(join(directory, path), text);
 };
 
 const BASE: [string, string][] = [["pop/a", "a\n"], ["pop/b", "b\n"], ["pop/gone", "gone\n"], [".gitignore", "*.log\n"]];
 
-const real = copiedRepository("pin-git-contract-", (dir) => {
-  fixtureGit(dir, "init", "-q", "-b", "main");
-  for (const [path, text] of BASE) write(dir, path, text);
+const real = copiedRepository("pin-git-contract-", (directory) => {
+  fixtureGit(directory, "init", "-q", "-b", "main");
+  for (const [path, text] of BASE) write(directory, path, text);
   const commit = (message: string) => {
-    fixtureGit(dir, "add", "-A");
-    fixtureGit(dir, "commit", "-q", "-m", message);
-    return fixtureGit(dir, "rev-parse", "HEAD").trim();
+    fixtureGit(directory, "add", "-A");
+    fixtureGit(directory, "commit", "-q", "-m", message);
+    return fixtureGit(directory, "rev-parse", "HEAD").trim();
   };
   const base = commit("base");
-  fixtureGit(dir, "update-ref", "refs/remotes/origin/main", base);
-  fixtureGit(dir, "checkout", "-q", "-b", "next");
-  changeTree(dir);
+  fixtureGit(directory, "update-ref", "refs/remotes/origin/main", base);
+  fixtureGit(directory, "checkout", "-q", "-b", "next");
+  changeTree(directory);
   const head = commit("next");
-  leaveUncommitted(dir);
-  return { dir, base, head };
+  leaveUncommitted(directory);
+  return { directory, base, head };
 });
 
 function memory(): World {
-  const dir = tmpDir("pin-git-memory-");
-  const repository = new MemoryRepository(dir);
-  for (const [path, text] of BASE.filter(([path]) => path !== ".gitignore")) write(dir, path, text);
+  const directory = temporaryDirectory("pin-git-memory-");
+  const repository = new MemoryRepository(directory);
+  const tracked = BASE.filter(([path]) => path !== ".gitignore");
+  for (const [path, text] of tracked) write(directory, path, text);
   const base = repository.commit("base");
   repository.refs.set("origin/main", base);
   repository.branch("next");
-  changeTree(dir);
+  changeTree(directory);
   const head = repository.commit("next");
-  leaveUncommitted(dir);
-  return { dir, base, head, git: memoryPinGit(repository) };
+  leaveUncommitted(directory);
+  return { directory, base, head, git: memoryPinGit(repository) };
 }
 
-function changeTree(dir: string): void {
-  write(dir, "pop/a", "a changed\n");
-  write(dir, "pop/added", "added\n");
-  rmSync(join(dir, "pop/gone"));
+function changeTree(directory: string): void {
+  write(directory, "pop/a", "a changed\n");
+  write(directory, "pop/added", "added\n");
+  rmSync(join(directory, "pop/gone"));
 }
 
-function leaveUncommitted(dir: string): void {
-  write(dir, "pop/b", "b changed\n");
-  write(dir, "pop/loose", "loose\n");
+function leaveUncommitted(directory: string): void {
+  write(directory, "pop/b", "b changed\n");
+  write(directory, "pop/loose", "loose\n");
 }
 
-const worlds: [string, () => World][] = [["git", () => ({ ...real(), git: pinGitCli })], ["memory", memory]];
+const worlds: [string, WorldFactory][] = [["git", () => ({ ...real(), git: pinGitCli })], ["memory", memory]];
 
 for (const [name, world] of worlds) casesFor(name, world);
 
-function casesFor(name: string, world: () => World): void {
+function casesFor(name: string, world: WorldFactory): void {
   test(`${name}: the top level is the repository's, from inside it too`, () => {
-    const { dir, git } = world();
-    assert.deepEqual([git.topLevelOf(dir), git.topLevelOf(join(dir, "pop"))].map((top) => realpathSync(top)), [realpathSync(dir), realpathSync(dir)]);
+    const { directory, git } = world();
+    assert.deepEqual([git.topLevelOf(directory), git.topLevelOf(join(directory, "pop"))].map((top) => realpathSync(top)), [realpathSync(directory), realpathSync(directory)]);
   });
-  test(`${name}: a folder that is no repository throws`, () => assert.throws(() => world().git.topLevelOf(tmpDir("pin-git-outside-")), /not a git repository/));
+  test(`${name}: a folder that is no repository throws`, () => assert.throws(() => world().git.topLevelOf(temporaryDirectory("pin-git-outside-")), /not a git repository/));
   test(`${name}: a commit is named by HEAD, by its first parent, and an unknown ref throws`, () => {
-    const { dir, base, head, git } = world();
-    assert.deepEqual([git.commitOf(dir, "HEAD"), git.commitOf(dir, "HEAD^1"), git.commitOf(dir, base)], [head, base, base]);
-    assert.throws(() => git.commitOf(dir, "no-such-ref"));
+    const { directory, base, head, git } = world();
+    assert.deepEqual([git.commitOf(directory, "HEAD"), git.commitOf(directory, "HEAD^1"), git.commitOf(directory, base)], [head, base, base]);
+    assert.throws(() => git.commitOf(directory, "no-such-ref"));
   });
   test(`${name}: the merge base with origin/main is where HEAD left it`, () => {
-    const { dir, base, git } = world();
-    assert.equal(git.mergeBaseWithOriginMain(dir), base);
+    const { directory, base, git } = world();
+    assert.equal(git.mergeBaseWithOriginMain(directory), base);
   });
   test(`${name}: the changed paths are the committed and uncommitted ones, with their letters, and not the untracked`, () => {
-    const { dir, base, git } = world();
-    assert.deepEqual(git.changedPaths(dir, base).map(({ status, path }) => `${status} ${path}`).sort(), ["A pop/added", "D pop/gone", "M pop/a", "M pop/b"]);
-    assert.throws(() => git.changedPaths(dir, "no-such-ref"));
+    const { directory, base, git } = world();
+    assert.deepEqual(git.changedPaths(directory, base).map(({ status, path }) => `${status} ${path}`).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["A pop/added", "D pop/gone", "M pop/a", "M pop/b"]);
+    assert.throws(() => git.changedPaths(directory, "no-such-ref"));
   });
   test(`${name}: the untracked files are those git does not track`, () => {
-    const { dir, git } = world();
-    assert.deepEqual(git.untracked(dir), ["pop/loose"]);
+    const { directory, git } = world();
+    assert.deepEqual(git.untracked(directory), ["pop/loose"]);
   });
   test(`${name}: what is extracted is the paths as they were at the ref`, () => assertExtracts(world()));
 }
 
-function assertExtracts({ dir, base, git }: World): void {
-  const into = tmpDir("pin-git-extract-");
-  git.extract(into, { repo: dir, ref: base, paths: ["pop"] });
+function assertExtracts({ directory, base, git }: World): void {
+  const into = temporaryDirectory("pin-git-extract-");
+  git.extract(into, { repo: directory, ref: base, paths: ["pop"] });
   assert.equal(readFileSync(join(into, "pop/a"), "utf8"), "a\n");
   assert.equal(readFileSync(join(into, "pop/gone"), "utf8"), "gone\n");
   assert.equal(existsSync(join(into, "pop/added")), false);
   assert.equal(existsSync(join(into, ".gitignore")), false, "only the paths asked for");
-  assert.throws(() => git.extract(into, { repo: dir, ref: base, paths: ["no-such-path"] }));
+  assert.throws(() => git.extract(into, { repo: directory, ref: base, paths: ["no-such-path"] }));
 }
 
 test("#3245: the tool's real tree, under the environment this run was given, reads a base in `gate` (and prints which form ran elsewhere)", () => {

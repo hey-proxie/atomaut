@@ -6,6 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { readFileSync, readdirSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import "../host-units-project.ts";
@@ -14,7 +15,7 @@ import { shippedUnits, SHIPPED_DIR, shippedUnitText, OPTIONAL_UNITS, TOOL_ENTRIE
 import { unitState, unitDrift, orphanedUnits, declaredCompileCache } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostUnitsInstall, unclassifiedEntries } from "../../host-units.ts";
 import { LONG_RUNNING_TEMPLATES } from "../../host/host-config.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 const isChairmanWatch = (unit: string) => unit.startsWith("a11ign-chairman-watch.");
 /**
@@ -27,8 +28,8 @@ const isChairmanMessaging = (unit: string) => isChairmanWatch(unit) || isChairma
 const WITH_MESSAGING = new Set(["causes", "units", "messaging"]);
 
 test("#2901: the chairman-watch pair and the listener are listed only when the project declares `messaging`, and nothing else moves", () => {
-  const without = shippedUnits(SHIPPED_DIR, { declaredKeys: WITHOUT_MESSAGING });
-  const withKey = shippedUnits(SHIPPED_DIR, { declaredKeys: WITH_MESSAGING });
+  const without = shippedUnits({ directory: SHIPPED_DIR, declaredKeys: WITHOUT_MESSAGING });
+  const withKey = shippedUnits({ directory: SHIPPED_DIR, declaredKeys: WITH_MESSAGING });
   assert.deepEqual(withKey.filter(isChairmanWatch), ["a11ign-chairman-watch.service", "a11ign-chairman-watch.timer"],
     "POSITIVE CONTROL: with the key the pair IS listed, so the absence below is the key's doing and not a pair that never ships");
   assert.deepEqual(without.filter(isChairmanWatch), []);
@@ -43,15 +44,16 @@ test("#2901: the chairman-watch pair and the listener are listed only when the p
 });
 
 test("#2901: `declaredProjectKeys` reads presence, and an unreadable declaration is a throw, never 'none'", () => {
-  assert.deepEqual([...declaredProjectKeys("/x", (() => JSON.stringify({ schema: 1, messaging: {} })) as never)].sort(), ["messaging", "schema"]);
+  assert.deepEqual([...declaredProjectKeys("/x", (() => JSON.stringify({ schema: 1, messaging: {} })) as never)].toSorted(compareCodeUnits), ["messaging", "schema"]);
   assert.deepEqual([...declaredProjectKeys("/x", (() => "[]") as never)], []);
   assert.throws(() => declaredProjectKeys("/x", (() => "{ not json") as never), /cannot tell which optional units it asks for/);
   assert.throws(() => declaredProjectKeys("/x", (() => { throw new Error("EACCES"); }) as never), /EACCES/);
 });
 
+const nothingInstalled = (declaredKeys: Set<string>) => unitDrift(shippedUnits({ directory: SHIPPED_DIR, declaredKeys }).map((unit) =>
+  unitState(unit, { exists: (() => false) as never, systemctl: systemctlStub({ "is-enabled": {}, "is-active": {} }) })));
+
 test("#2901: `host:check` does not report the pair as NOT INSTALLED when `messaging` is absent, and does when it is present", () => {
-  const nothingInstalled = (declaredKeys: Set<string>) => unitDrift(shippedUnits(SHIPPED_DIR, { declaredKeys }).map((unit) =>
-    unitState(unit, { exists: (() => false) as never, systemctl: systemctlStub({ "is-enabled": {}, "is-active": {} }) })));
   const absent = nothingInstalled(WITHOUT_MESSAGING);
   assert.ok(absent.length >= 10, "POSITIVE CONTROL: every other shipped unit IS reported on this empty host, so silence about the pair is not a check that reports nothing");
   assert.deepEqual(absent.filter((finding) => isChairmanWatch(finding.unit)), []);
@@ -59,19 +61,20 @@ test("#2901: `host:check` does not report the pair as NOT INSTALLED when `messag
     ["NOT INSTALLED", "NOT INSTALLED"]);
 });
 
+const install = (declaredKeys: Set<string>) => {
+  const written: string[] = [];
+  const calls: string[][] = [];
+  hostUnitsInstall({
+    declaredKeys, installedDir: "/installed",
+    systemctl: ((arguments_: string[]) => { calls.push(arguments_); return ""; }) as never,
+    write: ((to: string) => { written.push(basename(to)); }) as never,
+    mkdir: (() => undefined) as never,
+    out: () => undefined,
+  });
+  return { written, enabled: calls.filter((call) => call[0] === "enable").map((call) => call[2]) };
+};
+
 test("#2901: `host:install` writes and enables the pair only when `messaging` is declared", () => {
-  const install = (declaredKeys: Set<string>) => {
-    const written: string[] = [];
-    const calls: string[][] = [];
-    hostUnitsInstall({
-      declaredKeys, installedDir: "/installed",
-      systemctl: ((args: string[]) => { calls.push(args); return ""; }) as never,
-      write: ((to: string) => { written.push(basename(String(to))); }) as never,
-      mkdir: (() => undefined) as never,
-      out: () => undefined,
-    });
-    return { written, enabled: calls.filter((call) => call[0] === "enable").map((call) => call[2]) };
-  };
   const off = install(WITHOUT_MESSAGING);
   assert.ok(off.written.length >= 10, "POSITIVE CONTROL: the other units are written");
   assert.deepEqual([...off.written, ...off.enabled].filter(isChairmanWatch), []);
@@ -83,7 +86,7 @@ test("#2901: `host:install` writes and enables the pair only when `messaging` is
 test("#2901: an installed pair is an ORPHAN once the key is removed, so deleting the key is the off switch", () => {
   const installed = ["a11ign-chairman-watch.service", "a11ign-chairman-watch.timer", "a11ign-work-tick.timer"];
   const orphans = (declaredKeys: Set<string>) => orphanedUnits({
-    declaredKeys, installedDir: "/installed", readDir: ((dir: string) => (dir === "/installed" ? installed : readdirSync(dir))) as never,
+    declaredKeys, installedDir: "/installed", readDir: ((directory: string) => (directory === "/installed" ? installed : readdirSync(directory))) as never,
     git: (() => "") as never,
   }).map((finding) => finding.unit);
   assert.deepEqual(orphans(WITHOUT_MESSAGING), ["a11ign-chairman-watch.service", "a11ign-chairman-watch.timer"]);
@@ -96,26 +99,28 @@ const PRUNE_TIMER = "a11ign-worktree-prune.timer";
 const PRUNE_TIMER_TEMPLATE = "[Unit]\nDescription=stand-in timer\n[Timer]\nOnCalendar=daily\n[Install]\nWantedBy=timers.target\n";
 
 function listenerHomeIn(root: string): Parameters<Parameters<typeof withListenerHome>[0]>[0] {
-  const shippedDir = join(root, "host");
-  const installedDir = join(root, ".config/systemd/user");
-  mkdirSync(shippedDir, { recursive: true });
-  writeFileSync(join(shippedDir, "chairman-listen.service.in"), LISTENER_TEMPLATE);
-  writeFileSync(join(shippedDir, "worktree-prune.timer.in"), PRUNE_TIMER_TEMPLATE);
+  const shippedDirectory = join(root, "host");
+  const installedDirectory = join(root, ".config/systemd/user");
+  mkdirSync(shippedDirectory, { recursive: true });
+  writeFileSync(join(shippedDirectory, "chairman-listen.service.in"), LISTENER_TEMPLATE);
+  writeFileSync(join(shippedDirectory, "worktree-prune.timer.in"), PRUNE_TIMER_TEMPLATE);
   const systemctl = rememberingSystemctl();
-  const deps = (declaredKeys: Set<string>) => ({ shippedDir, installedDir, declaredKeys, projectUnitsDir: null, systemctl: systemctl.run as never,
+  const dependencies = (declaredKeys: Set<string>) => ({ shippedDir: shippedDirectory, installedDir: installedDirectory, declaredKeys, projectUnitsDir: null, systemctl: systemctl.run as never,
     git: (() => "") as never, out: () => undefined });
-  return { shippedDir, installedDir, systemctl, deps, install: (keys) => hostUnitsInstall(deps(keys) as never) };
+  return { shippedDir: shippedDirectory, installedDir: installedDirectory, systemctl, deps: dependencies, install: (keys) => hostUnitsInstall(dependencies(keys) as never) };
 }
 
 function withListenerHome(body: (home: { shippedDir: string, installedDir: string, install: (keys: Set<string>) => string[],
   deps: (keys: Set<string>) => Record<string, unknown>, systemctl: ReturnType<typeof rememberingSystemctl> }) => void) {
-  const root = tmpDir("host-units-3025-");
+  const root = temporaryDirectory("host-units-3025-");
   try {
     body(listenerHomeIn(root));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }
+
+const answers = (members: Set<string>, word: string) => Object.fromEntries([...members].map((member) => [member, word]));
 
 /**
  * A `systemctl` that keeps what `enable` and `disable` did and answers `is-enabled` and `is-active` from it, so "started" is answered afterwards and is not a call count.
@@ -125,25 +130,24 @@ function rememberingSystemctl() {
   const enabled = new Set<string>();
   const active = new Set<string>();
   const enable = (rest: string[]) => {
-    const unit = rest[rest.length - 1];
+    const [unit] = rest.slice(-1);
     enabled.add(unit);
     if (rest.includes("--now")) active.add(unit);
     return "";
   };
   const disable = (rest: string[]) => {
-    const unit = rest[rest.length - 1];
+    const [unit] = rest.slice(-1);
     enabled.delete(unit);
     if (rest.includes("--now")) active.delete(unit);
     return "";
   };
-  const run = (args: string[]) => {
-    calls.push(args);
-    const [verb, ...rest] = args;
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    const [verb, ...rest] = arguments_;
     if (verb === "enable") return enable(rest);
     if (verb === "disable") return disable(rest);
     if (verb !== "is-enabled" && verb !== "is-active") return "";
-    const answers = (members: Set<string>, word: string) => Object.fromEntries([...members].map((member) => [member, word]));
-    return systemctlStub({ "is-enabled": answers(enabled, "enabled"), "is-active": answers(active, "active") })(args);
+    return systemctlStub({ "is-enabled": answers(enabled, "enabled"), "is-active": answers(active, "active") })(arguments_);
   };
   return { run, calls, enabled, active };
 }
@@ -169,7 +173,7 @@ test("#3025: `host:install` with `messaging` writes the listener and runs `enabl
     assert.deepEqual([...systemctl.enabled], [PRUNE_TIMER]);
 
     const present = install(WITH_MESSAGING);
-    assert.deepEqual(present, [LISTENER, PRUNE_TIMER].sort());
+    assert.deepEqual(present, [LISTENER, PRUNE_TIMER].toSorted(compareCodeUnits));
     assert.equal(readFileSync(join(installedDir, LISTENER), "utf8"), LISTENER_TEMPLATE, "written as the template renders it");
     assert.ok(systemctl.calls.some((call) => call.join(" ") === `enable --now ${LISTENER}`), "`enable --now` on the SERVICE");
     assert.ok(systemctl.calls.filter((call) => call[0] === "enable").every((call) => call[1] === "--now"), "never a bare `enable`");
@@ -179,7 +183,7 @@ test("#3025: `host:install` with `messaging` writes the listener and runs `enabl
 
 test("#3025: `host:check` reads an installed listener that is not enabled, or enabled and not running, as findings in their own words", () => {
   withListenerHome(({ shippedDir, installedDir, install, systemctl, deps }) => {
-    const findings = (keys: Set<string>) => unitDrift(shippedUnits(shippedDir, { declaredKeys: keys, projectUnitsDir: null })
+    const findings = (keys: Set<string>) => unitDrift(shippedUnits({ directory: shippedDir, declaredKeys: keys, projectUnitsDir: null })
       .map((unit) => unitState(unit, deps(keys) as never))).filter((finding) => finding.unit === LISTENER);
     assert.deepEqual(findings(WITH_MESSAGING).map((finding) => finding.problem), ["NOT INSTALLED"]);
     assert.deepEqual(findings(WITHOUT_MESSAGING), [], "no key: not listed, so not missed");

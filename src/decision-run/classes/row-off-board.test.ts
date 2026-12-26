@@ -11,41 +11,48 @@
  * The registry imports the class file by URL, a second instance of the module, so the registry test compares the loaded class by what it declares.
  */
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadClasses, type DecisionOrder } from "../registry.ts";
+import { loadClasses } from "../registry.ts";
 import { checkAgainstSchema } from "../../lib/json-schema-check.ts";
-import { serveByRun, type ServeByRunDeps } from "../../readings/serve-by-run.ts";
+import { serveByRun } from "../../readings/serve-by-run.ts";
+import type { ServeByRunDependencies } from "../../readings/serve-by-run.types.ts";
+import type { ActionText } from "./row-call-count-signal.types.ts";
+import type { FixtureOrder, ItemOverrides, RunExec } from "./row-off-board.types.ts";
+import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.types.ts";
+import assert from "node:assert/strict";
 import cls, {
   ALLOWED, CAUSE, DECISION_KIND, DEFAULT_ANSWER, REASON_CAP_CHARS, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, SCHEMA, SONNET_BELOW_CONFIDENCE, TIER_DEFAULT, TIER_ESCALATED, rowOffBoardClass,
 } from "./row-off-board.ts";
-import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = mkdtempSync(join(tmpdir(), "row-off-board-911-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));
-let made = 0;
-const fresh = (): string => { const dir = join(ROOT, `case-${made += 1}`); mkdirSync(dir, { recursive: true }); return dir; };
+const made = { count: 0 };
+const fresh = (): string => { const directory = join(ROOT, `case-${(made.count += 1)}`); mkdirSync(directory, { recursive: true }); return directory; };
 
 const NOW = Date.parse("2026-10-12T10:00:00.000Z");
 const SCOPE = "a11ign/agent-org";
 const REF: ItemRef = { tracker: "github", scope: SCOPE, id: 4242 };
-const ORDER: DecisionOrder & { session: string; prompt: string } = {
+const ORDER: FixtureOrder = {
   session: "product-manager", cause: CAUSE, causeKey: "product-manager/row-off-board/agent-org#4242", subject: "project-1", discriminator: "agent-org#4242",
   prompt: "1 open row(s) have NO item on Project 1",
 };
 const classUnderTest = rowOffBoardClass((key) => (key === "agent-org" ? SCOPE : null), () => NOW);
 
-const itemOf = (over: Partial<TicketItem> = {}, relations: Partial<TicketItem["relations"]> = {}): TicketItem => ({
-  ref: REF, title: "An unlabelled row", body: "What it is.", state: null, flags: ["lane:any"],
-  relations: { blockedBy: [], parent: null, children: [], linkedChanges: [], notBefore: null, waitingFor: [], ...relations },
-  events: [{ at: "2026-10-12T09:00:00.000Z", actor: "someone", kind: "item-opened" }],
-  ...over,
-});
+const itemOf = (over: ItemOverrides = {}): TicketItem => {
+  const { relations = {}, ...rest } = over;
+  return {
+    ref: REF, title: "An unlabelled row", body: "What it is.", state: null, flags: ["lane:any"],
+    relations: { blockedBy: [], parent: null, children: [], linkedChanges: [], notBefore: null, waitingFor: [], ...relations },
+    events: [{ at: "2026-10-12T09:00:00.000Z", actor: "someone", kind: "item-opened" }],
+    ...rest,
+  };
+};
 const portOf = (item: TicketItem | null): Pick<TicketPort, "readItem"> => ({ readItem: () => item });
+const text = (line: string) => `row-off-board: ${line}. The body says so.`;
 
 /**
  * The brief's question is built first, as `serveByRun` does, and then the answer is turned into actions; each case gets its own order object.
@@ -73,10 +80,9 @@ test("POSITIVE CONTROL: the question holds the default and the allowed answers, 
 });
 
 test("POSITIVE CONTROL: each allowed answer yields exactly its declared actions", () => {
-  const text = (line: string) => `row-off-board: ${line}. The body says so.`;
   assert.deepEqual(actionsOf(itemOf(), decided("backlog")), [post(text("backlog -> backlog")), change({ state: "backlog" })]);
   assert.deepEqual(actionsOf(itemOf(), decided("ready")), [post(text("ready -> ready")), change({ state: "ready" })]);
-  assert.deepEqual(actionsOf(itemOf({}, { waitingFor: ["a11ign/agent-org#900 closed"] }), decided("parked")),
+  assert.deepEqual(actionsOf(itemOf({ relations: { waitingFor: ["a11ign/agent-org#900 closed"] } }), decided("parked")),
     [post(text("parked -> parked")), change({ state: "parked" })]);
   assert.deepEqual(actionsOf(itemOf(), decided("epic")), [post(text("epic -> backlog")), change({ state: "backlog" })]);
   assert.deepEqual(actionsOf(itemOf(), decided("escalate")), []);
@@ -94,14 +100,14 @@ test("POSITIVE CONTROL: each parked condition the port reads is a declared one, 
     ["not-before", {}, { notBefore: "2026-12-01" }],
     ["answer", { flags: ["answer-owed:ceo"] }, {}],
   ];
-  for (const [name, over, relations] of conditions) assert.equal(actionsOf(itemOf(over, relations), decided("parked")).length, 2, name);
-  const long = actionsOf(itemOf(), decided("backlog", `line one\n\n${"x".repeat(5000)}`))[0] as { text: string };
+  for (const [name, over, relations] of conditions) assert.equal(actionsOf(itemOf({ ...over, relations }), decided("parked")).length, 2, name);
+  const long = actionsOf(itemOf(), decided("backlog", `line one\n\n${"x".repeat(5000)}`))[0] as ActionText;
   assert.ok(!long.text.includes("\n") && long.text.length <= REASON_CAP_CHARS + 60, `${long.text.length}`);
 });
 
 test("POSITIVE CONTROL: a `parked` row (the gate leaves it) still has its gap, and a Not-before date that has passed is startable", () => {
   assert.equal(actionsOf(itemOf({ state: "parked" }), decided("backlog")).length, 2);
-  assert.equal(actionsOf(itemOf({}, { notBefore: "2026-10-01" }), decided("ready")).length, 2);
+  assert.equal(actionsOf(itemOf({ relations: { notBefore: "2026-10-01" } }), decided("ready")).length, 2);
 });
 
 test("NEGATIVE CONTROL: an answer outside `allowed`, or not an answer at all, yields no action", () => {
@@ -126,7 +132,7 @@ test("NEGATIVE CONTROL: `ready` needs a startable row and `parked` needs a decla
     ["answer owed", { flags: ["answer-owed:ceo"] }, {}],
     ["hold", { flags: ["hold"] }, {}],
   ];
-  for (const [name, over, relations] of unstartable) assert.deepEqual(actionsOf(itemOf(over, relations), decided("ready")), [], name);
+  for (const [name, over, relations] of unstartable) assert.deepEqual(actionsOf(itemOf({ ...over, relations }), decided("ready")), [], name);
 });
 
 test("NEGATIVE CONTROL: nothing is decided on an item that was never read, and an order naming no repository reads nothing", () => {
@@ -155,7 +161,6 @@ test("POSITIVE CONTROL: the file in `classes/` loads through the registry, by it
   assert.equal(cls.tierQuestion?.({ ...ORDER }, portOf(null)).default, TIER_DEFAULT);
 });
 
-type Exec = NonNullable<ServeByRunDeps["run"]["exec"]>;
 const REPLY = JSON.stringify({ structured_output: { answer: "backlog", text: "It is a real row." }, session_id: "run-911", total_cost_usd: 0.01,
   usage: { cache_read_input_tokens: 1, cache_creation_input_tokens: 1 } });
 
@@ -164,11 +169,11 @@ const REPLY = JSON.stringify({ structured_output: { answer: "backlog", text: "It
  * An undefined `decide` is the provider's default, with no host and no key, and it answers Haiku as well.
  * @param decide the stub that answers the tier question, or undefined for the provider's default
  */
-async function served(decide: ServeByRunDeps["decide"]) {
-  const projectDir = fresh();
-  const stateDir = fresh();
-  mkdirSync(join(projectDir, ".agent-org"));
-  writeFileSync(join(projectDir, ".agent-org", "seats.json"), JSON.stringify({ [CAUSE]: "run" }));
+async function served(decide: ServeByRunDependencies["decide"]) {
+  const projectDirectory = fresh();
+  const stateDirectory = fresh();
+  mkdirSync(join(projectDirectory, ".agent-org"));
+  writeFileSync(join(projectDirectory, ".agent-org", "seats.json"), JSON.stringify({ [CAUSE]: "run" }));
   const writes: unknown[] = [];
   const port = {
     readItem: () => itemOf(),
@@ -176,12 +181,12 @@ async function served(decide: ServeByRunDeps["decide"]) {
     changeState: (_ref: ItemRef, c: unknown) => { writes.push(c); return true; },
   } as unknown as TicketPort;
   const argvs: string[][] = [];
-  const exec: Exec = async (argv) => { argvs.push([...argv]); return { exitCode: 0, stdout: REPLY, timedOut: false }; };
+  const exec: RunExec = async (argv) => { argvs.push([...argv]); return { exitCode: 0, stdout: REPLY, timedOut: false }; };
   const result = await serveByRun({ ...ORDER }, {
-    classes: new Map([[CAUSE, classUnderTest]]), seats: { path: join(projectDir, ".agent-org", "seats.json") },
-    itemOf: () => REF, port: () => port, run: { exec, cwd: stateDir }, stateDir, roleExcerpt: () => ROLE_EXCERPT, now: () => NOW,
+    classes: new Map([[CAUSE, classUnderTest]]), seats: { path: join(projectDirectory, ".agent-org", "seats.json") },
+    itemOf: () => REF, port: () => port, run: { exec, cwd: stateDirectory }, stateDir: stateDirectory, roleExcerpt: () => ROLE_EXCERPT, now: () => NOW,
     decide, decisionDeps: { host: {} },
-  } as ServeByRunDeps);
+  } as ServeByRunDependencies);
   const model = argvs[0]?.[(argvs[0]?.indexOf("--model") ?? -2) + 1];
   return { result, writes, model, argvs };
 }
@@ -199,7 +204,8 @@ test("NEGATIVE CONTROL: with no provider configured the tier question answers Ha
   const noProvider = async () => ({ use: "model-routing", via: "none", fellBack: true, answers: { tier: { value: TIER_DEFAULT, fellBack: true } } }) as never;
   const ran = await served(noProvider);
   assert.equal(ran.model, TIER_DEFAULT);
-  assert.equal((await served(undefined)).model, TIER_DEFAULT);
+  const defaulted = await served(undefined);
+  assert.equal(defaulted.model, TIER_DEFAULT);
 });
 
 test("NEGATIVE CONTROL: a low-confidence pick, or a pick of Sonnet, answers Sonnet", async () => {

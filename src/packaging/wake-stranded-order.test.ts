@@ -23,15 +23,16 @@ import { resolveEndedHandoffs, targetState, endedSessions, namedRefs, holderOf, 
 import { readHandoffs, HANDOFF_STALE_MS } from "../wake/seat-reset.ts";
 import { handoffBacklog, backlogReport, authorOf } from "../wake/fyi-queue.ts";
 import { HOUR, NOW, AT_TEARDOWN, queueWith, scratch, order } from "./wake-stranded-order.test.support.ts";
+import type { DeliverTo } from "./wake-stranded-order.types.ts";
 
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
 /** A transcript root that holds nothing: a per-row instance's order reads its own transcripts to decide `/compact` (#2688), and the default root is the
  * host's real `~/.claude/projects`, so the verdict would depend on who has been working on the host (#3549). */
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-3549-no-transcripts");
-const deliverHandoffs: typeof settlingDeliverHandoffs = (...args) => {
-  const [handoffs, seats, deps] = args;
-  return settlingDeliverHandoffs(handoffs, seats, { ...deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
+const deliverHandoffs: typeof settlingDeliverHandoffs = (...arguments_) => {
+  const [handoffs, seats, dependencies] = arguments_;
+  return settlingDeliverHandoffs(handoffs, seats, { ...dependencies, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
 };
 
 const agents = (spec: Record<string, string>) =>
@@ -40,10 +41,10 @@ const agents = (spec: Record<string, string>) =>
 const ENDED = new Map([["worker-12", AT_TEARDOWN]]);
 const noHolder = () => { throw new Error("no lookup was expected"); };
 
-test("an order to an ENDED session is dropped with a RECORD, and stops counting as waiting", () => scratch((dir) => {
+test("an order to an ENDED session is dropped with a RECORD, and stops counting as waiting", () => scratch((directory) => {
   const dead = order({ session: "worker-12", text: "PR #2444 has a mutation-line problem; please fix" });
   const bare = order({ session: "worker-12", text: "an order that names nothing at all" });
-  const path = queueWith(dir, [bare]);
+  const path = queueWith(directory, [bare]);
   const before = readFileSync(path, "utf8");
 
   const out = resolveEndedHandoffs([bare], { agents: agents({ "worker-11": "idle" }), ended: ENDED,
@@ -67,9 +68,9 @@ test("an order to an ENDED session is dropped with a RECORD, and stops counting 
   assert.ok(dead.id !== bare.id, "fixture sanity: two different orders");
 }));
 
-test("an order that names a row is RE-ADDRESSED to the live session holding it, before any drop", () => scratch((dir) => {
+test("an order that names a row is RE-ADDRESSED to the live session holding it, before any drop", () => scratch((directory) => {
   const named = order({ session: "worker-12", text: "PR #2444 is dead; the fix is in #2449", ageHours: 7.1, extra: { decision: true } });
-  const path = queueWith(dir, [named]);
+  const path = queueWith(directory, [named]);
   const asked: number[] = [];
   const holder = (ref: number) => {
     asked.push(ref);
@@ -95,9 +96,9 @@ test("an order that names a row is RE-ADDRESSED to the live session holding it, 
   assert.match(out.lines.join(""), /RE-ADDRESSED[^\n]*held by live "worker-14"/);
 }));
 
-test("a holder that is not LIVE is not a home: the order is dropped, with the references it looked at named", () => scratch((dir) => {
+test("a holder that is not LIVE is not a home: the order is dropped, with the references it looked at named", () => scratch((directory) => {
   const named = order({ session: "worker-12", text: "see #2444" });
-  const path = queueWith(dir, [named]);
+  const path = queueWith(directory, [named]);
   const out = resolveEndedHandoffs([named], { agents: agents({ "worker-11": "idle" }), ended: ENDED,
     holder: () => ({ open: true, sessions: ["worker-99"] }), queuePath: path, now: NOW });
   assert.deepEqual(out.settled, [named.id]);
@@ -105,9 +106,9 @@ test("a holder that is not LIVE is not a home: the order is dropped, with the re
   assert.match(out.lines.join(""), /DROPPED[^\n]*names #2444, none open and held by a live session/);
 }));
 
-test("a lookup that CANNOT ASK drops nothing: an order is dropped only when GitHub said nobody holds it", () => scratch((dir) => {
+test("a lookup that CANNOT ASK drops nothing: an order is dropped only when GitHub said nobody holds it", () => scratch((directory) => {
   const named = order({ session: "worker-12", text: "see #2444" });
-  const path = queueWith(dir, [named]);
+  const path = queueWith(directory, [named]);
   const before = readFileSync(path, "utf8");
   const out = resolveEndedHandoffs([named], { agents: agents({ "worker-11": "idle" }), ended: ENDED,
     holder: () => null, queuePath: path, now: NOW });
@@ -116,9 +117,9 @@ test("a lookup that CANNOT ASK drops nothing: an order is dropped only when GitH
   assert.match(out.lines.join(""), /ORDER KEPT[^\n]*could not read who holds #2444/);
 }));
 
-test("ABSENT IS NOT ENDED: an order to a target that has never existed stays queued -- the twin of the drop", () => scratch((dir) => {
+test("ABSENT IS NOT ENDED: an order to a target that has never existed stays queued -- the twin of the drop", () => scratch((directory) => {
   const first = order({ session: "reviewer-2500", text: "PR #2500 is ready for your review" });
-  const path = queueWith(dir, [first]);
+  const path = queueWith(directory, [first]);
   const before = readFileSync(path, "utf8");
   const state = targetState("reviewer-2500", agents({ "worker-11": "idle" }), ENDED);
   assert.equal(state, "absent", "never existed is a THIRD state, neither live nor ended");
@@ -145,9 +146,9 @@ test("a label that STARTED AGAIN after its ending is not ended: spare labels are
     "an ending whose time cannot be read is no evidence");
 });
 
-test("a LIVE target is never touched, busy or idle: #1966 still holds", () => scratch((dir) => {
+test("a LIVE target is never touched, busy or idle: #1966 still holds", () => scratch((directory) => {
   const mine = order({ session: "worker-11", text: "a report" });
-  const path = queueWith(dir, [mine]);
+  const path = queueWith(directory, [mine]);
   const before = readFileSync(path, "utf8");
   for (const status of ["working", "idle"]) {
     const out = resolveEndedHandoffs([mine], { agents: agents({ "worker-11": status }), ended: new Map([["worker-11", 1]]),
@@ -180,11 +181,13 @@ test("the backlog line stops giving the wrong advice for a session that is not t
   assert.match(backlogReport(handoffBacklog([gone], NOW)).join(""), /never idle/, "with no agent list nothing is known");
 });
 
+/** A GitHub reader that answers with `out`, as `gh` would. */
+const answer = (out: string) => () => out;
+
 test("namedRefs, authorOf and holderOf read what an order says and what GitHub answers", () => {
   assert.deepEqual(namedRefs("PR #2444 and #2449, again #2444; not a/b#3 or C#5 or &#39; or ##7"), [2444, 2449]);
   assert.equal(authorOf("Sent to you by `orchestrator` (reply ...), through"), "orchestrator");
   assert.equal(authorOf("Sent to you by a caller `prompt:session` could not identify"), null);
-  const answer = (out: string) => () => out;
   assert.deepEqual(holderOf(7, answer('{"state":"open","labels":["in-progress","session:worker-14","lane:any"]}')),
     { open: true, sessions: ["worker-14"] });
   assert.deepEqual(holderOf(7, answer('{"state":"closed","labels":[]}')), { open: false, sessions: [] });
@@ -195,7 +198,7 @@ test("namedRefs, authorOf and holderOf read what an order says and what GitHub a
 });
 
 /** Whether `deliverTo` made herdr see a `/compact` while `$HOME` holds that transcript. */
-function compactsFromHostTranscript(deliverTo: (run: (args: string[]) => string) => unknown): boolean {
+function compactsFromHostTranscript(deliverTo: DeliverTo): boolean {
   const home = overThresholdHome();
   const realHome = swapHome(home);
   const calls = callsDuringDelivery(deliverTo, home, realHome);
@@ -208,10 +211,10 @@ function swapHome(home: string): string | undefined {
   return realHome;
 }
 
-function callsDuringDelivery(deliverTo: (run: (args: string[]) => string) => unknown, home: string, realHome: string | undefined): string[] {
+function callsDuringDelivery(deliverTo: DeliverTo, home: string, realHome: string | undefined): string[] {
   const calls: string[] = [];
   try {
-    deliverTo((args) => { calls.push(args.join(" ")); return "{}"; });
+    deliverTo((arguments_) => { calls.push(arguments_.join(" ")); return "{}"; });
     return calls;
   } finally {
     process.env.HOME = realHome;

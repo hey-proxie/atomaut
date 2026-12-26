@@ -1,3 +1,8 @@
+import type {
+  CountRead, CountReading, LocalClock, RowPredicate, SummaryCounts, SummaryCountsQuery, SummaryDue, SummaryDueQuery, SummaryEventQuery, SummaryObservation,
+  SummaryQuery, SummaryTextQuery,
+} from "./summary.types.ts";
+
 export const READY_LABEL = "ready";
 export const IN_PROGRESS_LABEL = "in-progress";
 export const NEEDS_CHAIRMAN_LABEL = "needs:chairman";
@@ -8,15 +13,6 @@ const ISO_CLOCK = Object.freeze({ from: 11, to: 16 });
 /** More than this is read as "cut off" and refused, rather than counted as if it were the whole. */
 export const SUMMARY_LIST_LIMIT = 500;
 
-type Reading = { ok: true; count: number } | { ok: false; reason: string };
-export type SummaryCounts = { waiting: Reading; ready: Reading; merged: Reading; red: Reading; stalled: Reading };
-
-export type SummaryReader = {
-  issuesLabelled: (query: { repo: string; label: string; limit?: number }) => Promise<{ updatedAt?: string }[]>;
-  mergedPullsSince: (query: { repo: string; sinceMs: number; limit?: number }) => Promise<unknown[]>;
-  redPulls: (query: { repo: string; limit?: number }) => Promise<unknown[]>;
-};
-
 /**
  * THROWS nothing for a failed read: all failed is zero events, and the next tick tries again.
  * The source emits `summary:<local date>` on every tick from the configured time to midnight, and the ledger lets only the first through, so a timer that fires late, twice or after a restart cannot send two. A summary missed at the configured time is sent by the next tick, and its "as of" stamp says how late.
@@ -24,21 +20,22 @@ export type SummaryReader = {
  * @param options.github the reader of the counts
  * @param options.repo the repository, as owner/name
  * @param options.now the current time, in epoch milliseconds
- * @param options.summary the configured time and the zone it is read in
- * @param options.summary.at the configured time, HH:MM
- * @param options.summary.timezone the IANA zone the time is read in
+ * @param options.summary the configured time, HH:MM, and the IANA zone it is read in
  */
-export async function observeSummary({ github, repo, now, summary }: { github: SummaryReader; repo: string; now: number; summary: { at: string; timezone: string; }; }): Promise<{ events: Record<string, unknown>[]; unread: string[]; }> {
+export async function observeSummary({ github, repo, now, summary }: SummaryQuery): Promise<SummaryObservation> {
   const { due, date } = summaryDue({ nowMs: now, at: summary.at, timeZone: summary.timezone });
   if (!due) return { events: [], unread: [] };
   const counts = await readSummaryCounts({ github, repo, nowMs: now });
   const readings = Object.entries(counts);
-  const unread = readings.flatMap(([name, reading]) => (reading.ok ? [] : [`${name}: ${reading.reason}`]));
+  const unread: string[] = [];
+  for (const [name, reading] of readings) {
+    if (!reading.ok) unread.push(`${name}: ${reading.reason}`);
+  }
   if (unread.length === readings.length) return { events: [], unread };
   return { events: [summaryEvent({ date, now, counts })], unread };
 }
 
-function summaryEvent({ date, now, counts }: { date: string; now: number; counts: SummaryCounts; }): Record<string, unknown> {
+function summaryEvent({ date, now, counts }: SummaryEventQuery): Record<string, unknown> {
   return {
     key: summaryKey(date), kind: "summary", severity: "info", firstSeenAt: now,
     text: formatSummary({ date, asOfMs: now, counts }), links: [], resolved: false,
@@ -52,7 +49,7 @@ function summaryEvent({ date, now, counts }: { date: string; now: number; counts
  * @param options.asOfMs the time the counts were read, in epoch milliseconds
  * @param options.counts the reading of each count
  */
-export function formatSummary({ date, asOfMs, counts }: { date: string; asOfMs: number; counts: SummaryCounts; }): string {
+export function formatSummary({ date, asOfMs, counts }: SummaryTextQuery): string {
   return [
     `Daily summary ${date} (as of ${stamp(asOfMs)})`,
     `Waiting on you: ${show(counts.waiting)}`,
@@ -67,7 +64,7 @@ export function formatSummary({ date, asOfMs, counts }: { date: string; asOfMs: 
  * A failed read prints `unread` and its reason, never 0, because "0 red" and "I could not look" are different states.
  * @param reading the reading of one count
  */
-function show(reading: Reading): string {
+function show(reading: CountReading): string {
   return reading.ok ? String(reading.count) : `unread (${reading.reason})`;
 }
 
@@ -87,7 +84,7 @@ function stamp(ms: number): string {
  * @param options.repo the repository, as owner/name
  * @param options.nowMs the time of the read, in epoch milliseconds
  */
-export async function readSummaryCounts({ github, repo, nowMs }: { github: SummaryReader; repo: string; nowMs: number; }): Promise<SummaryCounts> {
+export async function readSummaryCounts({ github, repo, nowMs }: SummaryCountsQuery): Promise<SummaryCounts> {
   const limit = SUMMARY_LIST_LIMIT;
   const sinceMs = nowMs - DAY_MS;
   const [waiting, ready, merged, red, stalled] = await Promise.all([
@@ -101,27 +98,27 @@ export async function readSummaryCounts({ github, repo, nowMs }: { github: Summa
 }
 
 /**
- * `keep` says which of the rows count; the cut-off test is on the list as READ, before this.
+ * `isCounted` says which of the rows count; the cut-off test is on the list as READ, before this.
  * The count is the LENGTH of what the reader returned, so a fixture returning three rows yields 3 and nothing here can type a number.
  * @param read the reader's call
- * @param keep says which of the rows count; all of them by default
+ * @param isCounted says which of the rows count; all of them by default
  */
-async function count<T>(read: () => Promise<T[]>, keep: (row: T) => boolean = () => true): Promise<Reading> {
+async function count<T>(read: CountRead<T>, isCounted: RowPredicate<T> = () => true): Promise<CountReading> {
   try {
-    return countRows(await read(), keep);
+    return countRows(await read(), isCounted);
   } catch (error) {
     return { ok: false, reason: reasonOf(error) };
   }
 }
 
-function countRows<T>(rows: T[], keep: (row: T) => boolean): Reading {
+function countRows<T>(rows: T[], isCounted: RowPredicate<T>): CountReading {
   if (!Array.isArray(rows)) return { ok: false, reason: "the reader did not return a list" };
   if (rows.length >= SUMMARY_LIST_LIMIT) return { ok: false, reason: `${rows.length} or more, the limit of the read` };
-  return { ok: true, count: rows.filter(keep).length };
+  return { ok: true, count: rows.filter(isCounted).length };
 }
 
 function reasonOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return Error.isError(error) ? error.message : String(error);
 }
 
 /**
@@ -141,7 +138,7 @@ export function summaryKey(date: string): string {
  * @param options.at the configured time, HH:MM
  * @param options.timeZone the IANA zone the time is read in
  */
-export function summaryDue({ nowMs, at, timeZone }: { nowMs: number; at: string; timeZone: string; }): { due: boolean; date: string; } {
+export function summaryDue({ nowMs, at, timeZone }: SummaryDueQuery): SummaryDue {
   const clock = localClock(nowMs, timeZone);
   return { due: clock.minutes >= minutesOf(at), date: clock.date };
 }
@@ -153,7 +150,7 @@ export function summaryDue({ nowMs, at, timeZone }: { nowMs: number; at: string;
  * @param ms the instant, in epoch milliseconds
  * @param timeZone the IANA zone to read the clock in
  */
-export function localClock(ms: number, timeZone: string): { date: string; minutes: number; } {
+export function localClock(ms: number, timeZone: string): LocalClock {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   }).formatToParts(new Date(ms));

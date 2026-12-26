@@ -8,7 +8,7 @@
  * The required sections are checked here because the issue form applies only in the web UI, which `gh issue create --body` bypasses.
  * The body check is `missingTemplateFields` from `row-claim/template-fields-rule.ts`, unchanged and never a second rule, so a body that would fail `row-claim claim` cannot be filed.
  * Refusal happens at filing, not only at claiming, so the cost lands on whoever holds the context and not on whoever picks the row up later.
- * Lane labels come from `loadLanes` and `inLane`, the functions `lane-ownership.ts` owns, so the rule cannot drift from the guard that refuses the branch; a missing or malformed lane file refuses the filing.
+ * Lane labels come from `loadLanes` and `isInLane`, the functions `lane-ownership.ts` owns, so the rule cannot drift from the guard that refuses the branch; a missing or malformed lane file refuses the filing.
  * A Region touching two lanes gets both labels, never one picked silently, and a Region touching none gets `lane:any`, a real answer and not a fallback.
  * Backfilling pre-existing rows is out of scope, so this reaches only rows filed from here on.
  */
@@ -19,11 +19,14 @@ import { fetchLabels as fetchIssueLabels } from "./row-claim.ts";
 import { launchGate } from "./board/board-snapshot-scope.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { loadLanes } from "./ownership/lane-ownership.ts";
-import { DISTINCT_FROM_FLAG, duplicateRowCheck, type DuplicateCheck } from "./duplicate-row.ts";
-import { homeHostConfig, primarySettingsOf, stateEntryPath, type HostConfig } from "./host/host-config.ts";
+import { DISTINCT_FROM_FLAG, duplicateRowCheck } from "./duplicate-row.ts";
+import type { DuplicateCheck } from "./duplicate-row.types.ts";
+import type { BoardRowDependencies } from "./row-file.types.ts";
+import { homeHostConfig, primarySettingsOf, stateEntryPath } from "./host/host-config.ts";
 import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KNOWN_GH_ISSUE_CREATE_FLAGS, READY_FLAG, ROADMAP_FLAG, TRACKER_FLAG, bodyFromArgv, defaultRun, titleFromArgv } from "./row-file/issue-body-and-region-checks.ts";
 import { fetchIssueBoardStatus } from "./row-file/title-kind-and-label-refusals.ts";
 import { BOARD_FLAG, PROMOTE_FLAG, boardArgvRefusal, boardExisting, chooseTracker, createIssue, ensureLabelsOn, moveTrackerStatus, promoteAndReviewRow } from "./row-file/roadmap-and-milestone-checks.ts";
+import type { HostConfig } from "./host/host-config.types.ts";
 
 /**
  * The discovery guard in `cli-flags.test.ts` requires every file that reads argv to call `refuseUnknownFlags`, and this file is not exempt.
@@ -64,8 +67,8 @@ async function semanticDuplicateExit(argv: string[]): Promise<number | null> {
   if ("refusal" in chosen) return null;
   const host = homeHostOrNull();
   if (host === null) return null;
-  const projectDir = primarySettingsOf(host) ?? process.cwd();
-  const check = await duplicateRowCheck({ argv, title, body, repo: chosen.tracker.repo, host, projectDir, ledgerPath: stateEntryPath("wake-ledger") });
+  const projectDirectory = primarySettingsOf(host) ?? process.cwd();
+  const check = await duplicateRowCheck({ argv, title, body, repo: chosen.tracker.repo, host, projectDir: projectDirectory, ledgerPath: stateEntryPath("wake-ledger") });
   return reportDuplicateCheck(check);
 }
 
@@ -87,22 +90,18 @@ function reportDuplicateCheck(check: DuplicateCheck): number | null {
 /**
  * The CLI's board path. Exit 1 is refused with nothing changed; exit 2 is written and not confirmed (`promoteRow`'s own two codes); exit 0 is boarded or already boarded, which the line says.
  * @param argv the command-line arguments after the program name
- * @param deps the seams that replace the real GitHub and lane reads and writes, each defaulting to the real one
- * @param deps.run runs a `gh` command and returns its output
- * @param deps.fetchBoardStatus reads the Status an issue has on the project board
- * @param deps.fetchLabels reads an issue's labels
- * @param deps.moveStatus moves an issue to a Status on the project board
- * @param deps.ensureLabels adds the labels an issue needs
- * @param deps.loadLanesConfig loads the lane-ownership file
+ * @param dependencies the seams that replace the real GitHub and lane reads and writes, each defaulting to the real one
+ * @param dependencies.run runs a `gh` command and returns its output
+ * @param dependencies.fetchBoardStatus reads the Status an issue has on the project board
+ * @param dependencies.fetchLabels reads an issue's labels
+ * @param dependencies.moveStatus moves an issue to a Status on the project board
+ * @param dependencies.ensureLabels adds the labels an issue needs
+ * @param dependencies.loadLanesConfig loads the lane-ownership file
  * @returns the process exit code
  */
-export function boardRow(argv: string[], deps: {
-    run?: typeof defaultRun; fetchBoardStatus?: typeof fetchIssueBoardStatus;
-    fetchLabels?: typeof fetchIssueLabels; moveStatus?: typeof moveTrackerStatus;
-    ensureLabels?: typeof ensureLabelsOn; loadLanesConfig?: typeof loadLanes;
-} = {}): number {
+export function boardRow(argv: string[], dependencies: BoardRowDependencies = {}): number {
   const merged = { run: defaultRun, fetchBoardStatus: fetchIssueBoardStatus, fetchLabels: fetchIssueLabels,
-    moveStatus: moveTrackerStatus, ensureLabels: ensureLabelsOn, loadLanesConfig: loadLanes, ...deps };
+    moveStatus: moveTrackerStatus, ensureLabels: ensureLabelsOn, loadLanesConfig: loadLanes, ...dependencies };
   return printBoardResult(boardResultOf(argv, merged));
 }
 
@@ -121,8 +120,10 @@ function printBoardResult(result: ReturnType<typeof boardExisting>): number {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  main().catch((error) => {
-    process.stderr.write(`row-file: failed before anything was filed: ${error instanceof Error ? error.message : String(error)}\n`);
+  try {
+    await main();
+  } catch (error) {
+    process.stderr.write(`row-file: failed before anything was filed: ${Error.isError(error) ? error.message : String(error)}\n`);
     process.exitCode = 1;
-  });
+  }
 }

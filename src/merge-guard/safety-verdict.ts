@@ -10,8 +10,10 @@ import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { testsFirstReadsOf, type TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 import { lookup } from "./lookups.ts";
 import { headTipMismatchReason } from "./head-tip-rule.ts";
-import { approvalHeadReasons, type ApprovalFacts } from "./approval-head-rule.ts";
+import { approvalHeadReasons } from "./approval-head-rule.ts";
 import { holdersOf, HOLD_PREFIX } from "../pulls/pr-hold-state.ts";
+import type { VerdictFacts, VerdictPr, ClosedRowRef, MovedOnFacts, TestsFirstOptions, TestsFirstPull, TestsFirstReading } from "./safety-verdict.types.ts";
+import type { GuardVerdict } from "./index.types.ts";
 
 export const EXIT = { READY: 0, REFUSED: 1, CANNOT_ASK: 2 };
 
@@ -25,7 +27,7 @@ const TEST_NAMED = /(^|[._-])(test|tests|spec)([._-]|$)/i;
 const TEST_DIRECTORY = /(^|\/)(tests?|__tests__)\//;
 const CLOSING_LIST = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+((?:[\w.-]+\/[\w.-]+)?#\d+(?:\s*,\s*(?:[\w.-]+\/[\w.-]+)?#\d+)*)/gi;
 
-export type { TestsFirstFacts };
+export type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 
 /**
  * The facts come from REST only, because the required gate answers through a GraphQL outage. The rows a PR closes are read from its own `Closes` line, which `pr:open` and CI already refuse a PR for omitting.
@@ -41,14 +43,14 @@ export type { TestsFirstFacts };
  * @returns the facts for PR `number`, or `undefined` when there is nothing to ask (flag off, no closed row names a test), never `[]` for that, or `null` when a read failed, which is inconclusive and never "the tests are where they were"
  */
 export function lookupTestsFirstFacts(
-  pr: { number: number; head: string; author: string | null; body: string | null; },
-  { run, enabled = readTestsFirstFlag(), repo = REPO }: { run?: (args: string[]) => string; enabled?: boolean; repo?: string; } = {},
+  pr: TestsFirstPull,
+  { run, enabled = readTestsFirstFlag(), repo: repository = REPO }: TestsFirstOptions = {},
 ): TestsFirstFacts | null | undefined {
   if (!enabled) return undefined;
-  const rows = closedRowsOf(pr.body ?? "", repo);
+  const rows = closedRowsOf(pr.body ?? "", repository);
   if (rows.length === 0) return undefined;
   return lookup(() => testsFirstReadsOf({
-    repo, number: pr.number, head: pr.head, author: pr.author, rows,
+    repo: repository, number: pr.number, head: pr.head, author: pr.author, rows,
     pathsOf: (rowBody) => testsFirstOf(rowBody).paths, isApproval: (reviewBody) => TESTS_FIRST_APPROVAL.test(reviewBody),
   }, run));
 }
@@ -56,16 +58,16 @@ export function lookupTestsFirstFacts(
 /**
  * The rows a PR body closes by its `Closes` line, each with the repository it is in.
  * @param prBody the pull request's body
- * @param repo the repository a bare `#n` is in
+ * @param repository the repository a bare `#n` is in
  */
-export function closedRowsOf(prBody: string, repo: string = REPO): { number: number; repo: string; }[] {
-  const seen = new Map<string, { number: number; repo: string; }>();
+export function closedRowsOf(prBody: string, repository: string = REPO): ClosedRowRef[] {
+  const seen = new Map<string, ClosedRowRef>();
   for (const [, list] of prBody.matchAll(CLOSING_LIST)) {
-    for (const [, named, number] of list.matchAll(/([\w.-]+\/[\w.-]+)?#(\d+)/g)) {
-      seen.set(`${named ?? repo}#${number}`, { number: Number(number), repo: named ?? repo });
+    for (const [, named = repository, number] of list.matchAll(/([\w.-]+\/[\w.-]+)?#(\d+)/g)) {
+      seen.set(`${named}#${number}`, { number: Number(number), repo: named });
     }
   }
-  return [...seen.values()];
+  return seen.values().toArray();
 }
 
 /**
@@ -76,9 +78,9 @@ export function readTestsFirstFlag(settings: string = HOME_SETTINGS): boolean {
   const declarationPath = join(projectRootOrRefuse(settings, "the tests-first flag (rows.testsFirst in .agent-org/project.json)"), PROJECT_DECLARATION_PATH);
   try {
     return testsFirstFlagOf(readFileSync(declarationPath, "utf8"));
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw cause;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
   }
 }
 
@@ -89,8 +91,8 @@ export function readTestsFirstFlag(settings: string = HOME_SETTINGS): boolean {
 export function testsFirstFlagOf(declarationText: string): boolean {
   try {
     return JSON.parse(declarationText)?.rows?.testsFirst === true;
-  } catch (cause) {
-    void cause;
+  } catch (error) {
+    void error;
     return false;
   }
 }
@@ -99,7 +101,7 @@ export function testsFirstFlagOf(declarationText: string): boolean {
  * What a row's body says about `Tests-first:`. `marked` is whether it says it at all, and `paths` the test files it names, `[]` for a mark that names none. An unmarked row is exempt by saying nothing, as decomposition, investigation and fleet rows are.
  * @param body the row's body
  */
-export function testsFirstOf(body: string): { marked: boolean; paths: string[]; } {
+export function testsFirstOf(body: string): TestsFirstReading {
   const value = testsFirstValue(body);
   if (value === null) return { marked: false, paths: [] };
   const paths = value.split(/[\s,;]+/).map(testFilePath).filter((path): path is string => path !== null);
@@ -107,7 +109,7 @@ export function testsFirstOf(body: string): { marked: boolean; paths: string[]; 
 }
 
 function testFilePath(token: string): string | null {
-  const bare = token.replace(/^[-*>\s`'"(]+|[`'",;.)]+$/g, "").replace(/^[a-z0-9][\w-]*:(?=[^/])/i, "");
+  const bare = token.replaceAll(/^[-*>\s`'"(]+|[`'",;.)]+$/g, "").replace(/^[a-z0-9][\w-]*:(?=[^/])/i, "");
   if (!PATH_SHAPE.test(bare)) return null;
   const base = bare.slice(bare.lastIndexOf("/") + 1);
   return TEST_NAMED.test(base) || TEST_DIRECTORY.test(bare) ? bare : null;
@@ -128,11 +130,6 @@ function textBeforeNextHeading(lines: readonly string[]): string {
   return lines.slice(0, heading === -1 ? lines.length : heading).join("\n");
 }
 
-type VerdictFacts = {
-  pr: VerdictPr; branchTip: string | null;
-  prLabels?: string[] | null; approvals?: ApprovalFacts | null; testsFirst?: TestsFirstFacts | null;
-};
-
 /**
  * It never asks about this run's own sibling checks, which would read STILL_RUNNING on every push and block every merge. A hold is enforced here because auto-merge consults no label, so a hold placed on an armed PR used to stop nothing.
  * @param given the pull request and the facts read for the verdict
@@ -142,7 +139,7 @@ type VerdictFacts = {
  * @param given.approvals the approval facts, `undefined` when the caller did not ask, or `null` when they could not be read
  * @param given.testsFirst the tests-first facts, `undefined` when there is nothing to ask, or `null` when they could not be read
  */
-export function mergeSafetyVerdict({ pr, branchTip, prLabels = [], approvals, testsFirst }: VerdictFacts): { code: number; reasons: string[]; } {
+export function mergeSafetyVerdict({ pr, branchTip, prLabels = [], approvals, testsFirst }: VerdictFacts): GuardVerdict {
   if (branchTip === null) return unreadTipVerdict(pr);
   if (prLabels === null) return unreadLabelsVerdict(pr);
   const holders = heldSessionsOf(pr, prLabels);
@@ -153,10 +150,7 @@ export function mergeSafetyVerdict({ pr, branchTip, prLabels = [], approvals, te
   return { code: reasons.length > 0 ? EXIT.REFUSED : EXIT.READY, reasons };
 }
 
-/** The pull request the merge-safety verdict reads: its head OID, its number when the read named one, and its state. */
-type VerdictPr = { headRefOid: string; number?: number; state?: string; };
-
-function movedOnReasons(pr: VerdictPr, branchTip: string, { approvals, testsFirst }: Readonly<{ approvals?: ApprovalFacts; testsFirst?: TestsFirstFacts }>): string[] {
+function movedOnReasons(pr: VerdictPr, branchTip: string, { approvals, testsFirst }: MovedOnFacts): string[] {
   return [...headTipMismatchReason(pr, branchTip),
     ...(approvals === undefined || pr.state === "closed" ? [] : approvalHeadReasons(pr.headRefOid, approvals)),
     ...(testsFirst === undefined || pr.state === "closed" ? [] : testsFirstEditReasons(pr.number ?? "?", testsFirst))];
@@ -166,7 +160,7 @@ function movedOnReasons(pr: VerdictPr, branchTip: string, { approvals, testsFirs
  * Unreadable refuses and says so in its own words, because different facts need different actions, and one shared sentence teaches a reader to ignore it.
  * @param pr the pull request the verdict is about
  */
-function unreadTipVerdict(pr: VerdictPr): { code: number; reasons: string[]; } {
+function unreadTipVerdict(pr: VerdictPr): GuardVerdict {
   return { code: EXIT.CANNOT_ASK, reasons: [
     `CANNOT SAY whether #${pr.headRefOid.slice(0, 10)} is safe to auto-arm: could not read the branch's `
     + "real tip (`git ls-remote`, #294).\n  This is INCONCLUSIVE, not clear.",
@@ -177,7 +171,7 @@ function unreadTipVerdict(pr: VerdictPr): { code: number; reasons: string[]; } {
  * The verdict for a PR whose labels could not be read.
  * @param pr the pull request the verdict is about
  */
-function unreadLabelsVerdict(pr: VerdictPr): { code: number; reasons: string[]; } {
+function unreadLabelsVerdict(pr: VerdictPr): GuardVerdict {
   return { code: EXIT.CANNOT_ASK, reasons: [
     `CANNOT SAY whether #${pr.number ?? "?"} is held: its labels could not be read.\n`
     + "  This is INCONCLUSIVE, not unheld. Nobody looked, and a merge that happens when nothing looked "
@@ -201,7 +195,7 @@ function heldSessionsOf(pr: VerdictPr, prLabels: string[]): string[] {
  * @param pr the pull request the verdict is about
  * @param holders the sessions holding the PR, named by the verdict
  */
-function heldVerdict(pr: VerdictPr, holders: string[]): { code: number; reasons: string[]; } {
+function heldVerdict(pr: VerdictPr, holders: string[]): GuardVerdict {
   return { code: EXIT.REFUSED, reasons: [
     `#${pr.number ?? "?"} IS HELD by ${holders.join(", ")}, so it must not merge.\n`
     + "  A hold is a decision somebody made by hand; releasing it is `pnpm run pr:release <n> "
@@ -214,7 +208,7 @@ function heldVerdict(pr: VerdictPr, holders: string[]): { code: number; reasons:
  * The verdict for approvals that were asked for and could not be read: `null` is "asked and could not read", never "covered", and `undefined` is "the caller did not ask".
  * @param pr the pull request the verdict is about
  */
-function unreadApprovalsVerdict(pr: VerdictPr): { code: number; reasons: string[]; } {
+function unreadApprovalsVerdict(pr: VerdictPr): GuardVerdict {
   return { code: EXIT.CANNOT_ASK, reasons: [
     `CANNOT SAY whether an approval covers #${pr.number ?? "?"}'s head: its reviews or commits could not be read.\n`
     + "  This is INCONCLUSIVE, not covered.",
@@ -225,7 +219,7 @@ function unreadApprovalsVerdict(pr: VerdictPr): { code: number; reasons: string[
  * The verdict for tests-first facts that were asked for and could not be read: `undefined` is nothing to ask, and `null` is asked and could not be read.
  * @param pr the pull request the verdict is about
  */
-function unreadTestsFirstVerdict(pr: VerdictPr): { code: number; reasons: string[]; } {
+function unreadTestsFirstVerdict(pr: VerdictPr): GuardVerdict {
   return { code: EXIT.CANNOT_ASK, reasons: [
     `CANNOT SAY whether #${pr.number ?? "?"} leaves its rows' named tests alone: the rows, the first commit or the reviews could not be read.\n`
     + "  This is INCONCLUSIVE, not clear.",

@@ -27,10 +27,10 @@ const HEAD = "a".repeat(40);
 const BASE = "a11ign/a11ign";
 const PR = { number: 1, headRefOid: HEAD, headRefName: "agent/x", author: { login: "bot" }, headRepository: { nameWithOwner: BASE }, isCrossRepository: false };
 
-/** A plain holder of slot `index` in `dir`, resolved once the lock is its own. */
-async function holdPlainly(dir: string, index: number) {
-  const held = join(dir, `slot-${index}.held`);
-  const holder = spawn("sh", ["-c", 'exec 9>>"$0"; flock -n 9 && { touch "$1"; exec sleep 30; }', join(dir, `slot-${index}.lock`), held], { stdio: "ignore" });
+/** A plain holder of slot `index` in `scratch`, resolved once the lock is its own. */
+async function holdPlainly(index: number) {
+  const held = join(scratch, `slot-${index}.held`);
+  const holder = spawn("sh", ["-c", 'exec 9>>"$0"; flock -n 9 && { touch "$1"; exec sleep 30; }', join(scratch, `slot-${index}.lock`), held], { stdio: "ignore" });
   holders.push(holder);
   while (!existsSync(held)) {
     assert.equal(holder.exitCode, null, `the holder took slot ${index}`);
@@ -39,10 +39,10 @@ async function holdPlainly(dir: string, index: number) {
 }
 
 test("with both slots held the acceptance run is deferred, and the pull request is withheld saying why", async () => {
-  await holdPlainly(scratch, 0);
-  await holdPlainly(scratch, 1);
-  const env = { [ACCEPTANCE_GATE_SWITCH_ENV]: "on", [SLOT_DIR_ENV]: scratch, [SLOT_ENV]: undefined, A11IGN_ACCEPTANCE_REPO_ROOT: scratch };
-  const gated = gateUnarmedOnAcceptance([1], { openPrs: [PR], scope: BASE, env, declared: { exact: ["bot"], pattern: [] }, stateDir: scratch, log: () => {}, outsideSwitches: () => ({}) });
+  await holdPlainly(0);
+  await holdPlainly(1);
+  const environment = { [ACCEPTANCE_GATE_SWITCH_ENV]: "on", [SLOT_DIR_ENV]: scratch, [SLOT_ENV]: undefined, A11IGN_ACCEPTANCE_REPO_ROOT: scratch };
+  const gated = gateUnarmedOnAcceptance([1], { openPrs: [PR], scope: BASE, env: environment, declared: { exact: ["bot"], pattern: [] }, stateDir: scratch, log: () => {}, outsideSwitches: () => ({}) });
   assert.deepEqual(gated.armable, []);
   const stopsAtTheMissingBody = /the pull request's body was not read/;
   const why = locksAreListed(scratch) ? /every test suite slot on this host is held/ : stopsAtTheMissingBody;

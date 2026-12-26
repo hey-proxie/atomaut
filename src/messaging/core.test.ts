@@ -99,7 +99,8 @@ describe("an incident waits 30 minutes, unresolved (done-when 1)", () => {
   test("the hold-down is config: a request has none and the incident's can be moved", async () => {
     const run = harness({ config: { kinds: { incident: { holdDownMs: 5 * MINUTE } } } });
     run.clock.set(START + 5 * MINUTE);
-    assert.equal((await run.tick([incident()]))[0].action, "sent");
+    const [decided] = await run.tick([incident()]);
+    assert.equal(decided.action, "sent");
     assert.equal(resolveConfig().kinds.incident.holdDownMs, 30 * MINUTE, "the default is the design's 30 minutes");
     assert.equal(resolveConfig({ kinds: { incident: { holdDownMs: 1 } } }).kinds.request.remind, true, "overriding one kind keeps the others");
   });

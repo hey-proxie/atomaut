@@ -9,6 +9,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { readClosedClaimedRows } from "./work-gate/causes/rows-claims-closed.ts";
+import type { AskedClosedRead } from "./closed-claim-rest-read.types.ts";
 
 const CLAIM = ["in-progress", "started", "session:worker-5011"];
 
@@ -21,7 +22,7 @@ const row = ({ rowsWorld, number, state, labels, comments = [] }: { rowsWorld: R
 /** The fake code host in place, and its world; `request` records what each closed-claim read was asked. */
 function world() {
   const host = createFakeCodeHost();
-  const asked: { repo: string; aim: string | undefined; numbers: number[] }[] = [];
+  const asked: AskedClosedRead[] = [];
   const read = host.rows!.closedClaimedRowsOf;
   host.rows!.closedClaimedRowsOf = (request) => { asked.push({ repo: request.repo, aim: request.aim, numbers: request.numbers }); return read(request); };
   substituteCodeHost(host);
@@ -43,15 +44,15 @@ test("#1113 (2) an open row, a closed row without the claim and an absent row ar
   row({ rowsWorld, number: 5011, state: "OPEN", labels: CLAIM });
   row({ rowsWorld, number: 5012, state: "CLOSED", labels: ["started"] });
   const log: string[] = [];
-  assert.deepEqual(readClosedClaimedRows([5011, 5012, 5013], { log: (line) => log.push(line) }), []);
+  assert.deepEqual(readClosedClaimedRows([5011, 5012, 5013], { log: (line) => { log.push(line); } }), []);
   assert.deepEqual(log, [], "an absent row (HTTP 404) is no claim, not a refusal");
 });
 
 function assertRefusalLogged(rowsWorld: ReturnType<typeof world>["world"], why: string) {
   rowsWorld.failures.set("closedClaimedRowsOf", refusal(why));
   const log: string[] = [];
-  assert.equal(readClosedClaimedRows([5011], { log: (line) => log.push(line) }), null, "a refusal is UNREAD, not an empty list");
-  assert.ok(log.some((line) => new RegExp(`^closed-claim: the read of \\S+ was refused: ${why}\\n$`).test(line)), JSON.stringify(log));
+  assert.equal(readClosedClaimedRows([5011], { log: (line) => { log.push(line); } }), null, "a refusal is UNREAD, not an empty list");
+  assert.ok(log.some((line) => new RegExp(String.raw`^closed-claim: the read of \S+ was refused: ${why}\n$`).test(line)), JSON.stringify(log));
 }
 
 test("#1113 (3, 4) a refused read answers null and says why on the log, whichever of its reads GitHub refused: a closed claimed row whose record cannot be read is not returned without it", () => {
@@ -67,7 +68,7 @@ test("#1113 (5) CONTROL: every listed row open returns [], not null, and logs no
   row({ rowsWorld, number: 5011, state: "OPEN", labels: CLAIM });
   row({ rowsWorld, number: 5012, state: "OPEN", labels: CLAIM });
   const log: string[] = [];
-  assert.deepEqual(readClosedClaimedRows([5011, 5012], { log: (line) => log.push(line) }), []);
+  assert.deepEqual(readClosedClaimedRows([5011, 5012], { log: (line) => { log.push(line); } }), []);
   assert.deepEqual(log, []);
 });
 

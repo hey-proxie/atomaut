@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { RECIPIENT, main, namesWhatClearsIt, orderText } from "./ask-ceo.ts";
+import { RECIPIENT, main, isWhatClearsItNamed, orderText } from "./ask-ceo.ts";
+import type { CommandRunOptions, GateLoad, Invocation, TestBody, WaitCondition } from "./ask-ceo.types.ts";
 import { VERBS } from "../answers/correct.ts";
 import { createLedger, describeError, readLedgerLines } from "../ledger/ledger.ts";
 import { EXIT } from "../ledger/record.ts";
@@ -23,22 +24,31 @@ const CLEARS = `Waiting-for: unlabelled answer:ceo #${ROW}`;
 const QUESTION = `Does the freeze in #3333 apply to the messaging rows?\nThe answer is yes or no.\n${CLEARS}`;
 const WITHOUT_CLEARS = QUESTION.replace(`\n${CLEARS}`, "");
 
-let seen: import("./ask-ceo.ts").Invocation[] = [];
+let seen: Invocation[] = [];
 /**
  * The predicate is the gate's own parser, `wait-condition.ts`, which reads the host's declaration (`ATOMAUT_HOST`) at import, so without one the cases that need it are skipped.
  */
-const gate: { parseWaits: import("./ask-ceo.ts").ParseWaits; } | { reason: string; } = await import("../../holds/wait-condition.ts").then((module) => ({ parseWaits: module.parseWaits }), (error) => ({ reason: describeError(error) }));
+const gate: GateLoad = await loadGate();
+/** The gate's parser, or the reason it could not be loaded. */
+async function loadGate(): Promise<GateLoad> {
+  try {
+    const waitModule = await import("../../holds/wait-condition.ts");
+    return { parseWaits: waitModule.parseWaits };
+  } catch (error) {
+    return { reason: describeError(error) };
+  }
+}
 const skip = "reason" in gate ? gate.reason : false;
 /**
  * rstest's shim refuses a `describe()` option (a dropped `{ skip }` would RUN what node:test skips), so the skip is on each test it covers.
  * @param name the test's title
  * @param body the test's body
  */
-const hosted = (name: string, body: () => void | Promise<void>) => test(name, { skip }, body);
+const hosted = (name: string, body: TestBody) => test(name, { skip }, body);
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-ask-ceo-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextCase = 0;
+const commandCounter = { count: 0 };
 
 /**
  * @param text the text to hash
@@ -55,8 +65,8 @@ const sha256Of = (text: string): string => createHash("sha256").update(text, "ut
  * @param options.inbound whether the ledger holds the chairman's message and its converse line
  * @param options.ran what `prompt:session` returns
  */
-async function run(argv: string[], { messaging = true, env = GH_ACCOUNT, stdin = QUESTION, inbound = true, ran = { status: 2, stderr: "QUEUED handoff/ceo/abc12345 -- the next work:tick delivers it.\n", stdout: "" } }: { messaging?: boolean; env?: Record<string, string | undefined>; stdin?: string; inbound?: boolean; ran?: Partial<import("./ask-ceo.ts").Ran>; } = {}) {
-  const base = join(scratch, `command-${nextCase += 1}`);
+async function run(argv: string[], { messaging = true, env: environment = GH_ACCOUNT, stdin = QUESTION, inbound = true, ran = { status: 2, stderr: "QUEUED handoff/ceo/abc12345 -- the next work:tick delivers it.\n", stdout: "" } }: CommandRunOptions = {}) {
+  const base = join(scratch, `command-${commandCounter.count += 1}`);
   const [root, home] = [join(base, "root"), join(base, "home")];
   mkdirSync(join(root, ".agent-org"), { recursive: true });
   const messagingKey = { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" };
@@ -67,14 +77,14 @@ async function run(argv: string[], { messaging = true, env = GH_ACCOUNT, stdin =
     ledger.append({ direction: "in", updateId: 11, verdict: "forward", reason: null, kind: "message", userId: 7, chatId: 7, chatType: "private", length: CHAIRMAN_WORDS.length, sha256: sha256Of(CHAIRMAN_WORDS) });
     ledger.append({ direction: "in", origin: "converse", updateId: 11, messageRef: REF, verdict: "queued", handoff: "handoff/liaison/x", ackRef: "46", error: null });
   }
-  const [out, err] = [([]), ([])];
-  seen = [];
+  const [out, error] = [([]), ([])];
+  seen.length = 0;
   const code = await main(argv, {
-    root, home, env, now: () => NOW, stdin: async () => stdin, out: (line) => out.push(line), err: (line) => err.push(line),
+    root, home, env: environment, now: () => NOW, stdin: async () => stdin, out: (line) => { out.push(line); }, err: (line) => { error.push(line); },
     parseWaits: "parseWaits" in gate ? gate.parseWaits : () => [],
     run: (invocation) => { seen.push(invocation); return { status: 0, stdout: "", stderr: "", ...ran }; },
   });
-  return { code, out, err, ledgerLines: () => readLedgerLines(ledgerPath) };
+  return { code, out, err: error, ledgerLines: () => readLedgerLines(ledgerPath) };
 }
 
 const VERB_COUNT = 3;
@@ -121,16 +131,22 @@ describe("chairman:ask-ceo", () => {
       `${WITHOUT_CLEARS}\nWaiting-for: closed the freeze row`,
       `${WITHOUT_CLEARS}\n\`\`\`\n${CLEARS}\n\`\`\``,
     ];
-    for (const stdin of refused) assert.equal((await run(GOOD, { stdin })).code, EXIT.refused, stdin);
+    for (const stdin of refused) {
+      const result = await run(GOOD, { stdin });
+      assert.equal(result.code, EXIT.refused, stdin);
+    }
     assert.deepEqual(seen, []);
     for (const wait of ["closed #3333", "merged #3333", "labelled needs:ruling #3333", `unlabelled answer:ceo #${ROW}`]) {
-      assert.equal((await run(GOOD, { stdin: `${WITHOUT_CLEARS}\nWaiting-for: ${wait}` })).code, EXIT.ok, wait);
-      assert.equal(seen.length, 1, `${wait}: queued`);
+      const queued = await run(GOOD, { stdin: `${WITHOUT_CLEARS}\nWaiting-for: ${wait}` });
+      assert.deepEqual([queued.code, seen.length], [EXIT.ok, 1], `${wait}: queued`);
     }
   });
 
   hosted("3c. an empty question is refused; so is one that is only whitespace", async () => {
-    for (const stdin of ["", "  \n"]) assert.equal((await run(GOOD, { stdin })).code, EXIT.refused);
+    for (const stdin of ["", "  \n"]) {
+      const result = await run(GOOD, { stdin });
+      assert.equal(result.code, EXIT.refused);
+    }
     assert.deepEqual(seen, []);
   });
 
@@ -145,14 +161,14 @@ describe("chairman:ask-ceo, its target and what `prompt:session` answers", () =>
     }
     assert.deepEqual(seen, [], "none of them reached the runner");
     await run(GOOD);
-    assert.equal((seen)[0].args.filter((arg: string) => !arg.startsWith("-") && !["run", "prompt:session"].includes(arg)).join(','), "ceo", "the one session named in the invocation is ceo");
+    assert.equal((seen)[0].args.filter((argument: string) => !argument.startsWith("-") && !["run", "prompt:session"].includes(argument)).join(','), "ceo", "the one session named in the invocation is ceo");
   });
 
   hosted("4b. the source names ceo once, as the constant, and takes no target from argv", () => {
     const code = readFileSync(new URL("./ask-ceo.ts", import.meta.url), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
     assert.match(code, /export const RECIPIENT = "ceo";/);
     assert.equal((code.match(/"ceo"/g) ?? []).length, 1, "the literal appears once");
-    assert.match(code, /const args = \["run", "prompt:session", "--", RECIPIENT, DECISION_FLAG\];/, "the invocation names the constant");
+    assert.match(code, /const commandArguments = \["run", "prompt:session", "--", RECIPIENT, DECISION_FLAG\];/, "the invocation names the constant");
     assert.equal(/process\.argv\.slice\(2\)/.test(code), true, "argv reaches only main, whose parseArgs is strict");
     assert.equal(/values\.(to|session|label|target)/.test(code), false, "no option is read as a target");
   });
@@ -178,7 +194,8 @@ describe("chairman:ask-ceo, its target and what `prompt:session` answers", () =>
   hosted("a command that cannot start sends nothing: messaging off, no account, no --message, no --row", async () => {
     const cases = [["messaging off", GOOD, { messaging: false }], ["no declared account", GOOD, { env: {} }], ["no --message", [`--row=${ROW}`], undefined], ["no --row", [`--message=${REF}`], undefined]];
     for (const [name, argv, options] of cases) {
-      assert.equal((await run((argv), (options))).code, EXIT.refused, String(name));
+      const result = await run(argv, options);
+      assert.equal(result.code, EXIT.refused, String(name));
     }
     assert.deepEqual(seen, []);
   });
@@ -196,12 +213,17 @@ describe("chairman:ask-ceo, its target and what `prompt:session` answers", () =>
   });
 });
 
+/**
+ * The waits a question names, read the way the gate reads a `Waiting-for:` line, for the predicate tests.
+ * @param text the question's text
+ */
+const waits = (text: string): WaitCondition[] => text.matchAll(/^Waiting-for: (\w+)/gm).map((match) => ({ state: match[1] })).toArray();
+
 describe("the predicate and the order text, without a host", () => {
   test("namesWhatClearsIt reads only readable waits, and the order names the liaison as its author", () => {
-    const waits = (text: string) => [...text.matchAll(/^Waiting-for: (\w+)/gm)].map((match) => ({ state: match[1] }));
-    assert.equal(namesWhatClearsIt(QUESTION, waits), true);
-    assert.equal(namesWhatClearsIt(WITHOUT_CLEARS, waits), false);
-    assert.equal(namesWhatClearsIt("Waiting-for: manual", waits), false);
+    assert.equal(isWhatClearsItNamed(QUESTION, waits), true);
+    assert.equal(isWhatClearsItNamed(WITHOUT_CLEARS, waits), false);
+    assert.equal(isWhatClearsItNamed("Waiting-for: manual", waits), false);
     assert.match(orderText({ ref: REF, row: { repo: REPO, number: ROW }, text: ` ${QUESTION}\n\n` }), /^Asked of you by the liaison.*message 45\.\nRow: a11ign\/a11ign#3490\n\nDoes the freeze/);
   });
 

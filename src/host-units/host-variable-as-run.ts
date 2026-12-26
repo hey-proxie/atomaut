@@ -1,7 +1,7 @@
 /**
  * `ATOMAUT_HOST` as a service manager would set it from a unit's text. A leaf, apart from `unit-host-variable.ts`, so `install/paths.ts` reads a unit without loading anything that reads the project configuration.
  */
-import { HOST_FILE_ENV as HOST_ENV } from "../ticket-mode/jobserver/ticket-state-dir.ts";
+import { HOST_FILE_ENV as HOST_ENV } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 
 /**
  * The value `ATOMAUT_HOST` has when a service manager starts the unit, or `null` when it has none: the unit's own `Environment=` lines
@@ -12,14 +12,15 @@ import { HOST_FILE_ENV as HOST_ENV } from "../ticket-mode/jobserver/ticket-state
  */
 export function hostVariableAsRun(texts: string[]): string | null {
   let value: string | null = null;
-  for (const line of texts.flatMap((text) => text.split("\n"))) {
+  const lines = texts.flatMap((text) => text.split("\n"));
+  for (const line of lines) {
     value = hostVariableAfter(line, value);
   }
   return value;
 }
 
 /**
- * The variable after one line of a unit or of a drop-in: a line that is no `Environment=` leaves it as it was, and a bare `Environment=` resets it.
+ * The variable after one line of a unit or of a drop-in: a line that is no `Environment=` leaves it was, and a bare `Environment=` resets it.
  * @param line one line of the unit or of a drop-in
  * @param before the value before the line
  */
@@ -37,9 +38,10 @@ function hostVariableAfter(line: string, before: string | null): string | null {
  */
 function hostVariableSetBy(assignments: string, before: string | null): string | null {
   let value = before;
-  [...assignments.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].forEach(([, quoted, single, bare]) => {
+  const matches = assignments.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g);
+  for (const [, quoted, single, bare] of matches) {
     const assignment = quoted ?? single ?? bare;
     if (assignment.startsWith(`${HOST_ENV}=`)) value = assignment.slice(HOST_ENV.length + 1) || null;
-  });
+  }
   return value;
 }

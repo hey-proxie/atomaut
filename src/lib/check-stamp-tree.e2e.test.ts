@@ -7,7 +7,7 @@ import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitOutput, treeOfWorkingCopy } from "./check-stamp.ts";
 import { copiedRepository } from "./copied-repository-fixture.ts";
-import { tmpDir } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./temporary-fixture.ts";
 
 const commit = (root: string): void => {
   gitOutput(root, ["add", "-A"]);
@@ -51,7 +51,7 @@ test("a tracked file that .gitignore also matches stays in the tree, and the che
 });
 
 test("the temporary index is gone once the tree is made", () => {
-  const scratch = tmpDir("check-stamp-scratch-");
+  const scratch = temporaryDirectory("check-stamp-scratch-");
   treeWithTmpdir(built().root, scratch);
   assert.deepEqual(readdirSync(scratch), []);
 });

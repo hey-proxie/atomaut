@@ -4,20 +4,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { NODE_FS, PROJECT_NOTE, type EditOptions, type FileSystem, previewEdit, restoreBackup, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { NODE_FS, PROJECT_NOTE, previewEdit, restoreBackup, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
+import type { EditOptions, FileSystem, SeamOverrides, SetupOptions } from "./settings-edit.types.ts";
 import { readSettingsView } from "./settings-read.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 
 /**
  * A host file with no `primary`, so it is a ticket-only one and no project is read against it; its prose keys sit between its keys.
- * @param dir the folder the host file is in, which its state directory is under
+ * @param directory the folder the host file is in, which its state directory is under
  * @param tickets the extra text written in the tickets block after `drafts`, empty for none
  */
-const hostWith = (dir: string, tickets: string = "") => `{
+const hostWith = (directory: string, tickets: string = "") => `{
   "_about": "Prose the page never changes.",
   "clones": { "nbl-ui-netbox": "/r/netbox" },
-  "stateDir": "${join(dir, "state")}",
+  "stateDir": "${join(directory, "state")}",
   "tickets": {
     "_note": "Kept as written.",
     "port": 4747,
@@ -29,27 +30,40 @@ const hostWith = (dir: string, tickets: string = "") => `{
 const PROJECT = `${JSON.stringify({ schema: 1, tracker: [{ key: "", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 1 } }], code: [{ key: "", repo: "a11ign/agent-org" }] }, null, 2)}\n`;
 
 /**
- * A folder with a host file (mode 600, as the real one is), a project declaration, a queue file and the options that name them.
- * @param host the function that gives the host file's text for the folder
+ * The preview of a save of the draft-off change, or the error it is refused with.
+ * @param options the file locations of the folder
  */
-function setup(host = (dir: string) => hostWith(dir)) {
-  const dir = tmpDir("settings-edit-");
-  const hostPath = join(dir, "host.json");
-  const projectPath = join(dir, "project.json");
-  writeFileSync(hostPath, host(dir), { mode: 0o600 });
+async function previewOrError(options: EditOptions): Promise<unknown> {
+  try {
+    return await previewEdit(options, "host.json", draftsOff());
+  } catch (error) {
+    return error;
+  }
+}
+
+/**
+ * A folder with a host file (mode 600, as the real one is), a project declaration, a queue file and the options that name them.
+ * @param setupOptions the function that gives the host file's text for the folder, when it is not the default
+ */
+function setup(setupOptions: SetupOptions = {}) {
+  const { host = (directory: string) => hostWith(directory) } = setupOptions;
+  const directory = temporaryDirectory("settings-edit-");
+  const hostPath = join(directory, "host.json");
+  const projectPath = join(directory, "project.json");
+  writeFileSync(hostPath, host(directory), { mode: 0o600 });
   chmodSync(hostPath, 0o600);
   writeFileSync(projectPath, PROJECT);
-  const queuePath = join(dir, "queue.json");
+  const queuePath = join(directory, "queue.json");
   const options: EditOptions = { hostPath, projectPath, queuePath };
-  return { dir, hostPath, projectPath, queuePath, options };
+  return { directory, hostPath, projectPath, queuePath, options };
 }
 
 /**
  * A file system that is the real one, except that it records each read and fails the call `fail` names.
- * @param reads the list that each path read is added to
- * @param fail the file system calls to replace, such as one that fails
+ * @param overrides the list each path read is added to (`reads`), and the file system calls to replace (`fail`), such as one that fails
  */
-function seam(reads: string[] = [], fail: Partial<FileSystem> = {}): FileSystem {
+function seam(overrides: SeamOverrides = {}): FileSystem {
+  const { reads = [], fail = {} } = overrides;
   return { ...NODE_FS, readFile: (path) => { reads.push(path); return NODE_FS.readFile(path); }, ...fail };
 }
 
@@ -134,7 +148,7 @@ test("a failed backup writes nothing: the file keeps its bytes and no temporary 
   const { hostPath, options } = setup();
   const before = readFileSync(hostPath, "utf8");
   const preview = await previewEdit({ ...options, fs: seam() }, "host.json", draftsOff());
-  const failing = seam([], { copyFile: () => { throw new Error("the disk is full"); } });
+  const failing = seam({ fail: { copyFile: () => { throw new Error("the disk is full"); } } });
   await assert.rejects(saveEdit({ ...options, fs: failing }, "host.json", { changes: draftsOff(), answer: { base: preview.base, confirmed: ["tickets.drafts"] } }), /the disk is full/);
   assert.equal(readFileSync(hostPath, "utf8"), before);
   assert.equal(existsSync(`${hostPath}.next`), false);
@@ -144,7 +158,7 @@ test("a failed replacement leaves the old bytes, the old mode and no temporary f
   const { hostPath, options } = setup();
   const before = readFileSync(hostPath, "utf8");
   const preview = await previewEdit(options, "host.json", draftsOff());
-  const failing = seam([], { rename: (from, to) => { if (to === hostPath) throw new Error("rename refused"); NODE_FS.rename(from, to); } });
+  const failing = seam({ fail: { rename: (from, to) => { if (to === hostPath) throw new Error("rename refused"); NODE_FS.rename(from, to); } } });
   await assert.rejects(saveEdit({ ...options, fs: failing }, "host.json", { changes: draftsOff(), answer: { base: preview.base, confirmed: ["tickets.drafts"] } }), /rename refused/);
   assert.equal(readFileSync(hostPath, "utf8"), before, "the old file is intact");
   assert.equal(statSync(hostPath).mode & 0o777, 0o600);
@@ -175,7 +189,7 @@ test("a restore with no backup says there is none, and a backup the readers refu
 });
 
 test("the exposure's UI port is in force after the units are reinstalled, tickets.max is in force after the board restarts, and not at all once the queue holds its own", async () => {
-  const { options, queuePath } = setup((folder) => hostWith(folder, `, "providers": { "exposure": { "provider": "tailscale" } }`));
+  const { options, queuePath } = setup({ host: (folder) => hostWith(folder, `, "providers": { "exposure": { "provider": "tailscale" } }`) });
   const serve = await previewEdit(options, "host.json", [{ key: "tickets.providers.exposure.tailnetPorts", value: { ui: 9443, terminal: 9444 } }]);
   assert.equal(serve.changes[0].applies, "unit");
   assert.match(serve.changes[0].inForce, /reinstall and restart atomaut-ui.service and atomaut-terminal.service/, "the tailnet ports are read by the page and the terminal (A11-162 corrected the services the entry names)");
@@ -191,18 +205,18 @@ test("the exposure's UI port is in force after the units are reinstalled, ticket
 
 test("a key file is named by its path and never read: the answers show the path and whether the file exists, and no read reaches a key file", async () => {
   const marker = "SECRET-MARKER-7f3a";
-  const { dir, hostPath, options } = setup((folder) => hostWith(folder, `, "providers": { "tracker": { "provider": "linear", "key": { "path": "${join(folder, "old.key")}" } } }`));
-  writeFileSync(join(dir, "old.key"), marker);
-  writeFileSync(join(dir, "new.key"), marker);
+  const { directory, hostPath, options } = setup({ host: (folder) => hostWith(folder, `, "providers": { "tracker": { "provider": "linear", "key": { "path": "${join(folder, "old.key")}" } } }`) });
+  writeFileSync(join(directory, "old.key"), marker);
+  writeFileSync(join(directory, "new.key"), marker);
   const reads: string[] = [];
-  const counted = { ...options, fs: seam(reads) };
+  const counted = { ...options, fs: seam({ reads }) };
   const key = "tickets.providers.tracker.key.path";
-  const preview = await previewEdit(counted, "host.json", [{ key, value: join(dir, "new.key") }]);
-  const saved = await saveEdit(counted, "host.json", { changes: [{ key, value: join(dir, "new.key") }], answer: { base: preview.base, confirmed: [key] } });
+  const preview = await previewEdit(counted, "host.json", [{ key, value: join(directory, "new.key") }]);
+  const saved = await saveEdit(counted, "host.json", { changes: [{ key, value: join(directory, "new.key") }], answer: { base: preview.base, confirmed: [key] } });
   assert.match(preview.changes[0].new, /new\.key \(the file exists\)/);
   assert.equal(JSON.stringify([preview, saved]).includes(marker), false, "the marker is in no answer");
   assert.equal(reads.some((path) => path.endsWith(".key")), false, "no key file was read");
-  assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).tickets.providers.tracker.key.path, join(dir, "new.key"));
+  assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).tickets.providers.tracker.key.path, join(directory, "new.key"));
 });
 
 test("the keychain service name and a key file's contents cannot be changed from the page", async () => {
@@ -222,7 +236,7 @@ test("a removal shows the built-in default in words, and the key is gone from th
 });
 
 test("a save keeps prose keys, their order and the CRLF line ends of a file that has them", async () => {
-  const { hostPath, options } = setup((dir) => hostWith(dir).replace(/\n/g, "\r\n"));
+  const { hostPath, options } = setup({ host: (directory) => hostWith(directory).replaceAll('\n', "\r\n") });
   const before = readFileSync(hostPath, "utf8");
   const preview = await previewEdit(options, "host.json", [{ key: "tickets.stallMinutes", value: 12 }]);
   await saveEdit(options, "host.json", { changes: [{ key: "tickets.stallMinutes", value: 12 }], answer: { base: preview.base } });
@@ -232,7 +246,7 @@ test("a save keeps prose keys, their order and the CRLF line ends of a file that
 });
 
 test("a restore names a key that holds a dot, such as a repository called .github, with the value it had and the value it returns to", async () => {
-  const { options } = setup((folder) => hostWith(folder).replace("\"nbl-ui-netbox\": \"/r/netbox\"", "\"nbl-ui-netbox\": \"/r/netbox\", \".github\": \"/r/github\""));
+  const { options } = setup({ host: (folder) => hostWith(folder).replace("\"nbl-ui-netbox\": \"/r/netbox\"", "\"nbl-ui-netbox\": \"/r/netbox\", \".github\": \"/r/github\"") });
   const change = [{ key: "clones..github", value: "/r/other" }];
   const preview = await previewEdit(options, "host.json", change);
   await saveEdit(options, "host.json", { changes: change, answer: { base: preview.base, confirmed: ["clones..github"] } });
@@ -241,8 +255,8 @@ test("a restore names a key that holds a dot, such as a repository called .githu
 });
 
 test("a symbolic link to the host file is kept as a link, and the file it names is the one replaced, with its backup beside it", async () => {
-  const { dir, hostPath, options } = setup();
-  const link = join(dir, "link.json");
+  const { directory, hostPath, options } = setup();
+  const link = join(directory, "link.json");
   symlinkSync(hostPath, link);
   const before = readFileSync(hostPath, "utf8");
   const preview = await previewEdit({ ...options, hostPath: link }, "host.json", draftsOff());
@@ -253,12 +267,12 @@ test("a symbolic link to the host file is kept as a link, and the file it names 
 });
 
 test("the page's refusal and a save's refusal of the same file are the same words", async () => {
-  const { dir, hostPath, projectPath, queuePath } = setup((folder) => hostWith(folder).replace("\"port\": 4747", "\"port\": \"x\""));
-  const settings = parseTicketSettings(JSON.parse(hostWith(dir)));
-  const view = await readSettingsView({ hostPath, projectPath, settings, queuePath, queueMax: 3, choicePath: join(dir, "choice.json"), pluginRecord: join(dir, "none.json") });
+  const { directory, hostPath, projectPath, queuePath } = setup({ host: (folder) => hostWith(folder).replace("\"port\": 4747", "\"port\": \"x\"") });
+  const settings = parseTicketSettings(JSON.parse(hostWith(directory)));
+  const view = await readSettingsView({ hostPath, projectPath, settings, queuePath, queueMax: 3, choicePath: join(directory, "choice.json"), pluginRecord: join(directory, "none.json") });
   const shown = view.refusals.find((refusal) => refusal.file === "host.json (tickets)")?.message;
   assert.ok(shown, "the page refuses the tickets block");
-  const preview = await previewEdit({ hostPath, projectPath, queuePath }, "host.json", draftsOff()).catch((error: Error) => error);
+  const preview = await previewOrError({ hostPath, projectPath, queuePath });
   assert.ok(preview instanceof SettingsEditRefusal);
   assert.equal(preview.message, shown);
 });
@@ -292,7 +306,7 @@ test("A11-158: the plugin option still refuses a value the readers refuse, and w
 });
 
 test("A11-162: the project's messaging key is judged for atomaut plugin's writes only: the page's other saves of project.json are as they were", async () => {
-  const { options, projectPath } = setup(() => hostWith("/nowhere"));
+  const { options, projectPath } = setup({ host: () => hostWith("/nowhere") });
   const broken = JSON.parse(readFileSync(projectPath, "utf8"));
   writeFileSync(projectPath, `${JSON.stringify({ ...broken, messaging: { provider: "telegram", tokenFile: "/etc/shadow", chairmanFile: "/etc/shadow" } })}\n`);
   const page = await previewEdit(options, "project.json", [{ key: "offerMilestones", value: ["v1"] }]);

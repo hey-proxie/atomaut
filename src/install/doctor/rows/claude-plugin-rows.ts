@@ -3,12 +3,13 @@
  * CHECK THE CLAUDE CODE PLUGINS AGAINST THE HOST'S KEYS (A11-140).
  */
 
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
-import type { DoctorDeps } from "../doctor-deps.ts";
-import type { PluginProblems } from "../../../ticket-mode/plugin-settings/plugins.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { ticketFolder } from "../../../ticket-mode/ticket-source/ticket-paths.ts";
 import { hostFactsOf } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
-import { type Check, failed, ok } from "./check-row.ts";
+import { failed, ok } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
+import type { PluginProblems } from "../../../ticket-mode/plugin-settings/plugins.types.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 
 /** The contract mismatch's fix, as `preflight`'s: the board refuses a run while one stands. */
 const CONTRACT_FIX = "fix what the row says: the board refuses a run while a mismatch stands";
@@ -18,11 +19,11 @@ const NOT_CHECKED = "not checked: Claude Code's install record cannot be read fo
  * The plugins as a worker's session gets them, asked once a run for both the plugin checks and the ticket writer's (A11-139). Null when the host file did not
  * parse or names no plugin, so the install record is not asked of a host with none to check.
  * @param settings the host's ticket settings, or null when its file did not parse
- * @param deps the doctor's deps, whose plugins read the install record
+ * @param dependencies the doctor's dependencies, whose plugins read the install record
  */
-export function pluginsOf(settings: TicketSettings | null, deps: DoctorDeps): PluginProblems | null {
+export function pluginsOf(settings: TicketSettings | null, dependencies: DoctorDependencies): PluginProblems | null {
   if (settings === null || settings.plugins.length === 0) return null;
-  return deps.plugins({ wanted: settings.plugins, folder: ticketFolder(settings, "<ticket>"), host: hostFactsOf(settings) });
+  return dependencies.plugins({ wanted: settings.plugins, folder: ticketFolder(settings, "<ticket>"), host: hostFactsOf(settings) });
 }
 
 /**

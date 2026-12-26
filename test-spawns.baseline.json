@@ -1,3 +1,6 @@
+
+
+
 {
   "about": "The test files that still start a program or make a git repository themselves, not through a shared helper (`copiedRepository`, `fixtureGit`, `runNode`). `eslint.config.ts` refuses that in any other test file. `files` ONLY SHRINKS: src/packaging/test-spawns-ratchet.test.ts fails when it lists a file its base did not, or a file that no longer does it, so a converted file leaves it in the pull request that converts it.",
   "files": [
@@ -33,7 +36,7 @@
     "src/packaging/acceptance-commands/twin-and-fleet.test.ts",
     "src/packaging/arm-pr-labels-live.test.ts",
     "src/packaging/board-snapshot/primary-launch-refusal.test.ts",
-    "src/packaging/board-snapshot/snapshot-dir-resolution.test.ts",
+    "src/packaging/board-snapshot/snapshot-directory-resolution.test.ts",
     "src/packaging/decision-declaration.test.ts",
     "src/packaging/door-refuses-stale-head.test.ts",
     "src/packaging/flag-switch-ledger.test.ts",
@@ -67,7 +70,7 @@
     "src/packaging/shadow-window-arm.test.ts",
     "src/packaging/standalone-candidate.test.ts",
     "src/packaging/standalone-roots.test.ts",
-    "src/packaging/state-dir-spelled.test.ts",
+    "src/packaging/state-directory-spelled.test.ts",
     "src/packaging/suite-slot-refused.test.ts",
     "src/packaging/suite-slot-waiting.test.ts",
     "src/packaging/survey-helper.test.ts",
@@ -75,7 +78,7 @@
     "src/packaging/update-primary-build-skip.test.ts",
     "src/packaging/wait-condition.test.ts",
     "src/packaging/wake-drain.test.ts",
-    "src/packaging/wake-keyed-stale-deps.test.ts",
+    "src/packaging/wake-keyed-stale-dependencies.test.ts",
     "src/packaging/wake/backlog-report.test.ts",
     "src/packaging/work-gate/host-drift-and-history-population.test.ts",
     "src/packaging/worktree-owner.test.ts",
@@ -91,7 +94,8 @@
     "src/shelved-circle.test.ts",
     "src/specs/acceptance-commands.test.ts",
     "src/specs/spec-lint-promotion.test.ts",
-    "src/test-host/private-tmp.test.ts",
+    "src/temporary-fixtures-are-removed.test.ts",
+    "src/test-host/private-temporary.test.ts",
     "src/test-host/test-host-gh.test.ts",
     "src/ticket-mode/auto-update-watch/reads.test.ts",
     "src/ticket-mode/generated-files/read.test.ts",
@@ -108,12 +112,11 @@
     "src/ticket-mode/request-thread-load.test.ts",
     "src/ticket-mode/reviewer-gate/own-packages.test.ts",
     "src/ticket-mode/reviewer-port/reviewer-port.test.ts",
-    "src/ticket-mode/run-environment/legacy-tmp.test.ts",
+    "src/ticket-mode/run-environment/legacy-temporary.test.ts",
     "src/ticket-mode/serve-ticket-only-host.test.ts",
     "src/ticket-mode/server/search-ignore.test.ts",
     "src/ticket-mode/ticket-process/process.host.test.ts",
     "src/ticket-mode/worktree-ready/install.test.ts",
-    "src/tmp-fixtures-are-removed.test.ts",
     "src/trace/aggregate/merge-paths.test.ts",
     "src/trace/clock-feed.test.ts",
     "src/wake-herdr-stderr.test.ts",

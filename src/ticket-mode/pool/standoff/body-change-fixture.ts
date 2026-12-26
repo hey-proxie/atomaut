@@ -1,20 +1,25 @@
 // @ts-check
 /** module: the board the HEY-363 tests share: the finished run NBF-1 whose pull request the reviewer blocks, watched once so that its feedback round is queued and waits for a slot */
 import assert from "node:assert/strict";
-import type { FakePull } from "../../../plugins/fakes/code-host.ts";
-import type { PoolDeps } from "../pool-context.ts";
 import { board, HEAD } from "../../pull-routes/pull-review-route-fixture.ts";
 import { logEvent, logOf } from "../../queue/run-log.ts";
 import { settled } from "./pool-standoff-fixture.ts";
 import { wokenPassFinished } from "../../pool-settle/pool-settled-fixture.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
+import type { PoolDependencies } from "../pool-seams.types.ts";
+import type { QueuedBoardOptions } from "./body-change-fixture.types.ts";
 
 export const KEY = "NBF-1";
 export const EDITED = "Closes NBF-1\n\n## After merge: how and by whom\n\nThe next step reads the log.\n";
 
-/** A board whose reviewer looked at the head, ended and requested changes, with the run's feedback round queued on a board with no free slot. `deps` replaces parts of the pool's, and `over` is laid on the pull request before the watch. */
-export async function queuedBoard(deps: Partial<PoolDeps> = {}, over: Partial<FakePull> = {}) {
-  const run = await blockedAt50(deps);
+/**
+ * A board whose reviewer looked at the head, ended and requested changes, with the run's feedback round queued on a board with no free slot.
+ * @param options the options of the board, each one below
+ * @param options.dependencies replaces parts of the pool's dependencies
+ * @param options.over is laid on the pull request before the watch
+ */
+export async function queuedBoard({ dependencies = {}, over = {} }: QueuedBoardOptions = {}) {
+  const run = await blockedAt50(dependencies);
   Object.assign(run.pull, over);
   holdSlots(run);
   await watch(run);
@@ -23,9 +28,9 @@ export async function queuedBoard(deps: Partial<PoolDeps> = {}, over: Partial<Fa
   return { ...run, entry, events: () => logOf(run.fixture.store.get(), KEY) };
 }
 
-/** A board whose reviewer ended after looking at the head, and requested changes; `deps` replaces parts of the pool's. */
-export async function blockedAt50(deps: Partial<PoolDeps>) {
-  const run = await board(deps);
+/** A board whose reviewer ended after looking at the head, and requested changes; `dependencies` replaces parts of the pool's. */
+export async function blockedAt50(dependencies: Partial<PoolDependencies>) {
+  const run = await board(dependencies);
   await run.ask();
   run.reviewer.wrote(run.ref, null);
   await run.reviewer.close(run.ref);

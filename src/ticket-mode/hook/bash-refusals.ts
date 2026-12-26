@@ -5,7 +5,8 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
 import { boardKeyPath } from "../remote-access/board-key.ts";
-import { mayWriteBoardFile, namesPattern, type RunPlace } from "../shell-reading/board-file-writes.ts";
+import { canWriteBoardFile, namesPattern } from "../shell-reading/board-file-writes.ts";
+import type { RunPlace } from "../shell-reading/board-file-writes.types.ts";
 import { AGENT_REQUESTS_FILE } from "../board-filing/agent-requests.ts";
 import { HELD_FILE } from "../board-filing/held.ts";
 import { FILING_LEDGER_FILE } from "../board-filing/ledger.ts";
@@ -23,7 +24,7 @@ import { FILING_FILE } from "../run-filing/file.ts";
 import { STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE } from "../round-limits/standoff-files.ts";
 import { ASKED_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, TALK_FILE, WAITING_FILE, WRITER_FILE } from "../worker-files/worker-files.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
-import type { Refusal } from "./refusal.ts";
+import type { Refusal } from "./refusal.types.ts";
 
 /**
  * Each command a ticket-mode worker may not run, and why, matched against the Bash tool's whole command line. A worker ends at its draft pull request, so merging,
@@ -51,25 +52,25 @@ export const MARK_REFUSAL: Refusal = { pattern: namesPattern(BOARD_FILES),
   why: `${BOARD_FILES.join(", ")} are the board's to write; a command may read or mention them, and an edit script that is refused can be done with the Edit tool. The board's own database in its tickets folder is the board's alone, and is read with \`sqlite3 -readonly\`` };
 
 /** {@link MARK_REFUSAL} of a Bash command run at `place`: a write is refused, and a mention is not (`board-file-writes.ts`). */
-export const boardFileWriteRefusal = (place: RunPlace): Refusal => ({ ...MARK_REFUSAL, holds: (command, { sure }) => mayWriteBoardFile(command, { files: BOARD_FILES, sure, place }) });
+export const boardFileWriteRefusal = (place: RunPlace): Refusal => ({ ...MARK_REFUSAL, holds: (command, { sure }) => canWriteBoardFile(command, { files: BOARD_FILES, sure, place }) });
 /**
  * The board's key and its queue actions are a person's (A11-250). The server's one boundary is the key, and a run is the same Unix user as the file that holds it: a run that read the key could call the answer route
  * and write a decision into its own ticket, which only a person's answer may do. So no run names the key's file in a command or opens it with a file tool, and none names a queue action route (`/api/queue/<key>/<verb>`) or a tracker write route (`/api/tracker/...`, A11-476: a run never calls these routes, and the board files a worker's findings for it from `found-on-path.json`, A11-554; A11-507 adds `unlink`, HEY-138 `move`). The read of a ticket's text (`/api/tracker/<KEY>/text`, A11-507) writes nothing and is let through.
  */
 const KEY_FILE = basename(boardKeyPath(""));
-export const BOARD_KEY_REFUSAL: Refusal = { pattern: new RegExp(`(?<![\\w.-])${escapeRegExp(KEY_FILE)}(?![\\w.-])`),
+export const BOARD_KEY_REFUSAL: Refusal = { pattern: new RegExp(String.raw`(?<![\w.-])${escapeRegExp(KEY_FILE)}(?![\w.-])`),
   why: `the board's key (${KEY_FILE}) is the person's: a run may not name it, and the board's API answers only to it` };
 export const BOARD_ROUTE_REFUSAL: Refusal = { pattern: /\/api\/queue\/[^\s/'"]+\/[a-z-]+|\/api\/tracker\/(?:tickets\b|[^\s/'"]+\/(?:comment|state|link|unlink|move)\b)/,
   why: "the board's queue actions and tracker writes are the person's, and the answer and decision routes alone write a ticket's Decisions" };
 /** The board's pull request routes (A11-477, A11-506, HEY-5): a run never reads a pull request through the person's key, nor closes, arms or reviews one. Only these paths, so a repository's own `api/pulls/` files are let through. */
 export const BOARD_PULL_ROUTE_REFUSAL: Refusal = { pattern: /\/api\/pulls\/(?:record|unqueued|close|arm|disarm|rerun|rebase|review|follow|followed)(?=[?#'"\s\\]|$)/, why: "the board's pull request routes are the person's: a run never closes, arms, reruns, rebases, reviews or follows a pull request through the board" };
 /** A board route path of `routes` (an alternation), called at an address as {@link BOARD_HOST_ROUTE_REFUSAL} says. PURE. */
-const calledRoute = (routes: string): RegExp => new RegExp(`(?::\\d+|:\\$\\{?\\w+\\}?|localhost|127\\.0\\.0\\.1)\\/api\\/(?:${routes})(?=[?#'"\\s\\\\]|$)`);
+const calledRoute = (routes: string): RegExp => new RegExp(String.raw`(?::\d+|:\$\{?\w+\}?|localhost|127\.0\.0\.1)\/api\/(?:${routes})(?=[?#'"\s\\]|$)`);
 /**
  * The board's log, host, pane, run changes and monitoring errors routes (A11-478, A11-479, HEY-289; a run reads the errors with `atomaut errors`): read only, but every route in `mcp-routes.ts` is the person's. Only these paths called at an address, after a port (`:4747`, `:$PORT`, `:${PORT}`) or
  * `localhost`/`127.0.0.1`, and ended by a query, a quote, a space or the line's end: a repository's own `api/host.ts`, `api/pane.ts` or `api/board-log/` files, and a commit message, grep or folder that names the path, are let through.
  */
-export const BOARD_HOST_ROUTE_REFUSAL: Refusal = { pattern: calledRoute("board-log|host|pane|monitoring\\/errors|run-changes"),
+export const BOARD_HOST_ROUTE_REFUSAL: Refusal = { pattern: calledRoute(String.raw`board-log|host|pane|monitoring\/errors|run-changes`),
   why: "the board's log, host and pane routes are the person's: a run reads the board through its own brief, never through the person's key, and the monitoring store's errors with `atomaut errors`" };
 /**
  * The page's address on the board and the page's pairing code (A11-480), called at an address as above: a code pairs a browser as the person, and only the key's holder mints one. A repository's own `api/pair-code.ts`
@@ -93,13 +94,13 @@ export const BOARD_REPO_FILE_ROUTE_REFUSAL: Refusal = { pattern: calledRoute("re
  * The held filings' routes (HEY-160), called at an address as above: a release files a finding past the daily cap and a dismissal drops one, so they are the person's, and a run reads the findings it wrote from its own folder. A repository's
  * own `api/filings.ts` and a commit message that names a path are let through.
  */
-export const BOARD_FILINGS_ROUTE_REFUSAL: Refusal = { pattern: calledRoute("filings(?:\\/(?:release|dismiss|merge))?"),
+export const BOARD_FILINGS_ROUTE_REFUSAL: Refusal = { pattern: calledRoute(String.raw`filings(?:\/(?:release|dismiss|merge))?`),
   why: "the board's held filings routes are the person's: a run never lists, releases, dismisses or merges them, and the board files its findings for it" };
 
 /** The tools that open a file by its path, and the input that names it: a run may not open the board's key with any of them. */
 export const KEY_READERS: Readonly<Record<string, string>> = { Read: "file_path", Grep: "path", Write: "file_path", Edit: "file_path", MultiEdit: "file_path", NotebookEdit: "notebook_path" };
 /** Whether `path` is the board's key file. PURE. */
-export const namesKeyFile = (path: string): boolean => basename(path) === KEY_FILE;
+export const isKeyFile = (path: string): boolean => basename(path) === KEY_FILE;
 /** The commands that install the host's programs, which write its `gh` wrapper and launcher: the host's to run (A11-84, HEY-400). */
 export const HOST_INSTALL_REFUSAL: Refusal = { pattern: /(?:\b(?:pnpm|atomaut)\s+(?:run\s+)?|^\s*)host:install\b|\bhost:check\b[^\n;&|]*--install\b|\bhost-units\.ts\b[^\n;&|]*--install\b|\bhost(?:Identity|Units)Install\s*\(|(?:\b(?:atomaut|bin\.ts|pnpm(?:\s+run)?)\s+|^\s*)tool:check\b[^\n;&|]*--fix\b|\bnode\b[^\n;&|]*\bhost-tool-cli\.ts\b[^\n;&|]*--fix\b|\b(?:atomaut|bin\.ts)\s+doctor\b(?![^\n;&|]*--dry-run)[^\n;&|]*--fix\b/,
   why: "installing the host's programs is the host's: `host:install` writes its gh wrapper and launcher, and `tool:check --fix` and `doctor --fix` the wrapper" };
@@ -112,7 +113,7 @@ export const HOST_INSTALL_REFUSAL: Refusal = { pattern: /(?:\b(?:pnpm|atomaut)\s
 export function protectedWriteRefusal(paths: readonly string[]): Refusal {
   const home = homedir();
   const names = paths.flatMap((path) => namesOf(path, home));
-  const named = names.length === 0 ? "(?!)" : `(?:${names.join("|")})(?![\\w.-])`;
+  const named = names.length === 0 ? "(?!)" : String.raw`(?:${names.join("|")})(?![\w.-])`;
   return { pattern: new RegExp(writePatterns(named).join("|")),
     why: `${paths.join(", ")} ${paths.length === 1 ? "is" : "are"} the host's ${paths.length === 1 ? "program" : "programs"}, which a worker may not write` };
 }

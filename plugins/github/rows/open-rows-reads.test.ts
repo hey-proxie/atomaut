@@ -15,7 +15,8 @@ test("agent-org#1624: an answer that is not a list throws, naming the answer", (
     assert.throws(() => open(answer), new Error(`the answer was not a list: ${JSON.stringify(answer)}`), `thrown for ${answer}`);
   }
   const long = `{"message":"${"x".repeat(200)}"}`;
-  assert.throws(() => open(long), new Error(`the answer was not a list: ${JSON.stringify(long.slice(0, 120))}`));
+  const expected = `the answer was not a list: ${JSON.stringify(long.slice(0, 120))}`;
+  assert.throws(() => open(long), new Error(expected));
 });
 
 test("agent-org#1624 RED CONTROL: a list answer is returned", () => {

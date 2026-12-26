@@ -1,5 +1,6 @@
 // @ts-check
 import { randomInt, timingSafeEqual } from "node:crypto";
+import type { Clock, LiveCell, LiveCode, Pairing, RandomPick } from "./pairing.types.ts";
 
 export const PAIR_MINUTES = 10;
 const PAIR_TRIES = 5;
@@ -7,26 +8,11 @@ const PAIR_TRIES = 5;
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 const LENGTH = 8;
 
-/** A person reads the code in a terminal and types it into the browser, so the board's key never travels in a URL. */
-export type Pairing = Readonly<{
-  /** Makes a new code, which replaces any code still live, and returns it as a person reads it: `ABCD-EFGH`. */
-  mint: () => string;
-  /**
-   * Whether `given` is the live code. A match uses the code up. Case, spaces and dashes in `given` do not matter.
-   * Five wrong guesses burn the code, so a process on this machine cannot walk the code space: eight characters from an alphabet of 30 is about 6.6e11 codes, and a guesser gets five.
-   * @param given what the person typed
-   */
-  redeem: (given: unknown) => boolean;
-}>;
-
-/** The code the board holds, with when it expires and how many wrong guesses it has had. */
-type LiveCode = { code: string; expires: number; tries: number };
-
-export function createPairing(now: () => number = Date.now, pick: (n: number) => number = randomInt): Pairing {
+export function createPairing(now: Clock = Date.now, pick: RandomPick = randomInt): Pairing {
   const cell = liveCell();
   return {
     mint: () => mintCode(cell, now, pick),
-    redeem: (given) => redeemCode(cell, now, given),
+    redeem: (given) => isCodeRedeemed(cell, now, given),
   };
 }
 
@@ -36,7 +22,7 @@ export function createPairing(now: () => number = Date.now, pick: (n: number) =>
  * @param now the clock
  * @param pick a random index below the alphabet's length
  */
-function mintCode(cell: LiveCell, now: () => number, pick: (n: number) => number): string {
+function mintCode(cell: LiveCell, now: Clock, pick: RandomPick): string {
   const code = Array.from({ length: LENGTH }, () => ALPHABET[pick(ALPHABET.length)]).join("");
   cell.set({ code, expires: now() + PAIR_MINUTES * 60_000, tries: 0 });
   return `${code.slice(0, LENGTH / 2)}-${code.slice(LENGTH / 2)}`;
@@ -48,8 +34,9 @@ function mintCode(cell: LiveCell, now: () => number, pick: (n: number) => number
  * @param now the clock
  * @param given what the person typed
  */
-function redeemCode(cell: LiveCell, now: () => number, given: unknown): boolean {
-  const code = String(given ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a default would not take null, which a typed value can be, and the text must read as empty then
+function isCodeRedeemed(cell: LiveCell, now: Clock, given: unknown): boolean {
+  const code = String(given ?? "").toUpperCase().replaceAll(/[^0-9A-Z]/g, "");
   const live = unexpiredOf(cell, now);
   if (live === null) return false;
   if (code.length === live.code.length && timingSafeEqual(Buffer.from(code), Buffer.from(live.code))) {
@@ -66,7 +53,7 @@ function redeemCode(cell: LiveCell, now: () => number, given: unknown): boolean 
  * @param cell the pairing's live code, dropped when it has expired
  * @param now the clock
  */
-function unexpiredOf(cell: LiveCell, now: () => number): LiveCode | null {
+function unexpiredOf(cell: LiveCell, now: Clock): LiveCode | null {
   const live = cell.get();
   if (live === null || now() > live.expires) {
     cell.set(null);
@@ -74,9 +61,6 @@ function unexpiredOf(cell: LiveCell, now: () => number): LiveCode | null {
   }
   return live;
 }
-
-/** A place that holds the live code: `get` reads it and `set` replaces it. */
-type LiveCell = Readonly<{ get: () => LiveCode | null; set: (next: LiveCode | null) => void }>;
 
 /**
  * A new cell holding no code.

@@ -74,7 +74,7 @@ function achievementRefusalLines(achievements: any[]) {
  * @param achievements the achievements on the record
  */
 function oldestFirstLines(achievements: any[]) {
-  const oldestFirst = [...achievements].sort((a, b) => Date.parse(a.at ?? 0) - Date.parse(b.at ?? 0));
+  const oldestFirst = achievements.toSorted((a, b) => Date.parse(a.at ?? 0) - Date.parse(b.at ?? 0));
   return oldestFirst.map((achievement, position) => {
     const text = achievement.boardClaim ?? achievement.claim;
     return `  [${position}] "${preview(text)}"   written ${dateLabel(achievement.at)}, ${wordCount(text)} words`;

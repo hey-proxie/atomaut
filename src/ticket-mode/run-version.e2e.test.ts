@@ -5,13 +5,13 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 /**
  * A tool directory with two version folders and a `current` link to the first, each holding a `src/bin.ts` that prints the path node runs it from. The `binNow` it returns is the `hook.bin` an instance started through the launcher gets (`server.ts`).
  */
 function toolWithVersions() {
-  const tool = join(tmpDir("ticket-tool-"), "tool");
+  const tool = join(temporaryDirectory("ticket-tool-"), "tool");
   for (const version of ["v0.273.0", "v0.280.0"]) {
     mkdirSync(join(tool, "versions", version, "src"), { recursive: true });
     writeFileSync(join(tool, "versions", version, "src", "bin.ts"), "console.log(import.meta.filename);\n");

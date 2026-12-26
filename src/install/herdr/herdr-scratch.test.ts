@@ -8,10 +8,11 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { herdrRows } from "../doctor/rows/herdr-rows.ts";
 import { handInstallCommand, HERDR_MANIFEST_URL, herdrAsset, TOOL_HERDR_VERSION } from "./herdr-install.ts";
-import { main, type ScratchResult } from "./herdr-scratch.ts";
+import { main } from "./herdr-scratch.ts";
+import type { HostRun, Leave, ScratchResult } from "./herdr-scratch.types.ts";
 import { runProgram } from "../programs/plugin-install.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
@@ -25,8 +26,11 @@ const sha = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 /** herdr.dev's manifest with the pinned release listed for this machine's asset, and the real SHA-256 of the stub binary. */
 const MANIFEST = JSON.stringify({ version: "0.9.5", releases: { [TOOL_HERDR_VERSION]: { assets: { [ASSET]: PINNED_URL }, sha256: { [ASSET]: sha(PINNED_BINARY) } } } });
 
+/** The bodies a `download` serves by default: the manifest and the pinned stub binary. */
+const STANDARD_BODIES: Readonly<Record<string, Buffer>> = { [HERDR_MANIFEST_URL]: Buffer.from(MANIFEST), [PINNED_URL]: PINNED_BINARY };
+
 /** A `download` that serves `bodies` (the manifest and the pinned stub binary by default) and records each url it was asked for. */
-function serving(bodies: Readonly<Record<string, Buffer>> = { [HERDR_MANIFEST_URL]: Buffer.from(MANIFEST), [PINNED_URL]: PINNED_BINARY }) {
+function serving(bodies: Readonly<Record<string, Buffer>> = STANDARD_BODIES) {
   const asked: string[] = [];
   const download = async (url: string): Promise<Buffer> => {
     asked.push(url);
@@ -42,17 +46,17 @@ const spy = (name: string, log: string, printed = ""): string => `#!/bin/sh\nech
 
 /** A host: a home with a file in it, spies for the machine-wide programs first on PATH (the host's herdr prints the pin), and a working directory for the command. */
 function hostMachine() {
-  const work = tmpDir("herdr-scratch-test-");
-  const [bin, home, temp, cwd] = ["bin", "home", "tmp", "cwd"].map((name) => join(work, name));
+  const work = temporaryDirectory("herdr-scratch-test-");
+  const [bin, home, temporary, cwd] = ["bin", "home", "tmp", "cwd"].map((name) => join(work, name));
   const log = join(work, "spy.log");
-  for (const dir of [bin, home, temp, cwd]) mkdirSync(dir);
+  for (const directory of [bin, home, temporary, cwd]) mkdirSync(directory);
   writeFileSync(log, "");
   writeFileSync(join(home, ".hostrc"), "export PATH=/host\n");
   for (const name of MACHINE_WIDE) {
     writeFileSync(join(bin, name), spy(name, log, name === "herdr" ? `herdr ${TOOL_HERDR_VERSION}` : ""));
     chmodSync(join(bin, name), 0o755);
   }
-  return { work, bin, home, temp, cwd, out: join(cwd, "out"), log, spied: () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "") };
+  return { work, bin, home, temp: temporary, cwd, out: join(cwd, "out"), log, spied: () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "") };
 }
 
 type Host = ReturnType<typeof hostMachine>;
@@ -61,7 +65,7 @@ type Host = ReturnType<typeof hostMachine>;
 const HOST_VARIABLES = ["PATH", "HOME", "TMPDIR", "HERDR_INSTALL_DIR", "HERDR_SOCKET_PATH"] as const;
 
 /** Runs `body` as a process on the `host`: its PATH, HOME, TMPDIR and HERDR_INSTALL_DIR are the host's, and are put back after. */
-async function onHost<T>(host: Host, body: () => Promise<T>): Promise<T> {
+async function onHost<T>(host: Host, body: HostRun<T>): Promise<T> {
   const leave = enterHost(host);
   try {
     return await body();
@@ -71,10 +75,10 @@ async function onHost<T>(host: Host, body: () => Promise<T>): Promise<T> {
 }
 
 /** Points this process's PATH, HOME, TMPDIR, HERDR_INSTALL_DIR and HERDR_SOCKET_PATH at the `host`. @returns what puts them back */
-function enterHost(host: Host): () => void {
+function enterHost(host: Host): Leave {
   const saved = HOST_VARIABLES.map((name) => process.env[name]);
   Object.assign(process.env, { PATH: `${host.bin}:${process.env.PATH ?? ""}`, HOME: host.home, TMPDIR: host.temp, HERDR_INSTALL_DIR: join(host.home, "host-herdr"), HERDR_SOCKET_PATH: "/host/herdr.sock" });
-  return () => { HOST_VARIABLES.forEach((name, index) => { putBack(name, saved[index]); }); };
+  return () => { for (const [index, name] of HOST_VARIABLES.entries()) { putBack(name, saved[index]); } };
 }
 
 /** Sets the variable `name` of this process's environment to `value`, or removes it when `value` is undefined. */
@@ -89,16 +93,22 @@ const isWithin = (path: string, except: string): boolean => except !== "" && (pa
 /** The mode and text of the file at `path`, or "directory". */
 const describe = (path: string): string => (statSync(path).isFile() ? `${(statSync(path).mode & 0o777).toString(8)} ${readFileSync(path, "utf8")}` : "directory");
 
-/** Every file under `dir` with its mode and text, by relative path, leaving out the subtree `except`. */
-function snapshot(dir: string, except = ""): Record<string, string> {
-  const paths = (readdirSync(dir, { recursive: true }) as string[]).map((name) => join(dir, name)).filter((path) => !isWithin(path, except));
-  return Object.fromEntries(paths.map((path) => [relative(dir, path), describe(path)]));
+/** Every file under `directory` with its mode and text, by relative path, leaving out the subtree `except`. */
+function snapshot(directory: string, except = ""): Record<string, string> {
+  const paths = (readdirSync(directory, { recursive: true }) as string[]).map((name) => join(directory, name)).filter((path) => !isWithin(path, except));
+  return Object.fromEntries(paths.map((path) => [relative(directory, path), describe(path)]));
 }
 
 /** The scratch install's path under `out`. */
 const scratchHerdr = (out: string): string => join(out, "machine", ".local", "bin", "herdr");
 
 const lines = (result: ScratchResult): string[] => result.out.split("\n");
+
+/** The herdr rows read with `which` and `version` for herdr, on Linux. */
+const readRows = (which: string | null, version: string | null) => herdrRows({ which: () => which, herdrVersion: () => version, platform: "linux", arch: "x64", env: {} });
+
+/** A download that fails: there is no network. */
+const refusedDownload = async (): Promise<Buffer> => { throw new Error("no network"); };
 
 test("HEY-19: on a host that has herdr on PATH, the command installs the pinned herdr on the scratch machine with onboard's own line, and the scratch binary prints herdr 0.9.3", async () => {
   const host = hostMachine();
@@ -132,11 +142,10 @@ test("HEY-19: doctor's herdr row and herdr version row are read against the scra
 });
 
 test("HEY-19: herdrRows is the herdr row and the version row, and a herdr that is not there is the failing herdr row alone", () => {
-  const read = (which: string | null, version: string | null) => herdrRows({ which: () => which, herdrVersion: () => version, platform: "linux", arch: "x64", env: {} });
-  assert.deepEqual(read("/s/herdr", "herdr 0.9.3\n").map(({ name, ok, warning }) => [name, ok, warning]), [["herdr", true, undefined], ["herdr version", true, undefined]]);
-  const behind = read("/s/herdr", "herdr 0.9.1\n");
+  assert.deepEqual(readRows("/s/herdr", "herdr 0.9.3\n").map(({ name, ok, warning }) => [name, ok, warning]), [["herdr", true, undefined], ["herdr version", true, undefined]]);
+  const behind = readRows("/s/herdr", "herdr 0.9.1\n");
   assert.deepEqual(behind.map(({ name, ok, warning }) => [name, ok, warning]), [["herdr", true, undefined], ["herdr version", true, true]]);
-  const missing = read(null, null);
+  const missing = readRows(null, null);
   assert.deepEqual(missing.map(({ name, ok }) => [name, ok]), [["herdr", false]]);
   assert.equal(missing[0].fix, `run \`atomaut onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, or by hand: \`${handInstallCommand("linux", "x64", {})}\``);
 });
@@ -161,15 +170,14 @@ test("HEY-19: the host is left as it was: no spy is called, its herdr is the sam
 
 test("HEY-19: a download that cannot be made fails the command: exit 1, onboard's refusal line with the reason and the hand command, and no herdr row", async () => {
   const host = hostMachine();
-  const refused = async (): Promise<Buffer> => { throw new Error("no network"); };
-  const result = await onHost(host, () => main([host.out], { download: refused }));
+  const result = await onHost(host, () => main([host.out], { download: refusedDownload }));
   assert.equal(result.code, 1);
   const refusal = lines(result).filter((line) => line.includes("herdr was not installed:"));
   assert.equal(refusal.length, 1, result.out);
   assert.match(refusal[0], /herdr was not installed: .*no network/);
   assert.ok(result.out.includes(handInstallCommand(process.platform, process.arch, { PATH: "" })), "the hand command is printed");
   assert.ok(!/^ok\s+herdr/m.test(result.out) && !result.out.includes("--version prints:"), `no row and no version is read\n${result.out}`);
-  assert.ok(!lines(result).some((line) => line.includes("Installed herdr")));
+  assert.ok(lines(result).every((line) => !line.includes("Installed herdr")));
   assert.ok(!existsSync(scratchHerdr(host.out)), "nothing is installed");
   assert.match(result.err ?? "", /stopped at herdr/);
 });
@@ -177,7 +185,8 @@ test("HEY-19: a download that cannot be made fails the command: exit 1, onboard'
 test("HEY-19: a binary that is not the pin is never installed, so the command fails with onboard's refusal and no row", async () => {
   const host = hostMachine();
   const other = printing("0.9.9");
-  const stub = serving({ [HERDR_MANIFEST_URL]: Buffer.from(JSON.stringify({ releases: { [TOOL_HERDR_VERSION]: { assets: { [ASSET]: PINNED_URL }, sha256: { [ASSET]: sha(other) } } } })), [PINNED_URL]: other });
+  const manifest = JSON.stringify({ releases: { [TOOL_HERDR_VERSION]: { assets: { [ASSET]: PINNED_URL }, sha256: { [ASSET]: sha(other) } } } });
+  const stub = serving({ [HERDR_MANIFEST_URL]: Buffer.from(manifest), [PINNED_URL]: other });
   const result = await onHost(host, () => main([host.out], { download: stub.download }));
   assert.equal(result.code, 1);
   assert.match(result.out, /herdr was not installed: the download prints "herdr 0\.9\.9", not herdr 0\.9\.3/);
@@ -196,7 +205,8 @@ test("HEY-19: a directory that is not empty is refused with exit 2 before anythi
   assert.deepEqual(stub.asked, []);
   assert.deepEqual(readdirSync(host.out), ["herdr"]);
   writeFileSync(join(host.work, "a-file"), "");
-  assert.equal((await main([join(host.work, "a-file")], { download: stub.download })).code, 2, "a file is not a directory");
+  const fileOutcome = await main([join(host.work, "a-file")], { download: stub.download });
+  assert.equal(fileOutcome.code, 2, "a file is not a directory");
 });
 
 test("HEY-19: an empty directory is the scratch machine's directory", async () => {

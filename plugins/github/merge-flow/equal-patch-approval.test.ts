@@ -2,15 +2,14 @@
 // no-token: none -- `gh` and `git patch-id` are stubs the test writes; nothing is spawned and nothing reaches GitHub
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gitPatchId, readEqualPatchApproval, type PatchIdOf } from "./equal-patch-approval.ts";
+import { gitPatchId, readEqualPatchApproval } from "./equal-patch-approval.ts";
+import type { PatchIdOf, ReviewedCommit, StubOptions, StubReview } from "./equal-patch-approval.types.ts";
 
 const URL_7 = "https://github.com/o/r/pull/7";
 const REVIEWER = "a11ign-reviewer";
 const OLD = "59e434ec11111111111111111111111111111111";
 const HEAD = "a5da845122222222222222222222222222222222";
 const OTHER = "0be0be0b33333333333333333333333333333333";
-
-type StubReview = { state: string; login?: string; body?: string; commit?: string; at: string; url?: string };
 
 const verdict = (commit: string, word = "convinced") => `**Review of #7 at \`${commit.slice(0, 8)}\`, by reviewer: ${word}.**\n\nAcceptance: ran.`;
 const review = (over: Partial<StubReview> & Pick<StubReview, "state" | "at">): StubReview => ({ login: REVIEWER, body: verdict(OLD), commit: HEAD, url: `${URL_7}#r-${over.at}`, ...over });
@@ -22,11 +21,11 @@ const review = (over: Partial<StubReview> & Pick<StubReview, "state" | "at">): S
  * @param options the stub's switches
  * @param options.failReviews whether reading the reviews is refused
  */
-function stubGh(reviews: readonly StubReview[], diffs: Record<string, string>, { failReviews = false }: { failReviews?: boolean } = {}) {
+function stubGh(reviews: readonly StubReview[], diffs: Record<string, string>, { failReviews = false }: StubOptions = {}) {
   const calls: string[][] = [];
-  const gh = async (args: string[]): Promise<string> => {
-    calls.push(args);
-    const path = args.find((arg) => arg.startsWith("repos/")) ?? "";
+  const gh = async (arguments_: string[]): Promise<string> => {
+    calls.push(arguments_);
+    const path = arguments_.find((argument) => argument.startsWith("repos/")) ?? "";
     if (path.includes("/reviews")) {
       if (failReviews) throw new Error("HTTP 502");
       return reviews.map((r) => JSON.stringify({ state: r.state, login: r.login, body: r.body, commit: r.commit, url: r.url, at: r.at })).join("\n") + "\n";
@@ -63,12 +62,12 @@ test("A11-482: the reviewer's approval at an earlier commit with the head's patc
 
 test("A11-482: the reviewer posting as its GitHub App, whose REST login is `a11ign-reviewer[bot]`, is the reviewer", async () => {
   const { gh } = stubGh([review({ state: "APPROVED", at: "2026-12-04T20:43:00Z", login: `${REVIEWER}[bot]` })], { [HEAD]: "p", [OLD]: "p" });
-  assert.equal((await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: gh, patchIdOf: idOf }) as { commit: string }).commit, OLD.slice(0, 8));
+  assert.equal((await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: gh, patchIdOf: idOf }) as ReviewedCommit).commit, OLD.slice(0, 8));
 });
 
 test("A11-482: a verdict that names no commit is at the commit GitHub attached it to", async () => {
   const { gh } = stubGh([review({ state: "APPROVED", at: "2026-12-04T20:43:00Z", body: "**Review of #7 at the old head, by reviewer: convinced.**", commit: OLD })], { [HEAD]: "p", [OLD]: "p" });
-  assert.equal((await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: gh, patchIdOf: idOf }) as { commit: string }).commit, OLD);
+  assert.equal((await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: gh, patchIdOf: idOf }) as ReviewedCommit).commit, OLD);
 });
 
 test("A11-482: an approval whose patch differs from the head's is none", async () => {
@@ -82,7 +81,7 @@ test("A11-482: only the reviewer's verdicts count: another account's approval, a
     review({ state: "APPROVED", at: "2026-12-04T20:44:00Z", body: "approved for the workflow change only" }),
   ], { [HEAD]: "p", [OLD]: "p" });
   assert.equal(await readEqualPatchApproval(URL_7, HEAD, { reviewer: REVIEWER, run: gh, patchIdOf: idOf }), "none");
-  assert.deepEqual(calls.filter((args) => args.some((arg) => arg.includes("/compare/"))), []);
+  assert.deepEqual(calls.filter((arguments_) => arguments_.some((argument) => argument.includes("/compare/"))), []);
 });
 
 test("A11-482: an approval the same account's later dismissal lapsed does not stand (#4029)", async () => {

@@ -5,19 +5,22 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { onboardOutput } from "./onboard/onboard-output.ts";
 import { Screen } from "./screen-fixture.ts";
 import { pickRepositories } from "./onboard/onboard-repos.ts";
-import { clackPrompts, PromptCancelled, type Prompts } from "./prompts.ts";
+import { clackPrompts, PromptCancelled } from "./prompts.ts";
+import type { Prompts } from "./prompts.types.ts";
+import type { ConfirmQuestion, FilterableList } from "./prompts.types.ts";
 
-const DOWN = "\x1b[B";
 const ENTER = "\r";
-const ESC = "\x1b";
+const ESC = "\u{1B}";
+const DOWN = `${ESC}[B`;
+const CTRL_C = "\u{3}";
 const SPACE = " ";
 const TAB = "\t";
-const BACKSPACE = "\x7f";
+const BACKSPACE = "\u{7F}";
 
 const CHOICES = [{ value: "a", label: "alpha" }, { value: "b", label: "beta" }, { value: "c", label: "gamma" }] as const;
 
@@ -147,10 +150,10 @@ test("a long list scrolls with the highlight, and says how many are out of sight
 });
 
 test("yes or no answers its default on enter, and the other on the arrow", async () => {
-  for (const initial of [true, false]) assert.equal(await confirmedByEnter({ message: "Add repositories not cloned here?", initial }), initial);
+  for (const initial of [true, false]) assert.equal(await isConfirmedByEnter({ message: "Add repositories not cloned here?", initial }), initial);
 });
 
-async function confirmedByEnter(question: { message: string; initial: boolean }): Promise<boolean> {
+async function isConfirmedByEnter(question: ConfirmQuestion): Promise<boolean> {
   const { input, prompts } = terminal();
   const answer = prompts.confirm(question);
   await type(input, [ENTER]);
@@ -186,18 +189,18 @@ async function assertEscCancels(ask: (prompts: ReturnType<typeof terminal>["prom
 test("Ctrl-C cancels", async () => {
   const { input, prompts } = terminal();
   const answer = prompts.confirm({ message: "Sure?", initial: true });
-  await type(input, ["\x03"]);
+  await type(input, [CTRL_C]);
   await assert.rejects(answer, PromptCancelled);
 });
 
 test("Ctrl-C cancels both kinds of list, and the stream is left for the next prompt: a later yes or no is answered", async () => {
-  for (const filter of [false, true]) assert.equal(await confirmedAfterCancelledList({ filter }), true, `filter ${filter}`);
+  for (const filter of [false, true]) assert.equal(await isConfirmedAfterCancelledList({ filter }), true, `filter ${filter}`);
 });
 
-async function confirmedAfterCancelledList(list: { filter: boolean }): Promise<boolean> {
+async function isConfirmedAfterCancelledList(list: FilterableList): Promise<boolean> {
   const { input, prompts } = terminal();
   const answer = prompts.pickMany({ message: "Pick", choices: CHOICES, ticked: [], required: false, ...list });
-  await type(input, ["\x03"]);
+  await type(input, [CTRL_C]);
   await assert.rejects(answer, PromptCancelled);
   const next = prompts.confirm({ message: "Sure?", initial: true });
   await type(input, [ENTER]);
@@ -212,15 +215,15 @@ test("the lists draw plain lines with no bar down the left, and the hint beside 
   assert.match(drawn(), /Found 2 repositories in ~\/repos/);
   assert.match(drawn(), /alpha/);
   assert.match(drawn(), /a11ign\/alpha {2}~\/repos\/alpha/);
-  assert.ok(!/[│┃|]/.test(drawn().replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")), "no guide bar");
+  assert.ok(!/[│┃|]/.test(drawn().replaceAll(/\u{1B}\[[0-9;?]*[A-Za-z]/gu, "")), "no guide bar");
 });
 
 test("the whole flow over the fake code host and the real prompts: both steps, and the transcript the pull request shows", async () => {
-  const home = tmpDir("prompts-flow-home-");
+  const home = temporaryDirectory("prompts-flow-home-");
   const cwd = join(home, "repos");
-  for (const [dir, remote] of [["agent-org", "https://github.com/a11ign/agent-org.git"], ["lab", "git@github.com:a11ign/lab.git"], ["docs-site", "https://github.com/a11ign/documents"]]) {
-    mkdirSync(join(cwd, dir, ".git"), { recursive: true });
-    writeFileSync(join(cwd, dir, ".git", "config"), `[remote "origin"]\n\turl = ${remote}\n`);
+  for (const [directory, remote] of [["agent-org", "https://github.com/a11ign/agent-org.git"], ["lab", "git@github.com:a11ign/lab.git"], ["docs-site", "https://github.com/a11ign/documents"]]) {
+    mkdirSync(join(cwd, directory, ".git"), { recursive: true });
+    writeFileSync(join(cwd, directory, ".git", "config"), `[remote "origin"]\n\turl = ${remote}\n`);
   }
   const host = createFakeCodeHost("octo");
   host.seedOwners([{ login: "octo", kind: "account" }, { login: "a11ign", kind: "organisation" }]);
@@ -239,12 +242,12 @@ test("the whole flow over the fake code host and the real prompts: both steps, a
     frames.push(shown.slice(shown.findLastIndex((line) => line.includes(text))).join("\n").trimEnd());
     await type(input, keys.slice(-1));
   };
-  const deps = {
+  const dependencies = {
     cwd, home, repositories: host.repositories!, prompts: clackPrompts({ input, output }), out: onboardOutput({ log: (text: string) => { screen.feed(`${text}\n`); frames.push(text); } }, { verbose: false, color: false }),
     isDirectory: (path: string) => { try { return statSync(path).isDirectory(); } catch { return false; } },
     exists: (path: string) => existsSync(path), readFile: (path: string) => readFileSync(path, "utf8"), listDir: (path: string) => { try { return readdirSync(path); } catch { return []; } },
   };
-  const flow = pickRepositories({}, deps);
+  const flow = pickRepositories({}, dependencies);
   await answerWhenShown("Found 3 repositories in ~/repos", [DOWN, SPACE, ENTER]);
   await answerWhenShown("Add repositories not cloned here?", ["y"]);
   await answerWhenShown("Organisations to add repositories from", [ENTER]);

@@ -4,6 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakeRow } from "./code-host-rows.ts";
+import type { RowsListingOptions } from "./code-host-board.types.ts";
+
+const pull = (number: number, over: object = {}) => ({ number, body: `Closes #${number}`, headRefName: `agent/p-${number}`, labels: [], isDraft: false, armed: false, merged: true, mergedAt: `2026-10-0${number}T00:00:00Z`, createdAt: "2026-10-01T00:00:00Z", comments: [], ...over });
 
 const refused = (): string => {
   throw new Error("the fake acts on its own state: no run is made");
@@ -33,7 +36,7 @@ test("a listing by state is the newest first and cut at the limit, and a test ca
   host.rowsWorld.rows.set(2, fakeRow(host.rowsWorld, 2, { state: "CLOSED", closedAt: "2026-10-01T00:00:00Z" }));
   host.rowsWorld.rows.set(3, fakeRow(host.rowsWorld, 3, { labels: ["backlog"], blockedBy: [2] }));
   host.rowsWorld.foreignRows.set("x/other#9", fakeRow(host.rowsWorld, 9, { labels: ["ready"] }));
-  const list = (repo: string, state: "open" | "closed", { limit = 10, fields = "number,labels,blockedBy" }: { limit?: number; fields?: string } = {}) => host.rows!.rowsListedIn({ repo, state, limit, fields, run: refused });
+  const list = (repository: string, state: "open" | "closed", { limit = 10, fields = "number,labels,blockedBy" }: RowsListingOptions = {}) => host.rows!.rowsListedIn({ repo: repository, state, limit, fields, run: refused });
   assert.deepEqual(list("x/y", "open").map((r) => r.number), [3, 1]);
   assert.deepEqual(list("x/y", "open", { limit: 1 }).map((r) => r.number), [3]);
   assert.deepEqual(list("x/y", "closed").map((r) => r.number), [2]);
@@ -52,12 +55,11 @@ test("a listing by state is the newest first and cut at the limit, and a test ca
 test("merged pull requests are the newest first with the fields asked, the world's own for its repository and `pullsByRepo`'s for another, and open ones are not merged ones", () => {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = "x/y";
-  const pull = (number: number, over: object = {}) => ({ number, body: `Closes #${number}`, headRefName: `agent/p-${number}`, labels: [], isDraft: false, armed: false, merged: true, mergedAt: `2026-10-0${number}T00:00:00Z`, createdAt: "2026-10-01T00:00:00Z", comments: [], ...over });
   host.rowsWorld.pulls.set(1, pull(1));
   host.rowsWorld.pulls.set(2, pull(2));
   host.rowsWorld.pulls.set(3, pull(3, { merged: false, mergedAt: null }));
   host.rowsWorld.reports.board.pullsByRepo.set("x/code", [pull(7)]);
-  const merged = (repo: string, fields = "number,body,mergedAt") => host.rows!.pullsListedIn({ repo, state: "merged", limit: 10, fields, run: refused });
+  const merged = (repository: string) => host.rows!.pullsListedIn({ repo: repository, state: "merged", limit: 10, fields: "number,body,mergedAt", run: refused });
   assert.deepEqual(merged("x/y"), [{ number: 2, body: "Closes #2", mergedAt: "2026-10-02T00:00:00Z" }, { number: 1, body: "Closes #1", mergedAt: "2026-10-01T00:00:00Z" }]);
   assert.deepEqual(merged("x/code").map((p) => p.number), [7]);
   assert.deepEqual(merged("x/unheld"), [], "a repository with no pull requests lists none");
@@ -73,7 +75,7 @@ test("the editions: a repository the world holds no Discussions of is refused, a
   assert.deepEqual(host.rows!.discussionCategoriesOf({ owner: "x", name: "y", run: refused }), { repository: { id: "R_1", discussionCategories: { nodes: [{ id: "C_1", slug: "board-editions" }] } } });
   const created = host.rows!.createDiscussion({ repositoryId: "R_1", categoryId: "C_1", title: "new", body: "the edition", run: refused });
   const editions = host.rows!.discussionEditionsOf({ owner: "x", name: "y", categoryId: "C_1", run: refused }).repository.discussions.nodes;
-  assert.deepEqual(editions.map((e: any) => e.title), ["new", "old"]);
+  assert.deepEqual(editions.map((entry: any) => entry.title), ["new", "old"]);
   assert.equal(created.createDiscussion.discussion.url, editions[0].url);
   assert.deepEqual(host.rowsWorld.reports.board.discussions.get("x/y")!.editions[0], { id: editions[0].id, title: "new", url: editions[0].url, body: "the edition", categoryId: "C_1" });
   host.rows!.updateDiscussion({ discussionId: "D_old", body: "replaced", run: refused });
@@ -136,7 +138,7 @@ test("the comments: the edition's count is by title since a time, the heading's 
   assert.equal(count("# Board report — 2026-10-16", "2026-09-01T00:00:00Z"), 2);
   assert.equal(count("# Board report — 2026-10-17", "2026-09-01T00:00:00Z"), 0);
   assert.equal(host.rows!.headedCommentIdsText({ repo: "x/y", row: "20", since: "2026-09-01T00:00:00Z", heading: "# Board report", run: refused }), "1\n2\n3\n");
-  assert.deepEqual(host.rows!.commentBodiesOfIssue({ repo: "x/y", number: 20, run: refused }).map((b) => b.split("\n")[0]), ["# Board report — 2026-10-15", "# Board report — 2026-10-16", "# Board report — 2026-10-16"]);
+  assert.deepEqual(host.rows!.commentBodiesOfIssue({ repo: "x/y", number: 20, run: refused }).map((b) => b.split("\n", 1)[0]), ["# Board report — 2026-10-15", "# Board report — 2026-10-16", "# Board report — 2026-10-16"]);
   const org = host.rows!.orgCommentsSinceOf({ repo: "x/y", since: "2026-10-14T00:00:00Z", loginPrefix: "a11ign-", run: refused });
   assert.deepEqual(org.map((c) => [c.number, c.author.login, c.url]), [[20, "a11ign-ai-workers", "https://github.com/x/y/issues/20#issuecomment-1"], [20, "a11ign-ai-workers", "https://github.com/x/y/issues/20#issuecomment-2"]]);
   assert.equal(host.rows!.commentAuthorOf({ repo: "x/y", id: "3", run: refused }), "someone");

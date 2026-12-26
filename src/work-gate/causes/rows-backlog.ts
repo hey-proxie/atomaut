@@ -3,6 +3,9 @@ import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { HOUR_MS, MAX_ROW_ORDERS_PER_TICK, PARKED_LABEL, PROMOTION_ASK_WINDOW_MS, labelsOf, laneOwnerOf, ownerOf, standingText } from "../vocabulary.ts";
+import type {
+  AgedBacklogOrder, AgedOrderInput, AlsoOwnedInput, BacklogOrderInput, ChairmanOrderInput, ChairmanWindow, EmptyShelfOrderInput, EmptyShelfPromptInput, EmptyShelfState, EmptyShelfWhyInput,
+} from "../rows-backlog.types.ts";
 
 /** How long a promotable `backlog` row may sit with no promotion decision before `product-manager` is asked (#2848). */
 export const AGED_BACKLOG_MS = 24 * 60 * 60 * 1000;
@@ -26,16 +29,16 @@ type BacklogRow = Parameters<typeof agedBacklogOrders>[0][number];
  * @param promotableRows the backlog rows that carry no decision in a field
  * @param now the time the age is measured to, in milliseconds
  */
-export function agedBacklogOrders(promotableRows: any[], now: number = Date.now()): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
+export function agedBacklogOrders(promotableRows: any[], now: number = Date.now()): AgedBacklogOrder[] {
   const aged = promotableRows
     .map((row) => ({ row, ageMs: now - Date.parse(row?.createdAt) }))
     .filter(({ ageMs }) => Number.isFinite(ageMs) && ageMs > AGED_BACKLOG_MS)
-    .sort((a, b) => b.ageMs - a.ageMs);
+    .toSorted((a, b) => b.ageMs - a.ageMs);
   const named = aged.map(({ row, ageMs }) => `${subjectMention(row)} (${standingText(ageMs)}${row.title ? `, ${row.title}` : ""})`);
   return aged.slice(0, MAX_ROW_ORDERS_PER_TICK).map(({ row, ageMs }, index) => agedOrderOf({ row, ageMs, index, named }));
 }
 
-function agedOrderOf({ row, ageMs, index, named }: { row: BacklogRow; ageMs: number; index: number; named: string[] }) {
+function agedOrderOf({ row, ageMs, index, named }: AgedOrderInput) {
   return {
     session: "product-manager",
     cause: "backlog-aged-unpromoted",
@@ -46,7 +49,7 @@ function agedOrderOf({ row, ageMs, index, named }: { row: BacklogRow; ageMs: num
   };
 }
 
-function agedPrompt({ row, ageMs, index, named }: { row: BacklogRow; ageMs: number; index: number; named: string[] }): string {
+function agedPrompt({ row, ageMs, index, named }: AgedOrderInput): string {
   return `${subjectMention(row)}${row.title ? ` (${row.title})` : ""} HAS BEEN IN BACKLOG ${standingText(ageMs)} WITH NO PROMOTION DECISION. `
     + `It carries no wait -- no \`blockedBy\` edge, \`Not-before:\`, \`${ANSWER_PREFIX}<session>\`, \`${PARKED_LABEL}\` or \`${CHAIRMAN_LABEL}\` -- and no unpickable `
     + `label, so nothing says why it is not \`${READY_LABEL}\` and nothing else will ask: \`lane-backlog-unpromoted\` fires only when a lane `
@@ -122,7 +125,7 @@ function backlogOrders(owner: string | readonly string[], mine: BacklogRow[]) {
   return names.flatMap((name) => mine.slice(0, MAX_ROW_ORDERS_PER_TICK).map((row) => backlogOrderOf({ name, row, mine })));
 }
 
-function backlogOrderOf({ name, row, mine }: { name: string; row: BacklogRow; mine: BacklogRow[] }) {
+function backlogOrderOf({ name, row, mine }: BacklogOrderInput) {
   return {
     session: name,
     cause: "lane-backlog-unpromoted",
@@ -133,7 +136,7 @@ function backlogOrderOf({ name, row, mine }: { name: string; row: BacklogRow; mi
   };
 }
 
-function backlogPrompt({ name, row, mine }: { name: string; row: BacklogRow; mine: BacklogRow[] }): string {
+function backlogPrompt({ name, row, mine }: BacklogOrderInput): string {
   return `${subjectMention(row)} is an open backlog row you own and there is NOTHING Ready among your rows.`
     + (laneOwnerOf(row) === name
       ? " It carries your lane: nobody else may promote it."
@@ -181,7 +184,7 @@ function alsoOwned(mine: any[], current: any) {
   return alsoOwnedText({ others, current });
 }
 
-function alsoOwnedText({ others, current }: { others: BacklogRow[]; current: BacklogRow }): string {
+function alsoOwnedText({ others, current }: AlsoOwnedInput): string {
   const named = others.slice(0, MAX_ROW_ORDERS_PER_TICK)
     .map((r) => subjectMention(r)).join(", ");
   return `YOU ALSO OWN ${others.length} OTHER ACTIONABLE ROW(S): ${named}`
@@ -216,7 +219,7 @@ export function chairmanOrders(chairmanBlocked: any[], nowMs: number = Date.now(
   return [chairmanOrderOf({ chairmanBlocked, day: open.day })];
 }
 
-function chairmanOrderOf({ chairmanBlocked, day }: { chairmanBlocked: BacklogRow[]; day: number }) {
+function chairmanOrderOf({ chairmanBlocked, day }: ChairmanOrderInput) {
   return {
     session: "ceo",
     cause: "chairman-blocked",
@@ -227,7 +230,7 @@ function chairmanOrderOf({ chairmanBlocked, day }: { chairmanBlocked: BacklogRow
   };
 }
 
-function chairmanPrompt({ chairmanBlocked, day }: { chairmanBlocked: BacklogRow[]; day: number }): string {
+function chairmanPrompt({ chairmanBlocked, day }: ChairmanOrderInput): string {
   const date = new Date(day * CHAIRMAN_REMINDER_PERIOD_MS).toISOString().slice(0, 10);
   return `${chairmanBlocked.length} row(s) are labelled \`${CHAIRMAN_LABEL}\` and can only move by the `
     + `chairman's own hands: ${chairmanBlocked.slice(0, 6).map((r) => subjectMention(r)).join(", ")}${chairmanBlocked.length > 6 ? ", ..." : ""}.\n`
@@ -260,7 +263,7 @@ function chairmanPrompt({ chairmanBlocked, day }: { chairmanBlocked: BacklogRow[
  *
  *  @returns `day` is whole days since the epoch
  */
-export function chairmanReminderWindow(nowMs: number): { day: number; } | null {
+export function chairmanReminderWindow(nowMs: number): ChairmanWindow | null {
   const day = Math.floor(Math.max(0, nowMs) / CHAIRMAN_REMINDER_PERIOD_MS);
   const opened = day * CHAIRMAN_REMINDER_PERIOD_MS;
   return nowMs - opened >= PROMOTION_ASK_WINDOW_MS ? null : { day };
@@ -324,18 +327,15 @@ export function chairmanReminderWindow(nowMs: number): { day: number; } | null {
  * @param state.promotable the count of unlaned backlog rows that carry no unpickable label
  * @param state.key the tracker's key, so two trackers' counts are two ledger keys
  */
-export function emptyShelfOrder({ offerable, blocked, promotable, key }: {
-        offerable: any[]; blocked: { number: number; owner: string | null; reason: string; }[];
-        promotable: number; key?: string;
-    }) {
+export function emptyShelfOrder({ offerable, blocked, promotable, key }: EmptyShelfState) {
   const pool = offerable.filter((r) => laneOwnerOf(r) === null);
-  if (pool.length > 0 || promotable === 0) return null;
+  if (promotable === 0 || pool.length > 0) return null;
   const poolBlocked = blocked.filter((b) => b.owner === null);
   const why = emptyShelfWhy({ laned: offerable.length - pool.length, poolBlocked });
   return emptyShelfOrderOf({ promotable, key, why, poolBlocked });
 }
 
-function emptyShelfWhy({ laned, poolBlocked }: { laned: number; poolBlocked: { number: number; owner: string | null; reason: string; }[] }): string {
+function emptyShelfWhy({ laned, poolBlocked }: EmptyShelfWhyInput): string {
   return [
     laned > 0 ? `${laned} unclaimed row(s) belong to a lane` : "",
     poolBlocked.length > 0
@@ -346,7 +346,7 @@ function emptyShelfWhy({ laned, poolBlocked }: { laned: number; poolBlocked: { n
   ].filter(Boolean).join(", and ");
 }
 
-function emptyShelfOrderOf({ promotable, key, why, poolBlocked }: { promotable: number; key: string | undefined; why: string; poolBlocked: { number: number; owner: string | null; reason: string; }[] }) {
+function emptyShelfOrderOf({ promotable, key, why, poolBlocked }: EmptyShelfOrderInput) {
   return {
     session: "product-manager",
     cause: "ready-queue-empty",
@@ -357,7 +357,7 @@ function emptyShelfOrderOf({ promotable, key, why, poolBlocked }: { promotable: 
   };
 }
 
-function emptyShelfPrompt({ why, promotable, poolBlocked }: { why: string; promotable: number; poolBlocked: { number: number; owner: string | null; reason: string; }[] }): string {
+function emptyShelfPrompt({ why, promotable, poolBlocked }: EmptyShelfPromptInput): string {
   return `The Ready queue has NOTHING an engineer may take${why ? ` -- ${why}` : ""} -- and `
     + `${promotable} unlaned backlog row(s) carry no label that means unpickable (not blocked, `
     + "fleet-gated, epic, disputed, decision, awaiting-merge, review-only or already claimed). Every "

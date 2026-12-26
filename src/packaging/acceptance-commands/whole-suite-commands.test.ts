@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { classifyCommand, acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { runsTheWholeSuite, suiteTestFiles, suiteScriptsFor } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { SUITE_SCRIPTS } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { startFixtureProject, REAL_FILE, HISTORY_FIXTURE, BOARD_STYLE_FIXTURE, FIXTURE_SCRIPTS } from "./acceptance-commands-fixture.ts";
 
 /** These populations are what the fixture's test scripts resolve to: `test` runs `test:ts`, and `test:org` with `test:ts` is `test:all`. */
@@ -55,7 +56,7 @@ test("CONTROL: a command that merely mentions the word test is not a whole-suite
 function assertSuitePopulation(script: string, expectedFiles: string[]): void {
   const files = suiteTestFiles(script);
   assert.ok(files.length > 0, `\`${script}\` resolved to no test file; this gate would be answering about a population it never examined`);
-  assert.deepEqual([...files].sort(), [...expectedFiles].sort(),
+  assert.deepEqual(files.toSorted(compareCodeUnits), expectedFiles.toSorted(compareCodeUnits),
     `\`${script}\` must resolve to exactly the files its glob names, or the glob no longer resolves as written`);
 }
 
@@ -97,8 +98,14 @@ test("#2896: the whole-suite commands are recognised in pnpm's spelling too, and
   assert.deepEqual(suiteScriptsFor("pnpmx test"), [], "and a command that merely ends in pnpm is no pnpm");
 });
 
+/**
+ * The chained script a package runs: the same two steps through the given runner.
+ * @param runner the command that runs a script, such as `pnpm`
+ */
+const chainThrough = (runner: string) => `${runner} run test:ts && ${runner} run test:python`;
+
 function assertChainResolvesLikePnpm(): void {
-  assert.deepEqual([...suiteTestFiles("test:chain")].sort(), [...TS_POPULATION].sort(),
+  assert.deepEqual(suiteTestFiles("test:chain").toSorted(compareCodeUnits), TS_POPULATION.toSorted(compareCodeUnits),
     "the passthrough's delegate `test:ts` was not followed, so the chain resolved to a different population or threw");
   assert.throws(() => suiteTestFiles("test:chain-other"), /names no `\*\.test\.ts` glob/);
 }
@@ -106,10 +113,9 @@ function assertChainResolvesLikePnpm(): void {
 test("a script chained through `node scripts/pnpm.mjs run` resolves to the same files as the same chain through `pnpm run`", () => {
   const scriptsPath = join(FIXTURE_PROJECT, "package.json");
   const original = readFileSync(scriptsPath, "utf8");
-  const chain = (runner: string) => `${runner} run test:ts && ${runner} run test:python`;
   try {
     writeFileSync(scriptsPath, JSON.stringify({ scripts: {
-      ...FIXTURE_SCRIPTS, "test:chain": chain("node scripts/pnpm.mjs"), "test:chain-other": chain("node scripts/other.mjs"),
+      ...FIXTURE_SCRIPTS, "test:chain": chainThrough("node scripts/pnpm.mjs"), "test:chain-other": chainThrough("node scripts/other.mjs"),
     } }));
     assertChainResolvesLikePnpm();
   } finally {
@@ -129,7 +135,7 @@ test("DIRECTION 1 -- `npm test` is charged the files it RUNS, never `test:all`'s
     "not one file `npm test` is charged may be a file only `test:org` runs -- a refusal naming a file "
     + "the command cannot load tells its author to change a command for a reason that is not true");
   assert.ok(org.length > 0 && narrow.length > 0, "both halves must be non-empty for the disjointness to mean anything");
-  assert.deepEqual([...narrow, ...org].sort(), [...wide].sort(),
+  assert.deepEqual([...narrow, ...org].toSorted(compareCodeUnits), wide.toSorted(compareCodeUnits),
     "`test:ts` and `test:org` partition `test:all` -- if they do not, one of these three globs has moved "
     + "and the charge is about a population no command runs");
 });
@@ -169,7 +175,7 @@ test("a CHAINED whole-suite command is charged the UNION of every script it name
   assert.ok(named, `the refusal must NAME a file, or it is not followable: ${verdict.reason}`);
   const ts = suiteTestFiles("test:ts");
   const org = suiteTestFiles("test:org");
-  assert.ok(org.some((f: string) => f.endsWith(named!)) && !ts.some((f: string) => f.endsWith(named!)),
+  assert.ok(org.some((f: string) => f.endsWith(named!)) && ts.every((f: string) => !f.endsWith(named!)),
     `${named} must come from the SECOND script's population -- a refusal sourced from \`test:ts\` alone `
     + "would pass this test while the union was still never taken");
   assert.equal(classifyCommand("npm run test:ts", { capabilities: caps }).verdict, "runnable",
@@ -199,9 +205,9 @@ test("a whole-suite acceptance line FAILS the job, and the message names the fix
     "the refusal must say WHY this job cannot, or the author reads it as the tool being broken");
 });
 
-function assertNamedRefusalStaysPass(dir: string): void {
+function assertNamedRefusalStaysPass(directory: string): void {
   const caps = { history: false, token: false, fleet: false, corpus: false };
-  const fixture = join(dir, "needs-token.test.ts");
+  const fixture = join(directory, "needs-token.test.ts");
   writeFileSync(fixture, "// requires: token\n");
   const named = acceptanceReport(
     `Acceptance:\nnpx tsx --test ${fixture}\nnode -e "process.exit(0)"\n`, () => 0, { capabilities: caps });
@@ -212,10 +218,10 @@ function assertNamedRefusalStaysPass(dir: string): void {
 
 test("CONTROL: a refusal of a NAMED file stays a pass -- the author did their part and this job cannot "
   + "run that one file. Failing both would make the two indistinguishable, and they need opposite fixes", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-control-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-control-"));
   try {
-    assertNamedRefusalStaysPass(dir);
+    assertNamedRefusalStaysPass(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });

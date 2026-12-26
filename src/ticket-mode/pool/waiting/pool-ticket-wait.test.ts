@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
 import { withoutKeys } from "../../../lib/without-keys.ts";
@@ -25,12 +25,12 @@ test("HEY-248: unlink clears the wait: the relation removed through the board le
   const run = await waitingRun();
   await run.pass();
   assert.equal(run.statusOf(WAITER), "blocked");
-  assert.equal(run.starts().filter((args) => args.includes(herdrName(WAITER))).length, 1);
+  assert.equal(run.starts().filter((arguments_) => arguments_.includes(herdrName(WAITER))).length, 1);
   await run.source.unlink!(BLOCKER, WAITER, "blocks");
   run.store.set(releaseWait(run.store.get(), { key: WAITER, blockers: [BLOCKER], by: "unlink", now: T0 }));
   await run.pass();
   await run.pass();
-  const started = run.starts().filter((args) => args.includes(herdrName(WAITER)));
+  const started = run.starts().filter((arguments_) => arguments_.includes(herdrName(WAITER)));
   assert.equal(started.length, 2);
   assert.ok(started.at(-1)!.includes("--resume") && started.at(-1)!.includes(`session-${herdrName(WAITER)}`), "the round resumes the worker's own session");
   assert.equal(run.entry(WAITER).plan, undefined, "it is not planned again");
@@ -46,7 +46,7 @@ test("HEY-248: a relation removed in the tracker itself, after a read listed it,
   await run.pass();
   await run.pass();
   await run.pass();
-  assert.equal(run.starts().filter((args) => args.includes(herdrName(WAITER))).length, 2);
+  assert.equal(run.starts().filter((arguments_) => arguments_.includes(herdrName(WAITER))).length, 2);
 });
 
 test("HEY-248: a decision added after the wait was declared starts the run although the tracker still lists the relation the board made, and the run resumes its session", async () => {
@@ -57,8 +57,9 @@ test("HEY-248: a decision added after the wait was declared starts the run altho
   assert.equal(run.entry(WAITER).ticketChange, undefined, "a run that resumes its own session is not marked as having a stale plan");
   await run.pass();
   await run.pass();
-  assert.deepEqual((await run.source.blockers!([WAITER])).get(WAITER)?.map(({ key }) => key), [BLOCKER], "the tracker still lists the relation");
-  const started = run.starts().filter((args) => args.includes(herdrName(WAITER)));
+  const listed = await run.source.blockers!([WAITER]);
+  assert.deepEqual(listed.get(WAITER)?.map(({ key }) => key), [BLOCKER], "the tracker still lists the relation");
+  const started = run.starts().filter((arguments_) => arguments_.includes(herdrName(WAITER)));
   assert.equal(started.length, 2);
   assert.ok(started.at(-1)!.includes("--resume"), "the next start reads the decision in its own session");
   assert.equal(run.entry(WAITER).plan, undefined, "it is not planned again");
@@ -108,7 +109,7 @@ async function deadlock(source: TicketSource & Partial<ReturnType<typeof createF
   made.status.set(herdrName(WAITER), "working");
   await made.pool.tick();
   const write = async (key: string, outcome: Record<string, unknown>) => {
-    const file = join(ticketDir(made.settings, key), "outcome.json");
+    const file = join(ticketDirectory(made.settings, key), "outcome.json");
     writeFileSync(file, JSON.stringify(outcome));
     utimesSync(file, new Date(clock), new Date(clock));
     made.status.set(herdrName(key), "idle");
@@ -120,8 +121,8 @@ async function deadlock(source: TicketSource & Partial<ReturnType<typeof createF
     await made.pool.tick();
     await flush();
   };
-  const starts = () => made.herdr.calls.filter((args) => args.includes("agent") && args.includes("start"));
-  const closes = () => made.herdr.calls.filter((args) => args.includes("workspace") && args.includes("close"));
+  const starts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("start"));
+  const closes = () => made.herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("close"));
   const statusOf = (key: string) => runStatus(made.entry(key), made.store.get().entries);
   return { ...made, write, pass, starts, closes, statusOf };
 }
@@ -144,7 +145,8 @@ test("A11-272: a run that waits on a ticket not done gives up its slot and its f
   const run = await deadlock(source);
   await run.write(WAITER, WAITS_ON_BLOCKER);
   await run.pass();
-  assert.deepEqual((await source.blockers!([WAITER])).get(WAITER)?.map(({ key }) => key), [BLOCKER], "the tracker records NBF-2 as blocking NBF-1");
+  const listed = await source.blockers!([WAITER]);
+  assert.deepEqual(listed.get(WAITER)?.map(({ key }) => key), [BLOCKER], "the tracker records NBF-2 as blocking NBF-1");
   const waiter = run.entry(WAITER);
   assert.equal(waiter.phase, "queued");
   assert.equal(waiter.workspace, undefined);
@@ -153,7 +155,7 @@ test("A11-272: a run that waits on a ticket not done gives up its slot and its f
   assert.equal(waiter.session, `session-${herdrName(WAITER)}`, "the Claude session its agent had is kept");
   assert.equal(run.statusOf(WAITER), "blocked");
   assert.ok(["starting", "running"].includes(run.entry(BLOCKER).phase), "NBF-2 starts on the files NBF-1 held");
-  assert.equal(run.starts().filter((args) => args.includes(herdrName(BLOCKER))).length, 1);
+  assert.equal(run.starts().filter((arguments_) => arguments_.includes(herdrName(BLOCKER))).length, 1);
 });
 
 test("A11-272: when the ticket it waited on is done, the stopped run starts again and resumes its own session", async () => {
@@ -168,10 +170,10 @@ test("A11-272: when the ticket it waited on is done, the stopped run starts agai
   assert.equal(run.entry(WAITER).phase, "queued", "still held while NBF-2 works");
   await run.write(BLOCKER, { kind: "done", reason: "built it", evidence: ["the test passes"] });
   await run.pass();
-  assert.equal(run.starts().filter((args) => args.includes(herdrName(WAITER))).length, 1, "not before the tracker's sweep reads NBF-2 completed");
+  assert.equal(run.starts().filter((arguments_) => arguments_.includes(herdrName(WAITER))).length, 1, "not before the tracker's sweep reads NBF-2 completed");
   await run.pool.refreshTracker();
   await run.pass();
-  const resumed = run.starts().filter((args) => args.includes(herdrName(WAITER))).at(-1)!;
+  const resumed = run.starts().findLast((arguments_) => arguments_.includes(herdrName(WAITER)))!;
   assert.ok(resumed.includes("--resume") && resumed.includes(`session-${herdrName(WAITER)}`), "the round resumes the stopped run's own session");
   assert.ok(["starting", "running"].includes(run.entry(WAITER).phase));
   assert.equal(run.entry(WAITER).stoppedForBlocker, undefined);
@@ -187,11 +189,11 @@ test("A11-272: a tracker that cannot record a blocker still holds the stopped ru
   await run.pass();
   await run.pass();
   assert.equal(run.statusOf(WAITER), "blocked", "nothing lists NBF-9 as its blocker, and the stop's own record holds it");
-  assert.equal(run.starts().filter((args) => args.includes(herdrName(WAITER))).length, 1);
+  assert.equal(run.starts().filter((arguments_) => arguments_.includes(herdrName(WAITER))).length, 1);
   fake.completeAs("NBF-9", "person");
   await run.pass();
   await run.pass();
-  assert.equal(run.starts().filter((args) => args.includes(herdrName(WAITER))).length, 2, "it starts once NBF-9 is completed");
+  assert.equal(run.starts().filter((arguments_) => arguments_.includes(herdrName(WAITER))).length, 2, "it starts once NBF-9 is completed");
 });
 
 test("A11-272: a workspace herdr will not close is left running, nothing is queued beside it, and the next tick tries again", async () => {

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { logged, run, seedMerged, world, type World } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { queueOnChoice } from "../queue/queue-rechoose.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 
 const [FIRST, SECOND, THIRD] = [1, 2, 3].map((n) => `https://github.com/a11ign/agent-org/pull/188${n}`);
 const RECORD = [1, 2, 3].map((step) => ({ step, of: 4, prs: [] }));
@@ -76,8 +76,10 @@ test("HEY-353: the same body without `Part-of:` still queues nothing and reads a
 
 test("HEY-353: two merged parts of step 1 queue step 1 again, and the ticket is not completed", async () => {
   const made = await swept({ [FIRST]: body("step 0 of 4", 1), [SECOND]: body("step 0 of 4", 1) });
-  assert.deepEqual([run(made).phase, run(made).continues?.prs], ["queued", [FIRST, SECOND]]);
-  assert.notEqual((await made.tracker.assigned()).find(({ key }) => key === "NBF-1")?.statusType, "completed");
+  const continues = run(made).continues;
+  assert.deepEqual([run(made).phase, continues?.prs], ["queued", [FIRST, SECOND]]);
+  const assigned = await made.tracker.assigned();
+  assert.notEqual(assigned.find(({ key }) => key === "NBF-1")?.statusType, "completed");
 });
 
 test("HEY-353: a person's Queue gives the run the sweep gives", async () => {
@@ -95,7 +97,7 @@ test("HEY-353: a person's Queue gives the run the sweep gives", async () => {
 test("HEY-353: the further part's brief says what merged and how to end", async () => {
   const made = await swept({ [FIRST]: body("step 3 of 4", 4) }, RECORD);
   await made.pool.tick();
-  const brief = readFileSync(join(ticketDir(made.settings, "NBF-1"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectory(made.settings, "NBF-1"), "brief.md"), "utf8");
   for (const said of ["A further part of step 4 of 4", `- ${FIRST}`, "`Part-of: step 4 of 4`"]) assert.ok(brief.includes(said), `the brief says: ${said}`);
   assert.ok(!brief.includes("A person queued this run"), "it is not the section of a run a person queued");
 });

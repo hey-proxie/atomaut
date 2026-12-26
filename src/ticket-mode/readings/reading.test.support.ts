@@ -1,5 +1,6 @@
 /** Shared by the readings tests: the contract's own example (the header of `reading.ts`), and readings made from it. */
-import type { Miss, Reading } from "./reading.ts";
+import type { Reading } from "./reading.ts";
+import type { Miss, ReadingOfOptions } from "./reading.types.ts";
 
 /** One missed target as a reading lists it. */
 export const PASS_RATE: Miss = { id: "acme/app firstRunPassRate", label: "acme/app: First-run pass rate", value: "72%", target: "at least 80%" };
@@ -13,4 +14,4 @@ export const GOOD = {
 } as const satisfies Reading;
 
 /** A reading of `period` that missed `misses`, from the example, with `over` changing any of its fields. */
-export const readingOf = (period: string, misses: readonly Miss[] = [PASS_RATE], over: Partial<Reading> = {}): Reading => ({ ...GOOD, period, misses, ...over });
+export const readingOf = (period: string, { misses = [PASS_RATE], over = {} }: ReadingOfOptions = {}): Reading => ({ ...GOOD, period, misses, ...over });

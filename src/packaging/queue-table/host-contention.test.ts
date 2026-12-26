@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { loadavg, tmpdir } from "node:os";
 import { chmodSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { HostRead } from "./host-contention.types.ts";
 import { renderHost, hostState, hostContention, reliefFor, topConsumers, render, GIT_PROCESS_CEILING, LOAD_CEILING } from "../../queue/queue-table.ts";
 import { NOW } from "./queue-table-fixture.ts";
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
@@ -50,7 +51,7 @@ test("MUTATION TARGET: the compressor is read by LABEL, never by field position"
     "Pageouts:                              10614194.",
   ].join("\n");
 
-  const positional = Number(stat.split("\n").find((line) => line.includes("compressor"))!.split(/\s+/)[2]);
+  const positional = Number(stat.split("\n").find((line) => line.includes("compressor"))!.split(/\s+/, 3)[2]);
   assert.ok(Number.isNaN(positional) || positional === 0,
     "the third field of that line is the word `by` -- this is the read that reported zero on a host "
     + "holding 12 GB, and the reason the parser must be labelled");
@@ -92,8 +93,8 @@ test("#681 hostContention: an UNREADABLE load is never a verdict that the host i
 test("#681 MUTATION TARGET: restoring `host.load ?? 0` makes an unreadable load pass the ceiling test silently", () => {
   const host = { compressedMb: 1, inactiveMb: 1, freeMb: 1, pageouts: 0, load: null,
     gitProcesses: null, worktrees: 10, topConsumers: null };
-  const oldVerdict = (host.load ?? 0) > LOAD_CEILING || (host.gitProcesses ?? 0) > GIT_PROCESS_CEILING;
-  assert.equal(oldVerdict, false, "the old expression says `not contended` on two unreadable metrics");
+  const isOldVerdict = (host.load ?? 0) > LOAD_CEILING || (host.gitProcesses ?? 0) > GIT_PROCESS_CEILING;
+  assert.equal(isOldVerdict, false, "the old expression says `not contended` on two unreadable metrics");
   const { contended, unknown } = hostContention(host);
   assert.equal(contended, false);
   assert.deepEqual(unknown, ["load", "git process count"],
@@ -147,17 +148,18 @@ const SYSCTL_MARKER = join(tmpdir(), `a11y-1003-sysctl-ran.${process.pid}`);
 
 /** A `PATH` whose first entry holds a `sysctl` that records being run and fails. */
 function pathWithShoutingSysctl(): string {
-  const dir = tmpDir("a11y-1003-");
-  writeFileSync(join(dir, "sysctl"), `#!/bin/sh
+  const directory = temporaryDirectory("a11y-1003-");
+  writeFileSync(join(directory, "sysctl"), `#!/bin/sh
 touch ${SYSCTL_MARKER}
 echo "sysctl was run" >&2
 exit 97
 `);
-  chmodSync(join(dir, "sysctl"), 0o755);
-  return `${dir}:${process.env.PATH ?? ""}`;
+  chmodSync(join(directory, "sysctl"), 0o755);
+  return `${directory}:${process.env.PATH ?? ""}`;
 }
 
-function readUnderPath<T>(path: string, read: () => T): T {
+function readUnderPath<T>(path: string, read: HostRead<T>): T {
+
   const realPath = process.env.PATH;
   try {
     process.env.PATH = path;

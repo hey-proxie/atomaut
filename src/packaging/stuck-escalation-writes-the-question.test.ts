@@ -8,14 +8,18 @@ import { MAX_DELIVERIES } from "../wake/fyi-delivery-and-limits.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import type { Comment, Event, EscalationFixture, PostedComment, Row } from "./stuck-escalation-writes-the-question.types.ts";
 
 afterEach(() => forgetActivation());
 /**
  * The `run` the tick is handed: the rows are the fake's, so nothing may reach it.
  *
- * @param args the command the tick tried to run
+ * @param arguments_ the command the tick tried to run
  */
-const noRun = (args: string[]): string => { throw new Error(`the fake code host answers every read; nothing may run ${args.join(" ")}`); };
+const noRun = (arguments_: string[]): string => { throw new Error(`the fake code host answers every read; nothing may run ${arguments_.join(" ")}`); };
+
+/** Herdr's answer for a session whose agent is in `status`, as `sessionStateOf` reads it. */
+const herdr = (status: string) => () => JSON.stringify({ result: { agent: { agent_status: status, interactive_ready: true } } });
 
 const KEY = "worker-3289/answer-owed/row-3289";
 const STUCK = [`${KEY}: delivered 6 times and the cause is still true`];
@@ -25,13 +29,6 @@ const ESCALATION = "answer:ceo";
 const REASK_MARKER = `<!-- stuck-reask: ${KEY} -->`;
 const T0 = Date.parse("2026-10-06T17:51:43Z");
 const MIN = 60_000;
-
-type Memory = NonNullable<Parameters<typeof escalateStuck>[2]>;
-type Event = [string, string, string];
-type Comment = [number, string, string, boolean];
-
-/** What the fake row remembers between ticks: its label events, and its comments with the body each was posted with. */
-type Row = { events: Event[]; comments: { id: number; login: string; at: string; body: string; marked: boolean }[] };
 
 /**
  * A row holding `events` and `comments` as `gh api` would have printed them (`marked` is what the fixture says; a posted body is checked for the marker).
@@ -109,13 +106,11 @@ function reask(minutesAgo: number, comments: Comment[] = [answer(T0 - minutesAgo
  * @param options the fixture the escalation runs over
  * @param options.memory the memory the tick hands escalateStuck
  * @param options.row the row #3289 holds before the tick
- * @param options.state the target session's state as herdr reports it
  * @param options.now the clock, in milliseconds
  * @param options.failPost whether the asker's comment is refused
  * @param options.failLabel whether the code host's label write is refused
  */
-function escalate(stuck: string[], { memory = {}, row = rowOf(), state = "idle", now = T0, failPost = false, failLabel = false }: {
-  memory?: Memory; row?: Row; state?: string; now?: number; failPost?: boolean; failLabel?: boolean } = {}) {
+function escalate(stuck: string[], { memory = {}, row = rowOf(), now = T0, failPost = false, failLabel = false }: EscalationFixture = {}) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   world.now = () => now;
@@ -124,7 +119,7 @@ function escalate(stuck: string[], { memory = {}, row = rowOf(), state = "idle",
   world.gate.events.set(ROW_NUMBER, row.events.map(([event, actor, at]) => ({ event: event as "labeled" | "unlabeled", label: ESCALATION, actor, at })));
   if (failLabel) world.failures.set("addLabelToRow", new Error("HTTP 502 from gh (label)"));
   substituteCodeHost(host);
-  const posted: { row: number; body: string }[] = [];
+  const posted: PostedComment[] = [];
   const order: string[] = [];
   const recorded: string[] = [];
   const log: string[] = [];
@@ -133,8 +128,8 @@ function escalate(stuck: string[], { memory = {}, row = rowOf(), state = "idle",
     posted.push({ row: rowNumber, body }); order.push(held.labels.includes(ESCALATION) ? "label-first" : "comment");
     row.comments.push({ id: 7000 + row.comments.length, login: "a11ign-ai-workers", at: new Date(now).toISOString(), body, marked: false });
     held.comments.push({ id: 7000 + held.comments.length, body, createdAt: new Date(now).toISOString(), author: "a11ign-ai-workers" });
-  }, stateOf: () => state, now: () => now };
-  const labelled = escalateStuck(stuck, noRun, { log: (line: string) => log.push(line), ask, record: (k: string) => recorded.push(k), ...memory });
+  }, stateOf: () => "idle", now: () => now };
+  const labelled = escalateStuck(stuck, { run: noRun, log: (line: string) => { log.push(line); }, ask, record: (k: string) => { recorded.push(k); }, ...memory });
   const edits = held.labels.includes(ESCALATION) ? [ESCALATION] : [];
   if (edits.length > 0) {
     order.push("label");
@@ -225,7 +220,6 @@ test("PRODUCTION WIRING: the memory the tick hands escalateStuck carries the ask
 });
 
 test("the target's state is read from herdr the way notReadyWhy reads it, and its absence never stops the escalation", () => {
-  const herdr = (status: string) => () => JSON.stringify({ result: { agent: { agent_status: status, interactive_ready: true } } });
   assert.equal(sessionStateOf("worker-3289", herdr("blocked")), "blocked");
   assert.equal(sessionStateOf("worker-3289", herdr("working")), "working");
   assert.match(sessionStateOf("worker-3289", () => { throw new Error("herdr down"); }), /^unreadable \(herdr down\)/);

@@ -2,7 +2,8 @@
 import { renderHook } from "@testing-library/react";
 import { type Connection, type Connections } from "../../../src/ticket-mode/remote-access/connections.ts";
 import { Unreachable } from "../../../src/ticket-mode/remote-access/remote.ts";
-import { proxy, type Forward } from "../../../src/ticket-mode/remote-access/remote-proxy.ts";
+import { proxy } from "../../../src/ticket-mode/remote-access/remote-proxy.ts";
+import type { Forward } from "../../../src/ticket-mode/remote-access/remote-proxy.types.ts";
 import { createClient } from "./client.ts";
 import { usePoll } from "./use-poll.ts";
 import { type ViewConnection } from "./types.ts";
@@ -20,7 +21,7 @@ afterEach(() => {
 const PERSONAL: Connection = { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "agent-org" };
 const TARGET = { key: "k".repeat(48), host: "127.0.0.1:4747", address: { socket: "/tmp/none.sock" }, terminal: () => null };
 
-type Break = "reach" | "forward" | "key" | "not-json";
+import type { Break } from "./use-poll-proxy.types.ts";
 
 function fetchThroughProxy(broken: Break, kind: Connection["kind"]) {
   const connection = { ...PERSONAL, kind } as Connection;
@@ -39,7 +40,9 @@ function fetchThroughProxy(broken: Break, kind: Connection["kind"]) {
   };
   return (async (url: string, init: RequestInit) => {
     const { pathname, search } = new URL(url, "http://page");
-    const [, , name, ...rest] = pathname.split("/");
+    const parts = pathname.split("/");
+    const name = parts[2];
+    const rest = parts.slice(3);
     const [status, value] = await proxy(connections, name, { request: { method: init.method ?? "GET", path: `/${rest.join("/")}${search}`, body: null }, forward });
     return Response.json(value, { status, headers: { "Content-Type": "application/json" } });
   }) as unknown as typeof globalThis.fetch;
@@ -51,13 +54,13 @@ describe("usePoll unreachable versus reconnecting versus error, with the proxy's
   for (const broken of CANNOT_REACH) {
     it(`is unreachable for an SSH connection when the proxy cannot reach it (${broken}), and keeps the data it last had`, async () => {
       const personal: ViewConnection = { name: "personal", kind: "ssh" };
-      let good = true;
+      let isGood = true;
       const working = createClient(personal, { fetch: (async () => Response.json([{ key: "A11-1" }])) as unknown as typeof globalThis.fetch });
       const broke = createClient(personal, { fetch: fetchThroughProxy(broken, "ssh") });
-      const { result } = renderHook(() => usePoll((signal) => (good ? working.tickets(signal) : broke.tickets(signal)), { connection: personal }));
+      const { result } = renderHook(() => usePoll((signal) => (isGood ? working.tickets(signal) : broke.tickets(signal)), { connection: personal }));
       await advance(0);
       expect(result.current.state).toBe("ready");
-      good = false;
+      isGood = false;
       await advance(5_000);
       expect(result.current.state).toBe("unreachable");
       expect(result.current.data).toEqual([{ key: "A11-1" }]);
@@ -108,12 +111,12 @@ describe("usePoll with the proxy's last known data (A11-195)", () => {
     const none = renderHook(() => usePoll(createClient(personal, { fetch: gone(undefined) }).tickets, { connection: personal }));
     await advance(0);
     expect(none.result.current).toMatchObject({ state: "unreachable", data: null });
-    let good = true;
+    let isGood = true;
     const live = createClient(personal, { fetch: (async () => Response.json([{ key: "A11-2" }])) as unknown as typeof globalThis.fetch });
     const down = createClient(personal, { fetch: gone({ value: [{ key: "A11-1" }], readAt: "2026-10-24T10:00:00.000Z" }) });
-    const holding = renderHook(() => usePoll((signal) => (good ? live.tickets(signal) : down.tickets(signal)), { connection: personal }));
+    const holding = renderHook(() => usePoll((signal) => (isGood ? live.tickets(signal) : down.tickets(signal)), { connection: personal }));
     await advance(0);
-    good = false;
+    isGood = false;
     await advance(5_000);
     expect(holding.result.current).toMatchObject({ state: "unreachable", data: [{ key: "A11-2" }] });
   });

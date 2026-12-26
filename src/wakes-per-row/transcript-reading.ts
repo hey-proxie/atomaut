@@ -3,7 +3,8 @@
  */
 import { readFileSync } from "node:fs";
 import { sessionOf as sessionOfOrder } from "../accounts/token-audit.ts";
-import type { Transcript, Wake } from "./wakes-types.ts";
+import type { Transcript } from "./index.types.ts";
+import type { FoundTranscriptLines } from "./transcript-reading.types.ts";
 
 /** A wake is a transcript user record whose text starts with this (leading whitespace is part of the real shape). */
 const WAKE_WRAPPER = /^\s*<pasted_content/;
@@ -12,8 +13,8 @@ const WAKE_WRAPPER = /^\s*<pasted_content/;
 export function readOneTranscript(file: string): Transcript {
   try {
     return parseTranscript(readFileSync(file, "utf8"), file);
-  } catch (cause) {
-    return { ok: false, file, session: null, reason: `could not be read (${(cause as Error).message})` };
+  } catch (error) {
+    return { ok: false, file, session: null, reason: `could not be read (${(error as Error).message})` };
   }
 }
 
@@ -24,7 +25,7 @@ export function readOneTranscript(file: string): Transcript {
  */
 export function parseTranscript(text: string, file: string): Transcript {
   const lines = text.split("\n");
-  const found: { wakes: Wake[]; compactionLines: number[]; } = { wakes: [], compactionLines: [] };
+  const found: FoundTranscriptLines = { wakes: [], compactionLines: [] };
   for (const [index, line] of lines.entries()) {
     const failure = addTranscriptLine(found, line, index);
     if (failure !== null) return { ok: false, file, session: sessionOfOrder(text), reason: failure };
@@ -41,7 +42,7 @@ export function parseTranscript(text: string, file: string): Transcript {
  * @param line the transcript line
  * @param index the line's index, from 0
  */
-function addTranscriptLine(found: { wakes: Wake[]; compactionLines: number[]; }, line: string, index: number): string | null {
+function addTranscriptLine(found: FoundTranscriptLines, line: string, index: number): string | null {
   if (!line.trim()) return null;
   const parsed = parseLine(line, index);
   if (parsed.failure !== undefined) return parsed.failure;
@@ -56,8 +57,8 @@ function addTranscriptLine(found: { wakes: Wake[]; compactionLines: number[]; },
 function parseLine(line: string, index: number) {
   try {
     return { record: JSON.parse(line) };
-  } catch (cause) {
-    return { failure: `line ${index + 1} is not JSON (${(cause as Error).message})` };
+  } catch (error) {
+    return { failure: `line ${index + 1} is not JSON (${(error as Error).message})` };
   }
 }
 

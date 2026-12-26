@@ -1,7 +1,8 @@
 /** The verbs are board-view's: the Runs board draws the icons and names of Talk to it, Stop and Dismiss, and every other verb keeps the label and title `ui.html` gives it. "Send back for changes" and "Comment", which the board draws on a Ready to merge row, are not verbs `runActions` returns and are not drawn. */
 import { APPLY_EDIT_TITLE, APPROVE_TITLE, DISCARD_EDIT_TITLE, DISMISS_EDIT_TITLE, DISMISS_TITLE, hasEdit, RESPOND_TITLE, runActions, START_ANYWAY_TITLE } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import type { QueueView, RunAction } from "../api/types.ts";
-import type { RunEntry } from "./runs-model.ts";
+import type { RunEntry } from "./index.types.ts";
+import type { RowAction } from "./run-actions.types.ts";
 
 /** What the board calls Talk to it: its name, and the title it gives the button. */
 export const TALK_NAME = "Talk to it";
@@ -16,9 +17,6 @@ export const ACTION_NAME: Readonly<Record<RunAction, string>> = {
 const TITLES: Partial<Record<RunAction, string>> = {
   talk: TALK_TITLE, approve: APPROVE_TITLE, respond: RESPOND_TITLE, "start-anyway": START_ANYWAY_TITLE, dismiss: DISMISS_TITLE, "apply-edit": APPLY_EDIT_TITLE, "discard-edit": DISCARD_EDIT_TITLE,
 };
-
-/** One button of a row. */
-export type RowAction = Readonly<{ verb: RunAction; name: string; title: string }>;
 
 /**
  * The buttons of a run: the verbs `runActions` returns for it, in its order. PURE.

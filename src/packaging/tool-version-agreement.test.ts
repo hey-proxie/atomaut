@@ -17,6 +17,9 @@ import { join } from "node:path";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { CodeHost } from "../plugins/contracts/code-host.ts";
+import type { TestBody } from "../lib/environment-fixture.types.ts";
+import type { Restore } from "./suite-slot-hold.types.ts";
+import type { AgreementOverrides, CiRunVersion, NullableCiRunVersion, PinnedCiRun, ResolvedWorktree, UnreadableCiRun, UnreadableCopy, WorktreeReadOptions } from "./tool-version-agreement.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "tool-version-agreement-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -27,9 +30,9 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const lib = await import("../lib/tool-version-agreement.ts");
+const library = await import("../lib/tool-version-agreement.ts");
 const { readToolAgreement } = await import("../org-health/board-truth-and-access-readings.ts");
-const { agreement, agreementReport, releaseCycleMs, shippedReleaseCycleMs, readWorktree, readLastCiRun, memoFile, mainDeclaresAgentOrg, RESOLVER_LINE, lockedCommit } = lib;
+const { agreement, agreementReport, releaseCycleMs, shippedReleaseCycleMs, readWorktree, readLastCiRun, memoFile, mainDeclaresAgentOrg, RESOLVER_LINE, lockedCommit } = library;
 
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-10-04T20:00:00Z");
@@ -41,6 +44,19 @@ const CYCLE = 13 * MINUTE;
 const TAGS = ["v0.9.0", "v0.21.3", "v0.22.0"];
 const NEWEST_OLD = NOW - 30 * MINUTE;
 const NEWEST_FRESH = NOW - 5 * MINUTE;
+const localTagAndDateGit = (arguments_: string[]) => (arguments_[0] === "ls-remote" ? "sha\trefs/tags/v0.22.0\n" : "1759608926\n");
+
+/** A runner factory that records each request into `asked` and each argument list into `answers`, and answers every call with "out". */
+function recordingRunnerWith(asked: unknown[], answers: string[][]) {
+  const answerAndRecord = (arguments_: string[]) => {
+    answers.push([...arguments_]);
+    return "out";
+  };
+  return (request: unknown) => {
+    asked.push(request);
+    return answerAndRecord;
+  };
+}
 
 type Fact = Parameters<typeof agreement>[0]["runners"][number];
 const tool = (version: string | null, extra: object = {}): Fact => ({ kind: "tool", runner: "tool checkout /host/atomaut", version, ...extra });
@@ -51,7 +67,7 @@ const tool = (version: string | null, extra: object = {}): Fact => ({ kind: "too
  * @param options the worktree's reading options
  * @param options.declared whether the project's `main` still declares the dependency
  */
-const worktree = (path: string, resolved: string | null, { declared = true }: { declared?: boolean } = {}): Fact => ({ kind: "worktree", runner: path, resolved, declared });
+const worktree = (path: string, resolved: string | null, { declared = true }: WorktreeReadOptions = {}): Fact => ({ kind: "worktree", runner: path, resolved, declared });
 const ci = (version: string | null): Fact => ({ kind: "ci", runner: "last completed ci.yml run on main (#1)", version });
 /**
  * A newest tag whose age could not be read (`newestCutAt: null`) makes a difference unknown: never a signal on a guess, never agreement.
@@ -60,10 +76,10 @@ const ci = (version: string | null): Fact => ({ kind: "ci", runner: "last comple
  * @param over.tags the release tags the checkout lists, or null when unreadable
  * @param over.newestCutAt when the newest tag was cut, in milliseconds, or null when unknown
  */
-const read = (runners: Fact[], over: { tags?: string[] | null; newestCutAt?: number | null } = {}) =>
+const read = (runners: Fact[], over: AgreementOverrides = {}) =>
   agreement({ now: NOW, tags: TAGS, newestCutAt: NEWEST_OLD, runners, cycleMs: CYCLE, ...over });
 
-function withCodeHost(host: CodeHost, check: () => void): void {
+function withCodeHost(host: CodeHost, check: TestBody): void {
   const restore = installCodeHost(host);
   try {
     check();
@@ -72,7 +88,7 @@ function withCodeHost(host: CodeHost, check: () => void): void {
   }
 }
 
-function installCodeHost(host: CodeHost): () => void {
+function installCodeHost(host: CodeHost): Restore {
   substituteCodeHost(host);
   return forgetActivation;
 }
@@ -176,13 +192,13 @@ test("(6) the tick's reader asks a child, says `not asked` for a host with no to
 });
 
 test("the worktree reader reads THROUGH node_modules, tells none from unreadable, and the project's `main` says whether the dependency is declared", () => {
-  const dir = mkdtempSync(join(SCRATCH, "wt-"));
-  assert.deepEqual(readWorktree(dir), { kind: "worktree", runner: dir, resolved: null, declared: true }, "no node_modules/agent-org is none");
-  mkdirSync(join(dir, "node_modules", "agent-org"), { recursive: true });
-  writeFileSync(join(dir, "node_modules", "agent-org", "package.json"), JSON.stringify({ name: "agent-org", version: "0.7.8" }));
-  assert.equal((readWorktree(dir, { declared: false }) as { resolved: string }).resolved, "0.7.8");
-  writeFileSync(join(dir, "node_modules", "agent-org", "package.json"), "{ not json");
-  assert.ok((readWorktree(dir) as { unreadable?: string }).unreadable, "a copy that cannot be parsed is UNREAD, not none");
+  const directory = mkdtempSync(join(SCRATCH, "wt-"));
+  assert.deepEqual(readWorktree(directory), { kind: "worktree", runner: directory, resolved: null, declared: true }, "no node_modules/agent-org is none");
+  mkdirSync(join(directory, "node_modules", "agent-org"), { recursive: true });
+  writeFileSync(join(directory, "node_modules", "agent-org", "package.json"), JSON.stringify({ name: "agent-org", version: "0.7.8" }));
+  assert.equal((readWorktree(directory, { declared: false }) as ResolvedWorktree).resolved, "0.7.8");
+  writeFileSync(join(directory, "node_modules", "agent-org", "package.json"), "{ not json");
+  assert.ok((readWorktree(directory) as UnreadableCopy).unreadable, "a copy that cannot be parsed is UNREAD, not none");
 
   const pinned = (manifest: object) => mainDeclaresAgentOrg("/unused", () => JSON.stringify(manifest));
   assert.equal(pinned({ devDependencies: { "agent-org": "github:a11ign/agent-org#semver:^0.7.0" } }), true);
@@ -201,7 +217,7 @@ test("the CI reader: the lockfile's version while it is pinned, the resolver lin
     const lock = `  agent-org@https://codeload.github.com/a11ign/agent-org/tar.gz/${commit}:\n    resolution: {}`;
     assert.equal(lockedCommit(lock), commit);
     const where = { checkout: "/c", tool: "/t", repo: "a11ign/a11ign" };
-    const pinned = readLastCiRun(where, { git: () => lock, toolGit: () => JSON.stringify({ version: "0.7.8" }) }) as { version: string; runner: string };
+    const pinned = readLastCiRun(where, { git: () => lock, toolGit: () => JSON.stringify({ version: "0.7.8" }) }) as PinnedCiRun;
     assert.equal(pinned.version, "0.7.8");
     assert.match(pinned.runner, /#77, aaaaaaa, 2026-10-04\)/, "the run is named by its event, id, short commit and day");
     assert.equal(logReads(), 0, "the lockfile answered, so no log was downloaded");
@@ -209,16 +225,16 @@ test("the CI reader: the lockfile's version while it is pinned, the resolver lin
     const memoPath = join(SCRATCH, "memo.json");
     const memo = memoFile(memoPath);
     const noLock = () => { throw new Error("path 'pnpm-lock.yaml' does not exist"); };
-    for (let i = 0; i < 3; i += 1) assert.equal((readLastCiRun(where, { git: noLock, toolGit: noLock, memo }) as { version: string }).version, "v0.22.0");
+    for (let i = 0; i < 3; i += 1) assert.equal((readLastCiRun(where, { git: noLock, toolGit: noLock, memo }) as CiRunVersion).version, "v0.22.0");
     assert.equal(logReads(), 1, "a finished run's log is read once");
     assert.match(readFileSync(memoPath, "utf8"), /"77":"v0\.22\.0"/);
 
     plumbing.runLogs.set(77, "no resolver here");
-    assert.equal((readLastCiRun(where, { git: noLock, toolGit: noLock }) as { version: string | null }).version, null, "the run names no version");
+    assert.equal((readLastCiRun(where, { git: noLock, toolGit: noLock }) as NullableCiRunVersion).version, null, "the run names no version");
     plumbing.runLogs.set(77, "");
-    assert.equal((readLastCiRun(where, { git: noLock, toolGit: noLock }) as { version: string | null }).version, null, "an expired log is an answer about the run");
+    assert.equal((readLastCiRun(where, { git: noLock, toolGit: noLock }) as NullableCiRunVersion).version, null, "an expired log is an answer about the run");
     plumbing.runLogs.set(77, new Error("HTTP 403 rate limit"));
-    const refused = readLastCiRun(where, { git: noLock, toolGit: noLock }) as { unreadable?: string; runner: string };
+    const refused = readLastCiRun(where, { git: noLock, toolGit: noLock }) as UnreadableCiRun;
     assert.match(refused.unreadable ?? "", /HTTP 403 rate limit/, "any other refusal is UNREAD and says why");
     assert.match(refused.runner, /#77/, "and keeps the run's name");
     assert.ok(RESOLVER_LINE.test("x agent-org resolved v1.2.3"));
@@ -230,14 +246,13 @@ test("the release's date: the code host's, else null when it carries none, and a
   withCodeHost(host, () => {
     const published = Date.parse("2026-10-04T20:15:29Z");
     host.rowsWorld.tail.plumbing.releases.set("o/r@v0.22.0", published);
-    const noLocal = (args: string[]) => (args[0] === "ls-remote" ? "sha\trefs/tags/v0.22.0\n" : (() => { throw new Error("no such ref"); })());
-    assert.deepEqual(lib.readRemoteTags({ tool: "/t" }, { git: noLocal, repo: "o/r" }), { tags: ["v0.22.0"], newestCutAt: published }, "the checkout cannot say, so the release is the second source");
+    const noLocal = (arguments_: string[]) => (arguments_[0] === "ls-remote" ? "sha\trefs/tags/v0.22.0\n" : (() => { throw new Error("no such ref"); })());
+    assert.deepEqual(library.readRemoteTags({ tool: "/t" }, { git: noLocal, repo: "o/r" }), { tags: ["v0.22.0"], newestCutAt: published }, "the checkout cannot say, so the release is the second source");
     host.rowsWorld.tail.plumbing.releases.set("o/r@v0.22.0", null);
-    assert.equal(lib.readRemoteTags({ tool: "/t" }, { git: noLocal, repo: "o/r" }).newestCutAt, null, "a release with no date parses to none");
+    assert.equal(library.readRemoteTags({ tool: "/t" }, { git: noLocal, repo: "o/r" }).newestCutAt, null, "a release with no date parses to none");
     host.rowsWorld.tail.plumbing.releases.set("o/r@v0.22.0", new Error("HTTP 404"));
-    assert.equal(lib.readRemoteTags({ tool: "/t" }, { git: noLocal, repo: "o/r" }).newestCutAt, null, "and a refusal is none");
-    const local = (args: string[]) => (args[0] === "ls-remote" ? "sha\trefs/tags/v0.22.0\n" : "1759608926\n");
-    assert.equal(lib.readRemoteTags({ tool: "/t" }, { git: local, repo: "o/r" }).newestCutAt, 1759608926000, "the checkout's own date wins and the release is not asked");
+    assert.equal(library.readRemoteTags({ tool: "/t" }, { git: noLocal, repo: "o/r" }).newestCutAt, null, "and a refusal is none");
+    assert.equal(library.readRemoteTags({ tool: "/t" }, { git: localTagAndDateGit, repo: "o/r" }).newestCutAt, 1759608926000, "the checkout's own date wins and the release is not asked");
   });
 });
 
@@ -245,9 +260,9 @@ test("A11-160: the gh this module reads GitHub through is the code host's runner
   const host = createFakeCodeHost();
   const asked: unknown[] = [];
   const answers: string[][] = [];
-  withCodeHost({ ...host, rows: { ...host.rows!, runnerWith: (request) => { asked.push(request); return (args) => { answers.push([...args]); return "out"; }; } } }, () => {
-    assert.equal(lib.ghWith({ ATOMAUT_GH_ROLE: "reviewer" })(["api", "x"]), "out");
-    assert.equal(lib.defaultGh(["run", "view", "1"]), "out");
+  withCodeHost({ ...host, rows: { ...host.rows!, runnerWith: recordingRunnerWith(asked, answers) } }, () => {
+    assert.equal(library.ghWith({ ATOMAUT_GH_ROLE: "reviewer" })(["api", "x"]), "out");
+    assert.equal(library.defaultGh(["run", "view", "1"]), "out");
     assert.deepEqual(asked, [
       { env: { ATOMAUT_GH_ROLE: "reviewer" }, timeoutMs: 30_000, maxBuffer: 64 * 1024 * 1024, echo: false },
       { env: {}, timeoutMs: 30_000, maxBuffer: 64 * 1024 * 1024, echo: false },

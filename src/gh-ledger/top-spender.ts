@@ -5,9 +5,13 @@
 
 import { PERCENT } from "./pool-alarms.ts";
 import { readFileSync } from "node:fs";
-import { type LedgerEntry, parseLedger, HOUR_MS } from "./parse-ledger.ts";
+import type { LedgerEntry } from "./index.types.ts";
+import { parseLedger, HOUR_MS } from "./parse-ledger.ts";
 import { settle, points } from "./settle-points.ts";
 import { topCallers } from "./top-callers.ts";
+import type { SpenderQuestion } from "./top-spender.types.ts";
+import type { Counted } from "./top-spender.types.ts";
+import type { LedgerReading, ReadText, SpenderAnswer, SpenderPhraseOptions, SpenderQuery } from "./top-spender.types.ts";
 
 const APP_LOGIN = /^(.+)\[bot\]$/;
 
@@ -16,11 +20,6 @@ const APP_LOGIN = /^(.+)\[bot\]$/;
  * @returns true for an App installation's login (`<slug>[bot]`), which no ledger line is written under
  */
 export const isAppLogin = (login: string): boolean => APP_LOGIN.test(login);
-
-/** `used` is the pool's own used points (`limit - remaining`, agent-org#1420), when the caller has them; the sentence states them beside the ledger's total. */
-type SpenderQuestion = { ledgers: readonly string[]; login: string; appRoles?: readonly string[]; now?: number; read?: (path: string) => string; used?: number };
-
-type Counted = { read: number; shared: number; floor: number; unplaced: number; };
 
 /** Under this share of the pool's used points the ledger is said to be short of the spender (agent-org#1420). */
 const ACCOUNTED_FLOOR = 0.9;
@@ -34,7 +33,7 @@ const ACCOUNTED_FLOOR = 0.9;
  * @param [options.now] the clock the hour is read at
  * @param [options.read] how a ledger's text is read, from disk by default
  */
-export function spenderPhrase(ledgerPath: string, account: string, options: { now?: number; read?: (path: string) => string } = {}) {
+export function spenderPhrase(ledgerPath: string, account: string, options: SpenderPhraseOptions = {}) {
   const { now = Date.now(), read = (path: string) => readFileSync(path, "utf8") } = options;
   return spenderPhraseFor({ ledgers: [ledgerPath], login: account, now, read });
 }
@@ -89,12 +88,12 @@ function spenderNotRecorded(login: string, unread: string[]): string {
  * @param where.now the time the window ends at, in epoch ms, `Date.now()` by default
  * @param where.windowMs how long the window is, an hour by default
  */
-export function topSpender(entries: LedgerEntry[], { account, resource = "graphql", now = Date.now(), windowMs = HOUR_MS }: { account?: string; resource?: string; now?: number; windowMs?: number; } = {}): { caller: string; command: string; points: number; share: number; total: number; counted?: { read: number; shared: number; floor: number; unplaced: number; }; } | null {
+export function topSpender(entries: LedgerEntry[], { account, resource = "graphql", now = Date.now(), windowMs = HOUR_MS }: SpenderQuery = {}): SpenderAnswer | null {
   const inWindow = linesInWindow(entries, now, windowMs);
   const total = topCallers(inWindow, { account, resource, limit: Number.MAX_SAFE_INTEGER }).reduce((sum, r) => sum + r.points, 0);
   const [top] = topCallers(inWindow, { account, resource, limit: 1 });
   if (top === undefined || top.points === 0) return null;
-  const spent = inWindow.filter((e) => (account === undefined || e.account === account) && e.resource.replace(/\?$/, "") === resource);
+  const spent = inWindow.filter((entry) => (account === undefined || entry.account === account) && entry.resource.replace(/\?$/, "") === resource);
   const counted = countedPointsOf(spent);
   return { caller: top.caller, command: top.command, points: top.points, share: top.points / total, total, ...(counted === undefined ? {} : { counted }) };
 }
@@ -107,15 +106,16 @@ function linesInWindow(entries: LedgerEntry[], now: number, windowMs: number): L
 }
 
 function countedPointsOf(spent: LedgerEntry[]): Counted | undefined {
-  return spent.some((e) => e.settled !== undefined || e.used !== undefined)
-    ? spent.reduce(addCounted, { read: 0, shared: 0, floor: 0, unplaced: 0 })
-    : undefined;
+  if (spent.every((entry) => entry.settled === undefined && entry.used === undefined)) return undefined;
+  let sum: Counted = { read: 0, shared: 0, floor: 0, unplaced: 0 };
+  for (const entry of spent) sum = addCounted(sum, entry);
+  return sum;
 }
 
 function addCounted(sum: Counted, entry: LedgerEntry): Counted {
-  const countsAsRead = entry.settled === "read" || (entry.settled === undefined && entry.cost !== null);
+  const isCountedAsRead = entry.settled === "read" || (entry.settled === undefined && entry.cost !== null);
   return {
-    read: sum.read + (countsAsRead ? points(entry) : 0),
+    read: sum.read + (isCountedAsRead ? points(entry) : 0),
     shared: sum.shared + (entry.settled === "shared" ? points(entry) : 0),
     floor: sum.floor + (entry.settled === undefined && entry.cost === null ? points(entry) : 0),
     unplaced: sum.unplaced + (entry.unplaced ?? 0),
@@ -144,15 +144,12 @@ export function ledgerAccountOf(login: string, appRoles: readonly string[]): str
  * @param read how a file's text is read
  * @returns the lines of every ledger that was read, and the paths that could not be
  */
-function readLedgers(paths: readonly string[], read: (path: string) => string): { entries: LedgerEntry[]; unread: string[]; } {
+function readLedgers(paths: readonly string[], read: ReadText): LedgerReading {
   const entries: LedgerEntry[] = [];
   const unread: string[] = [];
-  for (const path of new Set(paths)) {
-    try {
-      entries.push(...parseLedger(read(path)));
-    } catch {
-      unread.push(path);
-    }
+  const uniquePaths = new Set(paths);
+  for (const path of uniquePaths) {
+    try { entries.push(...parseLedger(read(path))); } catch { unread.push(path); }
   }
   return { entries, unread };
 }

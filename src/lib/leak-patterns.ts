@@ -6,8 +6,11 @@
 
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { GENERIC_LEAK_PATTERNS } from "./generic-leak-patterns.ts";
+import type { LeakPattern } from "./generic-leak-patterns.types.ts";
+import type { LeakFound, Offender } from "./leak-patterns.types.ts";
+export {GENERIC_LEAK_PATTERNS} from "./generic-leak-patterns.ts";
 
-export { GENERIC_LEAK_PATTERNS };
+
 
 /**
  * The local VM host-only bridge's one `/24`, which CLAUDE.md documents as a `capture:check` command and which is
@@ -22,12 +25,12 @@ const TRACKER_EXEMPT_IPV4_PREFIX = "192.168.64.";
  * because guarding the helper covers every call its consumers make and every call added later, where a per-call-site edit
  * covers only the calls that exist today. It throws rather than returning a reason, since a spawn helper's callers expect
  * output or an exception, and a returned refusal string would be written into the tracker as the body.
- * @param cmd the program the spawn helper runs; only `gh` is checked
- * @param args the argv the spawn helper runs it with
+ * @param command the program the spawn helper runs; only `gh` is checked
+ * @param commandArguments the argv the spawn helper runs it with
  */
-export function assertNoLeakInArgv(cmd: string, args: string[]): void {
-  if (cmd !== "gh") return;
-  const body = bodyFromArgv(args);
+export function assertNoLeakInArgv(command: string, commandArguments: string[]): void {
+  if (command !== "gh") return;
+  const body = bodyFromArgv(commandArguments);
   if (body === null) return;
   const reason = leakRefusalReason(body);
   if (reason) throw new Error(reason);
@@ -38,29 +41,29 @@ export function assertNoLeakInArgv(cmd: string, args: string[]): void {
  * because a guard whose population is defined by how a call is written is routed around by writing the next call differently.
  * `--body-file` is not read from disk, since this is a pure function of the argv; the writers that pass a file check its body
  * themselves before building the argv.
- * @param args the argv of a `gh` call
+ * @param commandArguments the argv of a `gh` call
  */
-export function bodyFromArgv(args: string[]): string | null {
-  for (let argIndex = 0; argIndex < args.length; argIndex += 1) {
-    const body = bodyAt(args, argIndex);
+export function bodyFromArgv(commandArguments: string[]): string | null {
+  for (let argumentIndex = 0; argumentIndex < commandArguments.length; argumentIndex += 1) {
+    const body = bodyAt(commandArguments, argumentIndex);
     if (body !== null) return body;
   }
   return null;
 }
 
 /**
- * The body at `argIndex` of a `gh` argv, or `null`. `gh` takes a body three ways, and all three are read: `--body <text>`,
+ * The body at `argumentIndex` of a `gh` argv, or `null`. `gh` takes a body three ways, and all three are read: `--body <text>`,
  * the fused `--body=<text>`, and `gh api -f body=<text>`. The value is fused to its key in the last two, so a flag-name match
  * alone does not find it. `-F` is excluded because it names a file, as `--body-file` does.
- * @param args the argv of a `gh` call
- * @param argIndex the position in `args` to read the body from
+ * @param commandArguments the argv of a `gh` call
+ * @param argumentIndex the position in `commandArguments` to read the body from
  */
-function bodyAt(args: string[], argIndex: number): string | null {
-  const arg = args[argIndex];
-  if (arg === "--body" && argIndex + 1 < args.length) return args[argIndex + 1];
-  if (arg.startsWith("--body=")) return arg.slice("--body=".length);
-  if (arg === "-f" && argIndex + 1 < args.length && args[argIndex + 1].startsWith("body=")) {
-    return args[argIndex + 1].slice("body=".length);
+function bodyAt(commandArguments: string[], argumentIndex: number): string | null {
+  const argument = commandArguments[argumentIndex];
+  if (argument === "--body" && argumentIndex + 1 < commandArguments.length) return commandArguments[argumentIndex + 1];
+  if (argument.startsWith("--body=")) return argument.slice("--body=".length);
+  if (argument === "-f" && argumentIndex + 1 < commandArguments.length && commandArguments[argumentIndex + 1].startsWith("body=")) {
+    return commandArguments[argumentIndex + 1].slice("body=".length);
   }
   return null;
 }
@@ -80,18 +83,19 @@ export function leakRefusalReason(body: string): string | null {
   return refusalNaming(offenders);
 }
 
-type Offender = { line: string; leak: { name: string; value: string; }; };
-
 /** Each leak in `body` with the line it is on, the tracker's exempt addresses left out. */
 function offendersIn(body: string): Offender[] {
-  const offenders: Offender[] = [];
-  for (const line of body.split("\n")) {
-    allLeaksIn(line.replace(/\s+/g, " ")).forEach((leak) => {
-      if (leak.name === "private LAN IPv4 address" && isTrackerExemptAddress(leak.value)) return;
-      offenders.push({ line, leak });
-    });
-  }
-  return offenders;
+  return body.split("\n").flatMap((line) => allLeaksIn(line.replaceAll(/\s+/g, " "))
+    .filter((leak) => !isExemptLeak(leak))
+    .map((leak) => ({ line, leak })));
+}
+
+/**
+ * Is `leak` one the tracker exempts: a private LAN address inside the tracker's own `/24`.
+ * @param leak the leak a pattern found
+ */
+function isExemptLeak(leak: LeakFound): boolean {
+  return leak.name === "private LAN IPv4 address" && isTrackerExemptAddress(leak.value);
 }
 
 function refusalNaming(offenders: readonly Offender[]): string {
@@ -111,8 +115,8 @@ function refusalNaming(offenders: readonly Offender[]): string {
  * rather than two copies that can drift.
  * @param text the text, already whitespace-collapsed so a match split across a hard-wrapped line is not missed
  */
-export function allLeaksIn(text: string): Array<{ name: string; value: string; }> {
-  const found = [];
+export function allLeaksIn(text: string): LeakFound[] {
+  const found: LeakFound[] = [];
   for (const { name, pattern } of leakPatterns()) {
     const global = new RegExp(pattern.source, "g");
     for (const match of text.matchAll(global)) found.push({ name, value: match[0] });
@@ -126,7 +130,7 @@ export function allLeaksIn(text: string): Array<{ name: string; value: string; }
  * declaration, so a project that is not a11ign is not held to a11ign's paths. The union of the two lists equals the
  * product's set, which a test asserts by name and by source.
  */
-export function leakPatterns(): Array<{ name: string; pattern: RegExp; }> {
+export function leakPatterns(): LeakPattern[] {
   const own = homeProjectDeclaration().leakPatterns.map(({ name, pattern }) => ({ name, pattern: new RegExp(pattern) }));
   return [...GENERIC_LEAK_PATTERNS, ...own];
 }

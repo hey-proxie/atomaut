@@ -4,7 +4,9 @@
  */
 import { readFileSync } from "node:fs";
 import { attempt } from "../lib/attempt.ts";
-import { decide, type Answer, type Decision, type DecisionUse, type Question } from "../decisions/decision-provider.ts";
+import type { Answer, Decision, Question } from "../decisions/decision-provider.types.ts";
+import { decide } from "../decisions/decision-provider.ts";
+import type { AskGiven, Composed, PostGiven, ProviderBody, ProviderReply, ProviderRequest, ReadKey, Readings, OnFailure, Said, TimeoutHandle, Triage, TriageDependencies, TriageOrder } from "./triage-provider.types.ts";
 
 export const JEV_URL = "https://api.typesafe.ai/v1/systemone";
 export const JEV_MODEL = "jev-latest";
@@ -38,23 +40,6 @@ export const QUESTIONS = Object.freeze({
 export type QuestionName = keyof typeof QUESTIONS;
 const QUESTION_NAMES = Object.keys(QUESTIONS) as QuestionName[];
 
-/** `drop` is still a label the route understands (it is held, the same as `digest`), but {@link triageOrder} composes only `wake` and `digest`. */
-export type Label = "wake" | "digest" | "drop";
-/**
- * What the provider sees of one order: structured facts and never its text. `lastDeliveredMinutesAgo` is `null` when no delivery of the same `causeKey` to the same seat is known,
- * and a field a caller does not know is left ABSENT, because "not known" and "no" are different states and must not share a value.
- */
-export type TriageOrder = {
-  cause?: string; causeKey?: string; session?: string;
-  lastDeliveredMinutesAgo?: number | null; mainRed?: boolean; chairmanDirection?: boolean;
-};
-/** What the provider said to one question, before any floor: its `value` and `confidence`. Each is absent when the provider gave none (a refusal, a malformed answer). */
-export type Said = { value?: string; confidence?: number };
-/**
- * `answers` are the five yes/no values composed into `route`, so a held order's log line says WHY it was held; `said` is what the provider actually answered to each, which differs from
- * `answers` wherever a floor replaced it with a fallback, so a floor can be tuned from a replay.
- */
-export type Triage = { route: Label; via: "jev" | "none"; confidence?: number; reason: string; answers?: Record<string, string>; said?: Record<string, Said>; probabilities?: Readings };
 /** The only fields of an order that are ever sent: a whitelist, so a field added to {@link TriageOrder} later is not sent by accident. No order text reaches the provider, because no field of it is named here. */
 const STATE_FIELDS = ["cause", "causeKey", "session", "lastDeliveredMinutesAgo", "mainRed", "chairmanDirection"] as const;
 /** What is true of THIS process: the triage key, read at most once, a failure included. A test passes a fresh one. */
@@ -66,7 +51,7 @@ export class TriageState {
    * The key `read` gives, or `undefined` once it cannot be had. `read` runs on the first ask only: a key it gave is kept, and a read that threw is not tried
    * again, so `onFailure` runs once for the life of this state.
    */
-  keyOnce(read: () => string, onFailure: () => void): string | undefined {
+  keyOnce(read: ReadKey, onFailure: OnFailure): string | undefined {
     if (this.key !== undefined) return this.key;
     if (this.keyFailed) return undefined;
     const got = attempt(read);
@@ -79,30 +64,6 @@ export class TriageState {
     return undefined;
   }
 }
-/** `switches` is the caller's own say over the use; absent, the host's `triage` declaration is the switch (see {@link triageOrder}). */
-export type TriageDeps = {
-  host: { triage?: Readonly<{ provider: string; keyPath?: string; minConfidence?: number }> };
-  fetch?: typeof fetch;
-  readKey?: (path: string) => string;
-  diagnostic?: (line: string) => void;
-  state?: TriageState;
-  timeoutMs?: number;
-  switches?: Readonly<Partial<Record<DecisionUse, boolean>>>;
-};
-/**
- * What the API accepts as one description in a question's `criteria` (its OpenAPI schema: `string`, `object` or `array`, #4752): text, or JSON structure the model is trained to read,
- * such as a Choice option's `what`, `not_for` and `examples` or a Score level's `summary` and `signals`. Passed through as given, never interpreted here.
- */
-export type Described = string | Readonly<Record<string, unknown>> | readonly unknown[];
-/**
- * One question in the provider's own vocabulary (#4628): `choice` among `criteria` (an object of descriptions by choice), or a `score` over `criteria` (an ORDERED ARRAY of level
- * descriptions: the API scores a level by its position, from zero, and rejects a `score` question without it with HTTP 422, agent-org#564).
- */
-export type ProviderQuestion = { type: "choice"; instructions: string; criteria: Readonly<Record<string, Described>> } | { type: "score"; instructions: string; criteria: readonly Described[] };
-/** What goes to the provider: a trimmed structured `state` and the atomic questions asked of it. */
-export type ProviderRequest = { state: Readonly<Record<string, unknown>>; questions: Readonly<Record<string, ProviderQuestion>> };
-/** The provider's raw `answers` by question name, or why none came back. Never thrown. */
-export type ProviderReply = { answers: Record<string, unknown> } | { failed: string };
 
 export const freshState = (): TriageState => new TriageState();
 /** What is true of THIS process when a caller passes no state: the key is read once per process, whoever asks. */
@@ -111,7 +72,7 @@ export const printDiagnostic = (line: string): void => console.error(line);
 
 const readKeyFile = (path: string): string => readFileSync(path, "utf8").trim();
 
-const wake = (via: Triage["via"], reason: string): Triage => ({ route: "wake", via, reason });
+const wake = (reason: string): Triage => ({ route: "wake", via: "none", reason });
 
 const hasCause = (order: TriageOrder): boolean => typeof order.cause === "string" && order.cause !== "" && order.cause !== NO_CAUSE;
 
@@ -119,15 +80,15 @@ const hasCause = (order: TriageOrder): boolean => typeof order.cause === "string
  * THE ONE JEV CLIENT (#4628): the key, the request and the timeout for every use of the provider, `triageOrder` and `decide` alike. Never throws. A host that declares no
  * `jev` provider, or whose key cannot be read, gets `{ failed }` without a request leaving the process.
  * @param request what goes to the provider: the state and the questions
- * @param deps the host, the reader and the state of this process
+ * @param dependencies the host, the reader and the state of this process
  */
-export async function askProvider(request: ProviderRequest, deps: TriageDeps): Promise<ProviderReply> {
-  const { host, fetch: fetchFn = fetch, readKey = readKeyFile, diagnostic = printDiagnostic, state = processState, timeoutMs = TIMEOUT_MS } = deps;
+export async function askProvider(request: ProviderRequest, dependencies: TriageDependencies): Promise<ProviderReply> {
+  const { host, fetch: fetchFunction = fetch, readKey = readKeyFile, diagnostic = printDiagnostic, state = processState, timeoutMs = TIMEOUT_MS } = dependencies;
   const { provider, keyPath } = host.triage ?? { provider: "none" };
   if (provider !== "jev" || keyPath === undefined) return { failed: NO_PROVIDER };
   const key = keyFor(keyPath, { readKey, diagnostic, state });
   if (key === undefined) return { failed: TRIAGE_UNAVAILABLE };
-  return ask({ request, key, fetchFn, timeoutMs });
+  return ask({ request, key, fetchFn: fetchFunction, timeoutMs });
 }
 
 /**
@@ -139,10 +100,11 @@ export async function askProvider(request: ProviderRequest, deps: TriageDeps): P
  * @param given.fetchFn the fetch used for the POST
  * @param given.timeoutMs how long to wait before the call counts as failed
  */
-async function ask(given: { request: ProviderRequest; key: string; fetchFn: typeof fetch; timeoutMs: number; }): Promise<ProviderReply> {
+async function ask(given: AskGiven): Promise<ProviderReply> {
+
   const controller = new AbortController();
   const timeout = timeoutAfter(controller, given.timeoutMs);
-  const call = postRequest({ request: given.request, key: given.key, fetchFn: given.fetchFn, signal: controller.signal }).catch((): ProviderReply => ({ failed: "the API call failed" }));
+  const call = settle(postRequest({ request: given.request, key: given.key, fetchFn: given.fetchFn, signal: controller.signal }));
   try {
     return await Promise.race([call, timeout.reply]);
   } finally {
@@ -150,7 +112,19 @@ async function ask(given: { request: ProviderRequest; key: string; fetchFn: type
   }
 }
 
-function timeoutAfter(controller: AbortController, timeoutMs: number): { reply: Promise<ProviderReply>; timer: ReturnType<typeof setTimeout> | undefined } {
+/**
+ * The reply of a call, or `failed` when the call rejects: the one place a fetch's throw becomes a reply.
+ * @param pending the call in flight
+ */
+async function settle(pending: Promise<ProviderReply>): Promise<ProviderReply> {
+  try {
+    return await pending;
+  } catch {
+    return { failed: "the API call failed" };
+  }
+}
+
+function timeoutAfter(controller: AbortController, timeoutMs: number): TimeoutHandle {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const reply = new Promise<ProviderReply>((resolve) => {
     timer = setTimeout(() => {
@@ -161,7 +135,7 @@ function timeoutAfter(controller: AbortController, timeoutMs: number): { reply: 
   return { reply, timer };
 }
 
-async function postRequest({ request, key, fetchFn, signal }: { request: ProviderRequest; key: string; fetchFn: typeof fetch; signal: AbortSignal; }): Promise<ProviderReply> {
+async function postRequest({ request, key, fetchFn, signal }: PostGiven): Promise<ProviderReply> {
   const response = await fetchFn(JEV_URL, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -169,7 +143,7 @@ async function postRequest({ request, key, fetchFn, signal }: { request: Provide
     signal,
   });
   if (!response.ok) return { failed: `the API answered HTTP ${response.status}` };
-  const body = (await response.json()) as { answers?: Record<string, unknown> } | null;
+  const body = (await response.json()) as ProviderBody | null;
   return { answers: body?.answers ?? {} };
 }
 
@@ -181,12 +155,12 @@ function requestBody({ state, questions }: ProviderRequest) {
  * The key, or `undefined` once it cannot be had. The attempt is made ONCE per process, a failure included (`keyFailed` is what makes the diagnostic one line and not one per order), and that line says only that triage is unavailable.
  * A read error is kept out of the diagnostic line, since it names the path.
  * @param keyPath where the key file is
- * @param deps the reader, the diagnostic line and the state of this process
- * @param deps.readKey reads the key from its file
- * @param deps.diagnostic writes the one line for a key that cannot be read
- * @param deps.state what is known of the process, including the key once it is read
+ * @param dependencies the reader, the diagnostic line and the state of this process
+ * @param dependencies.readKey reads the key from its file
+ * @param dependencies.diagnostic writes the one line for a key that cannot be read
+ * @param dependencies.state what is known of the process, including the key once it is read
  */
-function keyFor(keyPath: string, { readKey, diagnostic, state }: Required<Pick<TriageDeps, "readKey" | "diagnostic" | "state">>): string | undefined {
+function keyFor(keyPath: string, { readKey, diagnostic, state }: Required<Pick<TriageDependencies, "readKey" | "diagnostic" | "state">>): string | undefined {
   const read = () => {
     const key = readKey(keyPath);
     if (key === "") throw new Error("empty");
@@ -211,9 +185,6 @@ export const DIGEST_MAX_P_GUARD = 0.2;
 /** A repeat of a delivery the state holds inside the window digests at P(repeat) of at least this (the state's own age is the corroboration). */
 export const DIGEST_MIN_P_REPEAT = 0.5;
 
-/** P(yes) per question, or `null` for a distribution the provider did not give or that could not be read: "not given", never a probability of zero. */
-export type Readings = Readonly<Record<QuestionName, number | null>>;
-
 const readingsOf = (decision: Decision): Record<QuestionName, number | null> =>
   Object.fromEntries(QUESTION_NAMES.map((name) => [name, pYes(decision.answers[name])])) as Record<QuestionName, number | null>;
 
@@ -229,8 +200,8 @@ const readingsOf = (decision: Decision): Record<QuestionName, number | null> =>
 function pYes({ probabilities, confidence, value, asked }: Answer): number | null {
   if (probabilities !== undefined) return probabilities.yes ?? 0;
   const choice = asked ?? (confidence === undefined ? undefined : value);
-  const noReadableChoice = confidence === undefined || (choice !== "yes" && choice !== "no");
-  if (noReadableChoice) return null;
+  const isNoReadableChoice = confidence === undefined || (choice !== "yes" && choice !== "no");
+  if (isNoReadableChoice) return null;
   const pMax = 0.5 + confidence / 2;
   return choice === "yes" ? pMax : 1 - pMax;
 }
@@ -245,16 +216,16 @@ function pYes({ probabilities, confidence, value, asked }: Answer): number | nul
  * A failed read never drops an order: every failure answers wake, because a router that is unsure must cost a turn and not an order.
  * A host that declares no jev provider wakes every order, as it did before triage.
  * @param order the order to route, with the structured facts a provider may see
- * @param deps the host's declaration, the reader and the state of this process
+ * @param dependencies the host's declaration, the reader and the state of this process
  */
-export async function triageOrder(order: TriageOrder, deps: TriageDeps): Promise<Triage> {
-  const { provider, keyPath } = deps.host.triage ?? { provider: "none" };
-  if (provider !== "jev" || keyPath === undefined) return wake("none", NO_PROVIDER);
-  if (!hasCause(order)) return wake("none", "the order has no cause, and an order that cannot be read is never routed");
-  if (order.cause === RED_MAIN_CAUSE || order.chairmanDirection === true) return wake("none", ALWAYS_WAKES);
+export async function triageOrder(order: TriageOrder, dependencies: TriageDependencies): Promise<Triage> {
+  const { provider, keyPath } = dependencies.host.triage ?? { provider: "none" };
+  if (provider !== "jev" || keyPath === undefined) return wake(NO_PROVIDER);
+  if (!hasCause(order)) return wake("the order has no cause, and an order that cannot be read is never routed");
+  if (order.cause === RED_MAIN_CAUSE || order.chairmanDirection === true) return wake(ALWAYS_WAKES);
   const state = Object.fromEntries(STATE_FIELDS.filter((field) => order[field] !== undefined).map((field) => [field, order[field]]));
-  const decision = await decide("wake-triage", { state, questions: QUESTIONS, deps: { ...deps, switches: { "wake-triage": true, ...deps.switches } } });
-  if (decision.via === "none") return wake("none", decision.reason ?? NO_PROVIDER);
+  const decision = await decide("wake-triage", { state, questions: QUESTIONS, deps: { ...dependencies, switches: { "wake-triage": true, ...dependencies.switches } } });
+  if (decision.via === "none") return wake(decision.reason ?? NO_PROVIDER);
   const probabilities = readingsOf(decision);
   const { route, reason } = compose(probabilities, order.lastDeliveredMinutesAgo);
   return { route, via: "jev", confidence: weakest(decision), reason: `jev: ${reason}`, answers: valuesOf(decision), said: saidOf(decision), probabilities };
@@ -270,7 +241,7 @@ export async function triageOrder(order: TriageOrder, deps: TriageDeps): Promise
  * @param readings the probability of yes for each question
  * @param repeatAgeMinutes the minutes since this cause was last delivered to the seat, or null when not known
  */
-export function compose(readings: Readings, repeatAgeMinutes: number | null | undefined): { route: "wake" | "digest"; reason: string } {
+export function compose(readings: Readings, repeatAgeMinutes: number | null | undefined): Composed {
   const guards = ["names-red-main", "names-chairman-direction"] as const;
   const guarded = whyNotDigest(readings, guards);
   if (guarded !== null) return { route: "wake", reason: `${guarded}, so it is not held` };

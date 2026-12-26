@@ -10,14 +10,14 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { updatePrimary } from "../update-primary.ts";
 import { UPDATE_PRIMARY_ARGV } from "./update-primary-argv.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 test("updatePrimary in the primary calls fetch, then checkout --detach origin/main, then moves the "
   + "shared local `main` -- and nothing else", () => {
-  const primary = tmpDir("a11y-primary-calls-");
+  const primary = temporaryDirectory("a11y-primary-calls-");
   mkdirSync(join(primary, ".git"));
   const calls: string[][] = [];
-  const run = (args: string[]) => { calls.push(args); return "abc123\n"; };
+  const run = (arguments_: string[]) => { calls.push(arguments_); return "abc123\n"; };
   const sha = updatePrimary(primary, { run: run, runAt: () => {} });
   assert.equal(sha, "abc123");
   assert.deepEqual(calls, UPDATE_PRIMARY_ARGV.map((argv) => [...argv]),

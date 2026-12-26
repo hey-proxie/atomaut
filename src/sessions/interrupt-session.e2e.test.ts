@@ -8,20 +8,21 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import type { HostCommandRun } from "./interrupt-session.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "interrupt-session-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** Runs `interrupt:session liaison` as its own process, over a `herdr` on its PATH that records its argv, with `host` (a host file's JSON, or null for none) as `$ATOMAUT_HOST`. */
-function commandOnHost(host: unknown | null): { code: number | null; calls: string[]; stderr: string; } {
-  const dir = mkdtempSync(join(scratch, "run-"));
-  const log = join(dir, "calls");
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *list*) echo '{"result":{"workspaces":[{"workspace_id":"w1","label":"liaison","agent_status":"working"}],"panes":[]}}';; esac\n`);
-  chmodSync(join(dir, "herdr"), 0o755);
-  const hostFile = join(dir, "host.json");
+function commandOnHost(host: unknown | null): HostCommandRun {
+  const directory = mkdtempSync(join(scratch, "run-"));
+  const log = join(directory, "calls");
+  writeFileSync(join(directory, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *list*) echo '{"result":{"workspaces":[{"workspace_id":"w1","label":"liaison","agent_status":"working"}],"panes":[]}}';; esac\n`);
+  chmodSync(join(directory, "herdr"), 0o755);
+  const hostFile = join(directory, "host.json");
   if (host !== null) writeFileSync(hostFile, JSON.stringify(host));
-  const env: Record<string, string> = { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: dir, ...(host === null ? {} : { ATOMAUT_HOST: hostFile }) };
-  const ran = spawnSync(process.execPath, [new URL("./interrupt-session.ts", import.meta.url).pathname, "liaison"], { env, encoding: "utf8" });
+  const environment: Record<string, string> = { PATH: `${directory}:${process.env.PATH ?? ""}`, HOME: directory, ...(host === null ? {} : { ATOMAUT_HOST: hostFile }) };
+  const ran = spawnSync(process.execPath, [new URL("./interrupt-session.ts", import.meta.url).pathname, "liaison"], { env: environment, encoding: "utf8" });
   const calls = linesOf(log);
   return { code: ran.status, calls, stderr: ran.stderr };
 }

@@ -7,69 +7,54 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { samePull } from "../board-view/pull-url.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import { isSamePull } from "../board-view/pull-url.ts";
 import { WINDOW_MS } from "../board-filing/ledger.ts";
-import type { HandOffKind } from "./hand-off.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { HandOff, HandOffLedger } from "./index.types.ts";
+import type { Sighting, Filed, Refusal } from "./hand-off-ledger.types.ts";
 
 /** The ledger's file in the board's state directory. */
 export const HAND_OFF_FILE = "ticketless-hand-offs.json";
-
-/** What the ledger holds of one pull request at one head: the case, when it was first seen, the ticket filed (null before), when, whether it is queued, and the words and the time (ms) of the last refusal that holds the next try off. */
-export type HandOff = Readonly<{ case: HandOffKind; firstSeen: number; key: string | null; filedAt: number | null; queued: boolean; refused: string | null; retryAt: number | null }>;
-
-/** The entries of the ledger, each under `<url>@<head>`. */
-export type HandOffLedger = Readonly<Record<string, HandOff>>;
-
-/** A case seen: which, and when (ms). */
-export type Sighting = Readonly<{ kind: HandOffKind; at: number }>;
-
-/** A ticket filed: its key, and when (ms). */
-export type Filed = Readonly<{ key: string; at: number }>;
-
-/** A refusal: its words, and the time (ms) before which the board does not try again, or null when it tries again at the next sweep. */
-export type Refusal = Readonly<{ words: string; retryAt: number | null }>;
-
 /**
  * Whether the pull request at `url` is held by its hand-off, from the ledger on disk. A ledger that cannot be read holds nothing: the stalls of the pull request are written as they were before the hand-off.
- * @param ctx the board
+ * @param context the board
  * @param url the pull request's address
  */
-export function handedOffTo(ctx: PoolContext, url: string): boolean {
+export function isHandedOffTo(context: PoolContext, url: string): boolean {
   try {
-    return isHandedOff(ctx, loadHandOffs(ctx.settings.stateDir), url);
+    return isHandedOff(context, loadHandOffs(context.settings.stateDir), url);
   } catch {
     return false;
   }
 }
 
 /**
- * Whether the pull request at `url` is held by its hand-off in `ledger`: a ticket was filed for it at some head, and that ticket's run is on the queue of `ctx`. This closes the gap before the run's `ready-pr` makes `heldBy` hold the pull request.
- * @param ctx the board
+ * Whether the pull request at `url` is held by its hand-off in `ledger`: a ticket was filed for it at some head, and that ticket's run is on the queue of `context`. This closes the gap before the run's `ready-pr` makes `heldBy` hold the pull request.
+ * @param context the board
  * @param ledger what the board filed for which pull request
  * @param url the pull request's address
  */
-export const isHandedOff = (ctx: PoolContext, ledger: HandOffLedger, url: string): boolean => ticketsOf(ledger, url).some((key) => isRunning(ctx, key));
+export const isHandedOff = (context: PoolContext, ledger: HandOffLedger, url: string): boolean => ticketsOf(ledger, url).some((key) => isRunning(context, key));
 
 /** The tickets `ledger` holds for the pull request at `url`, at any head. PURE. */
 const ticketsOf = (ledger: HandOffLedger, url: string): readonly string[] =>
-  Object.entries(ledger).flatMap(([id, { key }]) => (key !== null && samePull(urlOf(id), url) ? [key] : []));
+  Object.entries(ledger).flatMap(([id, { key }]) => (key !== null && isSamePull(urlOf(id), url) ? [key] : []));
 
 /** The address of the pull request the `id` of an entry names. PURE. */
 const urlOf = (id: string): string => id.slice(0, id.lastIndexOf("@"));
 
-/** Whether the ticket `key` is on the queue of `ctx` and its run has not finished. */
-const isRunning = (ctx: PoolContext, key: string): boolean => ctx.store.get().entries.some(({ ticket, phase }) => ticket.key === key && phase !== "finished");
+/** Whether the ticket `key` is on the queue of `context` and its run has not finished. */
+const isRunning = (context: PoolContext, key: string): boolean => context.store.get().entries.some(({ ticket, phase }) => ticket.key === key && phase !== "finished");
 
 /** The id of the pull request at `url` at `head`. PURE. */
 export const handOffId = (url: string, head: string): string => `${url}@${head}`;
 
 /**
- * The ledger in `stateDir`, or an empty one when there is no file. A file that cannot be read THROWS: read as empty, it would file again what it had filed.
- * @param stateDir the board's state directory
+ * The ledger in `stateDirectory`, or an empty one when there is no file. A file that cannot be read THROWS: read as empty, it would file again what it had filed.
+ * @param stateDirectory the board's state directory
  */
-export function loadHandOffs(stateDir: string): HandOffLedger {
-  const path = join(stateDir, HAND_OFF_FILE);
+export function loadHandOffs(stateDirectory: string): HandOffLedger {
+  const path = join(stateDirectory, HAND_OFF_FILE);
   if (!existsSync(path)) return {};
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isPlainObject(parsed) || !Object.values(parsed).every(isEntry)) throw new Error(`${path} is not the board's hand-off ledger`);
@@ -83,12 +68,12 @@ const isEntry = (value: unknown): value is HandOff => isPlainObject(value) && (v
   && typeof value.firstSeen === "number" && isTime(value.filedAt) && isWords(value.key) && typeof value.queued === "boolean" && isWords(value.refused) && isTime(value.retryAt);
 
 /**
- * Write `ledger` in `stateDir`: to a temporary file beside the ledger, then renamed over it.
- * @param stateDir the board's state directory
+ * Write `ledger` in `stateDirectory`: to a temporary file beside the ledger, then renamed over it.
+ * @param stateDirectory the board's state directory
  * @param ledger the ledger as the sweep holds it
  */
-export function saveHandOffs(stateDir: string, ledger: HandOffLedger): void {
-  const path = join(stateDir, HAND_OFF_FILE);
+export function saveHandOffs(stateDirectory: string, ledger: HandOffLedger): void {
+  const path = join(stateDirectory, HAND_OFF_FILE);
   const next = `${path}.next`;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(next, `${JSON.stringify(ledger, null, 2)}\n`);

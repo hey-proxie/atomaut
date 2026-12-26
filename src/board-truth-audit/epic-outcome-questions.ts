@@ -4,14 +4,15 @@
 
 import { conditionHolds, declaredWaitsOf, waitItemOf } from "../holds/wait-condition.ts";
 import { notBeforeDate, notBeforeIso } from "../holds/waiting-condition.ts";
-import { CHILD_QUESTIONS, QUESTIONS, type BoardFacts, type BoardRow, type Finding } from "./board-truth-shapes.ts";
-import { epicAllClosed, finding, labelsOf, nonBuildKindOf, rulingUrlsOf } from "./row-readings.ts";
+import { CHILD_QUESTIONS, QUESTIONS } from "./board-truth-shapes.ts";
+import type { BoardFacts, BoardRow, Finding } from "./board-truth-shapes.types.ts";
+import { isEpicAllClosed, finding, labelsOf, nonBuildKindOf, rulingUrlsOf } from "./row-readings.ts";
 
 /**
  * @param facts the board's facts
  */
 export function epicsDone(facts: BoardFacts): Finding[] {
-  return facts.openRows.filter((row) => epicAllClosed(row) && !epicHeldByWait(row, facts)).map((row) => finding(row, { question: QUESTIONS.EPIC_DONE, field: "state (open)",
+  return facts.openRows.filter((row) => isEpicAllClosed(row) && !isEpicHeldByWait(row, facts)).map((row) => finding(row, { question: QUESTIONS.EPIC_DONE, field: "state (open)",
     detail: `an epic whose ${row.subIssuesSummary?.completed} of ${row.subIssuesSummary?.total} children are closed` }));
 }
 
@@ -24,7 +25,7 @@ export function epicsDone(facts: BoardFacts): Finding[] {
  * @param facts.now the clock, in epoch ms
  * @param facts.waitFacts the wait facts, or `null` when they were not read
  */
-function epicHeldByWait(row: BoardRow, { now, waitFacts }: BoardFacts): boolean {
+function isEpicHeldByWait(row: BoardRow, { now, waitFacts }: BoardFacts): boolean {
   const notBefore = notBeforeDate(row.body);
   if (notBefore !== null && Date.parse(notBeforeIso(notBefore)) > now) return true;
   const waits = declaredWaitsOf(waitItemOf({ ...row, labels: labelsOf(row) }, "row")).waits;
@@ -38,7 +39,7 @@ const CHAIRMAN_LOGIN = "DanBeckDev";
  * @param child the closed child row
  * @param rulings the login that posted each ruling URL, by URL, `null` when it is not a comment's own
  */
-const rulingHolds = (child: BoardRow, rulings: Record<string, string | null>): boolean => rulingUrlsOf(child.body).some((url) => rulings[url] === CHAIRMAN_LOGIN);
+const isRulingHolding = (child: BoardRow, rulings: Record<string, string | null>): boolean => rulingUrlsOf(child.body).some((url) => rulings[url] === CHAIRMAN_LOGIN);
 
 /**
  * @param epic the open epic
@@ -62,6 +63,6 @@ export function outcomesClosedByNonBuild({ openRows, epicChildren }: BoardFacts)
   if (!epicChildren) return [];
   return openRows.flatMap((epic) => (epicChildren.byEpic[epic.number] ?? []).flatMap((child) => {
     const kind = nonBuildKindOf(child);
-    return kind === null || rulingHolds(child, epicChildren.rulings) ? [] : [finding(epic, { question: CHILD_QUESTIONS.OUTCOME_CLOSED, field: `\`Chairman-ruling:\` line on #${child.number}`, detail: outcomeBrief(epic, child, kind) })];
+    return kind === null || isRulingHolding(child, epicChildren.rulings) ? [] : [finding(epic, { question: CHILD_QUESTIONS.OUTCOME_CLOSED, field: `\`Chairman-ruling:\` line on #${child.number}`, detail: outcomeBrief(epic, child, kind) })];
   }));
 }

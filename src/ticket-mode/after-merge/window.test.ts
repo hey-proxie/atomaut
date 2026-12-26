@@ -4,12 +4,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { plannedChecks, AFTER_MERGE_CHECKS_HEADING } from "./plan-section.ts";
-import { awaitsWindow, delayInLine, delayOf, dueWords, reopenClosedTooSoon, scheduleWindows } from "./window.ts";
+import { isAwaitingWindow, delayInLine, delayOf, dueWords, reopenClosedTooSoon, scheduleWindows } from "./window.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
-  id, key: id.split("#")[0], url: null, line: "7 days after release, no stale-block note is on a run.", owner: null, runner: "agent", listedAt: 1_000, state: "open", ...over,
+  id, key: id.split("#", 1)[0], url: null, line: "7 days after release, no stale-block note is on a run.", owner: null, runner: "agent", listedAt: 1_000, state: "open", ...over,
 });
 const fileOf = (...checks: CheckRecord[]): ChecksFile => ({ checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
 
@@ -47,7 +47,7 @@ test("A11-361: a check is scheduled for its delay after it first reads as instal
   assert.deepEqual([scheduled.checks["A11-352#1"].dueAt, scheduled.checks["A11-310#1"].dueAt], [5_000 + 7 * DAY, undefined]);
   assert.equal(scheduleWindows(scheduled, () => true, 99_000), scheduled, "the due time is set once");
   const due = scheduled.checks["A11-352#1"];
-  assert.deepEqual([awaitsWindow(waiting, 5_000), awaitsWindow(due, 5_000 + 7 * DAY - 1), awaitsWindow(due, 5_000 + 7 * DAY), awaitsWindow(none, 0)], [true, true, false, false]);
+  assert.deepEqual([isAwaitingWindow(waiting, 5_000), isAwaitingWindow(due, 5_000 + 7 * DAY - 1), isAwaitingWindow(due, 5_000 + 7 * DAY), isAwaitingWindow(none, 0)], [true, true, false, false]);
   assert.equal(dueWords(due), "due 1970-01-08");
   assert.equal(dueWords(none), null);
 });
@@ -72,9 +72,9 @@ test("A11-361: a check closed failed before its window could end is opened again
 
 test("HEY-220: a check with no delay is held until its dueAt (a verifier's read-again), and a delayed check answers as before", () => {
   const noDelay = check("HEY-33#1", { line: "the doctor shows one version", dueAt: 5_000 });
-  assert.deepEqual([awaitsWindow(noDelay, 4_999), awaitsWindow(noDelay, 5_000), awaitsWindow(check("HEY-33#2", { line: "the doctor shows one version" }), 0)], [true, false, false]);
+  assert.deepEqual([isAwaitingWindow(noDelay, 4_999), isAwaitingWindow(noDelay, 5_000), isAwaitingWindow(check("HEY-33#2", { line: "the doctor shows one version" }), 0)], [true, false, false]);
   const delayed = check("A11-352#1");
-  assert.deepEqual([awaitsWindow(delayed, 0), awaitsWindow({ ...delayed, dueAt: 5_000 }, 4_999), awaitsWindow({ ...delayed, dueAt: 5_000 }, 5_000)], [true, true, false]);
+  assert.deepEqual([isAwaitingWindow(delayed, 0), isAwaitingWindow({ ...delayed, dueAt: 5_000 }, 4_999), isAwaitingWindow({ ...delayed, dueAt: 5_000 }, 5_000)], [true, true, false]);
 });
 
 test("HEY-220: a check the board closed failed after its reads again is not opened again, even when its evidence says the window had not ended", () => {

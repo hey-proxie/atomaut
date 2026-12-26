@@ -5,11 +5,12 @@
  */
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { memoryReads } from "./worktree-git-memory-reads.ts";
 import { memoryActs } from "./worktree-git-memory-acts.ts";
-import { BASE_FILES, MAIN, commitIn, filesAt, headOf, ignoredByRules, refSha, touch, treeAt, type MemoryState, type MemoryTree } from "./worktree-git-memory-state.ts";
-import type { WorktreeGit } from "./worktree-git.ts";
+import { BASE_FILES, MAIN, commitIn, filesAt, headOf, isIgnoredByRules, refSha, touch, treeAt } from "./worktree-git-memory-state.ts";
+import type { WorktreeGit, MemoryTree, MemoryState, MemoryCommit } from "./index.types.ts";
+import type { TreeAddRequest, AddTreeOptions, FileWrite, UntypedCall } from "./worktree-git-memory.types.ts";
 
 /** What a question that is made to fail answers; any method not named here throws the error. */
 const FAILED_ANSWERS: Partial<Record<keyof WorktreeGit, unknown>> = {
@@ -18,7 +19,7 @@ const FAILED_ANSWERS: Partial<Record<keyof WorktreeGit, unknown>> = {
 };
 
 /** A primary with `origin/main` at its one commit, a tracked `app.txt`, and the real `.gitignore`'s two rules, held in memory. Its `fail` makes one question fail from there on. `root` is the folder it is made in, one removed after the test by default. */
-export function memoryRepository(root: string = tmpDir("prune-memory-")) {
+export function memoryRepository(root: string = temporaryDirectory("prune-memory-")) {
   const state = newState(realpathSync(root));
   const failing = new Map<keyof WorktreeGit, Error>();
   const git = failable({ ...memoryReads(state), ...memoryActs(state) }, failing);
@@ -40,13 +41,14 @@ function newState(root: string): MemoryState {
   return state;
 }
 
-function addTreeAt(state: MemoryState, { path, branch, at }: { path: string; branch: string | null; at: string; }): MemoryTree {
-  const gitDir = join(state.root, ".git", "worktrees", String(state.trees.size));
-  const tree: MemoryTree = { path, branch, detachedAt: at, gitDir, changes: new Map() };
+function addTreeAt(state: MemoryState, { path, branch, at }: TreeAddRequest): MemoryTree {
+  const gitDirectory = join(state.root, ".git", "worktrees", String(state.trees.size));
+  const tree: MemoryTree = { path, branch, detachedAt: at, gitDir: gitDirectory, changes: new Map() };
   state.trees.set(path, tree);
-  mkdirSync(join(gitDir, "logs"), { recursive: true });
-  for (const [file, content] of Object.entries(filesAt(state, at))) writeOnDisk(join(path, file), content);
-  if (path !== state.root) writeFileSync(join(path, ".git"), `gitdir: ${gitDir}\n`);
+  mkdirSync(join(gitDirectory, "logs"), { recursive: true });
+  const files = Object.entries(filesAt(state, at));
+  for (const [file, content] of files) writeOnDisk(join(path, file), content);
+  if (path !== state.root) writeFileSync(join(path, ".git"), `gitdir: ${gitDirectory}\n`);
   touch(tree);
   return tree;
 }
@@ -63,9 +65,9 @@ function writeOnDisk(path: string, content: string): void {
  */
 function treeSteps(state: MemoryState) {
   return {
-    addTree: (name: string, { branch = `agent/${name}`, at = refSha(state, MAIN) }: { branch?: string | null; at?: string; } = {}): string => addWorktree(state, { path: join(state.root, name), branch, at }), write: (path: string, file: string, content: string): void => {
+    addTree: (name: string, { branch = `agent/${name}`, at = refSha(state, MAIN) }: AddTreeOptions = {}): string => addWorktree(state, { path: join(state.root, name), branch, at }), write: (path: string, file: string, content: string): void => {
       writeOnDisk(join(path, file), content);
-      if (!ignoredByRules(state, file)) recordChange(state, path, { file, content });
+      if (!isIgnoredByRules(state, file)) recordChange(state, path, { file, content });
     },
     untracked: (path: string, file: string) => treeAt(state, path).changes.set(file, { content: "", untracked: true, intentToAdd: false }),
     intentToAdd: (path: string, file: string): void => intentToAdd(treeAt(state, path), file),
@@ -74,7 +76,7 @@ function treeSteps(state: MemoryState) {
   };
 }
 
-function addWorktree(state: MemoryState, { path, branch, at }: { path: string; branch: string | null; at: string; }): string {
+function addWorktree(state: MemoryState, { path, branch, at }: TreeAddRequest): string {
   mkdirSync(path, { recursive: true });
   if (branch !== null) state.refs.set(`refs/heads/${branch}`, at);
   addTreeAt(state, { path, branch, at });
@@ -94,7 +96,7 @@ function stash(tree: MemoryTree): void {
   touch(tree);
 }
 
-function recordChange(state: MemoryState, path: string, { file, content }: { file: string; content: string; }): void {
+function recordChange(state: MemoryState, path: string, { file, content }: FileWrite): void {
   const tree = treeAt(state, path);
   const committed = filesAt(state, headOf(state, tree))[file];
   if (committed === content) tree.changes.delete(file);
@@ -120,9 +122,10 @@ function historySteps(state: MemoryState) {
 
 /** As git: a tree of `state` left on a branch whose `ref` is gone has an unborn HEAD, so every file it holds reads as newly added. */
 function deleteRef(state: MemoryState, ref: string): void {
+  const files = Object.entries(filesAt(state, state.refs.get(ref)));
   for (const tree of state.trees.values()) {
     if (`refs/heads/${tree.branch}` !== ref) continue;
-    for (const [file, content] of Object.entries(filesAt(state, state.refs.get(ref)))) tree.changes.set(file, { content, untracked: false, intentToAdd: false });
+    for (const [file, content] of files) tree.changes.set(file, { content, untracked: false, intentToAdd: false });
   }
   state.refs.delete(ref);
 }
@@ -142,7 +145,7 @@ function commitTree(state: MemoryState, tree: MemoryTree): string {
   return made;
 }
 
-function moveMain(state: MemoryState, commit: { parents: string[]; files: Record<string, string>; patch: string; }): string {
+function moveMain(state: MemoryState, commit: MemoryCommit): string {
   const made = commitIn(state, { ...commit, files: { ...filesAt(state, refSha(state, MAIN)), ...commit.files } });
   state.refs.set("refs/heads/main", made);
   state.refs.set(MAIN, made);
@@ -164,11 +167,11 @@ function refReads(state: MemoryState) {
 
 /** `git`, with the methods named in `failing` giving their failed answer. */
 function failable(git: WorktreeGit, failing: Map<keyof WorktreeGit, Error>): WorktreeGit {
-  return Object.fromEntries(Object.entries(git).map(([name, ask]) => [name, (...args: unknown[]) => {
+  return Object.fromEntries(Object.entries(git).map(([name, ask]) => [name, (...arguments_: unknown[]) => {
     const method = name as keyof WorktreeGit;
     const error = failing.get(method);
-    if (error === undefined) return (ask as (...all: unknown[]) => unknown)(...args);
-    if (method in FAILED_ANSWERS) return FAILED_ANSWERS[method];
+    if (error === undefined) return (ask as UntypedCall)(...arguments_);
+    if (Object.hasOwn(FAILED_ANSWERS, method)) return FAILED_ANSWERS[method];
     throw error;
   }])) as unknown as WorktreeGit;
 }

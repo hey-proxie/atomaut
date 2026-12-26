@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
 import type { Entry, Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
@@ -15,8 +15,9 @@ import type { Ticket } from "../ticket-source/source.ts";
 import { boardDependencySweep, DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { loadState } from "../dependency-updates/filed.ts";
 import type { PullState } from "../../plugins/contracts/tracker.ts";
-import type { FixMerge, FixRunning } from "./running.ts";
+import type { FixMerge, FixRunning } from "./running.types.ts";
 import { unroutedWaitSweep } from "./sweep.ts";
+import type { AsyncAction, CommentRecord } from "./sweep.types.ts";
 import { loadWaitsState, unroutedWaitsRoute, waitsPathOf } from "./state.ts";
 
 const MIN = 60_000;
@@ -65,13 +66,13 @@ function nextGenerationNamesOnlyA11_20(harness: ReturnType<typeof board>): void 
 }
 
 function board(toolRepository: string | null = "a11ign/agent-org") {
-  const stateDir = tmpDir("unrouted-waits-");
-  mkdirSync(join(stateDir, "tickets"), { recursive: true });
-  const queuePath = join(stateDir, "tickets", "queue.json");
+  const stateDirectory = temporaryDirectory("unrouted-waits-");
+  mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
+  const queuePath = join(stateDirectory, "tickets", "queue.json");
   let queue: Queue = { ...emptyQueue(2), paused: false, entries: [] };
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const clock = { at: 1_700_000_000_000 };
-  const tracker = { over: new Set<string>(), comments: [] as { key: string; body: string }[], unreadable: false, pulls: {} as Record<string, Record<string, PullState>>, pullsUnreadable: false };
+  const tracker = { over: new Set<string>(), comments: [] as CommentRecord[], unreadable: false, pulls: {} as Record<string, Record<string, PullState>>, pullsUnreadable: false };
   const version = { contains: new Set<string>(), unknown: null as string | null, asked: [] as string[], merges: [] as FixMerge[] };
   const fixRunning = async (url: string, merge: FixMerge): Promise<FixRunning> => {
     version.asked.push(url);
@@ -81,7 +82,7 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
   };
   const source = {
     read: async (key: string): Promise<Ticket | null> => {
-      if (tracker.unreadable && key !== DEPENDENCY_EPIC) throw new Error("the tracker is down");
+      if (key !== DEPENDENCY_EPIC && tracker.unreadable) throw new Error("the tracker is down");
       return key === DEPENDENCY_EPIC ? ({ key, title: "Dependencies", team: "A11" } as Ticket) : ({ key, title: key, statusType: tracker.over.has(key) ? "completed" : "started" } as Ticket);
     },
     comment: async (key: string, body: string) => void tracker.comments.push({ key, body }),
@@ -93,10 +94,10 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
   const queued: string[][] = [];
   const logs: string[] = [];
   const waits = unroutedWaitSweep({
-    store, source, fixRunning, statePath: waitsPathOf(queuePath), dependencyPath: join(stateDir, "tickets", DEPENDENCY_TICKETS_FILE), unanswered: () => [], now: () => clock.at, log: (line) => void logs.push(line),
+    store, source, fixRunning, statePath: waitsPathOf(queuePath), dependencyPath: join(stateDirectory, "tickets", DEPENDENCY_TICKETS_FILE), unanswered: () => [], now: () => clock.at, log: (line) => void logs.push(line),
   });
   const dependencyWith = (repository: string | null) => boardDependencySweep({
-    settings: { clones: {}, stateDir, writer: { model: "opus", effort: "high" }, dependencyEpic: DEPENDENCY_EPIC, toolRepository: repository } as unknown as TicketSettings, source: source as never, codeHost: createFakeCodeHost("fake-worker"), store, queuePath, repositories: () => [],
+    settings: { clones: {}, stateDir: stateDirectory, writer: { model: "opus", effort: "high" }, dependencyEpic: DEPENDENCY_EPIC, toolRepository: repository } as unknown as TicketSettings, source: source as never, codeHost: createFakeCodeHost("fake-worker"), store, queuePath, repositories: () => [],
     choice: () => ({ model: "sonnet", effort: "medium" }), queueTickets: (tickets: readonly Ticket[], _choice: RunChoice) => void queued.push(tickets.map(({ key }) => key)), wake: () => {}, now: () => clock.at, moreRequests: waits.requests,
   });
   let dependency = dependencyWith(toolRepository);
@@ -118,7 +119,7 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
   const forgetPullStates = (): void => { delete (source as Partial<typeof source>).pullStates; };
   const versionUnknown = (why: string | null): void => { version.unknown = why; };
   const pullsUnreadable = (): void => { tracker.pullsUnreadable = true; };
-  return { source, store, clock, tracker, version, queued, logs, restartWith, tick, fire, filed, finish, queuePath, forgetPullStates, versionUnknown, pullsUnreadable, requests: () => store.get().writers ?? [], record: () => loadState(join(stateDir, "tickets", DEPENDENCY_TICKETS_FILE)).tickets };
+  return { source, store, clock, tracker, version, queued, logs, restartWith, tick, fire, filed, finish, queuePath, forgetPullStates, versionUnknown, pullsUnreadable, requests: () => store.get().writers ?? [], record: () => loadState(join(stateDirectory, "tickets", DEPENDENCY_TICKETS_FILE)).tickets };
 }
 
 test("A11-461: a wait fires the signal after more than thirty minutes, naming what waits, since when and why, and not before", async () => {
@@ -138,13 +139,26 @@ test("A11-461: a wait fires the signal after more than thirty minutes, naming wh
   assert.ok(harness.logs.some((line) => line.includes("unrouted-human-wait") && line.includes("A11-10") && line.includes("ended without writing a verdict file")), "the board's log says it");
 });
 
+/**
+ * Runs `act` with every write to stderr kept in `written`, and puts stderr back when it ends.
+ * @param written where each write is kept
+ * @param act the action whose writes are kept
+ */
+async function collectingStderr(written: string[], act: AsyncAction): Promise<void> {
+  const write = process.stderr.write;
+  try {
+    process.stderr.write = ((line: string) => { written.push(line); return true; }) as typeof process.stderr.write;
+    await act();
+  } finally {
+    process.stderr.write = write;
+  }
+}
+
 test("HEY-8: with tickets.toolRepository unset a wait that fires asks for no ticket, the board says so once, and nothing is recorded as asked", async () => {
   const harness = board(null);
   harness.store.set({ ...harness.store.get(), entries: [unposted("A11-10")] });
   const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((line: string) => { written.push(line); return true; }) as typeof process.stderr.write;
-  await harness.fire().finally(() => { process.stderr.write = write; });
+  await collectingStderr(written, () => harness.fire());
   assert.deepEqual([harness.requests(), harness.record()], [[], {}]);
   assert.equal(written.filter((line) => /tickets\.toolRepository is not set/.test(line)).length, 1, "said once");
 });

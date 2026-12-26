@@ -4,7 +4,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Scenario, NEEDS_JQ, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, FIRST, AFTER_MERGE_OF_MAIN, NEW_WORK, openerAt, type Review, reviewAt, posted, runDoor } from "./second-review-fixture.ts";
+import { NEEDS_JQ, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, FIRST, AFTER_MERGE_OF_MAIN, NEW_WORK, openerAt, reviewAt, posted, runDoor } from "./second-review-fixture.ts";
+import type { Review, Scenario } from "./index.types.ts";
 
 const BLOCK_ID = 4210512001;
 
@@ -12,9 +13,8 @@ const BLOCK_ID = 4210512001;
  * The standing block, with an id of the length a real review has, so a number in the body cannot meet it by chance.
  *
  * @param commit the commit the block was written at
- * @param when the time the block was submitted
  */
-const blockAt = (commit: string, when = "2026-10-09T14:41:48Z"): Review => ({ ...reviewAt({ commit, state: "CHANGES_REQUESTED", when }), id: BLOCK_ID });
+const blockAt = (commit: string): Review => ({ ...reviewAt({ commit, state: "CHANGES_REQUESTED", when: "2026-10-09T14:41:48Z" }), id: BLOCK_ID });
 
 const NAMES_BY_ID = `Supersedes review ${BLOCK_ID}: it was read against the head commit's parent, not \`main\`.`;
 
@@ -26,6 +26,8 @@ const NAMES_BY_ID = `Supersedes review ${BLOCK_ID}: it was read against the head
 const NAMES_BY_OPENER = (commit: string) => `Supersedes: Review of #7 at \`${commit.slice(0, 8)}\` (CHANGES_REQUESTED), which misread the diff.`;
 
 const READ_ACCOUNT = (calls: string[]) => calls.filter((c) => c.startsWith("api user"));
+
+const accountReads = (scenario: Scenario): string[] => READ_ACCOUNT(runDoor(scenario).calls);
 
 function assertSameStateRefused(body: string | undefined): void {
   const { status, calls, stderr } = runDoor({ head: FIRST, reviews: [blockAt(FIRST)], verdict: "not-convinced", body });
@@ -81,7 +83,7 @@ function assertUnnamedBlockRefused(what: string, body: string | undefined): void
   const { status, calls, stderr } = runDoor({ head: FIRST, reviews: [blockAt(FIRST)], body });
   assert.equal(status, EXIT_SECOND_REVIEW, `${what}: ${stderr}`);
   assert.deepEqual(posted(calls), [], what);
-  assert.match(stderr, new RegExp(`name it on a line AFTER the verdict line: its id \\(${BLOCK_ID}\\)`), what);
+  assert.match(stderr, new RegExp(String.raw`name it on a line AFTER the verdict line: its id \(${BLOCK_ID}\)`), what);
   assert.deepEqual(READ_ACCOUNT(calls), [], `${what}: an unnamed block is refused before the account is read`);
 }
 
@@ -133,7 +135,7 @@ test("514 (6) a block is superseded ONCE: after the APPROVE posts, a second APPR
 });
 
 test("514 cost: the common paths read no account; only a named, same-state-different correction does, once", { skip: NEEDS_JQ }, () => {
-  assert.deepEqual(READ_ACCOUNT(runDoor({ head: FIRST }).calls), [], "no review at all");
-  assert.deepEqual(READ_ACCOUNT(runDoor({ head: NEW_WORK, reviews: [blockAt(FIRST)], body: NAMES_BY_ID }).calls), [], "a block at a DIFFERENT patch");
-  assert.equal(READ_ACCOUNT(runDoor({ head: FIRST, reviews: [blockAt(FIRST)], body: NAMES_BY_ID }).calls).length, 1);
+  assert.deepEqual(accountReads({ head: FIRST }), [], "no review at all");
+  assert.deepEqual(accountReads({ head: NEW_WORK, reviews: [blockAt(FIRST)], body: NAMES_BY_ID }), [], "a block at a DIFFERENT patch");
+  assert.equal(accountReads({ head: FIRST, reviews: [blockAt(FIRST)], body: NAMES_BY_ID }).length, 1);
 });

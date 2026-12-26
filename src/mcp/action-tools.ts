@@ -2,42 +2,44 @@
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { pullNumberOf } from "../ticket-mode/board-view/plan-steps.ts";
 import { isParked, runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
-import type { DecisionWritten } from "../ticket-mode/decisions/decision-route.ts";
+import type { DecisionWritten } from "../ticket-mode/decisions/decision-route.types.ts";
 import { queueToContinue } from "../ticket-mode/queue/queue-next-step.ts";
-import type { QueuedChoice } from "../ticket-mode/queue/queue-rechoose.ts";
-import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, keysArg, objectSchema, optionalFlag, optionalText, textArg } from "./args.ts";
-import type { BoardClient } from "./board-client.ts";
-import { entryOf, type QueueRead, readAsks, readConfig, readEntry, readQueue } from "./board-reads.ts";
+import type { QueuedChoice } from "../ticket-mode/queue/queue-rechoose.types.ts";
+import { openPulls } from "../ticket-mode/board-view/view-types-and-filters.ts";
+import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, keysArgument, objectSchema, optionalFlag, optionalText, textArgument } from "./tool-arguments.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
+import type { ActionDependencies, ListedAsk, ModelAndEffort, NamedModelAndEffort, PausedBody, PauseWording, QueueAnswerChoices, RunActionSpec, ToolRun } from "./action-tools.types.ts";
+import type { BoardClient } from "./board-client.types.ts";
+import { entryOf, readAsks, readConfig, readEntry, readQueue } from "./board-reads.ts";
+import type { QueueRead } from "./board-reads.types.ts";
 import { oneLine } from "./cap.ts";
-import { answerOrRefusal, type Tool, type ToolAnswer } from "./protocol.ts";
-import type { RunAtAnswer } from "../ticket-mode/session-asks/session-answers.ts";
-
-/** What the action tools need: the board. */
-export type ActionDeps = Readonly<{ board: BoardClient }>;
+import { answerOrRefusal } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
+import type { RunAtAnswer } from "../ticket-mode/session-asks/session-answers.types.ts";
 
 const refused = (text: string): ToolAnswer => ({ text, isError: true });
 
 /**
  * `pause(confirm)`: the board starts no new run while it holds.
- * @param deps the board the tools call
+ * @param dependencies the board the tools call
  */
-const pauseBoard = (deps: ActionDeps): Promise<ToolAnswer> => sendPaused(deps, { paused: true }, (queued) => `paused the board: it starts no new run; ${queued} queued`);
+const pauseBoard = (dependencies: ActionDependencies): Promise<ToolAnswer> => sendPaused(dependencies, { paused: true }, (queued) => `paused the board: it starts no new run; ${queued} queued`);
 
 /**
  * Send the board's pause as `body` says, and answer `said` of how many runs are queued after it.
- * @param deps the board the tools call
+ * @param dependencies the board the tools call
  */
-async function sendPaused(deps: ActionDeps, body: Readonly<{ paused: boolean }>, said: (queued: number) => string): Promise<ToolAnswer> {
-  const queue = (await deps.board.send("/api/paused", body)) as QueueRead;
+async function sendPaused(dependencies: ActionDependencies, body: PausedBody, said: PauseWording): Promise<ToolAnswer> {
+  const queue = (await dependencies.board.send("/api/paused", body)) as QueueRead;
   return { text: said(queue.entries?.filter(({ phase }) => phase === "queued").length ?? 0) };
 }
 
 /**
  * `unpause()`: the board starts queued runs again.
- * @param deps the board the tools call
+ * @param dependencies the board the tools call
  */
-const unpauseBoard = (deps: ActionDeps): Promise<ToolAnswer> => sendPaused(deps, { paused: false }, (queued) => `unpaused the board: it starts queued runs again; ${queued} queued`);
+const unpauseBoard = (dependencies: ActionDependencies): Promise<ToolAnswer> => sendPaused(dependencies, { paused: false }, (queued) => `unpaused the board: it starts queued runs again; ${queued} queued`);
 
 /** MCP's hints for a tool that changes the board's state but stops and removes nothing. */
 export const CHANGES = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
@@ -60,89 +62,90 @@ const RUN_ACTIONS = [
 ] as const;
 
 /**
- * The action tools, over `deps`.
+ * The action tools, over `dependencies`.
+ * @param dependencies the board the tools call
  * Each action calls the route the page's button calls, and a refusal is the route's own sentence, unchanged.
  */
-export function actionTools(deps: ActionDeps): Tool[] {
-  return [...runTools(deps), ...removalAndBoardTools(deps)];
+export function actionTools(dependencies: ActionDependencies): Tool[] {
+  return [...runTools(dependencies), ...removalAndBoardTools(dependencies)];
 }
 
-function runTools(deps: ActionDeps): Tool[] {
+function runTools(dependencies: ActionDependencies): Tool[] {
   return [
-    answerSessionAskTool(deps),
-    queueTool(deps),
-    ...RUN_ACTIONS.map(({ name, title, done, description }) => actionTool({ name, title, description, annotations: CHANGES, inputSchema: KEY_ONLY }, (args) => runAction(deps, { key: keyArg(args), verb: name, done }))),
-    stopTool(deps),
+    answerSessionAskTool(dependencies),
+    queueTool(dependencies),
+    ...RUN_ACTIONS.map(({ name, title, done, description }) => actionTool({ name, title, description, annotations: CHANGES, inputSchema: KEY_ONLY }, (toolArguments) => runAction(dependencies, { key: keyArgument(toolArguments), verb: name, done }))),
+    stopTool(dependencies),
   ];
 }
 
-function removalAndBoardTools(deps: ActionDeps): Tool[] {
+function removalAndBoardTools(dependencies: ActionDependencies): Tool[] {
   return [
-    removeTool(deps),
-    dismissTool(deps),
-    closeTool(deps),
-    pauseTool(deps),
-    unpauseTool(deps),
-    addDecisionTool(deps),
+    removeTool(dependencies),
+    dismissTool(dependencies),
+    closeTool(dependencies),
+    pauseTool(dependencies),
+    unpauseTool(dependencies),
+    addDecisionTool(dependencies),
   ];
 }
 
-function answerSessionAskTool(deps: ActionDeps): Tool {
+function answerSessionAskTool(dependencies: ActionDependencies): Tool {
   return actionTool({ name: "answer_session_ask", title: "Answer a session ask", annotations: CHANGES,
     inputSchema: objectSchema({ key: KEY_SCHEMA, result: { type: "string", description: "what the session saw when it ran the ask" }, ask: { type: "string", description: "the ask field of the item in needs_attention with detail: true; needed only when the run has more than one" } }, ["key", "result"]),
-    description: "Post the result of something only the person's session can do (a session ask needs_attention lists) back to the run waiting on it. The board refuses an ask the run is not waiting on." }, (args) => answerSessionAsk(deps, args));
+    description: "Post the result of something only the person's session can do (a session ask needs_attention lists) back to the run waiting on it. The board refuses an ask the run is not waiting on." }, (toolArguments) => answerSessionAsk(dependencies, toolArguments));
 }
 
-function queueTool(deps: ActionDeps): Tool {
+function queueTool(dependencies: ActionDependencies): Tool {
   return actionTool({ name: "queue", title: "Queue tickets", annotations: CHANGES,
     inputSchema: objectSchema({ keys: { type: "array", items: KEY_SCHEMA, minItems: 1 }, model: { type: "string", description: "the model; the person's saved choice when left out" },
       effort: { type: "string", description: "the effort; the person's saved choice when left out" }, plan: { type: "boolean", description: "plan unplanned tickets first, as the page does (default true)" } }, ["keys"]),
     description: "Queue tickets on the board as the page's Queue does, on the person's saved model and effort unless named. A ticket already on the board is queued again on the model and effort named (with neither named it keeps its own): a queued one changes now, a running one from its next round, "
-      + "and the answer says which, from what the board recorded. A finished run whose partial pull requests merged and left a plan step has that step queued, and one with none left is not queued, and the answer says why. The board refuses a ticket another instance holds, and says why." }, (args) => queueTickets(deps, args));
+      + "and the answer says which, from what the board recorded. A finished run whose partial pull requests merged and left a plan step has that step queued, and one with none left is not queued, and the answer says why. The board refuses a ticket another instance holds, and says why." }, (toolArguments) => queueTickets(dependencies, toolArguments));
 }
 
-function stopTool(deps: ActionDeps): Tool {
+function stopTool(dependencies: ActionDependencies): Tool {
   return actionTool({ name: "stop", title: "Stop a run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
-    description: "Stop a run that is under way, as the card's Stop does. Needs confirm: true." }, async (args) => {
-    const key = keyArg(args);
-    return confirmRefusal(args, `stopping ${key}`) ?? runAction(deps, { key, verb: "stop", done: "stopped" });
+    description: "Stop a run that is under way, as the card's Stop does. Needs confirm: true." }, async (toolArguments) => {
+    const key = keyArgument(toolArguments);
+    return confirmRefusal(toolArguments, `stopping ${key}`) ?? runAction(dependencies, { key, verb: "stop", done: "stopped" });
   });
 }
 
-function removeTool(deps: ActionDeps): Tool {
+function removeTool(dependencies: ActionDependencies): Tool {
   return actionTool({ name: "remove", title: "Remove a run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
-    description: "Take a queued run off the queue, as the card's Remove does. The board refuses a run that is not queued, and says why: a finished run is dismissed, and a running one is stopped. Needs confirm: true, and is refused while the ticket has an open pull request." }, (args) => remove(deps, args));
+    description: "Take a queued run off the queue, as the card's Remove does. The board refuses a run that is not queued, and says why: a finished run is dismissed, and a running one is stopped. Needs confirm: true, and is refused while the ticket has an open pull request." }, (toolArguments) => remove(dependencies, toolArguments));
 }
 
-function dismissTool(deps: ActionDeps): Tool {
+function dismissTool(dependencies: ActionDependencies): Tool {
   return actionTool({ name: "dismiss", title: "Dismiss a finished run", annotations: DESTROYS, inputSchema: DISMISS_INPUT,
     description: "Take a finished run off the board, as the card's Dismiss does: its ticket is put back where the board found it and a parked workspace is closed; the ticket, branch and pull requests stay. "
-      + "key takes a ticket's key or a new-ticket request's id, and requests a list of request ids, to clear request-failed items. Needs confirm: true, and is refused while the ticket has an open pull request." }, (args) => dismiss(deps, args));
+      + "key takes a ticket's key or a new-ticket request's id, and requests a list of request ids, to clear request-failed items. Needs confirm: true, and is refused while the ticket has an open pull request." }, (toolArguments) => dismiss(dependencies, toolArguments));
 }
 
-function closeTool(deps: ActionDeps): Tool {
+function closeTool(dependencies: ActionDependencies): Tool {
   return actionTool({ name: "close", title: "Close a parked run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
     description: "Close the workspace a finished run still holds, as the card's Close does: the run, its outcome and its worktrees stay, and the pane's last screen is gone. Use it when `retry` is refused because the run still holds its workspace. "
-      + "Needs confirm: true." }, (args) => close(deps, args));
+      + "Needs confirm: true." }, (toolArguments) => close(dependencies, toolArguments));
 }
 
-function pauseTool(deps: ActionDeps): Tool {
+function pauseTool(dependencies: ActionDependencies): Tool {
   return actionTool({ name: "pause", title: "Pause the board", annotations: DESTROYS, inputSchema: objectSchema({ confirm: CONFIRM_SCHEMA }, ["confirm"]),
-    description: "Pause the board: it starts no new run until unpaused; runs under way go on. Needs confirm: true." }, async (args) => confirmRefusal(args, "pausing the board") ?? pauseBoard(deps));
+    description: "Pause the board: it starts no new run until unpaused; runs under way go on. Needs confirm: true." }, async (toolArguments) => confirmRefusal(toolArguments, "pausing the board") ?? pauseBoard(dependencies));
 }
 
-function unpauseTool(deps: ActionDeps): Tool {
+function unpauseTool(dependencies: ActionDependencies): Tool {
   return actionTool({ name: "unpause", title: "Unpause the board", annotations: CHANGES, inputSchema: objectSchema({}),
-    description: "Unpause the board: it starts queued runs again." }, () => unpauseBoard(deps));
+    description: "Unpause the board: it starts queued runs again." }, () => unpauseBoard(dependencies));
 }
 
-function addDecisionTool(deps: ActionDeps): Tool {
+function addDecisionTool(dependencies: ActionDependencies): Tool {
   return actionTool({ name: "add_decision", title: "Record a decision", annotations: CHANGES,
     inputSchema: objectSchema({ key: KEY_SCHEMA, text: { type: "string", description: "the person's decision, as they gave it (at most 4000 characters)" },
       who: { type: "string", description: "the name the entry is headed with; the tracker's name for the key's person when left out" } }, ["key", "text"]),
     description: "Append a person's decision to the ticket's Decisions section through the board's tracker, so it is recorded in the ticket before anything acts on it. Needs no run on the board; "
       + "a run whose pull requests are open is started on a round that answers it. Then retry or respond to act on it. A run with a merged plan step keeps its plan when only a decision is added and starts its next step on it; "
-      + "start the text with `Re-plan` (such as `Re-plan: drop step 3`) to have the plan written again." }, (args) => addDecision(deps, args));
+      + "start the text with `Re-plan` (such as `Re-plan: drop step 3`) to have the plan written again." }, (toolArguments) => addDecision(dependencies, toolArguments));
 }
 
 /**
@@ -150,35 +153,35 @@ function addDecisionTool(deps: ActionDeps): Tool {
  * @param spec the tool's name, title, hints, description and input schema
  * @param run what the call does with its arguments
  */
-export function actionTool(spec: Omit<Tool, "call">, run: (args: Args) => Promise<ToolAnswer>): Tool {
-  return { ...spec, call: (args) => answerOrRefusal(() => run(args)) };
+export function actionTool(spec: Omit<Tool, "call">, run: ToolRun): Tool {
+  return { ...spec, call: (toolArguments) => answerOrRefusal(() => run(toolArguments)) };
 }
 
 /**
  * `add_decision(key, text, who?)`: append a person's decision to the ticket's Decisions through the board's tracker, so it is recorded in the ticket first; the same decision twice in a row is written once.
- * @param deps the board the tools call
- * @param args the call's arguments
+ * @param dependencies the board the tools call
+ * @param toolArguments the call's arguments
  */
-async function addDecision(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
-  const key = keyArg(args);
-  const text = textArg(args, "text");
-  const who = optionalText(args, "who");
-  const written = (await deps.board.send(`/api/queue/${encodeURIComponent(key)}/decision`, { text, ...(who === undefined ? {} : { who }) }, { accepts: true })) as Partial<DecisionWritten>;
+async function addDecision(dependencies: ActionDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
+  const key = keyArgument(toolArguments);
+  const text = textArgument(toolArguments, "text");
+  const who = optionalText(toolArguments, "who");
+  const written = (await dependencies.board.send(`/api/queue/${encodeURIComponent(key)}/decision`, { text, ...(who === undefined ? {} : { who }) }, { accepts: true })) as Partial<DecisionWritten>;
   const under = written.heading === undefined ? "" : ` under "${written.heading}"`;
   return { text: written.added === false ? `${key}'s Decisions already end with that decision${under}: nothing was written again` : `recorded the decision in ${key}'s Decisions${under}` };
 }
 
 /**
  * A run action the page's button sends: `POST /api/queue/<key>/<verb>`, answered with the run's phase after it.
- * @param deps the board the tools call
+ * @param dependencies the board the tools call
  * @param spec the run's action
  * @param spec.key the ticket's key of the run
  * @param spec.verb the route's verb, such as stop or retry
  * @param spec.done the words the answer starts with
  */
-async function runAction(deps: ActionDeps, spec: Readonly<{ key: string; verb: string; done: string }>): Promise<ToolAnswer> {
+async function runAction(dependencies: ActionDependencies, spec: RunActionSpec): Promise<ToolAnswer> {
   const { key, verb, done } = spec;
-  const queue = await deps.board.send(`/api/queue/${encodeURIComponent(key)}/${verb}`, {});
+  const queue = await dependencies.board.send(`/api/queue/${encodeURIComponent(key)}/${verb}`, {});
   return { text: `${done} ${key}${phaseAfter(queue, key)}` };
 }
 
@@ -195,16 +198,16 @@ export function phaseAfter(queue: unknown, key: string): string {
 
 /**
  * `remove(key, confirm)`: take a queued run off the queue; refused while its ticket has an open pull request, which remove would leave with no run to answer it.
- * @param deps the board the tools call
- * @param args the call's arguments
+ * @param dependencies the board the tools call
+ * @param toolArguments the call's arguments
  */
-async function remove(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
-  const key = keyArg(args);
-  const unconfirmed = confirmRefusal(args, `removing ${key}`);
+async function remove(dependencies: ActionDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
+  const key = keyArgument(toolArguments);
+  const unconfirmed = confirmRefusal(toolArguments, `removing ${key}`);
   if (unconfirmed !== null) return unconfirmed;
-  const { entry } = await readEntry(deps.board, key);
+  const { entry } = await readEntry(dependencies.board, key);
   const open = openPullRefusal(entry, "removing", "close or merge it first, or stop the run");
-  return open ?? takenOff(deps, entry, "remove");
+  return open ?? takenOff(dependencies, entry, "remove");
 }
 
 /** The refusal for taking `entry`'s run off the board while its ticket has an open pull request, which the run is the board's way to answer (`doing` is what was asked, `instead` what to do first); null when it has none. PURE. */
@@ -217,58 +220,77 @@ function openPullRefusal(entry: ViewEntry, doing: string, instead: string): Tool
 /**
  * `dismiss(key, confirm)`: take a finished run off the board, as the card's Dismiss does; refused while its ticket has an open pull request, which the run is the board's way to answer, and for a run that is not finished.
  *
- * @param deps the board
- * @param args the call's arguments
+ * @param dependencies the board
+ * @param toolArguments the call's arguments
  */
-async function dismiss(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
-  const requests = await requestIds(deps, args);
-  if (requests !== null) return dismissRequests(deps, args, requests);
-  const key = keyArg(args);
-  const unconfirmed = confirmRefusal(args, `dismissing ${key}`);
+async function dismiss(dependencies: ActionDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
+  const requests = await requestIds(dependencies, toolArguments);
+  if (requests !== null) return dismissRequests(dependencies, toolArguments, requests);
+  const key = keyArgument(toolArguments);
+  const unconfirmed = confirmRefusal(toolArguments, `dismissing ${key}`);
   if (unconfirmed !== null) return unconfirmed;
-  const { entry } = await readEntry(deps.board, key);
+  const { entry } = await readEntry(dependencies.board, key);
   const open = openPullRefusal(entry, "dismissing", "close or merge it first");
   if (open !== null) return open;
   if (entry.phase !== "finished") return refused(`refused: ${key} is ${entry.phase}, not finished: use remove for a queued run, or stop a running one first`);
-  return takenOff(deps, entry, "dismiss");
+  return takenOff(dependencies, entry, "dismiss");
 }
 
 /**
  * The new-ticket request ids `dismiss` was given, or null when it names a ticket: a `key` that reads as a request id is one only when the queue holds no ticket by it, since a tracker's key may read so too. THROWS for a
  * `requests` that is not a list of ids, or one given beside `key`.
- * @param deps the board
- * @param args the call's arguments
- * @param args.key the ticket's key or one request's id
- * @param args.requests the requests' ids
+ * @param dependencies the board
+ * @param toolArguments the call's arguments
+ * @param toolArguments.key the ticket's key or one request's id
+ * @param toolArguments.requests the requests' ids
  */
-async function requestIds(deps: ActionDeps, { key, requests }: Args): Promise<readonly string[] | null> {
-  if (requests === undefined) return typeof key === "string" && REQUEST_ID.test(key) && !(await readQueue(deps.board)).entries.some(({ ticket }) => ticket.key === key) ? [key] : null;
+async function requestIds(dependencies: ActionDependencies, { key, requests }: Arguments): Promise<readonly string[] | null> {
+  if (requests === undefined) return keyAsRequest(dependencies, key);
   if (key !== undefined) throw new Error("give key or requests, not both");
   if (!Array.isArray(requests) || requests.length === 0 || !requests.every((id): id is string => typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id))) throw new Error("requests must be a list of new-ticket request ids");
   return [...new Set(requests)];
 }
 
 /**
+ * The `key` as a new-ticket request's id, when it reads as one and the queue holds no ticket by it; null otherwise.
+ * @param dependencies the board
+ * @param key the `key` argument
+ */
+async function keyAsRequest(dependencies: ActionDependencies, key: unknown): Promise<readonly string[] | null> {
+  if (typeof key !== "string" || !REQUEST_ID.test(key)) return null;
+  return isListedBy(await readQueue(dependencies.board), key) ? null : [key];
+}
+
+/** Whether `queue` holds a ticket by `key`. PURE. */
+const isListedBy = (queue: QueueRead, key: string): boolean => queue.entries.some(({ ticket }) => ticket.key === key);
+
+/**
  * Dismiss each of the new-ticket requests, and say which went and why each other did not, in the board's own words.
- * @param deps the board
- * @param args the call's arguments
+ * @param dependencies the board
+ * @param toolArguments the call's arguments
  * @param ids the requests' ids
  */
-async function dismissRequests(deps: ActionDeps, args: Args, ids: readonly string[]): Promise<ToolAnswer> {
-  const unconfirmed = confirmRefusal(args, `dismissing ${ids.join(", ")}`);
+async function dismissRequests(dependencies: ActionDependencies, toolArguments: Arguments, ids: readonly string[]): Promise<ToolAnswer> {
+  const unconfirmed = confirmRefusal(toolArguments, `dismissing ${ids.join(", ")}`);
   if (unconfirmed !== null) return unconfirmed;
   const failures: (string | null)[] = [];
-  for (const id of ids) failures.push(await dismissalFailure(deps, id));
+  for (const id of ids) failures.push(await dismissalFailure(dependencies, id));
   return dismissedAnswer(ids.filter((_, index) => failures[index] === null), failures.filter((failure): failure is string => failure !== null));
 }
 
 /**
  * Null when the board dismissed the request, else its id with the board's words.
- * @param deps the board
+ * @param dependencies the board
  * @param id the request's id
  */
-const dismissalFailure = (deps: ActionDeps, id: string): Promise<string | null> =>
-  deps.board.send(`/api/writer/${encodeURIComponent(id)}/dismiss`, {}).then(() => null, (err: Error) => `${id}: ${err.message}`);
+async function dismissalFailure(dependencies: ActionDependencies, id: string): Promise<string | null> {
+  try {
+    await dependencies.board.send(`/api/writer/${encodeURIComponent(id)}/dismiss`, {});
+    return null;
+  } catch (error) {
+    return `${id}: ${(error as Error).message}`;
+  }
+}
 
 /**
  * What `dismiss` says of the requests that went and those that did not. PURE.
@@ -289,13 +311,13 @@ const isTakenOff = (before: ViewEntry, left: ViewEntry | undefined): boolean => 
 /**
  * Post `verb` for the run `before`, and say it is done only when the board's answer shows it: the run is gone, or it was queued and is not any more (Remove of a queued talk session puts back the finished run it replaced under the same key). A board that answers 200 over a run it left as it was is refused in its own words, never reported as done (HEY-107).
  *
- * @param deps the board
+ * @param dependencies the board
  * @param before the run as the tool read it before posting
  * @param verb the route's verb, `remove` or `dismiss`
  */
-async function takenOff(deps: ActionDeps, before: ViewEntry, verb: keyof typeof TAKEN_OFF): Promise<ToolAnswer> {
+async function takenOff(dependencies: ActionDependencies, before: ViewEntry, verb: keyof typeof TAKEN_OFF): Promise<ToolAnswer> {
   const key = before.ticket.key;
-  const answer = await deps.board.send(`/api/queue/${encodeURIComponent(key)}/${verb}`, {}) as QueueRead | null;
+  const answer = await dependencies.board.send(`/api/queue/${encodeURIComponent(key)}/${verb}`, {}) as QueueRead | null;
   const entries = Array.isArray(answer?.entries) ? answer.entries : [];
   const left = entries.find((entry) => entry.ticket.key === key);
   if (isTakenOff(before, left)) return { text: `${TAKEN_OFF[verb]} ${key}${phaseAfter(answer, key)}` };
@@ -305,31 +327,31 @@ async function takenOff(deps: ActionDeps, before: ViewEntry, verb: keyof typeof 
 /**
  * `close(key, confirm)`: close the workspace of a parked run; refused for any other run, which the board's route would answer as done with nothing closed.
  *
- * @param deps the board
- * @param args the call's arguments
+ * @param dependencies the board
+ * @param toolArguments the call's arguments
  */
-async function close(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
-  const key = keyArg(args);
-  const unconfirmed = confirmRefusal(args, `closing ${key}'s workspace`);
+async function close(dependencies: ActionDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
+  const key = keyArgument(toolArguments);
+  const unconfirmed = confirmRefusal(toolArguments, `closing ${key}'s workspace`);
   if (unconfirmed !== null) return unconfirmed;
-  const { entry } = await readEntry(deps.board, key);
+  const { entry } = await readEntry(dependencies.board, key);
   const queue = queueToContinue(entry);
   if (!isParked(entry)) return refused(`refused: ${key} holds no finished run's workspace to close: its run is ${entry.phase}${entry.workspace === undefined ? ", with no workspace" : ""}${queue === null ? "" : `; ${queue}`}`);
-  return runAction(deps, { key, verb: "close", done: "closed the workspace of" });
+  return runAction(dependencies, { key, verb: "close", done: "closed the workspace of" });
 }
 
 /**
  * `queue(keys, model?, effort?, plan?)`: queue tickets as the page's Queue does, on the person's saved choice unless named; a ticket already on the board is queued again on it, unless neither is named: the saved choice is for new tickets, and one already there keeps its own (A11-543).
- * @param deps the board the tools call
- * @param args the call's arguments
+ * @param dependencies the board the tools call
+ * @param toolArguments the call's arguments
  */
-async function queueTickets(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
-  const keys = keysArg(args);
-  const named = { model: optionalText(args, "model"), effort: optionalText(args, "effort") };
-  const choice = await choiceFor(deps, named);
-  const plan = optionalFlag(args, "plan") ?? true;
-  const keepExisting = named.model === undefined && named.effort === undefined;
-  const queue = await deps.board.send("/api/queue", { keys, model: choice.model, effort: choice.effort, plan, ...(keepExisting ? { keepExisting } : {}) }, { accepts: true });
+async function queueTickets(dependencies: ActionDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
+  const keys = keysArgument(toolArguments);
+  const named = { model: optionalText(toolArguments, "model"), effort: optionalText(toolArguments, "effort") };
+  const choice = await choiceFor(dependencies, named);
+  const plan = optionalFlag(toolArguments, "plan") ?? true;
+  const isKeepExisting = named.model === undefined && named.effort === undefined;
+  const queue = await dependencies.board.send("/api/queue", { keys, model: choice.model, effort: choice.effort, plan, ...(isKeepExisting ? { keepExisting: isKeepExisting } : {}) }, { accepts: true });
   const choices = queuedChoices(queue);
   if (choices === null) return { text: `the board did not say what it recorded for ${keys.join(", ")}; read ticket(<key>, detail) to check${keys.map((key) => phaseAfter(queue, key)).join("")}` };
   return { text: `${queuedWords(choices, plan ? ", planned first where unplanned" : "", queue)}${choices.map(({ key }) => phaseAfter(queue, key)).join("")}` };
@@ -337,7 +359,7 @@ async function queueTickets(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
 
 /** What the board's `answer` to a queue says it recorded for each key, or null when it says none (an older board): the tool's answer is read from it, never filled in from the request. PURE. */
 function queuedChoices(answer: unknown): readonly QueuedChoice[] | null {
-  const { choices } = (answer ?? {}) as { choices?: unknown };
+  const choices = (answer as QueueAnswerChoices | null | undefined)?.choices;
   return Array.isArray(choices) && choices.length > 0 ? (choices as readonly QueuedChoice[]) : null;
 }
 
@@ -355,17 +377,23 @@ function phaseOf(answer: unknown, key: string): string | undefined {
   return Array.isArray(read?.entries) ? entryOf(read, key)?.phase : undefined;
 }
 
+/**
+ * The model and effort a run was on before the request, or nothing when the run was not on one. PURE.
+ * @param from the run's choice before the request
+ */
+const previousRunWords = (from: QueuedChoice["from"]): string => (from === undefined ? "" : `${from.model} at ${from.effort} effort`);
+
 /** The sentence for one key that was already on the board, or none for a key `choice` says was added. `phase` is its run's phase after the request: "already queued" is said only of a run that is queued (HEY-106). PURE. */
-function queuedAgainWords(choice: QueuedChoice, phase: string | undefined): string[] {
-  const { key, outcome, model, effort, from, step, why, remains } = choice;
-  const was = from === undefined ? "" : `${from.model} at ${from.effort} effort`;
+function queuedAgainWords(choice: QueuedChoice, phase = "queued"): string[] {
+  const { key, outcome, model, effort, from, step, why = "its run is finished; queue starts no finished run", remains } = choice;
+  const was = previousRunWords(from);
   if (outcome === "changed") return [`${key} was queued on ${was}; now ${model} at ${effort}`];
   if (outcome === "next-round") return [`${key}'s current round is on ${was}; ${model} at ${effort} applies from its next round`];
   if (outcome === "next-step" && step === undefined && remains !== undefined) return [`${key}: ${remainsQueuedWords(choice)}`];
   if (outcome === "next-step") return [`${key}: ${step === undefined ? "the step that remains" : `step ${step.step} of ${step.of}`} queued on ${model} at ${effort} effort`];
-  if (outcome === "finished") return [`${key} is finished, not queued: ${why ?? "its run is finished; queue starts no finished run"}`];
+  if (outcome === "finished") return [`${key} is finished, not queued: ${why}`];
   if (outcome !== "unchanged") return [];
-  return [`${key} is already ${phase === undefined || phase === "queued" ? "queued" : phase} on ${model} at ${effort} effort; nothing changed`];
+  return [`${key} is already ${phase} on ${model} at ${effort} effort; nothing changed`];
 }
 
 /** What the run `choice` queued for what remains of a merged partial run says, with no step to name (HEY-225): the model and effort, the pull requests that merged, and the words of what remains. PURE. */
@@ -376,27 +404,27 @@ function remainsQueuedWords(choice: QueuedChoice): string {
 
 /**
  * The model and effort to queue on: each as named, else the person's saved choice, which is read only when one is not named.
- * @param deps the board the tools call
+ * @param dependencies the board the tools call
  * @param named the model and effort the call names, each if given
  */
-async function choiceFor(deps: ActionDeps, named: Readonly<{ model?: string; effort?: string }>): Promise<Readonly<{ model: string; effort: string }>> {
+async function choiceFor(dependencies: ActionDependencies, named: NamedModelAndEffort): Promise<ModelAndEffort> {
   if (named.model !== undefined && named.effort !== undefined) return { model: named.model, effort: named.effort };
-  const saved = (await readConfig(deps.board)).choice;
+  const { choice: saved } = await readConfig(dependencies.board);
   return { model: named.model ?? saved.model, effort: named.effort ?? saved.effort };
 }
 
 /**
  * `answer_session_ask(key, result, ask?)`: post what the session saw for the run's ask; the ask defaults to the one the board lists for the key.
- * @param deps the board the tools call
- * @param args the call's arguments
+ * @param dependencies the board the tools call
+ * @param toolArguments the call's arguments
  */
-async function answerSessionAsk(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
-  const key = keyArg(args);
-  const result = textArg(args, "result");
-  const named = optionalText(args, "ask");
-  const chosen = named === undefined ? await onlyListedAsk(deps.board, key) : { ask: named };
+async function answerSessionAsk(dependencies: ActionDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
+  const key = keyArgument(toolArguments);
+  const result = textArgument(toolArguments, "result");
+  const named = optionalText(toolArguments, "ask");
+  const chosen = named === undefined ? await onlyListedAsk(dependencies.board, key) : { ask: named };
   if ("text" in chosen) return chosen;
-  const { ask, run } = (await deps.board.send(`/api/session-asks/${encodeURIComponent(key)}/answer`, { ask: chosen.ask, result })) as Readonly<{ ask: string; run?: RunAtAnswer }>;
+  const { ask, run } = (await dependencies.board.send(`/api/session-asks/${encodeURIComponent(key)}/answer`, { ask: chosen.ask, result })) as ListedAsk;
   return { text: `answered ${key}'s session ask "${oneLine(ask, 120)}": ${run === undefined ? "the board wakes the run with the result" : RUN_AT_ANSWER[run]}` };
 }
 
@@ -408,8 +436,9 @@ const RUN_AT_ANSWER: Readonly<Record<RunAtAnswer, string>> = {
 };
 
 /** The one session ask the board lists for `key`, or the refusal when `board` lists none or several. */
-async function onlyListedAsk(board: BoardClient, key: string): Promise<Readonly<{ ask: string }> | ToolAnswer> {
-  const listed = (await readAsks(board)).asks.filter((each) => each.key === key);
+async function onlyListedAsk(board: BoardClient, key: string): Promise<ListedAsk | ToolAnswer> {
+  const { asks } = await readAsks(board);
+  const listed = asks.filter((each) => each.key === key);
   if (listed.length === 0) return refused(`refused: the board lists no session ask for ${key}: needs_attention lists the open ones`);
   if (listed.length > 1) return refused(`refused: ${key} has ${listed.length} session asks, so name the one you answer as ask: ${listed.map((each) => JSON.stringify(each.ask)).join(" or ")}`);
   return { ask: listed[0].ask };

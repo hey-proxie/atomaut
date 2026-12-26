@@ -4,12 +4,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { InTemporaryDirectory } from "./work-tick-health-fixture.types.ts";
 
-export function inDir<T>(use: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "tick-health-"));
+export function inDirectory<T>(use: InTemporaryDirectory<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "tick-health-"));
   try {
-    return use(dir);
+    return use(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }

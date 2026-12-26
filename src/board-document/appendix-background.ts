@@ -113,8 +113,7 @@ function checkedBlocks(lines: string[]) {
  * @param text the block to add
  */
 function pushBlock(lines: string[], text: string) {
-  lines.push(text);
-  lines.push("");
+  lines.push(text, "");
 }
 
 /**

@@ -1,11 +1,12 @@
 /** Test support: the release fixtures of the changelog tests, and the reading of a CHANGELOG.md a release wrote. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import type { PackageNameManifest } from "./changelog-reading-fixture.types.ts";
 
 export const REPO = fileURLToPath(new URL("../../", import.meta.url));
 export const CONFIG = JSON.parse(readFileSync(`${REPO}.changeset/config.json`, "utf8")) as Record<string, unknown>;
 export const CHANGESET_BIN = `${REPO}node_modules/@changesets/cli/bin.js`;
-export const PACKAGE_NAME = (JSON.parse(readFileSync(`${REPO}package.json`, "utf8")) as { name: string }).name;
+export const PACKAGE_NAME = (JSON.parse(readFileSync(`${REPO}package.json`, "utf8")) as PackageNameManifest).name;
 
 export const LAST_TAG_VERSION = "0.343.0";
 export const NEXT_VERSION = "0.344.0";

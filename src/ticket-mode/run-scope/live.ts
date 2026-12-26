@@ -5,8 +5,9 @@ import { readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from
 import { setTimeout as wait } from "node:timers/promises";
 import { attempt } from "../../lib/attempt.ts";
 import { liveUnitSeams } from "../ticket-process/machine.ts";
-import type { ProcInfo, ProcessSeams } from "./end-left-processes.ts";
-import type { ScopeSeams, SliceScope } from "./scope.ts";
+import type { ProcInfo, ProcessSeams } from "./end-left-processes.types.ts";
+import type { ScopeSeams, SliceScope } from "./scope.types.ts";
+import type { ListingBasis, ProcStat, ReadText, ReadValue } from "./live.types.ts";
 
 /** The longest one `busctl` call is waited for. */
 const BUSCTL_MS = 10_000;
@@ -14,19 +15,19 @@ const BUSCTL_MS = 10_000;
 /** The cgroup file system's root, where a scope's `cgroup.procs` lists its processes. */
 const CGROUP_ROOT = "/sys/fs/cgroup";
 
-/** `busctl` with `args`, run without holding the loop; rejects with the first line it said. */
-const busctl = (args: readonly string[]): Promise<void> => new Promise((done, failed) => {
-  execFile("busctl", [...args], { timeout: BUSCTL_MS }, (err, _stdout, stderr) => {
-    if (err === null) done();
-    else failed(new Error(stderr.trim().split("\n")[0] || err.message));
+/** `busctl` with `commandArguments`, run without holding the loop; rejects with the first line it said. */
+const busctl = (commandArguments: readonly string[]): Promise<void> => new Promise((done, failed) => {
+  execFile("busctl", [...commandArguments], { timeout: BUSCTL_MS }, (error, _stdout, stderr) => {
+    if (error === null) done();
+    else failed(new Error(stderr.trim().split("\n", 1)[0] || error.message));
   });
 });
 
 /** The user manager's own text for every `agent-org-run-*` scope: its name and cgroup, one block each. Rejects with the first line it said. */
 const showScopes = (): Promise<string> => new Promise((done, failed) => {
-  execFile("systemctl", ["--user", "show", "--property=Id,ControlGroup", "agent-org-run-*.scope"], { timeout: BUSCTL_MS }, (err, stdout, stderr) => {
-    if (err === null) done(stdout);
-    else failed(new Error(stderr.trim().split("\n")[0] || err.message));
+  execFile("systemctl", ["--user", "show", "--property=Id,ControlGroup", "agent-org-run-*.scope"], { timeout: BUSCTL_MS }, (error, stdout, stderr) => {
+    if (error === null) done(stdout);
+    else failed(new Error(stderr.trim().split("\n", 1)[0] || error.message));
   });
 });
 
@@ -36,9 +37,6 @@ export function liveScopeSeams(): ScopeSeams {
 
 /** The variable herdr sets in every pane, which what runs there inherits: the herdr session the pane is in. */
 const SESSION_ENTRY = "HERDR_SESSION=";
-
-/** A file's text; throws when it cannot be read. */
-type ReadText = (path: string) => string;
 
 const readText: ReadText = (path) => readFileSync(path, "utf8");
 
@@ -89,20 +87,20 @@ function listProcesses(): ProcInfo[] {
 }
 
 /** The fields of `/proc/<pid>/stat` of `pid` that the pass reads, or null when it ended or cannot be read. The fields are counted from the last closing parenthesis, since a name may hold one. */
-function statOf(pid: number): Readonly<{ comm: string; ppid: number; tty: number; started: number }> | null {
+function statOf(pid: number): ProcStat | null {
   const text = orNull(() => readFileSync(`/proc/${pid}/stat`, "utf8"));
   if (text === null) return null;
   const fields = text.slice(text.lastIndexOf(")") + 1).trim().split(/\s+/);
   const [ppid, tty, started] = [fields[1], fields[4], fields[19]].map(Number);
-  return [ppid, tty, started].some((value) => !Number.isInteger(value)) ? null : { comm: text.slice(text.indexOf("(") + 1, text.lastIndexOf(")")), ppid: ppid!, tty: tty!, started: started! };
+  return [ppid, tty, started].some((value) => !Number.isSafeInteger(value)) ? null : { comm: text.slice(text.indexOf("(") + 1, text.lastIndexOf(")")), ppid: ppid!, tty: tty!, started: started! };
 }
 
 /** The process `pid` if it is the `own` user's, with what the pass reads of it, its start time reckoned from the `boot` time; null for another user's, or one that ended. */
-function procInfo(pid: number, { own, boot }: Readonly<{ own: number; boot: number }>): ProcInfo | null {
+function procInfo(pid: number, { own, boot }: ListingBasis): ProcInfo | null {
   const stat = statOf(pid);
   if (stat === null || statSync(`/proc/${pid}`).uid !== own) return null;
-  const orphan = stat.ppid === 1 || statOf(stat.ppid)?.comm === "systemd";
-  return { pid, ppid: stat.ppid, started: stat.started, startedMs: boot + (stat.started / CLOCK_TICKS) * 1000, tty: stat.tty !== 0, cwd: orNull(() => readlinkSync(`/proc/${pid}/cwd`)), orphan, group: groupOf(pid) };
+  const isOrphan = stat.ppid === 1 || statOf(stat.ppid)?.comm === "systemd";
+  return { pid, ppid: stat.ppid, started: stat.started, startedMs: boot + (stat.started / CLOCK_TICKS) * 1000, tty: stat.tty !== 0, cwd: orNull(() => readlinkSync(`/proc/${pid}/cwd`)), orphan: isOrphan, group: groupOf(pid) };
 }
 
 /** The name of the cgroup `pid` is in, the last part of its path; empty when it cannot be read. */
@@ -112,7 +110,7 @@ function groupOf(pid: number): string {
 }
 
 /** What `read` gives, or null when it throws: a file that is not there, or a process that ended while it was read. */
-function orNull<T>(read: () => T): T | null {
+function orNull<T>(read: ReadValue<T>): T | null {
   const attempted = attempt(read);
   return attempted.ok ? attempted.value : null;
 }

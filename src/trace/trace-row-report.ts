@@ -4,7 +4,8 @@
 import { DEFINITIONS, type Tokens, type TraceEvent, eventsForRow, repriceEvents } from "./store.ts";
 import { DEFINITIONS as WATERFALL_DEFINITIONS, renderWaterfall, waterfall } from "./waterfall.ts";
 import { ghCallLines, ghIngestLines } from "./gh-calls.ts";
-import type { DeferralsReport, IngestReport } from "./store-ingest.ts";
+import type { DeferralsReport, IngestReport } from "./store-ingest.types.ts";
+import type { ActorTotal, FooterInput, GithubDetailOf, NumberSubjects, NumberedRows, RowReportInput, WaterfallSubjects } from "./trace-row-report.types.ts";
 import { clock, isoSeconds } from "./trace-time.ts";
 
 export const COST_DECIMALS = 4;
@@ -14,9 +15,15 @@ const SHORT_SHA = 7;
 /** What this slice does not hold. Printed under every report. */
 export const NOT_HELD = "NOT IN THIS STORE YET: the gate's deferral spans from before the first tick that wrote `wake-deferral-log` (#3510; a wait still OPEN is not in it either), the transcripts of Claude Code subagents (`<session>/subagents/`, one level below the sessions read).";
 
+/**
+ * The minute of an instant, as `YYYY-MM-DDTHH:MM` in UTC.
+ * @param ms the instant, in milliseconds
+ */
+const isoMinute = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DDTHH:MM".length);
+
 const tokenLine = (tokens: Tokens) => `in ${tokens.input} out ${tokens.output} read ${tokens.cacheRead} write ${tokens.cacheWrite5m + tokens.cacheWrite1h}`;
 
-const GITHUB_DETAIL: Record<string, (event: TraceEvent) => string> = {
+const GITHUB_DETAIL: Record<string, GithubDetailOf> = {
   filed: (event) => `FILED   row #${event.row} by ${event.actor}`,
   opened: (event) => `OPENED  pull request #${event.pr} by ${event.actor}`,
   claimed: (event) => `CLAIMED by ${event.claimant}`,
@@ -52,20 +59,13 @@ const actorOf = (event: TraceEvent) => `${event.session}${event.harness === "cod
  * @param report.events the events of the row
  * @param report.ingest the transcript ingest report, when one was made
  * @param report.github the GitHub reading, when one was made
- * @param report.github.calls the REST calls made
- * @param report.github.read the events read
- * @param report.github.added the events new to the store
  * @param report.held every event of the store, for the footer
  * @param report.now the time of the reading
  */
-export function render({ number, rows, prs, events: found, ingest: ingested, github, held, now = Date.now() }: {
-        number: number; rows: number[]; prs: number[]; events: TraceEvent[]; ingest?: IngestReport;
-        github?: { calls: number; read: number; added: number; }; held?: TraceEvent[]; now?: number;
-    }) {
+export function render({ number, rows, prs, events: found, ingest: ingested, github, held, now = Date.now() }: RowReportInput) {
   const events = repriceEvents(found).filter((event) => event.source !== "gh-ledger");
   const turns = events.filter((event) => event.kind === "turn");
-  const out = [headerOf({ number, rows, prs }), ...waterfallLinesOf({ rows, prs, number, events: found, now })];
-  out.push(...eventsSection(events), ...summaryLines(events, turns));
+  const out = [headerOf({ number, rows, prs }), ...waterfallLinesOf({ rows, prs, number, events: found, now }), ...eventsSection(events), ...summaryLines(events, turns)];
   if (turns.length > 0) out.push("per actor on this row:", ...actorTotals(turns));
   out.push(...footerLines({ ingested, held, found, github }));
   return out.join("\n");
@@ -78,7 +78,7 @@ export function render({ number, rows, prs, events: found, ingest: ingested, git
  * @param named.rows the rows it is about
  * @param named.prs the pull requests it is about
  */
-function headerOf({ number, rows, prs }: { number: number; rows: number[]; prs: number[]; }): string {
+function headerOf({ number, rows, prs }: NumberedRows): string {
   const named = [rows.length > 0 ? `rows: ${rows.map((row) => `#${row}`).join(", ")}` : "", prs.length > 0 ? `pull requests: ${prs.map((pr) => `#${pr}`).join(", ")}` : ""].filter(Boolean);
   return `TRACE #${number}${named.length > 0 ? `  (${named.join("; ")})` : ""}`;
 }
@@ -92,7 +92,7 @@ function headerOf({ number, rows, prs }: { number: number; rows: number[]; prs: 
  * @param reading.events the stored events
  * @param reading.now the time the waterfall runs to
  */
-function waterfallLinesOf({ rows, prs, number, events, now }: { rows: number[]; prs: number[]; number: number; events: TraceEvent[]; now: number; }): string[] {
+function waterfallLinesOf({ rows, prs, number, events, now }: WaterfallSubjects): string[] {
   return waterfallsOf({ rows, prs, number, events, now }).flatMap(({ title, waterfall: drawn }) => ["", ...renderWaterfall(drawn, { title, now })]);
 }
 
@@ -125,11 +125,8 @@ function summaryLines(events: TraceEvent[], turns: TraceEvent[]): string[] {
  * @param footer.held every event of the store, for the footer
  * @param footer.found the events of the row
  * @param footer.github the GitHub reading, when one was made
- * @param footer.github.calls the REST calls made
- * @param footer.github.read the events read
- * @param footer.github.added the events new to the store
  */
-function footerLines({ ingested, held, found, github }: { ingested?: IngestReport; held?: TraceEvent[]; found: TraceEvent[]; github?: { calls: number; read: number; added: number; }; }): string[] {
+function footerLines({ ingested, held, found, github }: FooterInput): string[] {
   return [
     ...(ingested ? ingestLines(ingested) : []),
     ...(held ? ["TRANSCRIPTS HELD, per actor (the earliest turn or wake in the store; Claude Code sessions and Codex reviewer sessions):", ...heldFrom(held)] : []),
@@ -149,7 +146,7 @@ function footerLines({ ingested, held, found, github }: { ingested?: IngestRepor
  * @param subjects.events the stored events
  * @param subjects.now the time the waterfall runs to
  */
-export function waterfallsOf({ rows, prs, number, events: stored, now }: { rows: number[]; prs: number[]; number: number; events: TraceEvent[]; now: number; }) {
+export function waterfallsOf({ rows, prs, number, events: stored, now }: WaterfallSubjects) {
   return subjectsOf({ rows, prs, number, events: stored }).map(({ title, found }) => ({ title, waterfall: waterfall({ events: found, now }) }));
 }
 
@@ -161,7 +158,7 @@ export function waterfallsOf({ rows, prs, number, events: stored, now }: { rows:
  * @param subjects.number the number asked about
  * @param subjects.events the stored events
  */
-export function subjectsOf({ rows, prs, number, events: stored }: { rows: number[]; prs: number[]; number: number; events: TraceEvent[]; }) {
+export function subjectsOf({ rows, prs, number, events: stored }: NumberSubjects) {
   const events = repriceEvents(stored);
   return rows.length > 0 ? rows.map((row) => ({ title: `row #${row}`, found: eventsForRow(events, { rows: [row], prs }) })) : [{ title: `pull request #${number}`, found: events }];
 }
@@ -184,17 +181,16 @@ function deferralHeldLine(everything: TraceEvent[]) {
 function heldFrom(everything: TraceEvent[]) {
   const first: Map<string, number> = new Map();
   for (const event of everything) if (isOfASession(event)) keepEarliest(first, event);
-  const iso = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DDTHH:MM".length);
-  return [...first].sort(([, a], [, b]) => a - b).map(([kind, at]) => `  ${kind.padEnd(28)} held from ${iso(at)}Z`);
+  return [...first].toSorted(([, a], [, b]) => a - b).map(([kind, at]) => `  ${kind.padEnd(28)} held from ${isoMinute(at)}Z`);
 }
 
 function isOfASession({ source }: TraceEvent) {
-  return source !== "github" && source !== "gh-ledger" && source !== "deferral-log";
+  return !["github", "gh-ledger", "deferral-log"].includes(source);
 }
 
 function keepEarliest(first: Map<string, number>, event: TraceEvent) {
   const kind = kindOfActor(event);
-  first.set(kind, Math.min(first.get(kind) ?? Number.POSITIVE_INFINITY, event.at));
+  first.set(kind, Math.min(first.get(kind) ?? Infinity, event.at));
 }
 
 /**
@@ -202,7 +198,7 @@ function keepEarliest(first: Map<string, number>, event: TraceEvent) {
  * @param event an event of a session
  */
 function kindOfActor(event: TraceEvent) {
-  const kind = /^(worker|reviewer)-/.test(event.session) ? event.session.split("-")[0] : event.session.replace(/^unnamed:.*/, "unnamed (no order named it)").replace(/^codex:.*/, "other directory");
+  const kind = /^(worker|reviewer)-/.test(event.session) ? event.session.split("-", 1)[0] : event.session.replace(/^unnamed:.*/, "unnamed (no order named it)").replace(/^codex:.*/, "other directory");
   return `${kind}${event.harness === "codex" ? " (codex)" : ""}`;
 }
 
@@ -212,11 +208,12 @@ function kindOfActor(event: TraceEvent) {
  */
 function actorTotals(turns: TraceEvent[]) {
   const byActor: Map<string, ActorTotal> = new Map();
-  for (const turn of turns) byActor.set(actorOf(turn), addTurn(byActor.get(actorOf(turn)) ?? { turns: 0, priced: 0, cost: 0, output: 0 }, turn));
+  for (const turn of turns) {
+    const actor = actorOf(turn);
+    byActor.set(actor, addTurn(byActor.get(actor) ?? { turns: 0, priced: 0, cost: 0, output: 0 }, turn));
+  }
   return [...byActor].map(([actor, t]) => `  ${actor.padEnd(26)} ${String(t.turns).padStart(4)} turns  $${t.cost.toFixed(COST_DECIMALS)} over ${t.priced} priced  out ${t.output}`);
 }
-
-type ActorTotal = { turns: number; priced: number; cost: number; output: number; };
 
 function addTurn(total: ActorTotal, { tokens, costUsd }: TraceEvent): ActorTotal {
   const counted = { ...total, turns: total.turns + 1, output: total.output + (tokens?.output ?? 0) };
@@ -249,8 +246,7 @@ function turnDetail(event: TraceEvent, tokens: NonNullable<TraceEvent["tokens"]>
  */
 export function ingestLines(ingested: IngestReport) {
   const lines = [`ingested ${ingested.read} transcripts (${ingested.bytesRead} bytes read; ${ingested.unchanged} unchanged since the last run); ${ingested.unreadableLines} unreadable lines; `
-    + `${ingested.failed.length} files failed${ingested.failed.map((f) => `\n  ${f}`).join("")}`];
-  lines.push(`${ingested.codexRead} of those were Codex reviewer sessions (read from ~/.codex/sessions, never written)`);
+    + `${ingested.failed.length} files failed${ingested.failed.map((f) => `\n  ${f}`).join("")}`, `${ingested.codexRead} of those were Codex reviewer sessions (read from ~/.codex/sessions, never written)`];
   if (ingested.coldStart) lines.push(`COLD START (every transcript in the window read from its first byte): ${ingested.coldStart}`);
   for (const reason of ingested.reread) lines.push(`read again from byte 0: ${reason}`);
   if (ingested.heldBack > 0) lines.push(`${ingested.heldBack} messages written in the last 5 minutes are held back to the next run (a message may still be gaining blocks, and its turn is built from the last)`);
@@ -265,8 +261,7 @@ export function ingestLines(ingested: IngestReport) {
  * @param ingested the transcript ingest report
  */
 function transcriptStateLine(ingested: IngestReport): string {
-  const iso = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DDTHH:MM".length);
-  return `TRANSCRIPT STATE: holds each transcript from the run that first read it, the first run being ${iso(ingested.firstRunAt)}Z over transcripts modified after ${iso(ingested.firstRunSince)}Z. `
+  return `TRANSCRIPT STATE: holds each transcript from the run that first read it, the first run being ${isoMinute(ingested.firstRunAt)}Z over transcripts modified after ${isoMinute(ingested.firstRunSince)}Z. `
     + "A transcript is read from its first byte then, but one last modified before that window is not in the store: absence before it is not \"nothing happened\".";
 }
 

@@ -4,17 +4,18 @@
  */
 
 import { ENDED_TICKETS } from "../board-view/overlap-hold.ts";
-import type { OverlapStackRecord } from "../board-view/overlap-stack.ts";
+import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { PushedHead } from "./queue-overlap-stack.types.ts";
 
 /**
  * The same lists, by their words: a list is no change when it names the same paths in the same order.
  * @param a the list recorded so far, or undefined when none is
  * @param b the list just read
  */
-export const sameList = (a: readonly string[] | undefined, b: readonly string[]): boolean => a !== undefined && a.length === b.length && a.every((path, at) => path === b[at]);
+export const isSameList = (a: readonly string[] | undefined, b: readonly string[]): boolean => a !== undefined && a.length === b.length && a.every((path, at) => path === b[at]);
 
 /**
  * Record the paths ticket `key`'s Region names (`regionClaimsOf`). Nothing is written when the run holds them already. PURE.
@@ -24,7 +25,7 @@ export const sameList = (a: readonly string[] | undefined, b: readonly string[])
  * @param paths the paths the ticket's Region names
  */
 export function recordRegionPaths(queue: Queue, key: string, paths: readonly string[]): Queue {
-  return replace(queue, key, (entry) => (sameList(entry.regionPaths, paths) ? entry : { ...entry, regionPaths: paths }));
+  return replace(queue, key, (entry) => (isSameList(entry.regionPaths, paths) ? entry : { ...entry, regionPaths: paths }));
 }
 
 /**
@@ -33,10 +34,10 @@ export function recordRegionPaths(queue: Queue, key: string, paths: readonly str
  * @param queue the queue to record in
  * @param pushed the pushed repository and head of each run, by ticket key
  */
-export function recordPushedHeads(queue: Queue, pushed: ReadonlyMap<string, Readonly<{ repo: string; head: string }>>): Queue {
+export function recordPushedHeads(queue: Queue, pushed: ReadonlyMap<string, PushedHead>): Queue {
   return { ...queue, entries: queue.entries.map((entry) => {
     const found = pushed.get(entry.ticket.key);
-    return found === undefined || samePush(entry.pushed, found) ? entry : { ...entry, pushed: found };
+    return found === undefined || isSamePush(entry.pushed, found) ? entry : { ...entry, pushed: found };
   }) };
 }
 
@@ -47,7 +48,7 @@ export function recordPushedHeads(queue: Queue, pushed: ReadonlyMap<string, Read
  * @param found the push herdr recorded for the run
  * @returns whether the entry already records the push
  */
-function samePush(pushed: Readonly<{ repo: string; head: string }> | undefined, found: Readonly<{ repo: string; head: string }>): boolean {
+function isSamePush(pushed: PushedHead | undefined, found: PushedHead): boolean {
   return pushed?.repo === found.repo && pushed.head === found.head;
 }
 
@@ -72,7 +73,7 @@ export function recordCommittedFiles(queue: Queue, read: ReadonlyMap<string, rea
  * @param found the read of the worktree's committed files, or null when it was unread
  */
 const isRecorded = (recorded: readonly string[] | undefined, found: readonly string[] | null): boolean =>
-  (found === null ? recorded === undefined : sameList(recorded, found));
+  (found === null ? recorded === undefined : isSameList(recorded, found));
 
 /**
  * Record the run `key` is stacked on because their files overlap, before its worker is prepared: its brief reads it (`stackedOn`). PURE.

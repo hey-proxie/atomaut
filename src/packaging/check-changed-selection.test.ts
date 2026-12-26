@@ -13,8 +13,11 @@ import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintS
 import { describePlan, needsSlot, parseArguments, spawnLimitEnvironment, suiteEnvironment } from "../../scripts/check-changed.ts";
 import { changedSince, mergeBaseOf } from "../../scripts/check-plan.ts";
 import type { PlanGit } from "../../scripts/plan-git.ts";
+import type { RunnerSetupConfig, SuiteIncludeConfig } from "./check-changed-selection.types.ts";
+import { compareCodeUnits } from "../work-gate/code-unit-order.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
-import { planSinceMain, repository, writeTree, type Checkout, type Tree } from "./check-changed-checkout.test.support.ts";
+import { planSinceMain, repository, writeTree } from "./check-changed-checkout.test.support.ts";
+import type { Checkout, Tree } from "./check-changed-checkout.test.support.types.ts";
 
 function assertSelectsNoTest(path: string): void {
   const selection = select(CHAIN, [path]);
@@ -189,23 +192,23 @@ test("notes select no tree reader, and a module that only mentions a note in pro
 
 const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\nimport { join } from "node:path";\n';
 const HERE = "const HERE = dirname(fileURLToPath(import.meta.url));\n";
-const TEMPORARY = 'import { tmpDir } from "../lib/tmp-fixture.ts";\n';
+const TEMPORARY = 'import { temporaryDirectory } from "../lib/temporary-fixture.ts";\n';
 
 /** The program the tracked-file case names, held apart so that the case's text is not read as a start of git by this file (`git-spawn-classification.test.ts`). */
 const TRACKING_PROGRAM = '"git"';
 
 /** Does a test file at `path` with this `body` count as one that reads the repository's tree? */
-const reads = (body: string, path = "src/x.test.ts"): boolean => {
+const doesReadTree = (body: string, path = "src/x.test.ts"): boolean => {
   const raw = `${IMPORTS}${body}`;
   return readsRepositoryTree(loadSources(writeTree({ [path]: raw }), [path])[0]);
 };
 
 test("a listing below JSX text that holds a backtick is read in a .tsx file (HEY-128)", () => {
-  assert.equal(reads('const p = <p>press ` to open</p>;\nreaddirSync("src");\n', "src/x.test.tsx"), true);
+  assert.equal(doesReadTree('const p = <p>press ` to open</p>;\nreaddirSync("src");\n', "src/x.test.tsx"), true);
 });
 
 test("a listing below a .ts file's type assertion is read, because the assertion opens no element (HEY-128)", () => {
-  assert.equal(reads('const a = <any>x;\nreaddirSync("src");\n'), true);
+  assert.equal(doesReadTree('const a = <any>x;\nreaddirSync("src");\n'), true);
 });
 
 testEach("a test that lists the repository, or may, is a tree reader (HEY-54)", [
@@ -217,10 +220,10 @@ testEach("a test that lists the repository, or may, is a tree reader (HEY-54)", 
   { name: "a root imported at run time", body: 'const { SHIPPED_DIR } = await import("../nowhere/units.ts");\nreaddirSync(SHIPPED_DIR);\n' },
   { name: "a walker's parameter, in a file that names import.meta.url", body: `${HERE}function walk(dir: string) { return readdirSync(dir); }\nwalk(HERE);\n` },
   { name: "a walker's parameter, in a file that imports a root", body: 'import { HOME_CHECKOUT } from "../nowhere/config.ts";\nconst walk = (dir: string) => readdirSync(dir);\nwalk(HOME_CHECKOUT);\n' },
-  { name: "a walker's parameter with the name of a temporary directory elsewhere", body: `${TEMPORARY}${HERE}const dir = tmpDir("x-");\nfunction walk(dir: string) { return readdirSync(dir); }\nwalk(HERE);\n` },
+  { name: "a walker's parameter with the name of a temporary directory elsewhere", body: `${TEMPORARY}${HERE}const dir = temporaryDirectory("x-");\nfunction walk(dir: string) { return readdirSync(dir); }\nwalk(HERE);\n` },
   { name: "what another file's function answers, in a file that names import.meta.url", body: `${HERE}import { checkoutOf } from "../lib/checkout.ts";\nreaddirSync(checkoutOf("x"));\n` },
   { name: "what a function of the file answers", body: `function root() { return fileURLToPath(new URL("..", import.meta.url)); }\nreaddirSync(root());\n` },
-  { name: "a name a let may have moved", body: `${TEMPORARY}${HERE}let at = tmpDir("x-");\nat = HERE;\nreaddirSync(at);\n` },
+  { name: "a name a let may have moved", body: `${TEMPORARY}${HERE}let at = temporaryDirectory("x-");\nat = HERE;\nreaddirSync(at);\n` },
   { name: "a listing on the line of a URL in a string", body: `${HERE}const url = "https://example.invalid/x"; readdirSync(HERE);\n` },
   { name: "the tracked-file list", body: `execFileSync(${TRACKING_PROGRAM}, ["ls-files"]);\n` },
   { name: "a literal handed to a walker's parameter", body: 'const walk = (dir: string) => readdirSync(dir);\nwalk("src");\n' },
@@ -234,26 +237,26 @@ testEach("a test that lists the repository, or may, is a tree reader (HEY-54)", 
   { name: "this file's own name", body: 'readdirSync(dirname(import.meta.filename));\n' },
   { name: "a member of this, in a file that names the repository", body: `${HERE}class Walker { root = HERE; walk() { return readdirSync(this.root); } }\n` },
 ], ({ body }) => {
-  assert.equal(reads(body), true);
+  assert.equal(doesReadTree(body), true);
 });
 
 testEach("a test that lists only what it made is not a tree reader (HEY-54)", [
-  { name: "a temporary directory, in a file that names import.meta.url", body: `${TEMPORARY}${HERE}const dir = tmpDir("x-");\nreaddirSync(dir);\n` },
-  { name: "a property of what a function of the file answers, beside a property that is the repository's", body: `${TEMPORARY}${HERE}const sandbox = () => ({ home: tmpDir("x-"), script: join(HERE, "a.ts"), platform: "linux" });\nconst { home } = sandbox();\nreaddirSync(home);\nreaddirSync(sandbox().home);\n` },
-  { name: "a segment imported from the repository, under a temporary directory", body: `${TEMPORARY}${HERE}import { READS_DIR } from "../reads.ts";\nreaddirSync(join(tmpDir("x-"), READS_DIR));\n` },
-  { name: "a segment imported at run time from the repository, under a temporary directory", body: `${TEMPORARY}${HERE}const { READS_DIR } = await import("../reads.ts");\nreaddirSync(join(tmpDir("x-"), READS_DIR));\n` },
+  { name: "a temporary directory, in a file that names import.meta.url", body: `${TEMPORARY}${HERE}const dir = temporaryDirectory("x-");\nreaddirSync(dir);\n` },
+  { name: "a property of what a function of the file answers, beside a property that is the repository's", body: `${TEMPORARY}${HERE}const sandbox = () => ({ home: temporaryDirectory("x-"), script: join(HERE, "a.ts"), platform: "linux" });\nconst { home } = sandbox();\nreaddirSync(home);\nreaddirSync(sandbox().home);\n` },
+  { name: "a segment imported from the repository, under a temporary directory", body: `${TEMPORARY}${HERE}import { READS_DIR } from "../reads.ts";\nreaddirSync(join(temporaryDirectory("x-"), READS_DIR));\n` },
+  { name: "a segment imported at run time from the repository, under a temporary directory", body: `${TEMPORARY}${HERE}const { READS_DIR } = await import("../reads.ts");\nreaddirSync(join(temporaryDirectory("x-"), READS_DIR));\n` },
   { name: "Node's temporary directory", body: `${HERE}import { tmpdir } from "node:os";\nconst root = join(tmpdir(), "x");\nreaddirSync(join(root, "aside"));\n` },
   { name: "a walker's parameter, in a file that names no place of the repository", body: "const walk = (dir: string) => readdirSync(dir);\nwalk;\n" },
   { name: "a listing that is only text in a string", body: `${HERE}const script = "readdirSync('runs')";\nscript;\n` },
   { name: "no listing", body: `${HERE}HERE;\n` },
 ], ({ body }) => {
-  assert.equal(reads(body), false);
+  assert.equal(doesReadTree(body), false);
 });
 
 test("a source change does not select a test that lists a temporary directory, and does select one that lists the source tree (HEY-54)", () => {
   const files: Tree = {
     ...CHAIN,
-    "src/temporary.test.ts": `${IMPORTS}${TEMPORARY}const sandbox = { home: tmpDir("x-") };\nreaddirSync(sandbox.home);\n`,
+    "src/temporary.test.ts": `${IMPORTS}${TEMPORARY}const sandbox = { home: temporaryDirectory("x-") };\nreaddirSync(sandbox.home);\n`,
     "src/walks.test.ts": `${IMPORTS}${HERE}const WORK = join(HERE, "work-gate");\nreaddirSync(WORK);\n`,
   };
   assert.deepEqual(selectedFiles(select({ ...files, "src/work-gate/brand-new.ts": "export {};\n" }, ["src/work-gate/brand-new.ts"])), ["src/walks.test.ts"]);
@@ -269,7 +272,7 @@ const LOADING: Tree = {
   "src/decision-run/classes/answer.ts": "export default {};\n",
   "host/tick.service.in": "[Service]\n",
   "src/names-unit.test.ts": 'const unit = "host/tick.service.in";\nunit;\n',
-  "src/loads.test.ts": `${IMPORTS}${TEMPORARY}readdirSync(tmpDir("x-"));\n`,
+  "src/loads.test.ts": `${IMPORTS}${TEMPORARY}readdirSync(temporaryDirectory("x-"));\n`,
 };
 
 testEach("a change to what is loaded at run time by a built path still selects a test that lists any directory (HEY-54)", [
@@ -309,13 +312,13 @@ testEach("a change the graph cannot follow runs the whole suite", FALLBACKS, ({ 
 });
 
 test("the runner's setup files are the rstest config's globalSetup and setupFiles", () => {
-  const config = rstestConfig as { globalSetup?: string[]; setupFiles?: string[] };
-  assert.deepEqual([...RUNNER_SETUP_FILES].sort(), [...(config.globalSetup ?? []), ...(config.setupFiles ?? [])].sort());
+  const config = rstestConfig as RunnerSetupConfig;
+  assert.deepEqual([...RUNNER_SETUP_FILES].toSorted(compareCodeUnits), [...(config.globalSetup ?? []), ...(config.setupFiles ?? [])].toSorted(compareCodeUnits));
 });
 
 test("SUITE_TEST_FILES is the rstest config's include", () => {
-  const config = rstestConfig as { include?: string[] };
-  assert.deepEqual(SUITE_TEST_FILES.map(({ root, suffix }) => `${root}**/*${suffix}`).sort(), [...(config.include ?? [])].sort());
+  const config = rstestConfig as SuiteIncludeConfig;
+  assert.deepEqual(SUITE_TEST_FILES.map(({ root, suffix }) => `${root}**/*${suffix}`).toSorted(compareCodeUnits), [...(config.include ?? [])].toSorted(compareCodeUnits));
 });
 
 test("suiteTestFiles keeps only what the rstest config's include runs", () => {
@@ -347,7 +350,7 @@ testEach("a change to a lint input lints the whole tree", [{ name: "the config",
 
 test("a base that is not a commit is refused with the flag that fixes it", () => {
   const { root, git } = repository(CHAIN);
-  assert.throws(() => mergeBaseOf(root, "no-such-branch", { git }), /Pass --base <ref>/);
+  assert.throws(() => mergeBaseOf(root, { base: "no-such-branch", git }), /Pass --base <ref>/);
 });
 
 /** The lines `describePlan` prints for the change in `checkout` since `main`. */
@@ -432,8 +435,8 @@ testEach("the arguments are --plan and --base <ref>, and anything else is refuse
 });
 
 test("the suite runs without the variables npm run adds and keeps the rest, the caller's host among them, so the runner can watch it (HEY-74)", () => {
-  const env = { PATH: "/bin", HOME: "/home/x", npm_lifecycle_event: "check:changed", npm_config_local_prefix: "/r", INIT_CWD: "/r", KEPT: "kept", ATOMAUT_HOST: "/home/x/.agent-org/host.json" };
-  assert.deepEqual(suiteEnvironment(env), { PATH: "/bin", HOME: "/home/x", KEPT: "kept", ATOMAUT_HOST: "/home/x/.agent-org/host.json" });
+  const environment = { PATH: "/bin", HOME: "/home/x", npm_lifecycle_event: "check:changed", npm_config_local_prefix: "/r", INIT_CWD: "/r", KEPT: "kept", ATOMAUT_HOST: "/home/x/.agent-org/host.json" };
+  assert.deepEqual(suiteEnvironment(environment), { PATH: "/bin", HOME: "/home/x", KEPT: "kept", ATOMAUT_HOST: "/home/x/.agent-org/host.json" });
 });
 
 test("the suite counts the programs each test file starts, as CI does, so a unit test that starts one is refused before the push; on another platform than Linux the numbers do not hold and it does not count", () => {
@@ -474,7 +477,7 @@ test("a named base is the one the merge base is taken with, though the default b
   held.checkout("main");
   writeFileSync(join(root, "src/leaf.ts"), "export const leaf = 2;\n");
   held.commit("second");
-  assert.equal(mergeBaseOf(root, "older", { git: memoryPlanGit(held) }), first);
+  assert.equal(mergeBaseOf(root, { base: "older", git: memoryPlanGit(held) }), first);
 });
 
 test("the changed files are what git names as changed and what it does not track, sorted and once each", () => {

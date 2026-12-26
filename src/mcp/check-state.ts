@@ -4,7 +4,7 @@
  *
  * One reading for both, so `pr` never shows a check as green that `arm` refuses as red, or the other way round.
  */
-import type { PullRecordCheck } from "../plugins/contracts/code-host-pull-record.ts";
+import type { PullRecordCheck } from "../plugins/contracts/code-host-pull-record.types.ts";
 
 /** The conclusions that are a pass. */
 export const GREEN: ReadonlySet<string> = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);

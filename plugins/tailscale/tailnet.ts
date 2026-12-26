@@ -2,15 +2,7 @@
 /**
  * This file runs no process: what tailscale answers is passed in as text, and the plugin runs tailscale through `deps.exec` (`exposure.ts`), so a test never reaches a real one.
  */
-
-export type TailscaleResult = Readonly<{ status: number | null; stdout: string; stderr: string; signal?: string | null; spawnError?: string }>;
-export type TailscaleRun = (args: string[]) => TailscaleResult;
-
-/** The tailnet name and address of this machine, read from `tailscale status --json`. */
-export type Self = Readonly<{ running: boolean; state: string; name: string | null; ip: string | null }>;
-
-/** A tailnet this board is served on: its MagicDNS name and the HTTPS port `tailscale serve` listens on. */
-export type Tailnet = Readonly<{ name: string; port: number }>;
+import type { TailscaleResult, TailscaleRun, Self, Tailnet, ServeStatus, PortState, TailnetNameRead, Clock, ServePlace, TailnetPort, TailnetPortPath } from "./tailnet.types.ts";
 
 /** Whether a machine's MagicDNS name is held to letters, digits, dots and dashes: it goes into a `Host` list, a URL and a template. */
 const NAME = /^[a-z0-9.-]+$/;
@@ -59,7 +51,7 @@ function jsonOrNull(text: string): unknown {
  * @param read the function that reads the name
  * @param now the clock, in milliseconds, that spaces the attempts
  */
-export function cachedTailnetName(read: () => Promise<string | null>, now: () => number = Date.now): () => Promise<string | null> {
+export function cachedTailnetName(read: TailnetNameRead, now: Clock = Date.now): TailnetNameRead {
   let name: string | null = null;
   let attempted = -Infinity;
   return async () => {
@@ -95,7 +87,7 @@ const pathFlag = (path: string): string => `--set-path=${path}`;
  * @param options.path the path under the port to serve alone
  * @param options.funnel whether the serve is open to the internet
  */
-export function serveArgv(port: number, local: number, { path, funnel = false }: Readonly<{ path?: string; funnel?: boolean }> = {}): string[] {
+export function serveArgv(port: number, local: number, { path, funnel = false }: ServePlace = {}): string[] {
   const target = `http://127.0.0.1:${local}`;
   const place = path === undefined ? [] : [pathFlag(path)];
   return funnel ? ["funnel", "--bg", "--yes", `--https=${port}`, ...place, target] : ["serve", "--bg", `--https=${port}`, ...place, target];
@@ -108,16 +100,13 @@ export function serveArgv(port: number, local: number, { path, funnel = false }:
  * @param options.path the path under the port to remove alone
  * @param options.funnel whether the entry is a Funnel
  */
-export function removeArgv(port: number, { path, funnel = false }: Readonly<{ path?: string; funnel?: boolean }> = {}): string[] {
+export function removeArgv(port: number, { path, funnel = false }: ServePlace = {}): string[] {
   const place = path === undefined ? [] : [pathFlag(path)];
   return funnel ? ["funnel", "--yes", `--https=${port}`, ...place, "off"] : ["serve", `--https=${port}`, ...place, "off"];
 }
 
 /** The proxy target a served port of this board is given: the loopback service on `local`. */
 export const proxyOf = (local: number) => `http://127.0.0.1:${local}`;
-
-/** The serve config's entries, by `<name>:<port>`: the web handlers, and the ones Funnel is on for. */
-export type ServeStatus = Readonly<{ web: Readonly<Record<string, unknown>>; funnel: Readonly<Record<string, unknown>> }>;
 
 /**
  * `tailscale serve status --json`, or null for text that is not JSON. Empty output is an empty config. A field that is present but not an object is unknown, not empty, so the caller refuses it rather than reads it as free.
@@ -134,12 +123,6 @@ export function parseServeStatus(text: string): ServeStatus | null {
 }
 
 /**
- * What a tailnet port carries: nothing (`free`), this board's own entry for the loopback `local` (`ours`), or another entry (`foreign`, with the
- * proxy it names). `funnel` is whether Funnel is on for the port, which makes it public whatever else it serves.
- */
-export type PortState = Readonly<{ kind: "free" | "ours" | "foreign"; proxy: string | null; funnel: boolean }>;
-
-/**
  * The state of `port` on `name`'s tailnet, against the loopback service the board serves there on `local`. It reads what a port carries, so a caller can refuse a port that is public or taken. Funnel is on unless its flag is absent or exactly false, so a flag of some other value is read as on and a port is never taken for private by mistake.
  * @param status the serve config, as `parseServeStatus` reads it
  * @param name the tailnet's MagicDNS name
@@ -147,16 +130,16 @@ export type PortState = Readonly<{ kind: "free" | "ours" | "foreign"; proxy: str
  * @param request.port the tailnet HTTPS port
  * @param request.local the loopback port the board serves there
  */
-export function portState(status: ServeStatus, name: string, { port, local }: { port: number; local: number }): PortState {
+export function portState(status: ServeStatus, name: string, { port, local }: TailnetPort): PortState {
   const key = `${name}:${port}`;
   const flag = status.funnel[key];
-  const funnel = flag !== undefined && flag !== false;
+  const isFunnel = flag !== undefined && flag !== false;
   const entry = status.web[key];
-  if (entry === undefined) return Object.freeze({ kind: "free", proxy: null, funnel });
+  if (entry === undefined) return Object.freeze({ kind: "free", proxy: null, funnel: isFunnel });
   const handlers = handlersOf(entry);
   const root = proxyOfHandler(handlers["/"]);
-  const ours = Object.keys(handlers).length === 1 && root === proxyOf(local);
-  return Object.freeze({ kind: ours ? "ours" : "foreign", proxy: root, funnel });
+  const isOurs = Object.keys(handlers).length === 1 && root === proxyOf(local);
+  return Object.freeze({ kind: isOurs ? "ours" : "foreign", proxy: root, funnel: isFunnel });
 }
 
 /**
@@ -185,14 +168,14 @@ function handlersOf(entry: unknown): Record<string, unknown> {
  * @param request.local the loopback port the board serves there
  * @param request.path the path under the port
  */
-export function pathState(status: ServeStatus, name: string, { port, local, path }: { port: number; local: number; path: string }): PortState {
+export function pathState(status: ServeStatus, name: string, { port, local, path }: TailnetPortPath): PortState {
   const key = `${name}:${port}`;
   const flag = status.funnel[key];
-  const funnel = flag !== undefined && flag !== false;
+  const isFunnel = flag !== undefined && flag !== false;
   const handler = handlersOf(status.web[key])[path];
-  if (handler === undefined) return Object.freeze({ kind: "free", proxy: null, funnel });
+  if (handler === undefined) return Object.freeze({ kind: "free", proxy: null, funnel: isFunnel });
   const proxy = proxyOfHandler(handler);
-  return Object.freeze({ kind: proxy?.replace(/\/$/, "") === proxyOf(local) ? "ours" : "foreign", proxy, funnel });
+  return Object.freeze({ kind: proxy?.replace(/\/$/, "") === proxyOf(local) ? "ours" : "foreign", proxy, funnel: isFunnel });
 }
 
 /**
@@ -246,16 +229,16 @@ export const isMissing = (result: TailscaleResult): boolean => result.status ===
  * Why a `tailscale` call failed, as a refusal the person can act on: the operator's fix when tailscale refuses the user (its "Access denied" or
  * operator wording), else its own first line unaltered, with the command that was run.
  * @param result the result of the tailscale call
- * @param args the arguments the call was made with
+ * @param arguments_ the arguments the call was made with
  * @param user the user the call ran as
  */
-export function refused(result: TailscaleResult, args: string[], user: string): string {
+export function refused(result: TailscaleResult, arguments_: string[], user: string): string {
   if (isMissing(result)) return TAILSCALE_MISSING;
-  const command = `tailscale ${args.join(" ")}`;
+  const command = `tailscale ${arguments_.join(" ")}`;
   if (result.status === null) return unanswered(result, command);
   const text = (result.stderr || result.stdout).trim();
   if (/access denied/i.test(text)) return `\`${command}\` was refused for ${user}, who is not the operator of this machine's Tailscale: run \`${operatorFix(user)}\`, then start the service again`;
-  return `\`${command}\` failed: ${text.split("\n")[0] || `exit ${result.status}`}`;
+  return `\`${command}\` failed: ${text.split("\n", 1)[0] || `exit ${result.status}`}`;
 }
 
 /**
@@ -264,7 +247,8 @@ export function refused(result: TailscaleResult, args: string[], user: string): 
  * @param command the command, as it is quoted to a person
  */
 function unanswered(result: TailscaleResult, command: string): string {
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- `||` also skips an empty stderr, which a destructuring default would not
   const { signal, spawnError, stderr } = result;
   if (signal && spawnError === undefined) return `\`${command}\` was stopped by ${signal} before it answered`;
-  return `\`${command}\` failed: ${(stderr || spawnError || "no answer").trim().split("\n")[0]}`;
+  return `\`${command}\` failed: ${(stderr || spawnError || "no answer").trim().split("\n", 1)[0]}`;
 }

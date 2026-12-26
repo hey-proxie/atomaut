@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
 import { liveCheckItems, unfinishableItems, unsplitDoneWhenRefusal } from "./unsplit-done-when.ts";
 import { testEach } from "../lib/test-each.ts";
+import type { AttemptOutput, RefusedAttempt, RestoreStderr } from "./unsplit-done-when.types.ts";
 
 const NOW = new Date("2026-10-10T20:40:00Z");
 const HEAD = "## Region\n\nscripts/foo.ts\n\n## Acceptance\n\n```\nnpx tsx --test src/foo.test.ts\n```\n\n## Open-check\n\n```\ngit grep -n foo origin/main | wc -l\n0\n```\n\n";
@@ -76,10 +77,10 @@ test("5. each phrase the row names is an act, and each has its own control (the 
     "1. #4623 is cited in the body.", "1. A comment on #4623 explains the guard.", "1. The row names the branch it was built on.",
     "1. `refresh-outsider-pin` is covered by the test.", "1. After the refactor, the row is unchanged.", "1. The count is posted in the pull request.",
   ];
-  ACTS.forEach((item, index) => {
+  for (const [index, item] of ACTS.entries()) {
     assert.deepEqual(kindsOf(bodyWith(item)), ["post-merge-act"], item);
     assert.deepEqual(kindsOf(bodyWith(CONTROLS[index])), [], `its control: ${CONTROLS[index]}`);
-  });
+  }
 });
 
 function assertOneFindingOf(item: string, kind: string) {
@@ -98,7 +99,8 @@ test("6. an item already `future-time`, `seat-act` or `row-outcome` KEEPS that k
   for (const [item, kind] of cases) {
     assertOneFindingOf(item, kind);
   }
-  assert.deepEqual(kindsOf(bodyWith(`1. Read it on day 3.\n2. ${FIX_IN_FORCE_DONE_WHEN.split("\n")[1].slice(3)}\n3. Once #4438 merges, go.`)), ["future-time", "post-merge-act", "row-outcome"],
+  const actLine = FIX_IN_FORCE_DONE_WHEN.split("\n", 2)[1].slice(3);
+  assert.deepEqual(kindsOf(bodyWith(`1. Read it on day 3.\n2. ${actLine}\n3. Once #4438 merges, go.`)), ["future-time", "post-merge-act", "row-outcome"],
     "three items, three kinds, in order");
 });
 
@@ -123,23 +125,24 @@ test("8. THE REFUSAL names the item and the split: the build row first, the veri
   assert.match(refusal, /file the build row[^]*the verify row follows it/);
   assert.match(refusal, /an act that needs the merged result/, "the preamble names the fourth kind");
   assert.match(refusal, /Nothing was filed/);
-  assert.equal(unsplitDoneWhenRefusal(bodyWith(FIX_IN_FORCE_DONE_WHEN.split("\n")[0]), { now: NOW }), null, "the build row without the act is not refused");
+  const buildRow = FIX_IN_FORCE_DONE_WHEN.split("\n", 1)[0];
+  assert.equal(unsplitDoneWhenRefusal(bodyWith(buildRow), { now: NOW }), null, "the build row without the act is not refused");
 });
 
-function captureStderrInto(written: string[]): () => void {
+function captureStderrInto(written: string[]): RestoreStderr {
   const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
-function assertPostMergeRefused(result: { status: number; said: string }, creates: number) {
+function assertPostMergeRefused(result: RefusedAttempt, creates: number) {
   assert.equal(result.status, 1);
   assert.match(result.said, /post-merge-act/);
   assert.match(result.said, /READY MEANS FINISHABLE/);
   assert.equal(creates, 0, "nothing was filed");
 }
 
-function assertBuildRowNotRefused(result: { said: string }) {
+function assertBuildRowNotRefused(result: AttemptOutput) {
   assert.doesNotMatch(result.said, /READY MEANS FINISHABLE/, "the build row alone is not refused for it");
 }
 
@@ -154,7 +157,7 @@ test("9. WIRED IN: `createIssue` refuses #560's Done-when before anything is fil
   };
   try {
     assertPostMergeRefused(attempt(FIX_IN_FORCE_DONE_WHEN), creates);
-    assertBuildRowNotRefused(attempt(FIX_IN_FORCE_DONE_WHEN.split("\n")[0]));
+    assertBuildRowNotRefused(attempt(FIX_IN_FORCE_DONE_WHEN.split("\n", 1)[0]));
   } finally {
     restore();
   }

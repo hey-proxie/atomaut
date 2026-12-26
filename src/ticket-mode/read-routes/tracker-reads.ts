@@ -1,18 +1,15 @@
 /**
  * The tracker's reads beyond the lists: whose key this is, who holds the open tickets, and which of the Assignee row and the Pick view the tracker can widen.
  */
-import type { Assignee, People, TicketSource } from "../ticket-source/source.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { Assignee, TicketSource } from "../ticket-source/source.ts";
+import type { HasValue, PeopleCache, PeopleRead, TimedPeople, TrackerReads } from "./tracker-reads.types.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 import { joinedReading } from "../outside-calls/tracker-wait.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 
 /** How long a reading of who holds the open tickets stands. */
 const PEOPLE_FRESH_MS = 300_000;
 
-/**
- * What the tracker is asked for beyond the lists: whose key this is, who holds the open tickets, whether the Assignee row reads scopes one at a time, whether the Pick view is narrowed to
- * a project it reads on demand (A11-378), and whether a person can search the whole workspace's open tickets.
- */
-export type TrackerReads = Readonly<{ whoAmI: () => Promise<Assignee | null>; whoHolds: () => Promise<People>; scopesOnDemand: () => boolean; projectsOnDemand: () => boolean; searchable: () => boolean }>;
 
 /**
  * The tracker's other reads over `source`, read with the `settings`' pick, each kept as long as it stands. Made once per board.
@@ -29,7 +26,10 @@ function whoAmIReads(source: TicketSource): Pick<TrackerReads, "whoAmI"> {
   let viewer: Assignee | null = null;
   return {
     async whoAmI() {
-      if (viewer === null && source.me !== undefined) viewer = await source.me().catch(() => null);
+      if (viewer === null && source.me !== undefined) {
+        const read = await attemptAsync(() => source.me!());
+        viewer = read.ok ? read.value : null;
+      }
       return viewer;
     },
   };
@@ -40,16 +40,36 @@ function whoAmIReads(source: TicketSource): Pick<TrackerReads, "whoAmI"> {
  * A caller that joins a reading under way waits on the tracker too, though the call was made for the first (HEY-402).
  */
 function peopleReadsOf(source: TicketSource): Pick<TrackerReads, "whoHolds"> {
-  let people: { at: number; value: People } | null = null;
-  let peopleReading: Promise<People> | null = null;
-  return {
-    async whoHolds() {
-      if (people !== null && Date.now() - people.at < PEOPLE_FRESH_MS) return people.value;
-      if (peopleReading !== null) return joinedReading(peopleReading);
-      peopleReading = source.people!().then((value) => { people = { at: Date.now(), value }; return value; }).finally(() => { peopleReading = null; });
-      return peopleReading;
-    },
+  return { whoHolds: cachedPeopleRead(source) };
+}
+
+/** A reader of who holds the open tickets from `source`: kept for PEOPLE_FRESH_MS, and never read twice at once. */
+function cachedPeopleRead(source: TicketSource): PeopleRead {
+  const cache: PeopleCache = { people: null, reading: null };
+  return async () => {
+    if (cache.people !== null && Date.now() - cache.people.at < PEOPLE_FRESH_MS) return cache.people.value;
+    if (cache.reading !== null) return joinedValueOf(cache.reading);
+    const pending = (cache.reading = readPeople(source));
+    const read = await attemptAsync(() => pending);
+    if (cache.reading === pending) cache.reading = null;
+    if (!read.ok) throw read.error;
+    return (cache.people = read.value).value;
   };
+}
+
+/**
+ * The value of a people reading that a caller joins, once it has settled.
+ * @param reading the reading to join
+ */
+async function joinedValueOf<T extends HasValue>(reading: Promise<T>): Promise<T["value"]> {
+  const { value } = await joinedReading(reading);
+  return value;
+}
+
+/** Reads who holds the open tickets from `source`, and when. */
+async function readPeople(source: TicketSource): Promise<TimedPeople> {
+  const value = await source.people!();
+  return { at: Date.now(), value };
 }
 
 /**
@@ -58,14 +78,14 @@ function peopleReadsOf(source: TicketSource): Pick<TrackerReads, "whoHolds"> {
  * offers `source`'s projects and reads the one picked, a page at a time (A11-378), and whether the Pick view's search reaches the whole workspace's open tickets (A11-378), are answered
  * from `source` and `settings`' pick the same way.
  */
-function scopeCapabilitiesOf(source: TicketSource, settings: Pick<TicketSettings, "pick">): Pick<TrackerReads, "scopesOnDemand" | "projectsOnDemand" | "searchable"> {
+function scopeCapabilitiesOf(source: TicketSource, settings: Pick<TicketSettings, "pick">): Pick<TrackerReads, "scopesOnDemand" | "isProjectsOnDemand" | "searchable"> {
   return {
-    scopesOnDemand: () => settings.pick === "assigned" && source.people !== undefined && source.scoped !== undefined && !projectsOnDemand(source, settings),
-    projectsOnDemand: () => projectsOnDemand(source, settings),
+    scopesOnDemand: () => settings.pick === "assigned" && source.people !== undefined && source.scoped !== undefined && !isProjectsOnDemand(source, settings),
+    isProjectsOnDemand: () => isProjectsOnDemand(source, settings),
     searchable: () => source.search !== undefined,
   };
 }
 
 /** Whether the Pick view reads a project at a time (A11-378): `settings`' pick keeps the key's own list, and `source` lists its projects and reads one. */
-const projectsOnDemand = (source: TicketSource, settings: Pick<TicketSettings, "pick">): boolean =>
+const isProjectsOnDemand = (source: TicketSource, settings: Pick<TicketSettings, "pick">): boolean =>
   settings.pick === "assigned" && source.projects !== undefined && source.projectPage !== undefined;

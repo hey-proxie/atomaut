@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { eventsOfTranscript } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
-import type { Carry } from "./ingest-state.ts";
+import type { Carry } from "./ingest-state.types.ts";
+import type { Block } from "./tool-call.types.ts";
 
 const order = (second: number) => JSON.stringify({ type: "user", timestamp: stamp(second), message: { role: "user", content: '\n\n<pasted_content id="1">\nYou are `worker-9001` -- go.\n</pasted_content>' } });
 const stamp = (second: number) => new Date(Date.parse("2026-10-04T10:00:00Z") + second * 1000).toISOString();
@@ -13,13 +14,13 @@ const bash = (command: string) => ({ type: "tool_use", id: command, name: "Bash"
 const readFile = { type: "tool_use", id: "r", name: "Read", input: { file_path: "/x" } };
 const said = { type: "text", text: "x" };
 
-type Block = { id: string; content: object; side?: boolean };
 /** One record of message `id`, written `second`s in: the harness writes a message once per content block, its `content`. `side` marks a subagent's. */
 const message = (second: number, { id, content, side = false }: Block) => JSON.stringify({ type: "assistant", timestamp: stamp(second), isSidechain: side, message: { id, model: "claude-sonnet-5-5", role: "assistant", content: [content], usage } });
 const result = (second: number, thread: "main" | "side" = "main") => JSON.stringify({ type: "user", timestamp: stamp(second), isSidechain: thread === "side", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "ok" }] } });
 
 const read = (lines: string[], carry: Carry | null = null, now?: number) => eventsOfTranscript({ text: lines.join("\n"), file: "t.jsonl", ledger: [], rowRepo: "a11ign/a11ign", carry, now });
 /** What the next run is handed: `carry` as the state file holds it. */
+// eslint-disable-next-line unicorn/prefer-structured-clone -- the state file is JSON, so the round trip through JSON is what the next run is handed
 const saved = (carry: Carry): Carry => JSON.parse(JSON.stringify(carry));
 const turn = (events: TraceEvent[], id: string) => events.find((event) => event.id === `turn:${id}`);
 
@@ -48,7 +49,8 @@ test("parallel calls are all named, and only the Bash ones have a command", () =
 
 test("a read resumed between the call and its result still names the call", () => {
   const first = read(CHECK.slice(0, 2));
-  assert.deepEqual(turn(read(CHECK.slice(2), saved(first.carry)).events, "m2")?.toolCall, NAMED);
+  const rest = read(CHECK.slice(2), saved(first.carry));
+  assert.deepEqual(turn(rest.events, "m2")?.toolCall, NAMED);
 });
 
 test("a sidechain call is named on the next sidechain turn, not on the main thread's", () => {
@@ -62,7 +64,8 @@ const timed = (events: TraceEvent[]) => [turn(events, "m2")?.toolMs, turn(events
 
 test("a read that ends after the result, before the reply is written, still times and names the call", () => {
   const first = read(CHECK.slice(0, 3));
-  assert.deepEqual(timed(read(CHECK.slice(3), saved(first.carry)).events), [60_000, NAMED]);
+  const rest = read(CHECK.slice(3), saved(first.carry));
+  assert.deepEqual(timed(rest.events), [60_000, NAMED]);
 });
 
 test("a reply held back as too young, after a call old enough to be read, is timed and named by the later run", () => {
@@ -70,17 +73,21 @@ test("a reply held back as too young, after a call old enough to be read, is tim
   const first = read(lines, null, Date.parse(stamp(615)));
   assert.deepEqual([turn(first.events, "m1")?.id, turn(first.events, "m2")], ["turn:m1", undefined], "POSITIVE CONTROL: the call is read and the reply is held");
   const rest = lines.join("\n").slice(first.consumed).split("\n");
-  assert.deepEqual(timed(read(rest, saved(first.carry)).events), [600_000, { tools: ["Bash"], commands: ["npm test"] }]);
+  const resumed = read(rest, saved(first.carry));
+  assert.deepEqual(timed(resumed.events), [600_000, { tools: ["Bash"], commands: ["npm test"] }]);
 });
 
 test("a read that ends between two parallel results times the call from the message that made it", () => {
   const lines = [order(0), message(5, { id: "m1", content: bash("npm test") }), result(20), result(65), message(70, { id: "m2", content: said })];
-  assert.equal(turn(read(lines.slice(3), saved(read(lines.slice(0, 3)).carry)).events, "m2")?.toolMs, 60_000);
+  const first = read(lines.slice(0, 3));
+  const rest = read(lines.slice(3), saved(first.carry));
+  assert.equal(turn(rest.events, "m2")?.toolMs, 60_000);
 });
 
 test("a prompt read before its reply still means no tool ran before the reply", () => {
   const first = read([...CHECK.slice(0, 3), order(68)]);
-  assert.deepEqual(timed(read([message(70, { id: "m2", content: said })], saved(first.carry)).events), [null, null]);
+  const reply = read([message(70, { id: "m2", content: said })], saved(first.carry));
+  assert.deepEqual(timed(reply.events), [null, null]);
 });
 
 test("neither the events nor the carry hold the token a command carried", () => {

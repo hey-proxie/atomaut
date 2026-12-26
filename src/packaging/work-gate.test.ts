@@ -23,6 +23,7 @@ import { MAX_DELIVERIES } from "../wake/fyi-delivery-and-limits.ts";
 import { escalateStuck } from "../wake/merge-queue-wait.ts";
 import { connectionOf } from "./rows-by-label-fixtures.ts";
 import { seedWorld, noGh, GREEN, RED, PENDING, draft, decide } from "./work-gate/gate-builders-fixture.ts";
+import type { DecidedOrder, OrderedCause, OrderSession, OrderSubject, PrComment, RoutedOrder, SubjectAndSession } from "./work-gate/index.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -33,7 +34,7 @@ beforeEach(() => forgetRefusedReads());
  * @param n the PR number of the draft
  * @param comments the comments on the draft
  */
-function decideReviewedDraft(n: number, comments: { body: string }[]) {
+function decideReviewedDraft(n: number, comments: PrComment[]) {
   return decide({ prs: [draft(n, GREEN, comments)], readyRows: [] });
 }
 
@@ -46,7 +47,7 @@ test("#912: a settled green draft with no verdict wakes its parity reviewer -- a
 
   const red = decide({ prs: [draft(3, RED)], readyRows: [] });
   assert.deepEqual(red.map((o) => o.cause), ["pr-checks-failing"], "a red draft is its author's to fix");
-  assert.ok(!red.some((o) => o.session.startsWith("reviewer")), "and no reviewer is spent on a red head");
+  assert.ok(red.every((o) => !o.session.startsWith("reviewer")), "and no reviewer is spent on a red head");
 
   assert.equal(decide({ prs: [draft(5, PENDING)], readyRows: [] }).length, 0, "a pending draft wakes nobody");
   assert.equal(checksSettledGreen(PENDING), null, "pending is neither, and says so");
@@ -59,9 +60,9 @@ test("#912: a settled green draft with no verdict wakes its parity reviewer -- a
 
 test("#912: a verdict settles its own head and no other", () => {
   const settled = decideReviewedDraft(7, [{ body: "Review of #7 at `abc12345`, by `reviewer`: convinced." }]);
-  assert.deepEqual(settled.map((o: { cause: string }) => o.cause), ["draft-convinced-not-ready"],
+  assert.deepEqual(settled.map((o: OrderedCause) => o.cause), ["draft-convinced-not-ready"],
     "a verdict at THIS head settles the REVIEW, and hands the draft on to be promoted");
-  assert.ok(!settled.some((o: { session: string }) => o.session.startsWith("reviewer")),
+  assert.ok(settled.every((o: OrderSession) => !o.session.startsWith("reviewer")),
     "no reviewer may be re-woken for a head they have already answered");
 
   const stale = [{ body: "Review of #9 at `deadbeef`, by `reviewer`: convinced." }];
@@ -69,17 +70,16 @@ test("#912: a verdict settles its own head and no other", () => {
     "a verdict at a PREVIOUS head does not settle the current one");
 
   const answered = decideReviewedDraft(13, [{ body: "Review of #13 at `abc12345`, by `reviewer`: UNCONVINCED" }]);
-  assert.deepEqual(answered.map((o: { cause: string }) => o.cause), ["verdict-not-convinced"],
+  assert.deepEqual(answered.map((o: OrderedCause) => o.cause), ["verdict-not-convinced"],
     "a refusal is the author's to answer -- it is not nothing, which is how #1630 stalled");
-  assert.ok(!answered.some((o: { session: string }) => o.session.startsWith("reviewer")),
+  assert.ok(answered.every((o: OrderSession) => !o.session.startsWith("reviewer")),
     "and the reviewer who refused is not asked again");
 });
 
 test("#2001: a NOT CONVINCED verdict is routed by the PR's own session label, causeKey included", () => {
   const refused = [{ body: "Review of #13 at `abc12345`, by `reviewer`: not convinced." }];
   const owned = { ...draft(13, GREEN, refused), labels: [{ name: "session:worker-tooling" }] };
-  const [order] = decide({ prs: [owned], readyRows: [] }) as { cause: string, session: string,
-    causeKey: string, prompt: string }[];
+  const [order] = decide({ prs: [owned], readyRows: [] }) as DecidedOrder[];
   assert.equal(order.cause, "verdict-not-convinced");
   assert.equal(order.session, "worker-tooling", "the gate holds the label already -- it does not send "
     + "product-manager to go and read it");
@@ -94,8 +94,7 @@ test("#2001: a NOT CONVINCED verdict is routed by the PR's own session label, ca
 
 test("#2001/#2941: a NOT CONVINCED verdict on a PR NOBODY owns goes to ceo, the last rung, and says so", () => {
   const refused = [{ body: "Review of #13 at `abc12345`, by `reviewer`: not convinced." }];
-  const [order] = decide({ prs: [draft(13, GREEN, refused)], readyRows: [] }) as { session: string,
-    causeKey: string, prompt: string }[];
+  const [order] = decide({ prs: [draft(13, GREEN, refused)], readyRows: [] }) as RoutedOrder[];
   assert.equal(order.session, "ceo");
   assert.equal(order.causeKey, "ceo/verdict-not-convinced/pr-13/abc12345");
   assert.equal(order.prompt, "#13 at `abc12345` carries a NOT CONVINCED verdict from reviewer and NOBODY COULD BE NAMED "
@@ -131,12 +130,12 @@ test("rows go out OLDEST first -- a queue that hands out its newest starves its 
 });
 
 const priorityRow = (n: number, ...extra: string[]) =>
-  ({ number: n, labels: [{ name: "ready" }, ...extra.map((e) => ({ name: e }))] });
+  ({ number: n, labels: [{ name: "ready" }, ...extra.map((label) => ({ name: label }))] });
 
-const offered = (rows: unknown[], extra = {}) =>
-  decide({ prs: [], readyRows: rows, ...extra })
-    .filter((o: { cause: string }) => o.cause === "ready-row-unclaimed")
-    .map((o: { subject: string }) => o.subject);
+const offered = (rows: unknown[]) =>
+  decide({ prs: [], readyRows: rows })
+    .filter((o: OrderedCause) => o.cause === "ready-row-unclaimed")
+    .map((o: OrderSubject) => o.subject);
 
 test("#2296: a higher-numbered row labelled `priority` is offered FIRST", () => {
   assert.deepEqual(offered([priorityRow(50), priorityRow(90, "priority")]), ["row-90", "row-50"]);
@@ -158,8 +157,8 @@ test("#2296: oldest-first holds within each group, priority and not", () => {
 test("#2293 a `priority` row keeps its lane owner, and an `answer:` shelf still hides it", () => {
   const orders = decide({ prs: [], readyRows: [priorityRow(20, "priority", "lane:ceo"),
     priorityRow(23, "priority", "answer:ceo"), priorityRow(30)] })
-    .filter((o: { cause: string }) => o.cause === "ready-row-unclaimed");
-  assert.deepEqual(orders.map((o: { subject: string, session: string }) => [o.subject, o.session]),
+    .filter((o: OrderedCause) => o.cause === "ready-row-unclaimed");
+  assert.deepEqual(orders.map((o: SubjectAndSession) => [o.subject, o.session]),
     [["row-20", "ceo"], ["row-30", "engineers"]],
     "#23 stays shelved despite the label; #20 goes to its lane owner rather than the engineer pool");
 });
@@ -190,15 +189,17 @@ test("#912: the same state produces byte-identical orders, so the ledger can ded
   assert.equal(decide(state)[0].causeKey, "reviewer-1/draft-awaiting-verdict/pr-1/abc12345");
 });
 
+/** A read whose `gh` call was refused: it exits non-zero with empty stdout. */
+const refusing = () => { throw new Error("gh exited non-zero with empty stdout"); };
+
 test("#1286: a refused read returns null, an empty one returns [] -- and they are not the same", () => {
-  const refusing = () => { throw new Error("gh exited non-zero with empty stdout"); };
-  assert.equal(readPrs(refusing), null, "a refused PR read is null, NEVER [] -- [] reads as an empty queue");
+  assert.equal(readPrs({ run: refusing }), null, "a refused PR read is null, NEVER [] -- [] reads as an empty queue");
   assert.equal(readReadyRows(refusing), null, "a refused Ready read is null, NEVER []");
 
-  assert.deepEqual(readPrs(() => "[]"), [], "an empty queue is [] and means quiet");
+  assert.deepEqual(readPrs({ run: () => "[]" }), [], "an empty queue is [] and means quiet");
   assert.deepEqual(readReadyRows(() => connectionOf([])), []);
 
-  assert.equal(readPrs(() => '{"message":"Bad credentials"}'), null);
+  assert.equal(readPrs({ run: () => '{"message":"Bad credentials"}' }), null);
 });
 
 test("#912: the exit contract keeps its states (PACED is PARTIAL's twin, agent-org#1414), and 0 is QUIET on purpose", () => {
@@ -254,9 +255,9 @@ test("#2685 BEFORE: two causes capped for a shared reason still escalate as two,
 
   const world = seedWorld();
   for (const number of [101, 102]) world.rows.set(number, fakeRow(world, number));
-  const labelled = escalateStuck(stuck, noGh, { log: () => {} });
+  const labelled = escalateStuck(stuck, { run: noGh, log: () => {} });
   assert.deepEqual(labelled, [101, 102], "TWO rows labelled answer:ceo for what may be one shared outage");
-  assert.deepEqual([...world.rows.values()].map((row) => row.labels), [["answer:ceo"], ["answer:ceo"]]);
+  assert.deepEqual(world.rows.values().map((row) => row.labels).toArray(), [["answer:ceo"], ["answer:ceo"]]);
 });
 
 test("#2685 AFTER: work-gate's shared-outage reading collapses the SAME two causes to ONE signal", () => {
@@ -269,7 +270,7 @@ test("#2685 AFTER: work-gate's shared-outage reading collapses the SAME two caus
 
   const world = seedWorld();
   for (const number of [101, 102]) world.rows.set(number, fakeRow(world, number));
-  const labelled = escalateStuck(stuck, noGh, { log: () => {} });
+  const labelled = escalateStuck(stuck, { run: noGh, log: () => {} });
   assert.deepEqual(labelled, [], "ZERO rows labelled -- collapsed to one outage signal, not two stuck rows");
-  assert.deepEqual([...world.rows.values()].map((row) => row.labels), [[], []], "no label was even attempted for either row");
+  assert.deepEqual(world.rows.values().map((row) => row.labels).toArray(), [[], []], "no label was even attempted for either row");
 });

@@ -5,11 +5,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { liveGuardReads } from "./live.ts";
 import { hungCommand } from "./tree-fixture.ts";
-import { StalledCommands, type StalledNotice } from "./watch.ts";
+import { StalledCommands } from "./watch.ts";
+import type { StalledNotice } from "./watch.types.ts";
 
 const UNIT = "agent-org-run-HEY_1";
 const SCOPE = `${UNIT}-1.scope`;
@@ -18,7 +19,7 @@ const STALL_MS = 3_000;
 
 /** A temporary directory with the planted command's output directory and a slice of one scope. */
 function plantedRoot(): string {
-  const root = tmpDir("stalled-commands-");
+  const root = temporaryDirectory("stalled-commands-");
   mkdirSync(join(root, "tasks"));
   mkdirSync(join(root, "slice", SCOPE), { recursive: true });
   return root;
@@ -44,10 +45,10 @@ async function lookOnce(guard: StalledCommands): Promise<void> {
   await new Promise((done) => setTimeout(done, LOOK_MS));
 }
 
-/** A guard on this machine's reads over the slice at `sliceDir`, which puts what it says into `told`. */
-function guardOver(sliceDir: string, told: StalledNotice[]): StalledCommands {
+/** A guard on this machine's reads over the slice at `sliceDirectory`, which puts what it says into `told`. */
+function guardOver(sliceDirectory: string, told: StalledNotice[]): StalledCommands {
   return new StalledCommands({
-    ...liveGuardReads(async () => sliceDir), fleetCommand: () => ["fleet"], frozen: () => [], log: (line) => assert.fail(line),
+    ...liveGuardReads(async () => sliceDirectory), fleetCommand: () => ["fleet"], frozen: () => [], log: (line) => assert.fail(line),
     tell: async (_unit, notice) => {
       told.push(notice);
       return "told";
@@ -57,16 +58,12 @@ function guardOver(sliceDir: string, told: StalledNotice[]): StalledCommands {
 
 test("HEY-367: a planted hung child is told once on a real process tree", { skip: process.platform !== "linux" }, async () => {
   const root = plantedRoot();
-  const hung = await hungCommand(join(root, "tasks", "bplanted1.output"));
-  try {
-    assertToldOnce(await toldOf(root, hung.pids), hung.pids[1]!);
-  } finally {
-    await hung.end();
-  }
+  await using hung = await hungCommand(join(root, "tasks", "bplanted1.output"));
+  assertToldOnce(await toldOf(root, hung.pids), hung.pids[1]!);
 });
 
 /** That `told` is the one notice of the planted command, with `child` as its open child. */
 function assertToldOnce(told: readonly StalledNotice[], child: number): void {
   assert.deepEqual(told.map(({ task }) => task), ["bplanted1"]);
-  assert.match(told[0]!.text, new RegExp(`Still open: node \\(pid ${child}\\)`));
+  assert.match(told[0]!.text, new RegExp(String.raw`Still open: node \(pid ${child}\)`));
 }

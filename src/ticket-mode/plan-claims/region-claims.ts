@@ -21,7 +21,7 @@ const KEY_PREFIX = /^([a-z0-9][a-z0-9-]*):(?=[^:]*[/.])/;
  * @param clones the repository keys this machine clones
  */
 export function regionClaimsOf(description: string, clones: readonly string[]): string[] {
-  const claims = [...regionSectionOf(description).matchAll(PATH_TOKEN)].map(([, token]) => {
+  const claims = regionSectionOf(description).matchAll(PATH_TOKEN).map(([, token]) => {
     const key = KEY_PREFIX.exec(token)?.[1];
     return key === undefined ? `:${token}` : `${clones.includes(key) ? key : ""}:${token.slice(key.length + 1)}`;
   });

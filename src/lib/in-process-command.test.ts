@@ -22,7 +22,8 @@ test("the streams, a returned status, `process.exitCode` and the environment are
     process.exitCode = 2;
   }, { IN_PROCESS_PROBE: "set" });
   assert.deepEqual(ran, { status: 2, stdout: "", stderr: "set\n" });
-  assert.equal((await inProcess(() => 4)).status, 4);
+  const four = await inProcess(() => 4);
+  assert.equal(four.status, 4);
   assert.deepEqual({ code: process.exitCode, value: process.env.IN_PROCESS_PROBE }, before);
 });
 
@@ -32,7 +33,7 @@ test("an error that is not an exit is the run's to throw", async () => {
 
 test("asProgram gives the run the argv a start would, and puts argv back", async () => {
   const before = process.argv;
-  const ran = await inProcess(asProgram(new URL(import.meta.url), ["--a"], (args) => console.log(process.argv[1] === import.meta.filename, process.argv.slice(2).join(","), args.join(","))));
+  const ran = await inProcess(asProgram(new URL(import.meta.url), ["--a"], (commandArguments) => console.log(process.argv[1] === import.meta.filename, process.argv.slice(2).join(","), commandArguments.join(","))));
   assert.equal(ran.stdout, "true --a --a\n");
   assert.equal(process.argv, before);
 });
@@ -48,5 +49,6 @@ test("an error nobody catches ends a `crashingAsNode` run with exit 1, and a pro
   const crashed = await inProcess(crashingAsNode(() => Promise.reject(new Error("broke"))));
   assert.equal(crashed.status, 1);
   assert.match(crashed.stderr, /broke/);
-  assert.equal((await inProcess(crashingAsNode(() => process.exit(3)))).status, 3);
+  const exited = await inProcess(crashingAsNode(() => process.exit(3)));
+  assert.equal(exited.status, 3);
 });

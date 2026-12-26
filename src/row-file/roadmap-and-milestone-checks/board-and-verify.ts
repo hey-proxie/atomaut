@@ -3,22 +3,9 @@
  */
 import { attempt } from "../../lib/attempt.ts";
 import { rows } from "../../plugins/rows.ts";
-import { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
-import { defaultRun, type Tracker } from "../issue-body-and-region-checks.ts";
-import { fetchIssueBoardStatus, homeTracker, unverifiedFilingFields } from "../title-kind-and-label-refusals.ts";
-import { ensureLabelsOn, moveTrackerStatus } from "./board-writes.ts";
-
-export type BoardingFiling = {
-  issueNumber: number; url: string; boarding: { label: string; status: string; };
-  session: string | null; laneLabels: string[]; milestone: string | null;
-  releaseLabel?: string | null; kindLabel?: string | null; lead?: string; tracker?: Tracker;
-};
-
-export type BoardingSteps = {
-  run: typeof defaultRun; fetchBoardStatus: typeof fetchIssueBoardStatus;
-  fetchLabels: typeof fetchIssueLabels; moveStatus: typeof moveTrackerStatus;
-  ensureLabels: typeof ensureLabelsOn;
-};
+import type { defaultRun } from "../issue-body-and-region-checks.ts";
+import { homeTracker, unverifiedFilingFields } from "../title-kind-and-label-refusals.ts";
+import type { BoardAddFacts, BoardedRow, BoardingFiling, BoardingSteps, BoardResult } from "./board-and-verify.types.ts";
 
 /**
  * Boards the freshly created issue: sets its Status, then adds the board and lane labels, and finally reads all three records back.
@@ -45,16 +32,11 @@ export type BoardingSteps = {
  * @param steps.ensureLabels the label ensurement
  * @returns whether every record is confirmed, or the refusal naming what is missing
  */
-export function boardAndVerify(filing: BoardingFiling, steps: BoardingSteps): { ok: true; } | { ok: false; message: string; } {
+export function boardAndVerify(filing: BoardingFiling, steps: BoardingSteps): BoardResult {
   const row = boardedRow(filing, steps.run);
   const message = addToBoardOrExplain(row) ?? setStatusOrExplain(row, steps) ?? addLabelsOrExplain(row, steps) ?? confirmByReadBack(row, steps);
   return message === null ? { ok: true } : { ok: false, message };
 }
-
-/**
- * The row being boarded. `allLabels` is derived before the first step that can fail, so every refusal can name the labels it skipped.
- */
-type BoardedRow = Required<BoardingFiling> & { allLabels: string[]; asked: ReturnType<ReturnType<typeof rows>["argumentsRunOf"]> };
 
 function boardedRow({ issueNumber, url, boarding, session, laneLabels, milestone, releaseLabel = null, kindLabel = null, lead = `FILED as #${issueNumber}`, tracker = homeTracker() }: BoardingFiling, run: typeof defaultRun): BoardedRow {
   const code = rows();
@@ -165,11 +147,6 @@ function readBackOf({ issueNumber, tracker, asked }: BoardedRow, { run, fetchBoa
     milestone: milestone.ok ? milestone.value : null,
   };
 }
-
-type BoardAddFacts = {
-  url: string; boarding: { status: string; label: string; }; tracker: Tracker;
-  allLabels: string[]; repairLabels: string; lead: string;
-};
 
 /**
  * The item-add rung's refusal: what failed, what it skipped, and the command for each. It is kept out of `boardAndVerify` for that function's line budget.

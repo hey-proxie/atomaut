@@ -48,36 +48,36 @@ const STUB_GH = `#!/bin/sh\necho "$*" >> "$STUB_LOG"\necho "[]"\n`;
 function readOrgHealthCeiling(): number {
   const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
   const ceiling: number = baseline.phases["org-health"].spawns;
-  assert.ok(Number.isInteger(ceiling), `${BASELINE} has no integer ceiling for the org-health phase`);
+  assert.ok(Number.isSafeInteger(ceiling), `${BASELINE} has no integer ceiling for the org-health phase`);
   return ceiling;
 }
 
-function runOrgHealthProbe(dir: string): number {
-  const bin = stubGhBin(dir);
-  const log = join(dir, "gh.log");
-  const host = writeProbeProject(dir, bin);
-  const env = { PATH: bin, STUB_LOG: log, ATOMAUT_HOST: host };
-  const run = spawnSync(process.execPath, [`--import=${PRELOAD}`, join(dir, "probe.ts")], { encoding: "utf8", cwd: dir, env });
+function runOrgHealthProbe(directory: string): number {
+  const bin = stubGhBin(directory);
+  const log = join(directory, "gh.log");
+  const host = writeProbeProject(directory, bin);
+  const environment = { PATH: bin, STUB_LOG: log, ATOMAUT_HOST: host };
+  const run = spawnSync(process.execPath, [`--import=${PRELOAD}`, join(directory, "probe.ts")], { encoding: "utf8", cwd: directory, env: environment });
   assert.equal(run.status, 0, `the org-health phase threw on the fixture:\n${run.stderr}`);
   return countStubCalls(log);
 }
 
-function stubGhBin(dir: string): string {
-  const bin = join(dir, "bin");
+function stubGhBin(directory: string): string {
+  const bin = join(directory, "bin");
   mkdirSync(bin);
   writeFileSync(join(bin, "gh"), STUB_GH);
   chmodSync(join(bin, "gh"), 0o755);
   return bin;
 }
 
-function writeProbeProject(dir: string, bin: string): string {
-  cpSync(FIXTURE, join(dir, "project"), { recursive: true });
-  const host = join(dir, "host.json");
-  writeFileSync(host, JSON.stringify({ schema: 1, home: dir, binDir: bin, primary: "fixture",
-    projects: [{ id: "fixture", checkout: join(dir, "project") }],
-    gh: { workers: join(dir, "workers"), leads: join(dir, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-  writeFileSync(join(dir, "package.json"), '{"type":"module"}');
-  writeFileSync(join(dir, "probe.ts"), PROBE);
+function writeProbeProject(directory: string, bin: string): string {
+  cpSync(FIXTURE, join(directory, "project"), { recursive: true });
+  const host = join(directory, "host.json");
+  writeFileSync(host, JSON.stringify({ schema: 1, home: directory, binDir: bin, primary: "fixture",
+    projects: [{ id: "fixture", checkout: join(directory, "project") }],
+    gh: { workers: join(directory, "workers"), leads: join(directory, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
+  writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+  writeFileSync(join(directory, "probe.ts"), PROBE);
   return host;
 }
 
@@ -90,11 +90,11 @@ function countStubCalls(log: string): number {
 test("the org-health phase spawns gh no more often than the ceiling docs/gh-call-baseline.json records for it, and the stub saw real calls", () => {
   const ceiling = readOrgHealthCeiling();
 
-  const dir = mkdtempSync(join(tmpdir(), "tick-budget-"));
+  const directory = mkdtempSync(join(tmpdir(), "tick-budget-"));
   try {
-    const spawns = runOrgHealthProbe(dir);
+    const spawns = runOrgHealthProbe(directory);
     assert.ok(spawns <= ceiling, `the org-health phase spawned gh ${spawns} times, above the ceiling ${ceiling} in docs/gh-call-baseline.json: a rise needs its own reason, and a cut lowers the ceiling there`);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });

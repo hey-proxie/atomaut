@@ -3,7 +3,7 @@
 
 import { fill } from "../pool-start/pool-start.ts";
 import { refreshStartReads } from "../pool-start/pool-start-reads.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { forceDrain } from "../pool-start/pool-drain.ts";
 import { releaseTicketWaits } from "../pool/waiting/pool-ticket-wait.ts";
 import { recordWaits } from "../queue/queue-long-waits.ts";
@@ -17,110 +17,110 @@ import { reconcileExposure } from "../pool/pool-exposure.ts";
 import { refreshHostAlerts } from "../run-environment/host-alerts.ts";
 import { refreshClaudeLogin } from "../claude-account/claude-login-hold.ts";
 import { keepLiaisonSeat } from "../liaison/seat.ts";
-import { sweepRunTmp } from "../run-environment/run-isolation.ts";
+import { sweepRunTemporary } from "../run-environment/run-isolation.ts";
 import { retryCrashed } from "../pool-resume/pool-crash-retry.ts";
 import { recoverCrashed } from "../pool-resume/pool-crash-recovery.ts";
 import { watch } from "./running-watch.ts";
 import { isBoardStopping } from "../pool/board-stop.ts";
 
 /** One pass: watch the live runs, then fill free slots. Passes never overlap; a call during a pass runs one more pass after it.
- * @param ctx the pool
+ * @param context the pool
  */
-export async function tick(ctx: PoolContext): Promise<void> {
-  const pass = ctx.tickState;
+export async function tick(context: PoolContext): Promise<void> {
+  const pass = context.tickState;
   if (pass.busy) {
     pass.again = true;
     return;
   }
   pass.busy = true;
-  await passUntilQuiet(ctx);
+  await passUntilQuiet(context);
 }
 
-async function passUntilQuiet(ctx: PoolContext): Promise<void> {
-  const pass = ctx.tickState;
+async function passUntilQuiet(context: PoolContext): Promise<void> {
+  const pass = context.tickState;
   try {
     do {
       pass.again = false;
-      await passAndFill(ctx);
+      await passAndFill(context);
     } while (pass.again);
   } finally {
     pass.busy = false;
-    ctx.looks.passEnded();
+    context.looks.passEnded();
   }
 }
 
-async function passAndFill(ctx: PoolContext): Promise<void> {
-  await passOnce(ctx);
-  await fillPass(ctx);
+async function passAndFill(context: PoolContext): Promise<void> {
+  await passOnce(context);
+  await fillPass(context);
 }
 
 /**
  * A stopping board only watches: the rest of a pass starts outside calls.
  * What is wrong with the host is put on the board's banner after the serves, so a serve that came back clears its alert in this pass; the slow reads of the host run beside the pass, not in it.
- * @param ctx the pool
+ * @param context the pool
  */
-async function passOnce(ctx: PoolContext): Promise<void> {
-  await watchAndHold(ctx);
-  if (!isBoardStopping()) await keepHost(ctx);
+async function passOnce(context: PoolContext): Promise<void> {
+  await watchAndHold(context);
+  if (!isBoardStopping()) await keepHost(context);
 }
 
 /** The rest of a pass, which looks after the runs' seats and the host.
- * @param ctx the pool
+ * @param context the pool
  */
-async function keepHost(ctx: PoolContext): Promise<void> {
-  const reseating = reseatRuns(ctx);
+async function keepHost(context: PoolContext): Promise<void> {
+  const reseating = reseatRuns(context);
   if (reseating !== null) await reseating;
-  const checking = reconcileExposure(ctx);
+  const checking = reconcileExposure(context);
   if (checking !== null) await checking;
-  refreshHostAlerts(ctx);
-  refreshClaudeLogin(ctx);
-  keepLiaisonSeat(ctx);
-  const sweeping = sweepRunTmp(ctx);
+  refreshHostAlerts(context);
+  refreshClaudeLogin(context);
+  keepLiaisonSeat(context);
+  const sweeping = sweepRunTemporary(context);
   if (sweeping !== undefined) await sweeping;
 }
 
-/** {@link watch} the runs of `ctx`, then hold the pull requests of a run with a round due from the merge queue, before the fill starts the round (HEY-305). */
-async function watchAndHold(ctx: PoolContext): Promise<void> {
-  await watch(ctx);
-  if (!isBoardStopping()) await sweepMergeHolds(ctx);
+/** {@link watch} the runs of `context`, then hold the pull requests of a run with a round due from the merge queue, before the fill starts the round (HEY-305). */
+async function watchAndHold(context: PoolContext): Promise<void> {
+  await watch(context);
+  if (!isBoardStopping()) await sweepMergeHolds(context);
 }
 
 /**
  * A drain's stopped runs are queued again before the fill, since a drain starts nothing in it. The start reads run beside the fill, which decides from what was last recorded.
- * @param ctx the pool
+ * @param context the pool
  */
-async function fillPass(ctx: PoolContext): Promise<void> {
-  const draining = forceDrain(ctx);
+async function fillPass(context: PoolContext): Promise<void> {
+  const draining = forceDrain(context);
   if (draining !== null) await draining;
-  const releasing = releaseTicketWaits(ctx);
+  const releasing = releaseTicketWaits(context);
   if (releasing !== null) await releasing;
-  ageCiHolds(ctx);
-  retryCrashed(ctx);
-  recoverCrashed(ctx);
-  if (!isBoardStopping()) refreshStartReads(ctx, () => tick(ctx));
-  await fill(ctx);
-  noteWaits(ctx);
+  ageCiHolds(context);
+  retryCrashed(context);
+  recoverCrashed(context);
+  if (!isBoardStopping()) refreshStartReads(context, () => tick(context));
+  await fill(context);
+  noteWaits(context);
 }
 
 /**
- * Record on each queued run which ticket it waits on and since when (`recordWaits`), and which has waited on files long enough to hold a reservation (`recordReservations`, A11-556, after `tickets.overlapReserveMinutes` of `ctx.settings`).
- * The queue of `ctx.store` is written only when a wait began, changed or ended. The waits are then folded into the day record (`noteWaitDay`, HEY-33), which outlasts them, and the tickets with no run that hold runs back into the span records (`noteSpans`, HEY-48), which `doctor` decides A11-347's check from.
- * @param ctx the pool
+ * Record on each queued run which ticket it waits on and since when (`recordWaits`), and which has waited on files long enough to hold a reservation (`recordReservations`, A11-556, after `tickets.overlapReserveMinutes` of `context.settings`).
+ * The queue of `context.store` is written only when a wait began, changed or ended. The waits are then folded into the day record (`noteWaitDay`, HEY-33), which outlasts them, and the tickets with no run that hold runs back into the span records (`noteSpans`, HEY-48), which `doctor` decides A11-347's check from.
+ * @param context the pool
  */
-function noteWaits(ctx: PoolContext): void {
-  const queue = ctx.store.get();
-  const at = ctx.now();
-  const next = recordReservations(recordWaits(queue, at), at, ctx.settings.overlapReserveMinutes * 60_000);
-  if (next !== queue) ctx.store.set(next);
-  noteWaitDay(ctx, next, at);
-  noteSpans(ctx, { queue: next, at });
+function noteWaits(context: PoolContext): void {
+  const queue = context.store.get();
+  const at = context.now();
+  const next = recordReservations(recordWaits(queue, at), at, context.settings.overlapReserveMinutes * 60_000);
+  if (next !== queue) context.store.set(next);
+  noteWaitDay(context, next, at);
+  noteSpans(context, { queue: next, at });
 }
 
 /** One pass of the board has gone by for the runs held for their CI spend (A11-261). Written only when a hold changed.
- * @param ctx the pool
+ * @param context the pool
  */
-function ageCiHolds(ctx: PoolContext): void {
-  const before = ctx.store.get();
+function ageCiHolds(context: PoolContext): void {
+  const before = context.store.get();
   const after = ageHolds(before);
-  if (after !== before) ctx.store.set(after);
+  if (after !== before) context.store.set(after);
 }

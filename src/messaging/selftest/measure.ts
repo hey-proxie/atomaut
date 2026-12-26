@@ -6,6 +6,8 @@ import { parseArgs } from "node:util";
 
 import { describeError, readLedgerLines } from "../ledger/ledger.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
+import type { AskCount, AskEvents, ConversationLine, FilledReading, InWindow, MeasureOptions, MeasureReading, ReadingHost, ReadingWindow } from "./measure.types.ts";
+import type { LineWriter } from "../replies/reply-cli.types.ts";
 
 export const EXIT = Object.freeze({ ok: 0, refused: 2 });
 const DEFAULT_WINDOW_HOURS = 24;
@@ -36,10 +38,10 @@ const refusedAsks = (lines: Record<string, any>[]): Record<string, any>[] => lin
 /**
  * Each is an act the org could not do and the chairman's own session did, which is the number the chairman wants to see fall. A `done` without `--hand-fix` is not one.
  * @param lines the ledger lines
- * @param inWindow whether an instant falls in the window being read
+ * @param isInWindow whether an instant falls in the window being read
  * @returns the acts the chairman's session finished by hand, in the window
  */
-const handFixesIn = (lines: Record<string, any>[], inWindow: (instant: number) => boolean): number => lines.filter((line) => line.direction === "queue" && line.op === "done" && line.handFix === true && inWindow(at(line.ts))).length;
+const handFixesIn = (lines: Record<string, any>[], isInWindow: InWindow): number => lines.filter((line) => line.direction === "queue" && line.op === "done" && line.handFix === true && isInWindow(at(line.ts))).length;
 
 /**
  * @param seconds the seconds to show, or null when there is no time
@@ -58,29 +60,35 @@ const after = (seconds: number | null, verb: string, none: string): string => (s
  * @param deps.err where a refusal is written
  * @returns the exit code: 0 a reading was printed (an empty window is one), 2 for an argument it cannot read
  */
-export function main(argv: string[], { home = homedir(), now = Date.now, out = console.log, err = console.error }: { home?: string; now?: () => number; out?: (line: string) => void; err?: (line: string) => void; } = {}): number {
+export function main(argv: string[], { home = homedir(), now = Date.now, out = console.log, err: writeError = console.error }: MeasureOptions = {}): number {
   try {
-    return printReading(argv, { home, now, out, err });
+    return printReading(argv, { home, now, out, err: writeError });
   } catch (error) {
-    err(`messaging:measure: ${describeError(error)}`);
+    writeError(`messaging:measure: ${describeError(error)}`);
     return EXIT.refused;
   }
 }
 
 /** Prints the reading of the window `argv` asks for, over the ledger under the home of `host`, and returns the exit code. */
-function printReading(argv: string[], host: { home: string; now: () => number; out: (line: string) => void; err: (line: string) => void; }): number {
+function printReading(argv: string[], host: ReadingHost): number {
   const { values } = parseArgs({ args: argv, options: { window: { type: "string" } } });
   const hours = parseWindowHours(values.window);
   if (hours === null) return refuseWindow(values.window, host.err);
   const until = host.now();
   const window = { since: until - hours * MS_PER_HOUR, until };
-  for (const line of formatReport(measure(readLedgerLines(defaultLedgerPath(host.home)), window), window)) host.out(line);
+  const ledger = readLedgerLines(defaultLedgerPath(host.home));
+  const lines = formatReport(measure(ledger, window), window);
+  for (const line of lines) host.out(line);
   return EXIT.ok;
 }
 
-/** Says on `err` why the `--window` given as `text` is not one. */
-function refuseWindow(text: string | undefined, err: (line: string) => void): number {
-  err(`messaging:measure: --window is a whole number of hours and an "h", such as --window=24h, not "${text}"`);
+/**
+ * Says why the `--window` given as `text` is not one.
+ * @param text the `--window` value as it was given, or undefined
+ * @param error the function that writes the refusal
+ */
+function refuseWindow(text: string | undefined, error: LineWriter): number {
+  error(`messaging:measure: --window is a whole number of hours and an "h", such as --window=24h, not "${text}"`);
   return EXIT.refused;
 }
 
@@ -102,26 +110,25 @@ function parseWindowHours(text: string | undefined): number | null {
  * @param window.since the window's start, in milliseconds
  * @param window.until the window's end, in milliseconds
  */
-export function measure(lines: Record<string, any>[], { since, until }: { since: number; until: number; }): { empty: true; } | { empty: false; messages: ReturnType<typeof conversations>; asks: { sent: number; answered: number; withdrawn: number; refused: Record<string, number>; }; handFixes: number; } {
-  const inWindow = (instant: number) => instant >= since && instant <= until;
-  if (!lines.some((line) => inWindow(at(line.ts)))) return { empty: true };
+export function measure(lines: Record<string, any>[], { since, until }: ReadingWindow): MeasureReading {
+  const isInWindow = (instant: number) => instant >= since && instant <= until;
+  if (lines.every((line) => !isInWindow(at(line.ts)))) return { empty: true };
   const cycles = askCycles(lines);
-  const refused = refusedIn(lines, inWindow);
+  const refused = refusedIn(lines, isInWindow);
   return {
     empty: false,
-    messages: conversations(lines).filter((message) => inWindow(message.receivedAt)),
-    asks: { sent: cycles.sent.filter(inWindow).length, answered: cycles.answered.filter(inWindow).length, withdrawn: cycles.withdrawn.filter(inWindow).length, refused },
-    handFixes: handFixesIn(lines, inWindow),
+    messages: conversations(lines).filter((message) => isInWindow(message.receivedAt)),
+    asks: { sent: cycles.sent.filter(isInWindow).length, answered: cycles.answered.filter(isInWindow).length, withdrawn: cycles.withdrawn.filter(isInWindow).length, refused },
+    handFixes: handFixesIn(lines, isInWindow),
   };
 }
 
-function refusedIn(lines: Record<string, any>[], inWindow: (instant: number) => boolean): Record<string, number> {
+function refusedIn(lines: Record<string, any>[], isInWindow: InWindow): Record<string, number> {
   const refused: Record<string, number> = {};
-  for (const line of refusedAsks(lines).filter((candidate) => inWindow(at(candidate.ts)))) refused[line.error] = (refused[line.error] ?? 0) + 1;
+  const candidates = refusedAsks(lines).filter((candidate) => isInWindow(at(candidate.ts)));
+  for (const line of candidates) refused[line.error] = (refused[line.error] ?? 0) + 1;
   return refused;
 }
-
-type AskCount = { open: Map<string, boolean>; events: { sent: number[]; answered: number[]; withdrawn: number[]; }; };
 
 /**
  * An answer counts for the ask it was made under and never for a later one, and an answer line with step failed answers nothing.
@@ -129,7 +136,7 @@ type AskCount = { open: Map<string, boolean>; events: { sent: number[]; answered
  * @param lines every ledger line, in file order
  * @returns the instants of each event, over every ask cycle in the ledger
  */
-function askCycles(lines: Record<string, any>[]): { sent: number[]; answered: number[]; withdrawn: number[]; } {
+function askCycles(lines: Record<string, any>[]): AskEvents {
   const events = { sent: [] as number[], answered: [] as number[], withdrawn: [] as number[] };
   const open: Map<string, boolean> = new Map();
   for (const line of lines) countAskLine(line, { open, events });
@@ -163,12 +170,12 @@ function countSentLine(line: Record<string, any>, key: string, { open, events }:
  * @param lines every ledger line, in file order (the order they were written)
  * @returns one entry per message `converse` took, whatever the window
  */
-function conversations(lines: Record<string, any>[]): { messageRef: string; receivedAt: number; acknowledgedAfter: number | null; answeredAfter: number | null; }[] {
+function conversations(lines: Record<string, any>[]): ConversationLine[] {
   const receipts = new Map(lines.filter((line) => line.direction === "in" && line.origin === undefined && line.kind === "message").map((line) => [line.updateId, line]));
   return lines.filter((line) => line.direction === "in" && line.origin === "converse" && typeof line.messageRef === "string").map((converse) => conversationOf(converse, lines, receipts));
 }
 
-function conversationOf(converse: Record<string, any>, lines: Record<string, any>[], receipts: Map<unknown, Record<string, any>>) {
+function conversationOf(converse: Record<string, any>, lines: Record<string, any>[], receipts: Map<unknown, Record<string, any>>): ConversationLine {
   const receivedAt = at((receipts.get(converse.updateId) ?? converse).ts);
   const reply = lines.find((line) => line.direction === "reply" && line.status === "replied" && line.replyTo === converse.messageRef && at(line.ts) >= receivedAt);
   return {
@@ -187,7 +194,7 @@ function conversationOf(converse: Record<string, any>, lines: Record<string, any
  * @param window.until the window's end, in milliseconds
  * @returns the lines of the report
  */
-export function formatReport(report: ReturnType<typeof measure>, { since, until }: { since: number; until: number; }): string[] {
+export function formatReport(report: MeasureReading, { since, until }: ReadingWindow): string[] {
   if (report.empty) return ["no messages in the window"];
   const { messages, asks, handFixes } = report;
   return [
@@ -199,11 +206,11 @@ export function formatReport(report: ReturnType<typeof measure>, { since, until 
   ];
 }
 
-function messageLine({ messageRef, receivedAt, acknowledgedAfter, answeredAfter }: ReturnType<typeof conversations>[number]): string {
+function messageLine({ messageRef, receivedAt, acknowledgedAfter, answeredAfter }: ConversationLine): string {
   return `  message ${messageRef} received ${new Date(receivedAt).toISOString()}: ${after(acknowledgedAfter, "acknowledged", "not acknowledged")}; ${after(answeredAfter, "answered", "unanswered")}`;
 }
 
-function askLines(asks: Extract<ReturnType<typeof measure>, { empty: false }>["asks"]): string[] {
+function askLines(asks: FilledReading["asks"]): string[] {
   const refusedTotal = Object.values(asks.refused).reduce((sum, count) => sum + count, 0);
   return [
     `asks sent: ${asks.sent}`,

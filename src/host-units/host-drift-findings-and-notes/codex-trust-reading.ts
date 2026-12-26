@@ -4,8 +4,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homeHostConfig } from "../../host/host-config.ts";
-import type { HostConfig } from "../shipped-unit-texts-and-declarations.ts";
-import type { Finding } from "./finding-types.ts";
+import type { Finding } from "./index.types.ts";
+import type { CodexConfigReader, CodexTrustDependencies, CodexTrustReading, UntrustedCloneInput } from "./codex-trust-reading.types.ts";
 
 /**
  * DOES THE REVIEWER'S CODEX TRUST EVERY CLONE `host.json` DECLARES (#3702)? A keyed reviewer starts in `clones.<key>`, and a Codex that
@@ -17,13 +17,13 @@ import type { Finding } from "./finding-types.ts";
  * configuration for a reviewer running with `approval_policy = "never"`, so it is a grant a ruling makes per repository, not a tool's
  * act (`product-manager`, #3702). A host with no `clones` has nothing to check; an absent or unreadable config is a finding that
  * says which, because absent is not "trusts everything" and unreadable is not "trusts nothing".
- * @param [deps] @returns {Finding[]}
- * @param deps.host the HostConfig
- * @param deps.readCodexConfig the function
+ * @param [dependencies] @returns {Finding[]}
+ * @param dependencies.host the HostConfig
+ * @param dependencies.readCodexConfig the function
  */
-export function codexTrustDrift(deps: { host?: HostConfig; readCodexConfig?: (path: string) => string; } = {}): Finding[] {
-  const host = deps.host ?? homeHostConfig();
-  const { readCodexConfig = (path: string) => readFileSync(path, "utf8") } = deps;
+export function codexTrustDrift(dependencies: CodexTrustDependencies = {}): Finding[] {
+  const host = dependencies.host ?? homeHostConfig();
+  const { readCodexConfig = (path: string) => readFileSync(path, "utf8") } = dependencies;
   const clones = Object.entries(host.clones ?? {});
   if (clones.length === 0) return [];
   const config = join(host.home, ".codex", "config.toml");
@@ -31,7 +31,7 @@ export function codexTrustDrift(deps: { host?: HostConfig; readCodexConfig?: (pa
   return clones.filter(([, clone]) => !trusted.has(clone)).map(([key, clone]) => untrustedCloneFinding({ key, clone, config, unknown }));
 }
 
-function untrustedCloneFinding({ key, clone, config, unknown }: { key: string; clone: string; config: string; unknown: string | null; }): Finding {
+function untrustedCloneFinding({ key, clone, config, unknown }: UntrustedCloneInput): Finding {
   return { unit: clone, problem: "CLONE NOT TRUSTED BY CODEX", manualFix: true,
     detail: `\`clones.${key}\` is declared in host.json and \`${config}\` ${unknown === null ? "has no `trust_level = \"trusted\"` table for it"
       : `could not vouch for it: ${unknown}`}, so a Codex reviewer for \`${key}\` is blocked at startup and its pull request has no reviewer (#3702). `
@@ -39,11 +39,11 @@ function untrustedCloneFinding({ key, clone, config, unknown }: { key: string; c
       + "`trust_level = \"trusted\"` for that exact path and nothing wider." };
 }
 
-function codexTrustIn(config: string, readCodexConfig: (path: string) => string): { trusted: Set<string>; unknown: string | null } {
+function codexTrustIn(config: string, readCodexConfig: CodexConfigReader): CodexTrustReading {
   try {
     return { trusted: codexTrustedProjects(readCodexConfig(config)), unknown: null };
-  } catch (cause) {
-    const unknown = (cause as NodeJS.ErrnoException).code === "ENOENT" ? "it does not exist" : `it could not be read (${(cause as Error).message})`;
+  } catch (error) {
+    const unknown = (error as NodeJS.ErrnoException).code === "ENOENT" ? "it does not exist" : `it could not be read (${(error as Error).message})`;
     return { trusted: new Set(), unknown };
   }
 }

@@ -5,10 +5,7 @@ import assert from "node:assert/strict";
 import { sharedFileOrders } from "./work-gate/shared-file-orders.ts";
 import { perPullRequestOrders } from "./work-gate/pr-orders.ts";
 import { testEach } from "./lib/test-each.ts";
-
-type Order = { session: string, fallback?: string, cause: string, causeKey: string, prompt: string, subject: string };
-type Pr = { number: number, files: { path: string }[], changedFiles: number, labels: { name: string }[], body: string, comments: unknown[], repoKey?: string, repo?: string,
-  headRefName: string };
+import type { NoSessionCheck, Order, OrderText, OverlapCheck, Pr, PrOverrides, SayLine } from "./work-gate-shared-file-orders.types.ts";
 
 const CHANGESET = (name: string) => `.changeset/${name}.md`;
 const BUTTONS_FILES = [CHANGESET("buttons-are-drawn"), "docs/messaging.md", "src/messaging/answers.ts", "src/messaging/answers.test.ts", "src/messaging/converse.ts",
@@ -27,16 +24,23 @@ const DEFERRED_ORDER_FILES = [CHANGESET("deferred-order-is-a-stall"), "src/gh/ap
   "src/packaging/wake-busy-seat-deferral.test.ts", "src/packaging/wake-capacity-deferral.test.ts", "src/wake.ts", "src/work-gate.ts", "src/work-gate/org-health.ts",
   "src/work-gate/pr-orders.ts"];
 
-const prOf = (number: number, paths: string[], over: Partial<Pr> & { session?: string | null } = {}): Pr => {
+const prOf = (number: number, paths: string[], over: PrOverrides = {}): Pr => {
   const { session = `worker-${number}`, ...rest } = over;
   return { number, files: paths.map((path) => ({ path })), changedFiles: paths.length, headRefName: `agent/some-slug-${number}`,
     labels: session === null ? [] : [{ name: `session:${session}` }], body: "", comments: [], ...rest };
 };
+/**
+ * A pull request of the agent-org repository, keyed so its order names it by key.
+ * @param n the pull request number
+ * @param paths the files the pull request changes
+ * @param over the fields that override the defaults
+ */
+const keyed = (n: number, paths: string[], over: PrOverrides = {}) => prOf(n, paths, { repoKey: "agent-org", repo: "a11ign/agent-org", ...over });
 const INCIDENT = () => [prOf(148, BUTTONS_FILES, { session: "worker-3423" }), prOf(149, INCIDENT_FILES, { session: "worker-3419" }), prOf(150, MILESTONE_FILES, { session: "worker-3414" })];
 const quiet = () => undefined;
-const ordersOf = (prs: Pr[], say: (line: string) => void = quiet) => sharedFileOrders(prs, say) as Order[];
+const ordersOf = (prs: Pr[], say: SayLine = quiet) => sharedFileOrders(prs, { say }) as Order[];
 
-function assertSharedFileOrder(order: { cause: string; prompt: string }): void {
+function assertSharedFileOrder(order: OrderText): void {
   assert.equal(order.cause, "pr-merge-conflict", "filed under an existing cause, not a new one");
   assert.match(order.prompt, /Do not rebase onto `main` yet and do not ask for a review; hold behind it/);
   assert.match(order.prompt, /`Waiting-for: merged #148`/);
@@ -117,11 +121,11 @@ test("(5) the same fixture next tick is the same `causeKey`; a file the later pu
 test("(6) a list shorter than its `changedFiles` is left OUT, with a diagnostic, and never reads as 'no overlap'", () => {
   const short = prOf(149, INCIDENT_FILES, { session: "worker-3419", changedFiles: INCIDENT_FILES.length + 1 });
   const said: string[] = [];
-  assert.deepEqual(ordersOf([prOf(148, BUTTONS_FILES), short], (line) => said.push(line)), []);
+  assert.deepEqual(ordersOf([prOf(148, BUTTONS_FILES), short], (line) => { said.push(line); }), []);
   assert.equal(said.length, 1);
   assert.match(said[0], /#149 lists 9 files, not the 10 it reports -- left out of the shared-file comparison, which is NOT a reading of "no overlap"/);
   const whole: string[] = [];
-  assert.equal(ordersOf([prOf(148, BUTTONS_FILES), prOf(149, INCIDENT_FILES, { session: "worker-3419" })], (line) => whole.push(line)).length, 1);
+  assert.equal(ordersOf([prOf(148, BUTTONS_FILES), prOf(149, INCIDENT_FILES, { session: "worker-3419" })], (line) => { whole.push(line); }).length, 1);
   assert.deepEqual(whole, [], "a whole list says nothing");
 });
 
@@ -138,7 +142,6 @@ test("(7) pull requests of DIFFERENT repositories never overlap on a path name",
 });
 
 test("(7) a keyed repository's order names its pull requests by key, and a wait is read against ITS repository", () => {
-  const keyed = (n: number, paths: string[], over: Parameters<typeof prOf>[2] = {}) => prOf(n, paths, { repoKey: "agent-org", repo: "a11ign/agent-org", ...over });
   const [order] = ordersOf([keyed(148, BUTTONS_FILES), keyed(149, INCIDENT_FILES, { session: "worker-3419" })]);
   assert.equal(order.subject, "pr-agent-org#149");
   assert.match(order.prompt, /agent-org#149 changes files that another open pull request also changes:/);
@@ -148,9 +151,8 @@ test("(7) a keyed repository's order names its pull requests by key, and a wait 
   assert.equal(ordersOf([keyed(148, BUTTONS_FILES), keyed(149, INCIDENT_FILES, { ...held, body: "Waiting-for: merged a11ign/a11ign#148" })]).length, 1, "another repository's #148 is no sequence");
 });
 
-type NoSessionOrders = { order: Order; owned: Order };
 
-const NO_SESSION_CHECKS: { name: string; check: (orders: NoSessionOrders) => void }[] = [
+const NO_SESSION_CHECKS: NoSessionCheck[] = [
   { name: "routes to product-manager", check: ({ order }) => assert.equal(order.session, "product-manager") },
   { name: "says it has no owner", check: ({ order }) => assert.match(order.prompt, /IT HAS NO OWNER/) },
   {
@@ -182,14 +184,13 @@ testEach("(8) a pull request with no `session:` label routes to product-manager,
 test("a pull request with no files read at all, or none handed in, is not an accusation and says nothing", () => {
   const said: string[] = [];
   const unread = { number: 150, labels: [], body: "", comments: [] };
-  assert.deepEqual(sharedFileOrders([prOf(148, BUTTONS_FILES), unread, null as unknown as Pr], (line) => said.push(line)), []);
-  assert.deepEqual(sharedFileOrders(null as unknown as Pr[], quiet), []);
+  assert.deepEqual(sharedFileOrders([prOf(148, BUTTONS_FILES), unread, null as unknown as Pr], { say: (line) => { said.push(line); } }), []);
+  assert.deepEqual(sharedFileOrders(null as unknown as Pr[], { say: quiet }), []);
   assert.deepEqual(said, []);
 });
 
-type OverlapOrders = { order: Order; rest: Order[] };
 
-const BOT_OVERLAP_CHECKS: { name: string; check: (orders: OverlapOrders) => void }[] = [
+const BOT_OVERLAP_CHECKS: OverlapCheck[] = [
   { name: "POSITIVE CONTROL: the overlap is ordered at all", check: ({ rest }) => assert.equal(rest.length, 0, "POSITIVE CONTROL: the overlap is ordered at all") },
   { name: "goes to ceo", check: ({ order }) => assert.equal(order.session, "ceo") },
   {
@@ -209,7 +210,7 @@ testEach("(#4624) a dependency bot's pull request overlapping an earlier one goe
   testCase.check({ order, rest });
 });
 
-const ENDED_OWNER_CHECKS: { name: string; check: (orders: OverlapOrders) => void }[] = [
+const ENDED_OWNER_CHECKS: OverlapCheck[] = [
   { name: "POSITIVE CONTROL: the overlap is ordered at all", check: ({ rest }) => assert.equal(rest.length, 0, "POSITIVE CONTROL: the overlap is ordered at all") },
   { name: "goes to product-manager", check: ({ order }) => assert.equal(order.session, "product-manager") },
   {

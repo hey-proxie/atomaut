@@ -6,23 +6,23 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./temporary-fixture.ts";
 import { agreement, installedReleaseCycleMs, readFacts, readInstalledTool, readToolCheckout, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement.ts";
 import { UPDATE_INTERVAL_SECONDS } from "../install/tool-copy/tool-versions.ts";
+import type { RunnerFact } from "./runner-comparison.types.ts";
+import type { InstalledLink } from "./tool-version-agreement-installed.types.ts";
 
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-12-18T12:00:00Z");
 const TAGS = ["v0.299.0", "v0.300.0"];
 const OLD_ENOUGH = NOW - 40 * MINUTE;
 const CYCLE = 29 * MINUTE;
-type Fact = ReturnType<typeof readFacts>["runners"][number];
-
 /**
  * An install under a temp folder: `versions/<name>/src/bin.ts` and a `current` link to it. Returns the link and the checkout path that is never created.
  * @param name the version folder `current` points at
  */
-function install(name: string): { link: string; checkout: string } {
-  const root = tmpDir("tool-version-installed-");
+function install(name: string): InstalledLink {
+  const root = temporaryDirectory("tool-version-installed-");
   const folder = join(root, "tool", "versions", name);
   mkdirSync(join(folder, "src"), { recursive: true });
   writeFileSync(join(folder, "src", "bin.ts"), "");
@@ -33,7 +33,7 @@ function install(name: string): { link: string; checkout: string } {
 
 const facts = (installed: string | null, checkout: string) =>
   readFacts({ tool: checkout, projects: [] }, { now: NOW, cycle: () => CYCLE, installed });
-const read = (runners: Fact[], newestCutAt = OLD_ENOUGH) => agreement({ now: NOW, tags: TAGS, newestCutAt, runners, cycleMs: CYCLE });
+const read = (runners: RunnerFact[], newestCutAt = OLD_ENOUGH) => agreement({ now: NOW, tags: TAGS, newestCutAt, runners, cycleMs: CYCLE });
 
 test("a host that runs current is read at current's folder, not the checkout", () => {
   const { link, checkout } = install("v0.300.0");
@@ -47,7 +47,7 @@ test("a host that runs current is read at current's folder, not the checkout", (
 
 test("a stale checkout beside a current install is no signal", () => {
   const { link, checkout } = install("v0.300.0");
-  const stale: Fact = { kind: "tool", runner: `tool checkout ${checkout}`, version: "v0.299.0" };
+  const stale: RunnerFact = { kind: "tool", runner: `tool checkout ${checkout}`, version: "v0.299.0" };
   assert.equal(read([stale]).signals.length, 1, "the stale checkout alone would be a signal");
   assert.deepEqual(read(facts(link, checkout).runners).signals, []);
 });

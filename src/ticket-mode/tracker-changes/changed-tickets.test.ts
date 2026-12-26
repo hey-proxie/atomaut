@@ -10,6 +10,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
+import type { Reads, FakeTicketOptions, DuringHooks } from "./changed-tickets.types.ts";
 
 const MINUTE = 60_000;
 /** Finished and unsettled, with a pull request open, so its state and its text are both followed. */
@@ -17,9 +18,6 @@ const WATCHED = "NBF-1";
 /** Finished and unsettled, with no pull request, so only its state is followed. */
 const PLAIN = "NBF-2";
 const BEFORE = "Rework the merge flow.";
-
-type Reads = { changedSince: number[]; stateTypes: string[][]; texts: string[][] };
-
 async function plainStateAfterRefresh(over: Partial<TicketSource>): Promise<string | undefined> {
   const { refresh, entry } = board(over);
   await refresh();
@@ -27,14 +25,14 @@ async function plainStateAfterRefresh(over: Partial<TicketSource>): Promise<stri
 }
 
 /** A board of two finished runs, over a fake tracker whose reads are counted, and can be failed or followed by a change. `over` replaces reads of the tracker; `isPlainFinished` false leaves the second run queued. */
-function board(over: Partial<TicketSource> = {}, { isPlainFinished = true }: Readonly<{ isPlainFinished?: boolean }> = {}) {
+function board({ isPlainFinished = true, ...over }: Partial<TicketSource> & Readonly<FakeTicketOptions> = {}) {
   const clock = { ms: 60 * MINUTE };
   const fake = createFakeTracker([WATCHED, PLAIN].map((key) => fakeTicket(key, { description: BEFORE, updatedAt: "2026-01-01T00:00:00.000Z" })));
   const reads: Reads = { changedSince: [], stateTypes: [], texts: [] };
-  const during: { texts?: () => Promise<void> } = {};
+  const during: DuringHooks = {};
   const failing = { changedSince: false, stateTypes: false };
   const refuse = (read: keyof typeof failing): void => {
-    if (failing[read]) throw new Error(`${read} refused`);
+    if (failing[read] === true) throw new Error(`${read} refused`);
   };
   const tracker: TicketSource = {
     ...fake,
@@ -85,7 +83,8 @@ test("HEY-288: the query asks from the last refresh's start, less the overlap", 
   const { clock, refresh } = board();
   await refresh();
   const startedAt = clock.ms;
-  assert.deepEqual((await refresh()).changedSince, [startedAt - 5 * MINUTE]);
+  const refreshResult = await refresh();
+  assert.deepEqual(refreshResult.changedSince, [startedAt - 5 * MINUTE]);
 });
 
 test("HEY-288: a change made during a read is read at the next refresh, and the board has the new text", async () => {
@@ -99,7 +98,8 @@ test("HEY-288: a change made during a read is read at the next refresh, and the 
   assert.equal(entry(WATCHED).ticket.priority, 0, "the read answered before the change");
   const next = await refresh();
   assert.deepEqual([next.texts, entry(WATCHED).ticket.priority], [[[WATCHED]], 1]);
-  assert.deepEqual((await refresh()).texts, []);
+  const refreshResult = await refresh();
+  assert.deepEqual(refreshResult.texts, []);
 });
 
 test("HEY-288: a failed query does not move the time forward, is said once, and the board keeps what it has", async () => {
@@ -115,7 +115,8 @@ test("HEY-288: a failed query does not move the time forward, is said once, and 
   assert.deepEqual([asked?.changedSince, asked?.stateTypes, asked?.texts, entry(PLAIN).trackerState], [[lastGood], [], [], "unstarted"]);
   assert.equal(lines.filter((line) => line.includes("could not say which tickets changed")).length, 1, lines.join(""));
   failing.changedSince = false;
-  assert.deepEqual((await refresh()).changedSince, [lastGood]);
+  const refreshResult = await refresh();
+  assert.deepEqual(refreshResult.changedSince, [lastGood]);
 });
 
 test("HEY-288: a failed read the query caused does not move the time forward, and is made again", async () => {
@@ -125,7 +126,8 @@ test("HEY-288: a failed read the query caused does not move the time forward, an
   const lastGood = clock.ms - 5 * MINUTE;
   await fake.setState!(PLAIN, "In Progress");
   failing.stateTypes = true;
-  assert.deepEqual((await refresh()).stateTypes, [[PLAIN]]);
+  const refreshResult = await refresh();
+  assert.deepEqual(refreshResult.stateTypes, [[PLAIN]]);
   failing.stateTypes = false;
   const retried = await refresh();
   assert.deepEqual([retried.changedSince, retried.stateTypes], [[lastGood], [[PLAIN]]]);
@@ -135,20 +137,23 @@ test("HEY-288: the 20-minute full read reads every ticket, and picks up a change
   const { fake, refresh, entry } = board({ changedSince: async () => [] });
   await refresh();
   await fake.setState!(PLAIN, "In Progress");
-  assert.deepEqual((await refresh(18)).stateTypes, []);
+  const refreshResult = await refresh(18);
+  assert.deepEqual(refreshResult.stateTypes, []);
   const full = await refresh(2);
   assert.deepEqual([full.stateTypes, full.texts, entry(PLAIN).trackerState], [[[WATCHED, PLAIN]], [[WATCHED]], "started"]);
 });
 
 test("HEY-288: a ticket newly on the board is read although it did not change", async () => {
-  const { refresh, entry, finishPlain } = board({ changedSince: async () => [] }, { isPlainFinished: false });
-  assert.deepEqual((await refresh()).stateTypes, [[WATCHED]]);
+  const { refresh, entry, finishPlain } = board({ changedSince: async () => [], isPlainFinished: false });
+  const refreshResultNext = await refresh();
+  assert.deepEqual(refreshResultNext.stateTypes, [[WATCHED]]);
   finishPlain();
-  assert.deepEqual([(await refresh()).stateTypes, entry(PLAIN).trackerState], [[[PLAIN]], "unstarted"]);
+  const refreshResultLater = await refresh();
+  assert.deepEqual([refreshResultLater.stateTypes, entry(PLAIN).trackerState], [[[PLAIN]], "unstarted"]);
 });
 
 test("HEY-288: an unfinished run's ticket is still read every refresh, for its priority", async () => {
-  const { refresh, entry } = board({ changedSince: async () => [] }, { isPlainFinished: false });
+  const { refresh, entry } = board({ changedSince: async () => [], isPlainFinished: false });
   await refresh();
   const quiet = await refresh();
   assert.equal(entry(PLAIN).phase, "queued");
@@ -169,7 +174,8 @@ test("HEY-288: a text held from before the board wrote a decision does not take 
   const description = `${BEFORE}\n\n## Decisions (the owner, 2026-12-24)\n\n- Keep the ruleset.\n`;
   store.set(decisionLanded(store.get(), { key: WATCHED, description, updatedAt: "2026-02-01T00:00:00.000Z" }, 1));
   assert.ok(entry(WATCHED).decisionsPending, "the board's write marked the run");
-  assert.deepEqual((await refresh()).texts, [], "the held text answered");
+  const refreshResult = await refresh();
+  assert.deepEqual(refreshResult.texts, [], "the held text answered");
   assert.ok(entry(WATCHED).decisionsPending);
 });
 
@@ -179,7 +185,7 @@ test("HEY-288: a tracker whose reads are methods of its own object is read throu
       changedSince,
       type: "started",
       async stateTypes(keys: readonly string[]) {
-        return new Map(keys.map((key) => [key, this.type]));
+        return new Map(keys.map((key) => [key, own.type]));
       },
     };
     assert.equal(await plainStateAfterRefresh(own), "started");

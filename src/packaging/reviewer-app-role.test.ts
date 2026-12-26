@@ -12,9 +12,10 @@ import { wrapperRoles } from "../../plugins/github/wrapper.ts";
 import { APP_ROLE_LANE_OWNER } from "../ownership/lane-ownership.ts";
 import { GITHUB_ROLES, HostConfigRefusal, roleIdentity } from "../host/host-config.ts";
 import { REVIEWER_APP, parse, REVIEWER_ROLE, renderedFor } from "./reviewer-app-role.test.support.ts";
+import type { CaughtParseError } from "./reviewer-app-role.types.ts";
 
 /** The error the host reader throws for `extra`, or null when it accepts the host. */
-const thrownByParse = (extra: Record<string, unknown>): { error: unknown } | null => {
+const thrownByParse = (extra: Record<string, unknown>): CaughtParseError | null => {
   try { parse(extra); return null; } catch (error) { return { error }; }
 };
 
@@ -28,13 +29,15 @@ const refusalField = (extra: Record<string, unknown>) => {
 test("#955: `reviewer` is a role `github.identity` accepts, `user-accounts` unless a host says otherwise, and the other three are unmoved", () => {
   assert.deepEqual([...GITHUB_ROLES], ["scheduler", "workers", "managers", "reviewer"]);
   assert.equal(REVIEWER_ROLE, "reviewer", "the wake side names the role the declaration spells");
-  assert.deepEqual(GITHUB_ROLES.map((role) => roleIdentity(parse({}), role).mode), ["user-accounts", "user-accounts", "user-accounts", "user-accounts"],
+  const unsaid = GITHUB_ROLES.map((role) => roleIdentity(parse({}), role).mode);
+  assert.deepEqual(unsaid, ["user-accounts", "user-accounts", "user-accounts", "user-accounts"],
     "a host that says nothing is user-accounts for the reviewer, as for every role");
   const declared = parse({ github: { identity: { reviewer: REVIEWER_APP } } });
   assert.deepEqual(roleIdentity(declared, "reviewer"), REVIEWER_APP);
   assert.deepEqual(GITHUB_ROLES.filter((role) => roleIdentity(declared, role).mode === "github-apps"), ["reviewer"], "only the role that was named moved");
   assert.deepEqual(wrapperRoles(renderedFor(declared)), ["reviewer"]);
-  assert.deepEqual(wrapperRoles(renderedFor(parse({}))), [], "NEGATIVE CONTROL: nothing declared renders no app role, so the wrapper takes none of the app paths");
+  const bare = parse({});
+  assert.deepEqual(wrapperRoles(renderedFor(bare)), [], "NEGATIVE CONTROL: nothing declared renders no app role, so the wrapper takes none of the app paths");
 });
 
 /**
@@ -50,14 +53,20 @@ function assertRefusalNamesRoles(extra: Record<string, unknown>): void {
   }
 }
 
+/**
+ * The github.identity document that declares one role as `value`.
+ * @param value the role's declared settings
+ * @param name the role the document declares
+ */
+const declaringRole = (value: unknown, name: string) => ({ github: { identity: { [name]: value } } });
+
 test("#955: a typo of the role is still refused by FIELD NAME, and a half-flipped reviewer is refused as any role's is", () => {
-  const role = (value: unknown, name: string) => ({ github: { identity: { [name]: value } } });
-  assert.equal(refusalField(role(REVIEWER_APP, "reviewers")), "github.identity.reviewers", "a typo would leave the reviewer on the account while looking migrated");
-  assert.equal(refusalField(role(REVIEWER_APP, "Reviewer")), "github.identity.Reviewer");
-  assert.equal(refusalField(role({ mode: "user-accounts", appId: "1" }, "reviewer")), "github.identity.reviewer.appId");
-  assert.equal(refusalField(role({ mode: "github-apps", appId: "1" }, "reviewer")), "github.identity.reviewer.keyPath");
-  assert.equal(refusalField(role(REVIEWER_APP, "reviewer")), "not refused", "POSITIVE CONTROL: the valid form is not refused by any of the above");
-  assertRefusalNamesRoles(role(REVIEWER_APP, "reviewers"));
+  assert.equal(refusalField(declaringRole(REVIEWER_APP, "reviewers")), "github.identity.reviewers", "a typo would leave the reviewer on the account while looking migrated");
+  assert.equal(refusalField(declaringRole(REVIEWER_APP, "Reviewer")), "github.identity.Reviewer");
+  assert.equal(refusalField(declaringRole({ mode: "user-accounts", appId: "1" }, "reviewer")), "github.identity.reviewer.appId");
+  assert.equal(refusalField(declaringRole({ mode: "github-apps", appId: "1" }, "reviewer")), "github.identity.reviewer.keyPath");
+  assert.equal(refusalField(declaringRole(REVIEWER_APP, "reviewer")), "not refused", "POSITIVE CONTROL: the valid form is not refused by any of the above");
+  assertRefusalNamesRoles(declaringRole(REVIEWER_APP, "reviewers"));
 });
 
 test("#955: the reviewer App owns no review-only lane, and its token is cached in a file of its own beside the other roles'", () => {

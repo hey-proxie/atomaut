@@ -100,7 +100,7 @@ test("an hour with no run live prints neither row, only why, as a warning whose 
 
 test("live minutes with no page read print the event loop and say the page reads are not measured", () => {
   const found = rowsOf(minute(1));
-  assert.deepEqual(found.map(({ name, warning }) => [name, warning ?? false]), [["event loop", false], ["live-run hour", true]]);
+  assert.deepEqual(found.map(({ name, warning = false }) => [name, warning]), [["event loop", false], ["live-run hour", true]]);
   assert.equal(found[1].detail, "no page read in the last hour, so page reads are not measured");
 });
 

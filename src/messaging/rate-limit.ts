@@ -1,15 +1,12 @@
 // @ts-check
 
+import type { AfterHorizon, Bucket, HourlyWindow, LimiterOptions, RateLimiter, Refill, SendGate } from "./rate-limit.types.ts";
+
 const MS_PER_SECOND = 1000;
 const HOUR_MS = 3_600_000;
 
 export const DEFAULT_RATE = Object.freeze({ ratePerSecond: 1, burst: 3, hourlyCap: 12, windowMs: HOUR_MS });
 
-type LimiterOptions = { now: () => number; ratePerSecond?: number; burst?: number; hourlyCap?: number; windowMs?: number; };
-type RateLimiter = {
-  tryAcquire: () => { ok: true; } | { ok: false; reason: "rate" | "hourly-cap"; };
-  noteDelivered: (at?: number) => void; hasHourlyRoom: () => boolean;
-};
 
 /**
  * A token bucket spends a token on every attempt, because it exists to stop a failing provider being hammered. The hourly count is of delivered messages, not attempts: a provider that is down must not use up the hour's allowance on attempts that reached nobody.
@@ -34,15 +31,12 @@ export function createRateLimiter({ now, ...overrides }: LimiterOptions): RateLi
   };
 }
 
-function acquire(hasHourlyRoom: () => boolean, trySpend: () => boolean): ReturnType<RateLimiter["tryAcquire"]> {
+function acquire(hasHourlyRoom: SendGate, trySpend: SendGate): ReturnType<RateLimiter["tryAcquire"]> {
   if (!hasHourlyRoom()) return { ok: false, reason: "hourly-cap" };
   return trySpend() ? { ok: true } : { ok: false, reason: "rate" };
 }
 
-type Bucket = { tokens: number; refilledAt: number; };
-type Refill = { now: () => number; ratePerSecond: number; burst: number; };
-
-function createTokenBucket(limits: Refill): () => boolean {
+function createTokenBucket(limits: Refill): SendGate {
   let bucket: Bucket = { tokens: limits.burst, refilledAt: limits.now() };
   return () => {
     bucket = refilled(bucket, limits);
@@ -57,10 +51,10 @@ function refilled({ tokens, refilledAt }: Bucket, { now, ratePerSecond, burst }:
   return { tokens: Math.min(burst, tokens + ((at - refilledAt) / MS_PER_SECOND) * ratePerSecond), refilledAt: at };
 }
 
-function createHourlyWindow({ now, hourlyCap, windowMs }: { now: () => number; hourlyCap: number; windowMs: number; }) {
+function createHourlyWindow({ now, hourlyCap, windowMs }: HourlyWindow) {
   let delivered: number[] = [];
   const roomLeft = () => {
-    delivered = delivered.filter(isAfter(now() - windowMs));
+    delivered = delivered.filter(after(now() - windowMs));
     return delivered.length < hourlyCap;
   };
   const noteDelivered = (at = now()) => {
@@ -69,6 +63,6 @@ function createHourlyWindow({ now, hourlyCap, windowMs }: { now: () => number; h
   return { hasHourlyRoom: roomLeft, noteDelivered };
 }
 
-function isAfter(horizon: number): (at: number) => boolean {
+function after(horizon: number): AfterHorizon {
   return (at) => at > horizon;
 }

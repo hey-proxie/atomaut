@@ -22,11 +22,11 @@
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pinGitCli, type PinGit } from "./pin-git.ts";
+import { pinGitCli } from "./pin-git.ts";
+import type { PinGit } from "./pin-git.types.ts";
+import type { Base, JudgePinOptions, PinJudgement, ScanAtBaseInput, UndeclaredGrowthInput } from "./pin-ratchet.types.ts";
 
-export type Declaration = { name: string; reason: string };
-export type Base = { ref: string } | { unreadable: string };
-export type Scan = (root: string, base: { changed: Set<string> | null }) => string[];
+export type { Declaration, Scan } from "./pin-ratchet.types.ts";
 
 const MERGE_GROUP = "merge_group";
 /** The checkout a laid-out copy of the tool came from, for the one reader that needs a repository (`judgePin`). */
@@ -47,9 +47,9 @@ export const TOOL_REPO_ENV = "ATOMAUT_TOOL_REPO";
  * @param pin.git answers what is asked of the repository; real git unless a test gives another
  * @returns `judged` says WHICH form ran, for the assertion message
  */
-export function judgePin({ repo, paths, scan, current, declared, env = process.env, git = pinGitCli }: { repo: string; paths: string[]; scan: Scan; current: string[]; declared: Declaration[]; env?: NodeJS.ProcessEnv; git?: PinGit; }): { undeclared: string[]; judged: string; } {
-  const repository = env[TOOL_REPO_ENV] || repo;
-  const base = resolveBase(repository, env, git);
+export function judgePin({ repo, paths, scan, current, declared, env: environment = process.env, git = pinGitCli }: JudgePinOptions): PinJudgement {
+  const repository = environment[TOOL_REPO_ENV] || repo;
+  const base = resolveBase(repository, environment, git);
   if ("unreadable" in base) return { undeclared: undeclaredGrowth({ current, base: null, declared }), judged: `strictly, with nothing grandfathered (${base.unreadable})` };
   const atBase = scanAtBase({ repo: repository, ref: base.ref, paths, scan, changed: changedSince(repository, base.ref, git), git });
   return { undeclared: undeclaredGrowth({ current, base: atBase, declared }), judged: `as a ratchet against ${base.ref.slice(0, 9)}` };
@@ -62,10 +62,10 @@ export function judgePin({ repo, paths, scan, current, declared, env = process.e
  * @param given.base the entries the base held, or null when none can be read
  * @param given.declared the entries declared with a reason
  */
-export function undeclaredGrowth({ current, base, declared }: { current: string[]; base: string[] | null; declared: Declaration[]; }): string[] {
+export function undeclaredGrowth({ current, base, declared }: UndeclaredGrowthInput): string[] {
   const held = new Set(base);
   const reasoned = new Set(declared.filter((entry) => entry.reason.trim() !== "").map((entry) => entry.name));
-  return current.filter((name) => !held.has(name) && !reasoned.has(name)).sort();
+  return current.filter((name) => !held.has(name) && !reasoned.has(name)).toSorted((a, b) => (a < b ? -1 : Number(a > b)));
 }
 
 /**
@@ -79,7 +79,7 @@ export function undeclaredGrowth({ current, base, declared }: { current: string[
  * @param given.changed the paths the change touches, or null to scan everything
  * @param given.git answers what is asked of the repository
  */
-export function scanAtBase({ repo, ref, paths, scan, changed = null, git = pinGitCli }: { repo: string; ref: string; paths: string[]; scan: Scan; changed?: Set<string> | null; git?: PinGit; }): string[] {
+export function scanAtBase({ repo, ref, paths, scan, changed = null, git = pinGitCli }: ScanAtBaseInput): string[] {
   const root = mkdtempSync(join(tmpdir(), "pin-ratchet-"));
   try {
     git.extract(root, { repo, ref, paths });
@@ -94,15 +94,15 @@ export function scanAtBase({ repo, ref, paths, scan, changed = null, git = pinGi
  * uncommitted tracked edits) plus every untracked file. `null` when the answer is not a plain set of edits and additions: a DELETION or a rename
  * removes a file the base held and the live tree no longer shows, so "no visited file was touched" no longer proves a base entry unchanged, and the
  * caller must scan the whole base. Never a guess: when git cannot say, it is `null` too.
- * @param repo the repository asked
+ * @param repository the repository asked
  * @param ref the commit the live tree is compared with
  * @param git answers what is asked of the repository
  * @returns
  */
-export function changedSince(repo: string, ref: string, git: PinGit = pinGitCli): Set<string> | null {
+export function changedSince(repository: string, ref: string, git: PinGit = pinGitCli): Set<string> | null {
   try {
-    const rows = git.changedPaths(repo, ref);
-    return rows.some((row) => row.status.startsWith("D")) ? null : new Set([...rows.map((row) => row.path), ...git.untracked(repo)]);
+    const rows = git.changedPaths(repository, ref);
+    return rows.some((row) => row.status.startsWith("D")) ? null : new Set([...rows.map((row) => row.path), ...git.untracked(repository)]);
   } catch {
     return null;
   }
@@ -111,20 +111,20 @@ export function changedSince(repo: string, ref: string, git: PinGit = pinGitCli)
 /**
  * The commit this change merges into, or why it cannot be read. `repo` must BE a repository (its own top level), not a directory inside another:
  * the tool laid out under a project's `packages/agent-org` sits inside the PROJECT's repository, whose first parent is not the tool's base.
- * @param repo the directory the base is read from, which must be a repository of its own
- * @param env the environment, whose `GITHUB_EVENT_NAME` picks the base
+ * @param repository the directory the base is read from, which must be a repository of its own
+ * @param environment the environment, whose `GITHUB_EVENT_NAME` picks the base
  * @param git answers what is asked of the repository
  */
-export function resolveBase(repo: string, env: NodeJS.ProcessEnv = process.env, git: PinGit = pinGitCli): Base {
+export function resolveBase(repository: string, environment: NodeJS.ProcessEnv = process.env, git: PinGit = pinGitCli): Base {
   try {
-    const top = realpathSync(git.topLevelOf(repo));
-    return top === realpathSync(repo) ? { ref: baseCommit(repo, env, git) } : { unreadable: `\`${repo}\` is inside the repository at \`${top}\`, not a repository of its own` };
-  } catch (cause) {
-    return { unreadable: `git could not name the base in \`${repo}\`: ${String(cause instanceof Error ? cause.message : cause).split("\n")[0]}` };
+    const top = realpathSync(git.topLevelOf(repository));
+    return top === realpathSync(repository) ? { ref: baseCommit(repository, environment, git) } : { unreadable: `\`${repository}\` is inside the repository at \`${top}\`, not a repository of its own` };
+  } catch (error) {
+    return { unreadable: `git could not name the base in \`${repository}\`: ${String(Error.isError(error) ? error.message : error).split("\n", 1)[0]}` };
   }
 }
 
-function baseCommit(repo: string, env: NodeJS.ProcessEnv, git: PinGit): string {
-  const ref = env.GITHUB_EVENT_NAME === MERGE_GROUP ? "HEAD^1" : git.mergeBaseWithOriginMain(repo);
-  return git.commitOf(repo, ref);
+function baseCommit(repository: string, environment: NodeJS.ProcessEnv, git: PinGit): string {
+  const ref = environment.GITHUB_EVENT_NAME === MERGE_GROUP ? "HEAD^1" : git.mergeBaseWithOriginMain(repository);
+  return git.commitOf(repository, ref);
 }

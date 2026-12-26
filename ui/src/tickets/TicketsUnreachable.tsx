@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
 import { UnreachableFrame } from "../lifecycle/UnreachableFrame.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
+import type { TicketsUnreachableProps, UnreachableViewProps } from "./TicketsUnreachable.types.ts";
 
 /** What the Instance unreachable board says besides the backend's sentence: that Atomaut keeps trying, and what the list below is. */
 const KEEPS_TRYING = "Atomaut keeps trying: after 2 seconds, then less often, up to once a minute. The tickets below are the last ones it saw, and queueing is paused until it reconnects.";
@@ -12,7 +12,7 @@ const KEEPS_TRYING = "Atomaut keeps trying: after 2 seconds, then less often, up
  * @param props what the view wraps
  * @param props.children the last tickets read, drawn under the alert
  */
-export function TicketsUnreachable({ children }: Readonly<{ children: ReactNode }>) {
+export function TicketsUnreachable({ children }: TicketsUnreachableProps) {
   const { unreachable, reconnected, connection, connections, checkNow, switchConnection } = useShell();
   const name = connection?.name ?? "";
   if (unreachable !== null) return unreachableView({ name, refusal: unreachable, connections, checkNow, switchConnection, children });
@@ -24,9 +24,7 @@ export function TicketsUnreachable({ children }: Readonly<{ children: ReactNode 
   );
 }
 
-type Shell = ReturnType<typeof useShell>;
-
-function unreachableView({ name, refusal, connections, checkNow, switchConnection, children }: Readonly<{ name: string; refusal: NonNullable<Shell["unreachable"]>; connections: Shell["connections"]; checkNow: Shell["checkNow"]; switchConnection: Shell["switchConnection"]; children: ReactNode }>) {
+function unreachableView({ name, refusal, connections, checkNow, switchConnection, children }: UnreachableViewProps) {
   const local = connections.find(({ kind }) => kind === "local");
   const actions = (
     <>

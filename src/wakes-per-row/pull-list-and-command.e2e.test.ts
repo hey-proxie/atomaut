@@ -5,15 +5,15 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 /**
  * The script run as a command, with `gh` replaced by a stub that runs `ghBody` and a `HOME` holding the empty sources it reads.
  * @param ghBody the shell body of the stub `gh`
  */
 function runCommand(ghBody: any) {
-  const home = tmpDir("wakes-per-row-");
+  const home = temporaryDirectory("wakes-per-row-");
   writeFakeHome(home, ghBody);
   return spawnWakesPerRow(home);
 }
@@ -31,7 +31,7 @@ function writeFakeHome(home: string, ghBody: any) {
 function spawnWakesPerRow(home: string) {
   const script = fileURLToPath(new URL("../readings/wakes-per-row.ts", import.meta.url));
   return spawnSync(process.execPath, [script, "--from", "2026-10-04T00:00:00Z", "--to", "2026-10-04T13:00:00Z", "--repos", "a11ign/a11ign"], {
-    encoding: "utf8", timeout: 60_000, env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${join(home, "bin")}:${process.env.PATH}` },
+    encoding: "utf8", timeout: 60_000, env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${join(home, "bin")}:${process.env.PATH}` },
   });
 }
 

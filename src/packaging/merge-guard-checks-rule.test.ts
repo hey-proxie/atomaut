@@ -12,11 +12,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { reasonKind } from "../merge-guard/reason-kind.ts";
 import { lookupCheckRuns } from "../merge-guard/lookups.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { CheckRunWithOptionalId } from "./merge-guard-checks-rule.types.ts";
 
 /**
  * The tool's own root. The project's checkout holds no `src/` of this tool's, and does not resolve in a worktree with no host declaration.
@@ -29,8 +30,8 @@ const REPO = fileURLToPath(new URL("../../", import.meta.url));
  * @param text the source text of one file
  */
 function testFileImportsIn(text: string): string[] {
-  return [...text.matchAll(/^\s*import\s[^;]*?from\s+"([^"]+)"/gm)]
-    .map(([, spec]) => spec).filter((spec) => /\.test\.(ts|mts|mjs|js)$/.test(spec));
+  return text.matchAll(/^\s*import\s[^;]*?from\s+"([^"]+)"/gm)
+    .map(([, spec]) => spec).filter((spec) => /\.test\.(ts|mts|mjs|js)$/.test(spec)).toArray();
 }
 
 /**
@@ -39,7 +40,7 @@ function testFileImportsIn(text: string): string[] {
  */
 function tracked(pathspec: string): string[] {
   return execFileSync("git", ["ls-files", pathspec],
-    { cwd: REPO, encoding: "utf8", env: sandboxGitEnv() }).split("\n").filter(Boolean);
+    { cwd: REPO, encoding: "utf8", env: sandboxGitEnvironment() }).split("\n").filter(Boolean);
 }
 
 import { LIVE_SHAPE } from "./check-run-fixtures.ts";
@@ -95,31 +96,30 @@ test("MUTATION target: multiple independent faults are reported as multiple sent
 });
 
 /**
- * One name, twice: an older run and a newer one, in the order the API returns them (oldest first).
- * @param name the check name both runs carry
+ * The `ts` check, twice: an older run and a newer one, in the order the API returns them (oldest first).
  * @param older the earlier run's fields, which override the defaults
  * @param newer the later run's fields, which override the defaults
  */
-const twice = (name: string, older: Record<string, unknown>, newer: Record<string, unknown>) => [
-  { id: 100, name, status: "completed", conclusion: null, ...older },
-  { id: 200, name, status: "completed", conclusion: null, ...newer },
+const twice = (older: Record<string, unknown>, newer: Record<string, unknown>) => [
+  { id: 100, name: "ts", status: "completed", conclusion: null, ...older },
+  { id: 200, name: "ts", status: "completed", conclusion: null, ...newer },
 ];
 
 test("#902: a SUPERSEDED failure does not speak -- the newest run of that name concluded success", () => {
-  const runs = [...green().filter((r) => r.name !== "ts"), ...twice("ts", { conclusion: "failure" }, { conclusion: "success" })];
+  const runs = [...green().filter((r) => r.name !== "ts"), ...twice({ conclusion: "failure" }, { conclusion: "success" })];
   assert.deepEqual(checkReasons(pr, REQUIRED, runs), [],
     "an older failing run of a name whose newest run succeeded is the exact reading that made a green PR red");
 });
 
 test("#902: and the other direction -- an older SUCCESS does not hide the newest run's failure", () => {
-  const runs = [...green().filter((r) => r.name !== "ts"), ...twice("ts", { conclusion: "success" }, { conclusion: "failure" })];
+  const runs = [...green().filter((r) => r.name !== "ts"), ...twice({ conclusion: "success" }, { conclusion: "failure" })];
   assert.deepEqual(checkReasons(pr, REQUIRED, runs), ["FAILING: ts (failure)."],
     "taking the newest must not become taking the friendliest");
 });
 
 test("#902: a cancelled older run beside a running newer one reports STILL RUNNING, not a failure", () => {
   const runs = [...green().filter((r) => r.name !== "ts"),
-    ...twice("ts", { conclusion: "cancelled" }, { status: "in_progress", conclusion: null })];
+    ...twice({ conclusion: "cancelled" }, { status: "in_progress", conclusion: null })];
   const reasons = checkReasons(pr, REQUIRED, runs);
   assert.equal(reasons.length, 1, `expected the wait alone, got:\n${reasons.join("\n")}`);
   assert.match(reasons[0], /^STILL RUNNING: ts\./);
@@ -152,7 +152,7 @@ function assertMutationTarget(host: ReturnType<typeof seededMutationHost>) {
 
 function assertNewestGateRuns(host: ReturnType<typeof seededMutationHost>) {
   const runs = lookupCheckRuns(pr.headRefOid);
-  assert.deepEqual(runs?.map((run) => (run as { id?: number }).id), [11, 12], "lookupCheckRuns no longer carries `id`, so newest-per-name has no ordering key and silently reverts");
+  assert.deepEqual(runs?.map((run) => (run as CheckRunWithOptionalId).id), [11, 12], "lookupCheckRuns no longer carries `id`, so newest-per-name has no ordering key and silently reverts");
   assert.deepEqual(checkReasons(pr, ["gate"], runs!), [], "the newer attempt of `gate` is the verdict");
   host.rowsWorld.failures.set("checkRunsOfCommit", new Error("HTTP 502"));
   assert.equal(lookupCheckRuns(pr.headRefOid), null, "a refused read is null -- could not ask -- and never an empty list of runs");
@@ -200,7 +200,7 @@ test("#1007: a required context whose newest run is CANCELLED is a WAIT, naming 
     + "going -- so it must carry that sentence, which is the one `own-pr-health-rule` reads as a wait");
   assert.match(reasons[0], /gate \(cancelled: superseded, so it reached no verdict\)/,
     "and it must say WHICH and WHY, or a reader looks for a job that is still in flight and finds none");
-  assert.ok(!reasons.some((reason) => reason.startsWith("FAILING")),
+  assert.ok(reasons.every((reason) => !reason.startsWith("FAILING")),
     `a cancelled run is not a failure a claimant can go fix: ${JSON.stringify(reasons)}`);
 });
 
@@ -304,11 +304,11 @@ test("#1101: this file's reported test count equals what it declares", () => {
   const file = fileURLToPath(new URL("./workflow-run-liveness.test.ts", import.meta.url));
   const declared = readFileSync(file, "utf8").split("\n")
     .filter((line) => line.startsWith("test(")).length;
-  const { NODE_TEST_CONTEXT, ...env } = process.env;
+  const { NODE_TEST_CONTEXT, ...environment } = process.env;
   void NODE_TEST_CONTEXT;
   const run = spawnSync(process.execPath,
     ["--test", "--test-reporter=tap", file],
-    { encoding: "utf8", env });
+    { encoding: "utf8", env: environment });
   const reported = /^# tests (\d+)$/m.exec(`${run.stdout}${run.stderr}`);
   assert.ok(reported, `could not read a TAP test count from the run:\n${run.stdout.slice(0, 300)}${run.stderr.slice(0, 300)}`);
   assert.equal(Number(reported[1]), declared,

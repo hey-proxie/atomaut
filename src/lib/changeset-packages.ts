@@ -15,7 +15,7 @@ const DOT_FILE_OR_README = /^(?:\..*|readme\.md)$/i;
 const INSTRUCTION_FILES: ReadonlySet<string> = new Set(["AGENTS.md", "CLAUDE.md", "GEMINI.md"]);
 /** `@changesets/parse`'s own pattern: it is not tied to the start of the file. */
 const FRONTMATTER = /\s*---([^]*?)\r?\n\s*---\s*(?:\n|$)/;
-const BUMP_LEVELS: readonly unknown[] = ["major", "minor", "patch", "none"];
+const BUMP_LEVELS: ReadonlySet<unknown> = new Set(["major", "minor", "patch", "none"]);
 /** The frontmatter key `@changesets/parse` takes as metadata and not as a package. */
 const METADATA_KEY = "_";
 
@@ -39,7 +39,7 @@ function changesetFiles(directory: string): string[] {
     const path = join(directory, folder);
     return existsSync(path) ? readdirSync(path).map((file) => join(folder, file)) : [];
   });
-  return listed.filter((file) => isChangeset(basename(file))).sort();
+  return listed.filter((file) => isChangeset(basename(file))).toSorted((a, b) => (a < b ? -1 : Number(a > b)));
 }
 
 /** Whether `changeset version` reads the file `name` as a changeset. */
@@ -77,8 +77,8 @@ function fileProblems(root: string, file: string, name: string): string[] {
   const releases = releasesOf(readFileSync(join(root, file), "utf8"));
   if (typeof releases === "string") return [`${file} ${releases}`];
   return Object.entries(releases).flatMap(([named, level]) => {
-    if (named !== name) return [`${file} names "${named}", which is not a package of this workspace: write "${name}"`];
-    return BUMP_LEVELS.includes(level) ? [] : [`${file} gives "${named}" the bump level "${String(level)}": write major, minor, patch or none`];
+    if (named !== name) return `${file} names "${named}", which is not a package of this workspace: write "${name}"`;
+    return BUMP_LEVELS.has(level) ? [] : `${file} gives "${named}" the bump level "${String(level)}": write major, minor, patch or none`;
   });
 }
 
@@ -93,8 +93,8 @@ function releasesOf(contents: string): Record<string, unknown> | string {
 function releasesInYaml(frontmatter: string): Record<string, unknown> | string {
   try {
     return releasesInMap(parse(frontmatter));
-  } catch (cause) {
-    return `has frontmatter that is not YAML: ${(cause as Error).message.split("\n")[0]}`;
+  } catch (error) {
+    return `has frontmatter that is not YAML: ${(error as Error).message.split("\n", 1)[0]}`;
   }
 }
 
@@ -102,7 +102,8 @@ function releasesInYaml(frontmatter: string): Record<string, unknown> | string {
 function releasesInMap(parsed: unknown): Record<string, unknown> | string {
   if (parsed === null) return {};
   if (!isRecord(parsed)) return "has frontmatter that is not a list of `package: level` lines";
-  const { [METADATA_KEY]: metadata, ...releases } = parsed;
+  const metadata = parsed[METADATA_KEY];
+  const releases = Object.fromEntries(Object.entries(parsed).filter(([key]) => key !== METADATA_KEY));
   const isMap = typeof metadata === "object" && metadata !== null;
   if (metadata !== undefined && !isMap) return `has a "${METADATA_KEY}" key that is not a map: it holds metadata, not a package`;
   return releases;

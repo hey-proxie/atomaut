@@ -6,22 +6,19 @@
  */
 import { access, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { attemptAsync } from "../../lib/attempt.ts";
+import type { DiskBytes, DiskSeams } from "./host-disk.types.ts";
 
-/** Bytes read from and written to the disk. */
-export type DiskBytes = Readonly<{ read: number; written: number }>;
 
-/** What the disks are read through: a directory's names, a file's text, and whether a path is there. */
-export type DiskSeams = Readonly<{
-  list: (dir: string) => Promise<readonly string[]>;
-  read: (path: string) => Promise<string>;
-  exists: (path: string) => Promise<boolean>;
-}>;
 
 /** This machine's reads. */
 export const liveDiskSeams = (): DiskSeams => ({
-  list: (dir) => readdir(dir),
+  list: (directory) => readdir(directory),
   read: (path) => readFile(path, "utf8"),
-  exists: (path) => access(path).then(() => true, () => false),
+  exists: async (path) => {
+    const attempted = await attemptAsync(() => access(path));
+    return attempted.ok;
+  },
 });
 
 /** `/proc/diskstats` counts sectors of this many bytes, whatever the disk's own are. */
@@ -51,7 +48,7 @@ async function physicalDisks(seams: DiskSeams): Promise<string[]> {
  * @param disks the names of the disks to count
  */
 export function diskTotals(stats: string, disks: readonly string[]): DiskBytes {
-  const rows = stats.split("\n").map((line) => line.trim().split(/\s+/)).filter(([, , name]) => name !== undefined && disks.includes(name));
+  const rows = stats.split("\n").map((line) => line.trim().split(/\s+/)).filter((columns) => columns[2] !== undefined && disks.includes(columns[2]));
   const total = (column: number): number => rows.reduce((sum, row) => sum + Number(row[column]) * SECTOR_BYTES, 0);
   return { read: total(5), written: total(9) };
 }

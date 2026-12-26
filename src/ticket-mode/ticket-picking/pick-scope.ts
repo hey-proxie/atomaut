@@ -2,8 +2,9 @@
 /**
  * Nothing here reads the tracker or the key: the caller names the key's person.
  */
-import type { PickScope } from "../settings/settings.ts";
+import type { PickScope } from "../settings/index.types.ts";
 import { PICK_SETTING } from "./assignee-filter.ts";
+import type { CreatedTicket } from "./pick-scope.types.ts";
 
 /**
  * The team a ticket goes in when the form names no parent: the team `tickets.pick` lists, or null.
@@ -16,7 +17,7 @@ export const pickTeamOf = (pick: PickScope): string | null => (typeof pick === "
  * @param pick the Pick view's scope, from the `tickets.pick` setting
  * @param ticket the created ticket's team and project, each null when it has none
  */
-export function inPickScope(pick: PickScope, ticket: Readonly<{ team: string | null; project: string | null }>): boolean {
+export function isInPickScope(pick: PickScope, ticket: CreatedTicket): boolean {
   if (pick === "assigned") return true;
   if ("team" in pick) return ticket.team === pick.team;
   return ticket.project === pick.project;
@@ -38,7 +39,7 @@ export function pickLabel(scope: PickScope): string {
  */
 export function pickEmptyText(scope: PickScope, user: string | null): string {
   if (scope === "assigned") {
-    return `No open tickets are assigned to ${user ?? "you"}, whose key this board reads the tracker with. ${PICK_SETTING}`;
+    return `No open tickets are assigned to ${user === null ? "you" : user}, whose key this board reads the tracker with. ${PICK_SETTING}`;
   }
   if ("team" in scope) {
     return `Team ${scope.team} has no open tickets, or the tracker has no team with that key. tickets.pick in the host file names it: a team's key is the start of its tickets' keys, such as A11 in A11-69.`;

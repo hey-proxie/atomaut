@@ -1,22 +1,14 @@
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
-import type { TicketCi } from "./store.ts";
 import { newerWeightedOf } from "./total.ts";
 import { totalsOf } from "./weigh.ts";
+import type { BudgetStep, BudgetState, BudgetRecord } from "./budget.types.ts";
+import type { HoldClock, PromptOptions } from "./budget.types.ts";
 
 /** The weighted CI minutes a ticket may run before the board warns its worker when the host file names no budget (`tickets.ciBudgetMinutes`). */
 export const DEFAULT_CI_BUDGET_MINUTES = 300;
 
-/** What the board does about a ticket's CI at `weighted` minutes: nothing, the one warning, or a hold at `multiple` times the budget (2 for the first hold). */
-export type BudgetStep = Readonly<{ kind: "none" }> | Readonly<{ kind: "warn" }> | Readonly<{ kind: "hold"; multiple: number }>;
-
-/** How a card shows a ticket's CI against its budget: under it, over it, or at twice it and held. */
-export type BudgetState = "ok" | "over" | "held";
-
 /** The least time between two holds of one ticket, whatever multiple of its budget it has reached. */
 export const HOLD_GAP_MS = 30 * 60_000;
-
-/** What the board holds of a ticket's warning, holds and first full read, which decide whether a step is due. */
-export type BudgetRecord = Pick<TicketCi, "warned" | "held" | "heldBudget" | "heldAt" | "historyReadAt" | "total">;
 
 /**
  * The step due for a ticket that has run `weighted` weighted minutes against `budget`, given what it was already warned and held at (its `record`). At twice the budget, and again at each further whole budget, it is a hold, which also stands for the
@@ -30,7 +22,7 @@ export function budgetStep(weighted: number, budget: number, record: BudgetRecor
   if (budget <= 0) return { kind: "none" };
   const multiple = Math.floor(weighted / budget);
   if (multiple >= 2 && multiple > timesHeld(record, budget)) return { kind: "hold", multiple };
-  return weighted > budget && record?.warned === undefined ? { kind: "warn" } : { kind: "none" };
+  return { kind: weighted > budget && record?.warned === undefined ? "warn" : "none" };
 }
 
 /**
@@ -55,7 +47,7 @@ function timesHeld(record: BudgetRecord | undefined, budget: number): number {
  * @param given.budget the ticket's budget, in weighted minutes
  * @param given.now the time now, in milliseconds
  */
-export function holdDue(record: BudgetRecord | undefined, runs: readonly BranchCiRun[], { budget, now }: Readonly<{ budget: number; now: number }>): "due" | "unread" | "backfill" | "gap" {
+export function holdDue(record: BudgetRecord | undefined, runs: readonly BranchCiRun[], { budget, now }: HoldClock): "due" | "unread" | "backfill" | "gap" {
   if (record?.historyReadAt === undefined) return "unread";
   const weighted = totalsOf(runs).weighted + (record.total?.ticket.weighted ?? 0);
   if (Math.floor(weighted / budget) <= Math.floor((weighted - newerWeightedOf(record, runs)) / budget)) return "backfill";
@@ -80,7 +72,7 @@ export function budgetState(weighted: number, budget: number): BudgetState {
  * @param given the advisory flag, false by default
  * @param given.advisory whether the ticket is advisory
  */
-export function warnPrompt(weighted: number, budget: number, { advisory = false }: Readonly<{ advisory?: boolean }> = {}): string {
+export function warnPrompt(weighted: number, budget: number, { advisory = false }: PromptOptions = {}): string {
   const holdsAt = advisory ? "" : `; at ${Math.max(2, Math.floor(weighted / budget) + 1) * budget} the board holds this run`;
   return `CI budget: this ticket has run ~${weighted} weighted CI minutes of its ${budget}. Run the tests locally and batch your fixes into one push${holdsAt}.`;
 }

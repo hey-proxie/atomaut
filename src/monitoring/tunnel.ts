@@ -7,7 +7,9 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { MONITORING_DIR } from "./journal.ts";
-import { INGEST_PORTS, tunnelScript, tunnelSshConfig, type TunnelLogin } from "./render.ts";
+import { INGEST_PORTS, tunnelScript, tunnelSshConfig } from "./render.ts";
+import type { TunnelLogin } from "./render.types.ts";
+import type { IngestPorts, KeyHolder, PinSources, ReadyTunnel, ShipperLines, StoreTunnel, TrialFiles, TunnelPlace, TunnelSeams } from "./tunnel.types.ts";
 
 export const KEY_NAME = "monitoring-tunnel_ed25519";
 export const RELEASE_SCRIPT = "release-tunnel.sh";
@@ -21,48 +23,22 @@ const NOWHERE = "127.0.0.1:1";
 const PLAIN_USER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 const SOCKET_SETTINGS_FILE = "/etc/ssh/sshd_config.d/60-atomaut-monitoring.conf";
 
-export interface TunnelPlace {
-  dir: string;
-  sshDir: string;
-}
-
-export interface TunnelSeams {
-  run(command: string, args: readonly string[]): void;
-  /** What `command` printed when run with `args`. It throws when the command fails. */
-  output(command: string, args: readonly string[]): string;
-  say(line: string): void;
-}
-
-/** The files of the store's tunnel, proven to get in and not yet in place. */
-export interface ReadyTunnel {
-  files: Record<string, string>;
-}
-
 const SHIPPED_RELEASE_SCRIPT = join(MONITORING_DIR, "tunnel", RELEASE_SCRIPT);
 
-/** Puts the release script in `dir`: written beside and moved into place, because the tunnel's session runs the old one for as long as it lasts and a shell reads its script as it goes. */
-export function installReleaseScript(dir: string): void {
-  mkdirSync(dir, { recursive: true });
-  const script = join(dir, RELEASE_SCRIPT);
+/** Puts the release script in `directory`: written beside and moved into place, because the tunnel's session runs the old one for as long as it lasts and a shell reads its script as it goes. */
+export function installReleaseScript(directory: string): void {
+  mkdirSync(directory, { recursive: true });
+  const script = join(directory, RELEASE_SCRIPT);
   const beside = `${script}.new`;
   copyFileSync(SHIPPED_RELEASE_SCRIPT, beside);
   chmodSync(beside, 0o755);
   renameSync(beside, script);
 }
 
-/** Whether `dir` holds a release script that is not this release's. A host that ships through no tunnel has none, and gets none. */
-export function hasOldReleaseScript(dir: string): boolean {
-  const script = join(dir, RELEASE_SCRIPT);
+/** Whether `directory` holds a release script that is not this release's. A host that ships through no tunnel has none, and gets none. */
+export function hasOldReleaseScript(directory: string): boolean {
+  const script = join(directory, RELEASE_SCRIPT);
   return existsSync(script) && readFileSync(script, "utf8") !== readFileSync(SHIPPED_RELEASE_SCRIPT, "utf8");
-}
-
-export interface ShipperLines {
-  dir: string;
-  tunnelKey: string;
-  /** This user's `.ssh` folder, whose `authorized_keys` is read and never written. */
-  sshDir: string;
-  /** Where this host's own ed25519 host key is. */
-  hostKeyFile: string;
 }
 
 /**
@@ -83,7 +59,7 @@ export function shipperLines({ dir, tunnelKey, sshDir, hostKeyFile }: ShipperLin
 
 /** The commands that put `socketBlock` of `user` in force and read it back. They are printed, never run: the settings are root's. */
 function socketLines(user: string): string[] {
-  const format = socketBlock(user).replaceAll("\n", "\\n");
+  const format = socketBlock(user).replaceAll("\n", String.raw`\n`);
   return [
     `To stop this key from creating Unix sockets here, which authorized_keys cannot do, run this as a user with sudo. It applies to every SSH login of ${user}:`,
     `printf '${format}' | sudo tee ${SOCKET_SETTINGS_FILE} && sudo sshd -t && sudo systemctl reload ssh`,
@@ -98,11 +74,15 @@ export function socketBlock(user: string): string {
   return `Match User ${user}\n    AllowStreamLocalForwarding local\n`;
 }
 
-/** The `from=` of the line of `authorized_keys` in `sshDir` that already holds `key`, so that replacing it loosens nothing; `null` when there is none. */
-function heldFrom(sshDir: string, key: string): string | null {
-  const file = join(sshDir, "authorized_keys");
+/**
+ * The `from=` of the line of `authorized_keys` in `sshDirectory` that already holds `key`, so that replacing it loosens nothing; `null` when there is none.
+ * @param sshDirectory the `.ssh` directory holding `authorized_keys`
+ * @param key the public key whose line is sought
+ */
+function heldFrom(sshDirectory: string, key: string): string | null {
+  const file = join(sshDirectory, "authorized_keys");
   const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n") : [];
-  const held = lines.find((line) => !line.startsWith("#") && line.split(/\s+/).includes(key.split(" ")[1] ?? ""));
+  const held = lines.find((line) => !line.startsWith("#") && line.split(/\s+/).includes(key.split(" ", 2)[1] ?? ""));
   return /(?:^|,)from="([A-Za-z0-9.:/*?!_,-]+)"/i.exec(held ?? "")?.[1] ?? null;
 }
 
@@ -125,30 +105,11 @@ export function publicKey(value: string, option: string): string {
   return value.split(" ").slice(0, 2).join(" ");
 }
 
-export interface KeyHolder {
-  dir: string;
-  key: string;
-  /** Where a login with the key may come from, as `authorized_keys` words it. */
-  from: string;
-}
-
 /** The `authorized_keys` line that holds `key`, used from `from`, to the two `ports` and to the release script in `dir`. */
-export function authorizedKeysLine({ dir, key, from }: KeyHolder, ports: { logs: number; metrics: number } = INGEST_PORTS): string {
+export function authorizedKeysLine({ dir, key, from }: KeyHolder, ports: IngestPorts = INGEST_PORTS): string {
   if (/[\s"'\\$`]/.test(dir)) throw new Error(`${dir} cannot be written into an authorized_keys command: it holds a space or a quote`);
   const listens = [ports.logs, ports.metrics].map((port) => `permitlisten="127.0.0.1:${port}"`).join(",");
   return `restrict,port-forwarding,${listens},permitopen="${NOWHERE}",from="${from}",command="${join(dir, RELEASE_SCRIPT)}" ${key} ${KEY_COMMENT}`;
-}
-
-export interface StoreTunnel {
-  target: string;
-  /** The shipper's host key as given, or `null` to use one this user already trusts. */
-  hostKey: string | null;
-}
-
-interface PinSources {
-  login: TunnelLogin;
-  place: TunnelPlace;
-  seams: TunnelSeams;
 }
 
 /**
@@ -174,7 +135,7 @@ function storeFiles(login: TunnelLogin, pinned: string): Record<string, string> 
 
 /** The user, address, port and host key name that `ssh` itself, asked through `seams`, would use for `target`, with the tunnel's key in `place`. */
 function loginOf(target: string, place: TunnelPlace, seams: TunnelSeams): TunnelLogin {
-  const settings = new Map(seams.output("ssh", ["-G", target]).split("\n").map((line) => [line.split(" ")[0], line.slice(line.indexOf(" ") + 1)]));
+  const settings = new Map(seams.output("ssh", ["-G", target]).split("\n").map((line) => [line.split(" ", 1)[0], line.slice(line.indexOf(" ") + 1)]));
   const setting = (name: string): string => {
     const value = settings.get(name);
     if (value === undefined) throw new Error(`ssh -G ${target} says no ${name}`);
@@ -242,7 +203,7 @@ function provenAddress(files: Record<string, string>, place: TunnelPlace, seams:
 }
 
 /** Runs the script's check of `files` in the folder `trial` through `seams`, starting from the address `place` holds, and returns the address it wrote. */
-function triedIn(trial: string, { files, place, seams }: { files: Record<string, string>; place: TunnelPlace; seams: TunnelSeams }): string {
+function triedIn(trial: string, { files, place, seams }: TrialFiles): string {
   for (const [name, text] of Object.entries(files)) writeFileSync(join(trial, name), text);
   const last = join(place.dir, "tunnel.address");
   if (existsSync(last)) copyFileSync(last, join(trial, "tunnel.address"));
@@ -250,8 +211,8 @@ function triedIn(trial: string, { files, place, seams }: { files: Record<string,
   return readFileSync(join(trial, "tunnel.address"), "utf8");
 }
 
-/** Puts a ready tunnel's `files` in `dir`. */
-export function writeStoreTunnel({ files }: ReadyTunnel, dir: string): void {
-  mkdirSync(dir, { recursive: true });
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+/** Puts a ready tunnel's `files` in `directory`. */
+export function writeStoreTunnel({ files }: ReadyTunnel, directory: string): void {
+  mkdirSync(directory, { recursive: true });
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
 }

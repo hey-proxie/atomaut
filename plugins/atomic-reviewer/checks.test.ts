@@ -1,21 +1,22 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a temporary CODEX_HOME and temporary clones; nothing reads the real ~/.codex
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
+import { secondEngineChecks, trustChecks, limitsCheck } from "./checks.ts";
+import type { CodexConfigOf, LimitLineOptions } from "./checks.types.ts";
 import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";
-import type { LimitsSaid } from "../../src/ticket-mode/review-limits/limit-words.ts";
+import type { LimitsSaid } from "../../src/ticket-mode/review-limits/limit-words.types.ts";
 import { codexLimitHelpers } from "../../src/ticket-mode/review-limits/review-limits.ts";
-import { limitsCheck, secondEngineChecks, trustChecks } from "./checks.ts";
+import assert from "node:assert/strict";
 
 /**
  * Two clones the host file names, and the config Codex holds.
  * @param config the text of Codex's config, given the two clones, or null when there is no config file
  */
-function machine(config: ((clones: { alpha: string; beta: string }) => string) | null) {
-  const root = tmpDir("codex-trust-doctor-");
+function machine(config: CodexConfigOf | null) {
+  const root = temporaryDirectory("codex-trust-doctor-");
   const clones = { alpha: join(root, "repos", "alpha"), beta: join(root, "repos", "beta") };
   for (const clone of Object.values(clones)) mkdirSync(clone, { recursive: true });
   const file = join(root, "codex", "config.toml");
@@ -80,15 +81,16 @@ test("HEY-397: the second engine's row is asked only when the setting is on, and
   assert.equal(rowsFor({ fallbackEngine: " claude " }, {})[0]?.ok, true, "trimmed, as the plugin reads it");
 });
 
+const codexLimitsRow = async (state: LimitsSaid["state"], settings: Record<string, unknown> = {}) => {
+  const said: boolean[] = [];
+  const codex = { ...codexLimitHelpers, said: async (_environment: unknown, { fallback }: LimitLineOptions) => (said.push(fallback), { line: "the line", state }) };
+  const { ok, warning, detail } = await limitsCheck(settings, { env: {}, reviewing: { ...gateHelpers(), codex } });
+  return { ok, warning, detail, fallback: said[0] };
+};
+
 test("HEY-397: the codex limits row fails only when a limit runs short with no second engine, and warns when nothing current says", async () => {
-  const row = async (state: LimitsSaid["state"], settings: Record<string, unknown> = {}) => {
-    const said: boolean[] = [];
-    const codex = { ...codexLimitHelpers, said: async (_env: unknown, { fallback }: { fallback: boolean }) => (said.push(fallback), { line: "the line", state }) };
-    const { ok, warning, detail } = await limitsCheck(settings, { env: {}, reviewing: { ...gateHelpers(), codex } });
-    return { ok, warning, detail, fallback: said[0] };
-  };
-  assert.deepEqual(await row("read"), { ok: true, warning: undefined, detail: "the line", fallback: false });
-  assert.deepEqual(await row("unknown"), { ok: true, warning: true, detail: "the line", fallback: false });
-  assert.deepEqual(await row("short"), { ok: false, warning: undefined, detail: "the line", fallback: false });
-  assert.deepEqual(await row("short", { fallbackEngine: "claude" }), { ok: true, warning: true, detail: "the line", fallback: true });
+  assert.deepEqual(await codexLimitsRow("read"), { ok: true, warning: undefined, detail: "the line", fallback: false });
+  assert.deepEqual(await codexLimitsRow("unknown"), { ok: true, warning: true, detail: "the line", fallback: false });
+  assert.deepEqual(await codexLimitsRow("short"), { ok: false, warning: undefined, detail: "the line", fallback: false });
+  assert.deepEqual(await codexLimitsRow("short", { fallbackEngine: "claude" }), { ok: true, warning: true, detail: "the line", fallback: true });
 });

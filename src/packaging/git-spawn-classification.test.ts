@@ -20,10 +20,10 @@
  * A guard that catches two independent authors in an hour has earned the sentence, and the second case is
  * not the one it looks like.
  *
- * The FIRST is the case this test was written for: a new `gitCommonDir()` spawn (#201) that simply did not
+ * The FIRST is the case this test was written for: a new `gitCommonDirectory()` spawn (#201) that simply did not
  * route through the helper. Caught, fixed by routing it, done.
  *
- * The SECOND (#204) was not a careless author. `sandboxGitEnv` HAD been written on all three of that
+ * The SECOND (#204) was not a careless author. `sandboxGitEnvironment` HAD been written on all three of that
  * change's spawns and verified by a green full suite — **it never reached the commit.** `git add` had run
  * before those edits, and `git commit` with no path arguments commits the INDEX, so the older staged
  * version went in while the working tree's fixes stayed behind. **This test caught a commit that did not
@@ -74,7 +74,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
-import { CAN_SPAWN, COMMAND_IS_NOT_GIT, COMMAND_SUPPLIED_BY_OPERATOR, GIT_IS_DATA_NOT_A_SPAWN, GIT_IS_INJECTED_SEAM, SPAWNS_GIT_THROUGH_EXPRESSION, spawnCommands, spawnsGit, trackedSourceFiles, unscrubbedCommands, usesCanonicalHelper } from "./git-spawn/spawn-census.ts";
+import { CHILD_PROCESS_IMPORT, COMMAND_IS_NOT_GIT, COMMAND_SUPPLIED_BY_OPERATOR, GIT_IS_DATA_NOT_A_SPAWN, GIT_IS_INJECTED_SEAM, SPAWNS_GIT_THROUGH_EXPRESSION, spawnCommands, spawnsGit, trackedSourceFiles, unscrubbedCommands, usesCanonicalHelper } from "./git-spawn/spawn-census.ts";
 
 test("the discovery finds a non-trivial population -- vacuity guard for the walk itself", () => {
   const files = trackedSourceFiles();
@@ -97,7 +97,7 @@ function assertDataNotASpawn(file: string, reason: string, tracked: Map<string, 
   const executable = stripComments(tracked.get(file) ?? "");
   assert.ok(spawnsGit(executable),
     `${file} is exempted from a rule it no longer trips -- delete the entry rather than carrying it`);
-  assert.ok(!CAN_SPAWN.test(executable),
+  assert.ok(!CHILD_PROCESS_IMPORT.test(executable),
     `${file} DOES import node:child_process, so "the literal is data" is false and this exemption is `
     + "hiding a real unscrubbed spawn -- the exact failure this whole test exists to prevent");
   assert.ok(reason.trim().length > 40,
@@ -131,8 +131,7 @@ test("every git-spawning file imports and USES a canonical GIT_* scrubbing helpe
 
 function isUnscrubbedGitSpawner(file: string, text: string): boolean {
   const executable = stripComments(text);
-  if (!spawnsGit(executable)) return false;
-  if (file in GIT_IS_DATA_NOT_A_SPAWN || file in GIT_IS_INJECTED_SEAM) return false;
+  if (!spawnsGit(executable) || Object.hasOwn(GIT_IS_DATA_NOT_A_SPAWN, file) || Object.hasOwn(GIT_IS_INJECTED_SEAM, file)) return false;
   return !usesCanonicalHelper(executable);
 }
 
@@ -145,7 +144,8 @@ test("every spawn whose command can be git, and is not a literal, is scrubbed or
 
 test("every COMMAND_IS_NOT_GIT and COMMAND_SUPPLIED_BY_OPERATOR entry names a real file with an unresolved command and no git spawn -- the exemption is not a bypass", () => {
   const tracked = new Map(trackedSourceFiles().map((f) => [f.path, f.text]));
-  for (const [file, reason] of Object.entries({ ...COMMAND_IS_NOT_GIT, ...COMMAND_SUPPLIED_BY_OPERATOR })) assertCommandExemption(file, reason, tracked);
+  const exemptions = { ...COMMAND_IS_NOT_GIT, ...COMMAND_SUPPLIED_BY_OPERATOR };
+  for (const [file, reason] of Object.entries(exemptions)) assertCommandExemption(file, reason, tracked);
 });
 
 function assertCommandExemption(file: string, reason: string, tracked: Map<string, string>): void {
@@ -185,11 +185,12 @@ test("MUTATION: an import with no actual call is NOT classified SAFE -- 'importe
 
 test("MUTATION: a call with no import of the helper is NOT classified SAFE -- a local `sandboxGitEnv` is not the canonical one", () => {
   const fixture = 'import { execFileSync } from "node:child_process";\n'
-    + 'const sandboxGitEnv = () => ({ ...process.env });\n'
+    + 'const sandboxGitEnvironment = () => ({ ...process.env });\n'
     + 'execFileSync("git", ["status"], { cwd: "/tmp", env: sandboxGitEnv() });\n';
   assert.ok(spawnsGit(stripComments(fixture)));
   assert.ok(!usesCanonicalHelper(stripComments(fixture)), "calling a function by the helper's name is not importing the helper");
-  assert.ok(!usesCanonicalHelper(stripComments(fixture.replace("const sandboxGitEnv", 'import { x } from "./not-git-env-at-all.ts";\nconst sandboxGitEnv'))),
+  const withOtherImport = stripComments(fixture.replace("const sandboxGitEnv", 'import { x } from "./not-git-env-at-all.ts";\nconst sandboxGitEnv'));
+  assert.ok(!usesCanonicalHelper(withOtherImport),
     "a specifier that merely CONTAINS the helper's name is not the helper");
 });
 

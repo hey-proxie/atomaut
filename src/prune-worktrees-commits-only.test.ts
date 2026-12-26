@@ -13,14 +13,20 @@
  * A `git stash create` that succeeds still omits intent-to-add entries, so pinning its commit would keep the tracked edit and lose their content.
  */
 import { test, after } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testEach } from "./lib/test-each.ts";
 import type { PruneReport } from "./prune-worktrees.ts";
-import { BASE, OPEN, QUIET, REMOVE_BY_REF, UNWRITABLE_LOG, buildPrimary, committedTree, editedTree, formatDryRunReport, intentToAddTree, pruneWorktrees, salvageRefs, sha, stampWorktree, tree, type Primary } from "./prune-worktrees/prune-worktrees-fixture.ts";
+import type { TreeLocation } from "./prune-worktrees-commits-only.types.ts";
+import { BASE, OPEN, QUIET, REMOVE_BY_REF, UNWRITABLE_LOG, buildPrimary, committedTree, editedTree, formatDryRunReport, intentToAddTree, pruneWorktrees, salvageRefs, sha, stampWorktree, tree } from "./prune-worktrees/prune-worktrees-fixture.ts";
+import type { Primary } from "./prune-worktrees/prune-worktrees-fixture.types.ts";
+import assert from "node:assert/strict";
 
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
+
+const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
+const refuses = () => { throw new Error("fatal: cannot remove a locked working tree (simulated)"); };
+const claimed = () => ({ refused: true as const, reason: "row #1 still carries session:worker-x (stub)" });
 
 test("#4620 SALVAGE CONTROL 1/4: a FAILED update-ref leaves the tree standing, the edit in it, and no ref", () => {
   const { primary, path } = editedTree("wt-edit-b", "one\nprecious edit\n");
@@ -79,13 +85,13 @@ test("#4620 SAME NAME: three dirty trees under different parents that share one 
   });
   const report = pruneWorktrees(primary, { now: QUIET(), ...REMOVE_BY_REF });
   assert.deepEqual(report.dirty, [], `none is left DIRTY for sharing a name: ${JSON.stringify(report.dirty)}`);
-  assert.deepEqual(report.removed.map((r) => r.path).sort(), trees.map((t) => t.path).sort());
+  assert.deepEqual(report.removed.map((r) => r.path).toSorted(compareCodeUnits), trees.map((t) => t.path).toSorted(compareCodeUnits));
   const refs = salvageRefs(primary).map(([ref]) => ref);
   assert.equal(new Set(refs).size, 3, `three distinct salvage refs, got ${refs.join(", ")}`);
   for (const { path, parent } of trees) assertSalvagedEditOf(primary, report, { path, parent });
 });
 
-function assertSalvagedEditOf(primary: Primary, report: PruneReport, { path, parent }: { path: string, parent: string }) {
+function assertSalvagedEditOf(primary: Primary, report: PruneReport, { path, parent }: TreeLocation) {
   const [ref] = report.removed.find((r) => r.path === path)?.salvaged ?? [];
   assert.ok(ref !== undefined, `${path} names a salvage ref`);
   assert.equal(primary.repo.fileAt(sha(primary, ref), "app.txt"), `one\nedit under ${parent}\n`, `${ref} carries ${parent}'s edit and no other tree's`);
@@ -149,7 +155,6 @@ test("#4620 DETACHED: a detached tree with a tracked edit has its HEAD and its e
 
 test("#4620 A REMOVAL GIT REFUSES leaves the tree DIRTY and its work in the ref -- the run goes on, and the next run finds a clean tree", () => {
   const { primary, path } = editedTree("wt-edit-f", "one\nstill here\n");
-  const refuses = () => { throw new Error("fatal: cannot remove a locked working tree (simulated)"); };
   const report = pruneWorktrees(primary, { now: QUIET(), ...REMOVE_BY_REF, remove: refuses });
   assert.deepEqual(report.removed, []);
   assert.match(report.dirty[0].reason ?? "", /git refused the removal \(fatal: cannot remove a locked working tree \(simulated\)\); its work stays at refs\/salvage\/wt-edit-f-/);
@@ -220,7 +225,6 @@ test("#4620 THE ROW'S CLAIM comes before the salvage: a claimed tree is refused 
   const primary = buildPrimary();
   const path = tree(primary, "wt-claimed-a");
   primary.repo.write(path, "app.txt", "one\nclaimed\n");
-  const claimed = () => ({ refused: true as const, reason: "row #1 still carries session:worker-x (stub)" });
   const report = pruneWorktrees(primary, { now: QUIET(), ...REMOVE_BY_REF, claim: claimed });
   assert.deepEqual(report.held.map((r) => r.path), [path]);
   assert.deepEqual(salvageRefs(primary), []);

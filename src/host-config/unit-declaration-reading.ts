@@ -5,15 +5,15 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
+import type { ReadDeclarationFile } from "./declaration-fields.types.ts";
+import type { UnitsDeclaration } from "./unit-declaration-reading.types.ts";
 import { HostConfigRefusal, parseDeclarationJson, readDeclaration, requiredList, requiredObject, requiredString } from "./declaration-fields.ts";
-
-export type UnitsDeclaration = { prefix: string, boardReportWorkflow: string, own: string[] };
 
 /**
  * @param root the project's settings root
  * @param read the function that reads the declaration's text
  */
-export function readUnitsDeclaration(root: string = HOME_SETTINGS, read: (path: string, encoding: "utf8") => string = readFileSync): Readonly<UnitsDeclaration> {
+export function readUnitsDeclaration(root: string = HOME_SETTINGS, read: ReadDeclarationFile = readFileSync): Readonly<UnitsDeclaration> {
   return readDeclaration(join(root, PROJECT_DECLARATION_PATH), read, parseUnitsDeclaration);
 }
 
@@ -82,7 +82,7 @@ const NOT_A_COMMAND = /[\n\r%$;\\"'`|&<>]/;
  * @param settings the project's settings root
  * @param read the function that reads the file's text
  */
-export function readBeforeTick(settings: string, read: (path: string, encoding: "utf8") => string = readFileSync): string | null {
+export function readBeforeTick(settings: string, read: ReadDeclarationFile = readFileSync): string | null {
   return readDeclaration(join(settings, PROJECT_DECLARATION_PATH), read, parseBeforeTick);
 }
 
@@ -98,7 +98,7 @@ export function parseBeforeTick(text: string, source: string = PROJECT_DECLARATI
   const declaration = requiredObject(parseDeclarationJson(text, source), "(file)", source);
   if (!Object.hasOwn(declaration, "beforeTick")) return null;
   const command = requiredString({ from: declaration, name: "beforeTick", at: "", source });
-  if (command.trim() !== command || command === "" || NOT_A_COMMAND.test(command)) {
+  if (command === "" || command.trim() !== command || NOT_A_COMMAND.test(command)) {
     throw new HostConfigRefusal("beforeTick", `it must be one command with no shell syntax and no systemd specifier, not ${JSON.stringify(command)}`, { source });
   }
   return command;

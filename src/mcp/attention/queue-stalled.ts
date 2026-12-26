@@ -5,10 +5,10 @@
  * a person no longer holds files it has not named (`holderClaimOf`), so this mostly fires for one that holds named files; it also catches any return of the repository-wide hold. PURE.
  */
 import { overlapWait } from "../../ticket-mode/board-view/overlap-hold.ts";
-import { waitsOnPerson } from "../../ticket-mode/board-view/person-wait.ts";
+import { isWaitingOnPerson } from "../../ticket-mode/board-view/person-wait.ts";
 import { waitsOn } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
-import type { AttentionItem } from "../needs-attention.ts";
+import type { AttentionItem } from "../needs-attention.types.ts";
 
 /**
  * One item for each run of `entries` that has waited on a person for longer than `stuckMs` at `now` (counted from when it declared the wait) and holds queued tickets that nothing else holds: no blocker (`waitsOn` is empty),
@@ -16,7 +16,7 @@ import type { AttentionItem } from "../needs-attention.ts";
  */
 export function queueStalledItems(entries: readonly ViewEntry[], now: number, stuckMs: number): AttentionItem[] {
   const queued = entries.filter(({ phase }) => phase === "queued");
-  return entries.filter((holder) => waitsOnPerson(holder) && now - (holder.working?.at ?? now) > stuckMs).flatMap((holder) => {
+  return entries.filter((holder) => isWaitingOnPerson(holder) && now - (holder.working?.at ?? now) > stuckMs).flatMap((holder) => {
     const key = holder.ticket.key;
     const held = queued.filter((entry) => waitsOn(entry, entries).length === 0 && overlapWait(entry, entries)?.key === key).length;
     if (held === 0) return [];

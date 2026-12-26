@@ -6,44 +6,53 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { boardClientOf } from "./board-client.ts";
 import { disarmTools } from "./disarm-tool.ts";
-import { type Routes, fakeBoard, serveFakeBoard } from "./fake-board.test.support.ts";
+import { fakeBoard, serveFakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
+import { fieldOf } from "./field-of.test.support.ts";
+import type { Closable, RequiredSchema, Run, SchemaCarrier } from "./arm-tool.test.types.ts";
 
 const KEY = "k".repeat(48);
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
 const URL = "https://github.com/a11ign/lab/pull/7";
 const HEAD = "2".repeat(40);
-const ROUTE = "POST /api/pulls/" + "disarm";
+const ROUTE = 'POST /api/pulls/disarm';
 const CHECKS = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", required: true, detailsUrl: null }];
 const CHECKS_SAID = "checks: 1 green, 0 red, 0 pending; required red: none";
 const DISARMED = { url: URL, head: HEAD, queued: true, armed: true, place: 3, checks: CHECKS, why: null };
 const HELD = "Auto-merge is off and hold:board is on until it is armed again with arm";
 
-/** `disarm` over a fake board with `routes`, called with `args`: its answer and the calls it sent. */
-async function disarm(args: Record<string, unknown>, routes: Routes = { [ROUTE]: DISARMED }) {
+/**
+ * The arguments a tool requires, as its input schema names them.
+ * @param tool the registered tool, whose schema is read
+ */
+const requiredOf = (tool: SchemaCarrier): string[] => (tool.inputSchema as RequiredSchema).required;
+
+/** `disarm` over a fake board with `routes`, called with `toolArguments`: its answer and the calls it sent. */
+async function disarm(toolArguments: Record<string, unknown>, routes: Routes) {
   const board = fakeBoard(routes);
   const [tool] = disarmTools({ board });
-  return { ...(await tool.call(args)), calls: board.calls };
+  return { ...(await tool.call(toolArguments)), calls: board.calls };
 }
 
 testEach("HEY-368: disarm refuses without confirm: true, or with a malformed argument, sending nothing", [
-  { name: "no confirm", args: { pull: "lab#7" }, said: /^refused: taking lab#7 out of the merge queue needs confirm: true/ },
-  { name: "no pull", args: { confirm: true }, said: /^pull must be a non-empty string$/ },
-  { name: "why not text", args: { pull: "lab#7", why: 1, confirm: true }, said: /^why must be a string$/ },
-], async ({ args, said }) => {
-  const answer = await disarm(args);
+  { name: "no confirm", toolArguments: { pull: "lab#7" }, said: /^refused: taking lab#7 out of the merge queue needs confirm: true/ },
+  { name: "no pull", toolArguments: { confirm: true }, said: /^pull must be a non-empty string$/ },
+  { name: "why not text", toolArguments: { pull: "lab#7", why: 1, confirm: true }, said: /^why must be a string$/ },
+], async ({ toolArguments, said }) => {
+  const answer = await disarm(toolArguments, { [ROUTE]: DISARMED });
   assert.match(answer.text, said);
   assert.deepEqual([answer.isError, answer.calls], [true, []]);
 });
 
 test("HEY-368: disarm sends why, who and confirm", async () => {
-  const answer = await disarm({ pull: "lab#7", why: "a fix", who: "Dan", confirm: true });
+  const answer = await disarm({ pull: "lab#7", why: "a fix", who: "Dan", confirm: true }, { [ROUTE]: DISARMED });
   assert.deepEqual(answer.calls, [{ method: "POST", path: "/api/pulls/disarm", body: { pull: "lab#7", why: "a fix", who: "Dan", confirm: true } }]);
 });
 
@@ -60,7 +69,7 @@ testEach("HEY-368: disarm says where the pull request was and what became of why
 });
 
 test("HEY-368: one already disarmed is said so, and the route's refusal is answered unchanged", async () => {
-  assert.equal((await disarm({ pull: "lab#7", confirm: true }, { [ROUTE]: { url: URL, already: true } })).text, `${URL} is already out of the merge queue and held by disarm: nothing was changed`);
+  assert.equal(await fieldOf(disarm({ pull: "lab#7", confirm: true }, { [ROUTE]: { url: URL, already: true } }), "text"), `${URL} is already out of the merge queue and held by disarm: nothing was changed`);
   const refused = await disarm({ pull: "lab#7", confirm: true }, { [ROUTE]: () => [409, { error: "refused: it merged" }] });
   assert.deepEqual([refused.text, refused.isError], ["refused: it merged", true]);
 });
@@ -68,11 +77,11 @@ test("HEY-368: one already disarmed is said so, and the route's refusal is answe
 test("HEY-368: disarm changes state on the host, and requires pull and confirm", () => {
   const [tool] = disarmTools({ board: fakeBoard({}) });
   assert.deepEqual([tool.name, tool.annotations?.readOnlyHint, tool.annotations?.destructiveHint, tool.annotations?.openWorldHint], ["disarm", false, true, true]);
-  assert.deepEqual((tool.inputSchema as { required: string[] }).required, ["pull", "confirm"]);
+  assert.deepEqual(requiredOf(tool), ["pull", "confirm"]);
 });
 
 /** What `run` answers, with `board` closed after it. */
-async function closingAfter<T>(board: Readonly<{ close: () => Promise<void> }>, run: () => Promise<T>): Promise<T> {
+async function closingAfter<T>(board: Closable, run: Run<T>): Promise<T> {
   try {
     return await run();
   } finally {
@@ -85,11 +94,12 @@ test("HEY-368 acceptance: disarm goes MCP to HTTP to the board's route to the fa
   const host = createFakeCodeHost();
   host.seedPull("a11ign/lab", 7, { head: HEAD, record: { merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: "approved", armed: true, queued: true, queuePosition: 2 }, checks: CHECKS } });
   const queue = { entries: [{ ticket: { key: "A11-9" }, phase: "finished", review: [{ repo: "lab", url: URL }] }] } as unknown as Queue;
-  const deps = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"], stateDir: tmpDir("disarm-acceptance-"), queue: () => queue };
-  const served = await serveFakeBoard({ [ROUTE]: async (body) => (await mcpRoutes(deps, { method: "POST", path: ROUTE.slice(5), body })) ?? [404, { error: "no route" }] }, KEY);
+  const dependencies = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"], stateDir: temporaryDirectory("disarm-acceptance-"), queue: () => queue };
+  const served = await serveFakeBoard({ [ROUTE]: async (body) => (await mcpRoutes(dependencies, { method: "POST", path: ROUTE.slice(5), body })) ?? [404, { error: "no route" }] }, KEY);
   const [tool] = disarmTools({ board: boardClientOf(served.port, KEY) });
   const answer = await closingAfter(served, () => tool.call({ pull: "lab#7", why: "to push a correction", confirm: true }));
   assert.deepEqual(answer, { text: `${URL} at 2222222: taken out of the merge queue, where it was at place 2; ${CHECKS_SAID}. ${HELD}. Why is recorded in A11-9's Decisions under "## Decisions (Fake Person, 2026-12-05)"` });
   assert.ok(host.calls.includes(`holdFromQueue ${URL} true`));
-  assert.match((await tracker.read("A11-9"))?.description ?? "", /to push a correction/);
+  const tracked = await tracker.read("A11-9");
+  assert.match(tracked?.description ?? "", /to push a correction/);
 });

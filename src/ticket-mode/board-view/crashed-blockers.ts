@@ -5,7 +5,7 @@
 import { recentRestarts, restartFreeAt } from "../outside-calls/crash-retry.ts";
 import { retryTime } from "../queue/start-reads.ts";
 import type { ViewBlocker, ViewEntry } from "./view-types-and-filters.ts";
-import { isStoppedFor, neverFinishes } from "./waits-on.ts";
+import { isStoppedFor, doesNeverFinish } from "./waits-on.ts";
 
 /**
  * A parked run: a finished one that kept its herdr workspace, so a person can still answer its agent there. It holds no slot.
@@ -26,7 +26,7 @@ const isAtWork = (run: Omit<ViewEntry, "talkFrom">): boolean => run.phase !== "f
  * @param entries every run on the board
  */
 export const isCrashedBlocker = (entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean =>
-  !isStoppedFor(entry, blocker) && !neverFinishes(blocker.state) && crashedRunOf(blocker.key, entries) !== null;
+  !isStoppedFor(entry, blocker) && !doesNeverFinish(blocker.state) && crashedRunOf(blocker.key, entries) !== null;
 
 /**
  * The finished, crashed run of ticket `key`, or null when it has none or a run of the ticket is at work ({@link liveRunOf} takes precedence: its card keeps its own wording). PURE.
@@ -46,7 +46,8 @@ export function crashedRunOf(key: string, entries: readonly ViewEntry[]): ViewEn
  * @param entries every run on the board
  */
 export function liveRunOf(key: string, entries: readonly ViewEntry[]): Omit<ViewEntry, "talkFrom"> | null {
-  for (const entry of entries.filter((e) => e.ticket.key === key)) {
+  const ofTicket = entries.filter((other) => other.ticket.key === key);
+  for (const entry of ofTicket) {
     const judged = entry.talk === true ? entry.talkFrom : entry;
     if (judged !== undefined && isAtWork(judged)) return judged;
   }
@@ -63,7 +64,7 @@ export const crashedWait = (key: string): string => `Waits on ${key}, which cras
  * The keys joined as a sentence: `A`, `A and B`, `A, B and C`.
  * @param keys the keys to join, in order
  */
-const joined = (keys: readonly string[]): string => (keys.length < 2 ? keys.join("") : `${keys.slice(0, -1).join(", ")} and ${keys[keys.length - 1]}`);
+const joined = (keys: readonly string[]): string => (keys.length < 2 ? keys.join("") : `${keys.slice(0, -1).join(", ")} and ${keys.at(-1)}`);
 
 /**
  * The line on a crashed run's own card when queued tickets wait on it (`waiting`, their keys, which the caller reads from `waitsOn`), such as `A11-232 waits on A11-231, which crashed; the board starts it again once its network calls

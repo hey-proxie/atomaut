@@ -49,7 +49,7 @@ test("#1501: the SWEEP refuses the same head that is not the tip, and arms the s
 });
 
 test("the owner of a lane that is not review-only is clear without the changed files being read, so a refused read cannot hold it", () => {
-  const run = (args: string[]): string => assert.fail(`nothing is asked, and ${args.join(" ")} was`);
+  const run = (arguments_: string[]): string => assert.fail(`nothing is asked, and ${arguments_.join(" ")} was`);
   const lanes = { lanes: [{ lane: "docs", owner: "ceo", branchPrefixes: ["ceo/"], paths: ["docs/"], why: "docs" }] };
   assert.deepEqual(authorshipVerdict({ number: "7", repo: REPO, author: LEADS, run, lanes }), { kind: "clear" });
 });

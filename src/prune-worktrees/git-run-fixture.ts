@@ -1,7 +1,5 @@
-/**
- * TEST SUPPORT: a runner that starts no program. It records what was asked, fails the commands a test names with an exit status, and prints the rest.
- */
-type Fake = { prints?: (command: string) => string | undefined; fails?: (command: string) => number | undefined; };
+import type { Fake, GitRunOptions } from "./git-run-fixture.types.ts";
+
 
 /**
  * A runner for `cliWorktreeGit` and the `run` of `lib/worktree-git.ts`. `asked` holds each command as `<directory>: <arguments>`.
@@ -12,8 +10,8 @@ type Fake = { prints?: (command: string) => string | undefined; fails?: (command
  */
 export function fakeRunner({ prints = () => "", fails = () => undefined }: Fake = {}) {
   const asked: string[] = [];
-  const run = (_cmd: string, args: string[], { cwd }: { cwd: string; }): string => {
-    const command = args.join(" ");
+  const run = (_command: string, arguments_: string[], { cwd }: GitRunOptions): string => {
+    const command = arguments_.join(" ");
     asked.push(`${cwd}: ${command}`);
     const status = fails(command);
     if (status !== undefined) throw Object.assign(new Error(`git ${command}: exit ${status}`), { status });

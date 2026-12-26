@@ -13,7 +13,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PINNED_PNPM, INSTALL_FLAGS, ESCAPE, SCRIPT_IS_UTIL_LINUX, currentOf, dependencyRelease, fixture, install, installOnTerminal, lastLine, launch, oldNodeDir, shown, stub, toolsDir } from "./install-sh-fixture.ts";
+import { PINNED_PNPM, INSTALL_FLAGS, ESCAPE, IS_SCRIPT_UTIL_LINUX, currentOf, dependencyRelease, fixture, install, installOnTerminal, lastLine, launch, oldNodeDirectory, shown, stub, toolsDirectory } from "./install-sh-fixture.ts";
+
+const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
 
 test("install.sh installs the newest release by numeric order into its own folder, points current at it, and the launcher runs through current", () => {
   const { home, repo, path } = fixture();
@@ -27,9 +29,9 @@ test("install.sh installs the newest release by numeric order into its own folde
   assert.equal(existsSync(join(tool, "repo.git", "HEAD")), true, "the bare mirror update fetches into");
   assert.equal(statSync(join(home, ".local", "bin", "atomaut")).mode & 0o777, 0o755);
   assert.equal(statSync(join(home, ".atomaut")).mode & 0o777, 0o700);
-  assert.match(readFileSync(join(home, ".local", "bin", "atomaut"), "utf8"), new RegExp(`exec node '${join(tool, "current", "src", "bin.ts").replace(/[.]/g, "\\.")}'`));
+  assert.match(readFileSync(join(home, ".local", "bin", "atomaut"), "utf8"), new RegExp(`exec node '${join(tool, "current", "src", "bin.ts").replaceAll('.', String.raw`\.`)}'`));
   assert.match(result.stdout, /is not on your PATH/);
-  assert.match(result.stdout, new RegExp(`export PATH="${join(home, ".local", "bin")}:\\$PATH"`));
+  assert.match(result.stdout, new RegExp(String.raw`export PATH="${join(home, ".local", "bin")}:\$PATH"`));
 });
 
 test("install.sh --version installs that release, and running it again builds the newest beside it and moves current", () => {
@@ -40,7 +42,7 @@ test("install.sh --version installs that release, and running it again builds th
   assert.equal(again.status, 0, again.stdout + again.stderr);
   assert.match(again.stdout, /updated ~\/\.atomaut\/tool\/repo\.git/);
   assert.equal(launch(home, path), `fixture v0.10.0 ${join(home, ".atomaut")}`);
-  assert.deepEqual(readdirSync(join(home, ".atomaut", "tool", "versions")).toSorted(), ["v0.10.0", "v0.2.0"], "the older folder stays: a run that started on it keeps calling it, and update prunes it");
+  assert.deepEqual(readdirSync(join(home, ".atomaut", "tool", "versions")).toSorted(compareCodeUnits), ["v0.10.0", "v0.2.0"], "the older folder stays: a run that started on it keeps calling it, and update prunes it");
   const third = install({ home, path, repo, args: ["--verbose"] });
   assert.match(third.stdout, /v0\.10\.0 was built already/);
 });
@@ -65,7 +67,7 @@ test("install.sh honours ATOMAUT_HOME, and the launcher exports it and the host 
   assert.ok(existsSync(join(custom, "tool", "versions", "v0.10.0", "src", "bin.ts")));
   assert.equal(launch(home, path), `fixture v0.10.0 ${custom}`);
   const launcher = readFileSync(join(home, ".local", "bin", "atomaut"), "utf8");
-  assert.match(launcher, new RegExp(`ATOMAUT_HOST="\\$ATOMAUT_HOME/host.json"`));
+  assert.match(launcher, new RegExp(String.raw`ATOMAUT_HOST="\$ATOMAUT_HOME/host.json"`));
 });
 
 test("install.sh says nothing about PATH when the launcher's directory is on it", () => {
@@ -77,12 +79,12 @@ test("install.sh says nothing about PATH when the launcher's directory is on it"
 
 test("install.sh refuses without Node, and with a Node older than 24, ends with the FAILED line, and installs nothing", () => {
   const { root, home, repo } = fixture();
-  const none = install({ home, path: toolsDir(root), repo });
+  const none = install({ home, path: toolsDirectory(root), repo });
   assert.equal(none.status, 1);
   assert.match(none.stdout, /no `node` on PATH/);
   assert.match(none.stdout, /https:\/\/nodejs\.org\/en\/download/);
   assert.equal(lastLine(none.stdout).startsWith("atomaut install FAILED: "), true, none.stdout);
-  const tooOld = install({ home, path: `${oldNodeDir(root)}:${toolsDir(root)}`, repo });
+  const tooOld = install({ home, path: `${oldNodeDirectory(root)}:${toolsDirectory(root)}`, repo });
   assert.equal(tooOld.status, 1);
   assert.match(tooOld.stdout, /node is v22\.11\.0/);
   assert.equal(existsSync(join(home, ".atomaut")), false);
@@ -166,7 +168,7 @@ test("an ATOMAUT_COREPACK that is not an executable file is refused by name in p
 
 test("a Node older than 24 fails in preflight, before any clone, and lists the Node problem and the missing runner together", () => {
   const { root, home, repo } = fixture();
-  const result = install({ home, path: `${oldNodeDir(root)}:${toolsDir(root)}`, repo });
+  const result = install({ home, path: `${oldNodeDirectory(root)}:${toolsDirectory(root)}`, repo });
   assert.equal(result.status, 1);
   for (const line of [/^ {2}Node\.js 24 or newer is needed, and node is v22\.11\.0\./m, /^ {2}pnpm 10\.34\.5 cannot run/m, /^ {2}FAILED Check what atomaut needs$/m]) assert.match(result.stdout, line);
   assert.equal(lastLine(result.stdout), "atomaut install FAILED: 2 things atomaut needs are missing (listed above). Nothing was changed.");
@@ -176,7 +178,7 @@ test("a Node older than 24 fails in preflight, before any clone, and lists the N
 
 test("the Node fix is the command for how node was installed: Homebrew, nvm, fnm, or a plain download", () => {
   const { root, home, repo } = fixture();
-  const path = `${oldNodeDir(root)}:${toolsDir(root)}`;
+  const path = `${oldNodeDirectory(root)}:${toolsDirectory(root)}`;
   const fixes = (onPath: string, extra: Record<string, string> = {}) => install({ home, path: onPath, repo, args: [], extra }).stdout;
   assert.match(fixes(path, { NVM_DIR: "/x/.nvm" }), /^ {4}nvm install 24 && nvm use 24$/m);
   assert.match(fixes(path, { FNM_DIR: "/x/fnm" }), /^ {4}fnm install 24 && fnm use 24$/m);
@@ -185,14 +187,14 @@ test("the Node fix is the command for how node was installed: Homebrew, nvm, fnm
   mkdirSync(join(prefix, "bin"), { recursive: true });
   writeFileSync(join(prefix, "bin", "node"), "#!/bin/sh\necho v22.11.0\n", { mode: 0o755 });
   writeFileSync(join(prefix, "bin", "brew"), `#!/bin/sh\n[ "$1" = "--prefix" ] && echo "${prefix}"\nexit 0\n`, { mode: 0o755 });
-  const brewed = fixes(`${join(prefix, "bin")}:${toolsDir(root)}`);
+  const brewed = fixes(`${join(prefix, "bin")}:${toolsDirectory(root)}`);
   assert.match(brewed, /^ {4}brew upgrade node$/m);
   assert.match(brewed, /^ {4}brew install corepack$/m);
   assert.ok(brewed.indexOf("brew install corepack") < brewed.indexOf("npm install -g corepack"), "on Homebrew the brew command is first");
   const brewOnly = join(root, "brew-only");
   mkdirSync(brewOnly);
   symlinkSync(join(prefix, "bin", "brew"), join(brewOnly, "brew"));
-  assert.match(fixes(`${oldNodeDir(root)}:${brewOnly}:${toolsDir(root)}`), /or run:\n {4}brew install node$/m, "a node that is not brew's, with brew on PATH, offers the download first and then brew");
+  assert.match(fixes(`${oldNodeDirectory(root)}:${brewOnly}:${toolsDirectory(root)}`), /or run:\n {4}brew install node$/m, "a node that is not brew's, with brew on PATH, offers the download first and then brew");
 });
 
 test("a success ends with the OK line, and its whole report is the plain form: no colour, no marks, no repeated prefix", () => {
@@ -218,7 +220,7 @@ test("a success ends with the OK line, and its whole report is the plain form: n
   assert.equal(result.stdout.includes(ESCAPE) || result.stdout.includes("✓"), false);
 });
 
-test("on a terminal the report is the ticket's example, in colour, and NO_COLOR keeps the marks and drops the colour", { skip: !SCRIPT_IS_UTIL_LINUX && "util-linux `script` gives a pseudo-terminal; this machine's `script` is not that one" }, () => {
+test("on a terminal the report is the ticket's example, in colour, and NO_COLOR keeps the marks and drops the colour", { skip: !IS_SCRIPT_UTIL_LINUX && "util-linux `script` gives a pseudo-terminal; this machine's `script` is not that one" }, () => {
   const { root, home, repo, path } = fixture();
   dependencyRelease(root, repo);
   const corepack = join(stub({ root, folder: "pnpm-bin", name: "corepack" }), "corepack");
@@ -248,9 +250,9 @@ test("on a terminal the report is the ticket's example, in colour, and NO_COLOR 
   assert.equal(plainColour.stdout.replaceAll("\r", ""), expected);
 });
 
-test("on a terminal a failure marks the failed step, says atomaut was not installed, then the reasons and the fix commands, indented", { skip: !SCRIPT_IS_UTIL_LINUX && "util-linux `script` gives a pseudo-terminal; this machine's `script` is not that one" }, () => {
+test("on a terminal a failure marks the failed step, says atomaut was not installed, then the reasons and the fix commands, indented", { skip: !IS_SCRIPT_UTIL_LINUX && "util-linux `script` gives a pseudo-terminal; this machine's `script` is not that one" }, () => {
   const { root, home, repo } = fixture();
-  const result = installOnTerminal({ home, path: `${oldNodeDir(root)}:${toolsDir(root)}`, repo });
+  const result = installOnTerminal({ home, path: `${oldNodeDirectory(root)}:${toolsDirectory(root)}`, repo });
   assert.equal(result.status, 1);
   const text = shown(result.stdout);
   assert.equal(text.startsWith("Installing atomaut\n\n  ✗ Check what atomaut needs\n\natomaut was not installed.\n\n  Node.js 24 or newer is needed, and node is v22.11.0."), true, text);
@@ -288,7 +290,6 @@ test("--help prints the usage and no report", () => {
   assert.match(result.stdout, /^Usage: install\.sh \[--version vX\.Y\.Z\] \[--verbose\]/);
   assert.doesNotMatch(result.stdout, /Installing atomaut|install OK|FAILED/);
 });
-
 
 test("A11-223: with no herdr on PATH install.sh still ends OK, and notes that onboard installs the pinned herdr", () => {
   const { home, repo, path } = fixture({ herdr: false });

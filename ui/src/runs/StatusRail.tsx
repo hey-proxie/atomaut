@@ -1,10 +1,9 @@
 import { Fragment } from "react";
-import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { Skeleton, SkeletonBlock } from "../lifecycle/Skeleton.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
-import { railOf, type Rail, type RailItem } from "./runs-model.ts";
-
-export type RailProps = Readonly<{ filter: RunStatus | null; onChoose: (status: RunStatus | null) => void }>;
+import { railOf } from "./runs-model.ts";
+import type { RailItem } from "./index.types.ts";
+import type { RailButtonProps, RailHeadProps, RailProps } from "./StatusRail.types.ts";
 
 /**
  * The sidebar's Run status rail: "All runs", then every status under its head with how many runs have it, whether workers are paused or not. It is the board's skeleton while the queue is read, and is not
@@ -27,7 +26,7 @@ export function StatusRail({ filter, onChoose }: RailProps) {
   );
 }
 
-function RailHead({ head, filter, onChoose }: Readonly<{ head: Rail["heads"][number]; filter: RunStatus | null; onChoose: (status: RunStatus | null) => void }>) {
+function RailHead({ head, filter, onChoose }: RailHeadProps) {
   return (
     <Fragment>
       <div className="rail-head">{head.label}</div>
@@ -59,7 +58,7 @@ function RailSkeleton() {
  * @param props.pressed whether this is the status shown.
  * @param props.onPress chooses the status.
  */
-function RailButton({ label, count, pressed, onPress }: Readonly<{ label: string; count: number; pressed: boolean; onPress: () => void }>) {
+function RailButton({ label, count, pressed, onPress }: RailButtonProps) {
   return (
     <button type="button" className={count === 0 ? "rail-button rail-button-empty" : "rail-button"} aria-pressed={pressed} onClick={onPress}>
       <span className="rail-label">{label}</span>

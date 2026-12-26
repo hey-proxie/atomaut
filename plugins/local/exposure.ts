@@ -2,7 +2,7 @@
 /**
  * Serves nothing and asks nothing of the machine: the board's page, the instance and the terminal service listen on their own loopback ports, and the terminal is the one the host file stores. Imports core's types only (ADR 0001).
  */
-import type { Exposure, PortState, ServeResult } from "../../src/plugins/contracts/exposure.ts";
+import type { Exposure, PortState, ServeResult } from "../../src/plugins/contracts/exposure.types.ts";
 
 /** Why this exposure serves nothing: said by each caller that asks it to. */
 export const LOOPBACK_ONLY = "local serves on loopback only";

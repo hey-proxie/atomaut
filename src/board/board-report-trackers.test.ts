@@ -39,7 +39,7 @@ function trackers(rows: [number, string, Record<string, unknown>?][], refuse: st
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
   for (const [number, title, over] of rows) host.rowsWorld.foreignRows.set(`${OTHER}#${number}`, fakeRow(host.rowsWorld, number, { title, labels: ["ready"], ...over }));
-  for (const repo of refuse) host.rowsWorld.reports.board.refusals.set(repo, new Error(`HTTP 502 reading ${repo}`));
+  for (const repository of refuse) host.rowsWorld.reports.board.refusals.set(repository, new Error(`HTTP 502 reading ${repository}`));
   substituteCodeHost(host);
   return host;
 }
@@ -86,7 +86,7 @@ test("a read that fails on the second tracker NAMES that tracker, and the first 
   trackers([[7, "org seven"]], [OTHER]);
   const out = edition(readOthers(), [homeSeven]);
   assert.match(out, /NOT READ/);
-  assert.match(out, new RegExp(`${OTHER}[^\\n]*502|502[^\\n]*${OTHER}`), "the refusal names the repository and the cause");
+  assert.match(out, new RegExp(String.raw`${OTHER}[^\n]*502|502[^\n]*${OTHER}`), "the refusal names the repository and the cause");
   assert.match(out, /home seven/);
   assert.doesNotMatch(out, /\*\*Ready 0\*\*[^]*Ready 0/, "a refused tracker is not printed as an empty one");
 });

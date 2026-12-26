@@ -2,15 +2,15 @@
  * Reads the `Roadmap` value of a filed row's epic: the epic's own project items, the board's Roadmap field and the value an epic holds.
  */
 import { rows } from "../plugins/rows.ts";
-import { ROADMAP_FIELD, defaultRun, type Tracker } from "./issue-body-and-region-checks.ts";
+import { ROADMAP_FIELD, defaultRun } from "./issue-body-and-region-checks.ts";
+import type { Tracker } from "./issue-body-and-region-checks.types.ts";
+import type { RoadmapField, RoadmapItem, IssueRef } from "./roadmap-value-reading.types.ts";
 
 /**
  * The roadmap value: every row filed under a roadmap epic is linked to it and given the epic's `Roadmap` value on the project it is boarded to, in any repository.
  * A read that fails is a refusal, never "the epic has no value": absence is not proof, and a filing that guessed would file the row without the value it exists to give.
  * Every read goes through `run` (or the injected readers), so a test needs no token.
  */
-export type RoadmapItem = { id: string; number: number; owner: string; value: string | null };
-export type RoadmapField = { projectId: string; fieldId: string; options: { id: string; name: string }[] };
 
 /**
  * Every project item of one issue with its `Roadmap` value, paged. THROWS on a failed call or an unexpected shape.
@@ -20,7 +20,7 @@ export type RoadmapField = { projectId: string; fieldId: string; options: { id: 
  * @param run the runner that reads the items
  * @returns the issue's project items, each with its Roadmap value
  */
-export function roadmapItemsOf(issue: { repo: string; number: number }, run: typeof defaultRun): RoadmapItem[] {
+export function roadmapItemsOf(issue: IssueRef, run: typeof defaultRun): RoadmapItem[] {
   const { argumentsRunOf, roadmapItemsOf: itemsOf } = rows();
   return itemsOf({ repo: issue.repo, number: issue.number, field: ROADMAP_FIELD, run: argumentsRunOf(run) });
 }

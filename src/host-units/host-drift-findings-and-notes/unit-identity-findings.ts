@@ -5,7 +5,9 @@ import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
 import { identityDeclarations, leadsDirectory, REPO_ROOT, shippedUnitNames, shippedUnitText, workersDirectory } from "../shipped-unit-texts-and-declarations.ts";
 import { unitsSpendingGh } from "./gh-spawn-reach.ts";
-import type { Finding } from "./finding-types.ts";
+import type { Finding } from "./index.types.ts";
+import type { UnitsSpendingGhDependencies } from "./gh-spawn-reach.types.ts";
+import type { HumanAccountInput, IdentityDriftDependencies } from "./unit-identity-findings.types.ts";
 
 /**
  * UNITS THAT MAY ACT AS THE HUMAN ACCOUNT, each with the reason. EMPTY, and that is the point (chairman,
@@ -19,10 +21,10 @@ export const HUMAN_ACCOUNT_ALLOWED: Record<string, string> = {};
 /**
  * The findings: a unit that never says as whom (so it gets the fallback account), spawning `gh` or not (#3643), and a
  * unit that says the answer is the PERSON, which no unit may since #2332 unless a named entry says why.
- * @param deps the shipped units to check, and `humanAllowed`, the units that may act as the person
+ * @param dependencies the shipped units to check, and `humanAllowed`, the units that may act as the person
  */
-export function identityDrift(deps: Parameters<typeof unitsSpendingGh>[0] & { humanAllowed?: Record<string, string>; } = {}): Finding[] {
-  return [...undeclaredIdentity(deps), ...humanAccountDeclared(deps)];
+export function identityDrift(dependencies: IdentityDriftDependencies = {}): Finding[] {
+  return [...undeclaredIdentity(dependencies), ...humanAccountDeclared(dependencies)];
 }
 
 /**
@@ -30,17 +32,17 @@ export function identityDrift(deps: Parameters<typeof unitsSpendingGh>[0] & { hu
  * answers "does it spend a rate limit TODAY"; it cannot answer "is it one `pnpm run` from doing so", and a unit that spawns nothing
  * it can see still acts as the person the moment a script it starts grows a `gh` call. `a11ign-corpus-snapshot.service` read clean
  * on exactly that footing while it acted as the chairman with admin.
- * @param deps @returns {Finding[]}
+ * @param dependencies @returns {Finding[]}
  */
-function undeclaredIdentity(deps: Parameters<typeof unitsSpendingGh>[0]): Finding[] {
-  const spending = new Map(unitsSpendingGh(deps).map((u) => [u.unit, u]));
-  return shippedUnitNames(deps)
-    .filter((unit) => unit.endsWith(".service") && declaredConfigDir(String(shippedUnitText(unit, deps))) === null)
+function undeclaredIdentity(dependencies: UnitsSpendingGhDependencies): Finding[] {
+  const spending = new Map(unitsSpendingGh(dependencies).map((u) => [u.unit, u]));
+  return shippedUnitNames(dependencies)
+    .filter((unit) => unit.endsWith(".service") && declaredConfigDirectory(String(shippedUnitText(unit, dependencies))) === null)
     .map((unit) => ({ unit, problem: "NO IDENTITY DECLARED",
       detail: `${undeclaredReach(spending.get(unit))} A systemd unit has no \`HERDR_WORKSPACE_ID\`, so the \`gh\` wrapper `
         + "falls back to `~/.config/gh` -- a person's account -- and the unit spends a human's rate limit (or acts with "
-        + `a human's admin) and refuses silently when it runs out (#1974). Add \`Environment=GH_CONFIG_DIR=${workersDirectory(deps)}/gh\` `
-        + `to the unit, or \`${leadsDirectory(deps)}/gh\` where the job needs the write access the workers account lacks `
+        + `a human's admin) and refuses silently when it runs out (#1974). Add \`Environment=GH_CONFIG_DIR=${workersDirectory(dependencies)}/gh\` `
+        + `to the unit, or \`${leadsDirectory(dependencies)}/gh\` where the job needs the write access the workers account lacks `
         + "(the corpus backup's own comment is the worked example), then run `pnpm run host:install`." }));
 }
 
@@ -49,9 +51,9 @@ function undeclaredIdentity(deps: Parameters<typeof unitsSpendingGh>[0]): Findin
  * applies them in order), or `null` when it declares none.
  * @param unitText @returns {string | null}
  */
-function declaredConfigDir(unitText: string): string | null {
+function declaredConfigDirectory(unitText: string): string | null {
   const declared = identityDeclarations(unitText);
-  return declared.length === 0 ? null : declared[declared.length - 1].value;
+  return declared.at(-1)?.value ?? null;
 }
 
 /**
@@ -74,23 +76,23 @@ function undeclaredReach(spends: ReturnType<typeof unitsSpendingGh>[number] | un
  * EVERY SHIPPED `.service`, not only the ones that reach `gh`: a unit that declares the person's config and
  * spawns nothing today is one `pnpm run` away from spending it. The chairman's rule (#1950) is that no agent
  * acts as them unless something explicitly asks, and a unit is an agent.
- * @param deps the shipped units and the host, with `humanAllowed` the units exempt from this rule
+ * @param dependencies the shipped units and the host, with `humanAllowed` the units exempt from this rule
  */
-function humanAccountDeclared(deps: Parameters<typeof unitsSpendingGh>[0] & { humanAllowed?: Record<string, string>; } = {}): Finding[] {
-  const { humanAllowed = HUMAN_ACCOUNT_ALLOWED } = deps;
-  const humanConfig = humanConfigDir((deps.host ?? homeHostConfig()).home);
-  return shippedUnitNames(deps)
+function humanAccountDeclared(dependencies: IdentityDriftDependencies = {}): Finding[] {
+  const { humanAllowed = HUMAN_ACCOUNT_ALLOWED } = dependencies;
+  const humanConfig = humanConfigDirectory((dependencies.host ?? homeHostConfig()).home);
+  return shippedUnitNames(dependencies)
     .filter((unit) => unit.endsWith(".service") && !Object.hasOwn(humanAllowed, unit))
-    .flatMap((unit) => humanAccountOf(unit, { deps, humanConfig }));
+    .flatMap((unit) => humanAccountOf(unit, { dependencies, humanConfig }));
 }
 
-function humanAccountOf(unit: string, { deps, humanConfig }: { deps: Parameters<typeof unitsSpendingGh>[0]; humanConfig: RegExp; }): Finding[] {
-  const dir = declaredConfigDir(String(shippedUnitText(unit, deps)));
-  if (dir === null || !humanConfig.test(dir)) return [];
+function humanAccountOf(unit: string, { dependencies, humanConfig }: HumanAccountInput): Finding[] {
+  const directory = declaredConfigDirectory(String(shippedUnitText(unit, dependencies)));
+  if (directory === null || !humanConfig.test(directory)) return [];
   return [{ unit, problem: "DECLARES THE HUMAN ACCOUNT",
-    detail: `it sets \`GH_CONFIG_DIR=${dir}\`, the person's own login (which has ADMIN). No agent acts as `
-      + `the chairman unless something explicitly asks (#1950): use \`${workersDirectory(deps)}/gh\` `
-      + `(a11ign-ai-workers) or \`${leadsDirectory(deps)}/gh\` (a11ign-ai-leads, write on ${homeProjectDeclaration().repo} and `
+    detail: `it sets \`GH_CONFIG_DIR=${directory}\`, the person's own login (which has ADMIN). No agent acts as `
+      + `the chairman unless something explicitly asks (#1950): use \`${workersDirectory(dependencies)}/gh\` `
+      + `(a11ign-ai-workers) or \`${leadsDirectory(dependencies)}/gh\` (a11ign-ai-leads, write on ${homeProjectDeclaration().repo} and `
       + "a11ign/corpus-backups), or add the unit to HUMAN_ACCOUNT_ALLOWED in host-units.ts with the "
       + "ruling that says why." }];
 }
@@ -101,7 +103,7 @@ function humanAccountOf(unit: string, { deps, humanConfig }: { deps: Parameters<
  * workspace id: the person). The home is the HOST's (`host.json`), never a literal.
  * @param home the person's home directory, from the host's config
  */
-function humanConfigDir(home: string) {
-  const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`^(?:|(?:${escaped}|%h|\\$HOME|~)/\\.config/gh/?)$`);
+function humanConfigDirectory(home: string) {
+  const escaped = RegExp.escape(home);
+  return new RegExp(String.raw`^(?:|(?:${escaped}|%h|\$HOME|~)/\.config/gh/?)$`);
 }

@@ -5,14 +5,18 @@ import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parse } from "yaml";
 import { COMMANDS } from "../commands.ts";
-import { OUTSIDE_REPORTS_SWITCH, REPORTS, declaredReport, exitCodeOf, outsideReport, outsideReportsOn, scriptPathUsable, type OutsideReportsDeps } from "./outside-reports.ts";
+import { OUTSIDE_REPORTS_SWITCH, REPORTS, declaredReport, exitCodeOf, outsideReport } from "./outside-reports.ts";
+import { isOutsideReportsOn as outsideReportsOn, isScriptPathUsable as scriptPathUsable } from "./outside-reports.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { OutsideReportsDependencies, RanRecord, WorkflowStep } from "./outside-reports.types.ts";
 
 const ON = { [OUTSIDE_REPORTS_SWITCH]: true };
 const declaration = (reports: unknown): string => JSON.stringify({ units: { reports } });
 const DECLARED = declaration({ "ci-health": { script: "scripts/ci-health.ts", args: ["--post"] }, "token-cost": { script: "scripts/token-cost.ts", args: ["--post"] } });
 
-const assertOffIsAbsent = (switches: OutsideReportsDeps["switches"]) => {
-  const tripwire = (what: string) => () => { throw new Error(`${what} was reached with the flag off`); };
+const tripwire = (what: string) => () => { throw new Error(`${what} was reached with the flag off`); };
+
+const assertOffIsAbsent = (switches: OutsideReportsDependencies["switches"]) => {
   const result = outsideReport("ci-health", [], { switches, onRunner: true, say: tripwire("say"), declaration: tripwire("declaration"), scriptExists: tripwire("scriptExists"), run: tripwire("run") });
   assert.deepEqual(result, { ran: false, why: "off" });
   assert.equal(outsideReportsOn(switches), false);
@@ -27,8 +31,8 @@ test("1. OFF IS ABSENT: absent, false and a non-boolean all do nothing at all --
 });
 
 test("2. ON runs the declared script with its declared arguments, then the caller's, and says how it ended", () => {
-  const { deps, ran, said } = rig();
-  const result = outsideReport("token-cost", ["--week=2026-10-05"], deps);
+  const { deps: dependencies, ran, said } = rig();
+  const result = outsideReport("token-cost", ["--week=2026-10-05"], dependencies);
   assert.deepEqual(ran, [{ script: "scripts/token-cost.ts", args: ["--post"], extra: ["--week=2026-10-05"] }]);
   assert.deepEqual(result, { ran: true, code: 0, line: "exit 0" });
   assert.deepEqual(said, ["outside-reports: token-cost: exit 0"]);
@@ -69,12 +73,13 @@ test("4. a name outside the closed set is refused, and a HOST report is refused 
   const unknown = outsideReport("deploy", [], rig().deps);
   assert.equal(unknown.ran === false && unknown.why, "unknown-report");
   assert.equal(exitCodeOf(unknown), 2);
-  for (const name of Object.keys(REPORTS).filter((n) => REPORTS[n].where === "host")) {
+  const hostReports = Object.keys(REPORTS).filter((n) => REPORTS[n].where === "host");
+  for (const name of hostReports) {
     assertWrongPlaceRefused(name);
   }
   const runnerReport = rig({ onRunner: true });
   assert.equal(outsideReport("ci-health", [], runnerReport.deps).ran, true, "CONTROL: a runner report runs on a runner");
-  assert.deepEqual(Object.keys(REPORTS).sort(), ["ci-health", "outsider-verdict", "token-cost", "weekly-review"]);
+  assert.deepEqual(Object.keys(REPORTS).toSorted(compareCodeUnits),["ci-health", "outsider-verdict", "token-cost", "weekly-review"]);
 });
 
 test("5. the exit is the script's: a verdict of 1 and a could-not-ask of 2 pass through, and a timeout (no code) is 2", () => {
@@ -93,20 +98,20 @@ function keptReport() {
     if (!posted.includes(week)) posted.push(week);
     return { code: 0, line: `exit 0 -- ${said}` };
   };
-  return { run, posts: () => [...posted], deps: (): OutsideReportsDeps => rig({ declaration: () => declaration({ "ci-health": { script: "scripts/report.mjs", args: [] } }), run }).deps };
+  return { run, posts: () => [...posted], deps: (): OutsideReportsDependencies => rig({ declaration: () => declaration({ "ci-health": { script: "scripts/report.mjs", args: [] } }), run }).deps };
 }
 
-function rig(over: Partial<OutsideReportsDeps> = {}) {
-  const ran: { script: string; args: string[]; extra: string[] }[] = [];
+function rig(over: Partial<OutsideReportsDependencies> = {}) {
+  const ran: RanRecord[] = [];
   const said: string[] = [];
-  const deps: OutsideReportsDeps = {
-    switches: ON, onRunner: false, say: (line) => said.push(line),
+  const dependencies: OutsideReportsDependencies = {
+    switches: ON, onRunner: false, say: (line) => { said.push(line); },
     declaration: () => DECLARED,
     scriptExists: () => true,
     run: (declared, extra) => { ran.push({ script: declared.script, args: declared.args, extra }); return { code: 0, line: "exit 0" }; },
     ...over,
   };
-  return { deps, ran, said };
+  return { deps: dependencies, ran, said };
 }
 
 test("6. THE SECOND ACTOR DOES NOTHING, IN BOTH ORDERS: the home after the project's job posts nothing, and the project's job after the home posts nothing", () => {
@@ -136,14 +141,13 @@ test("7. the command is registered, its script exists, and declaredReport reads 
   assert.equal(declaredReport(JSON.stringify({ units: {} }), "ci-health"), "undeclared", "no reports block at all is undeclared, not a fault");
 });
 
-type Step = { uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> };
 const workflow = parse(readFileSync(new URL("../../.github/workflows/org-reports.yml", import.meta.url), "utf8"));
-const steps: Step[] = workflow.jobs.report.steps;
+const steps: WorkflowStep[] = workflow.jobs.report.steps;
 const TOKEN = "secrets.OUTSIDE_REPORTS_TOKEN";
 
 test("9. the workflow is shipped off twice, names no project, and runs on schedule and dispatch only", () => {
   assert.equal(workflow.jobs.report.if, "${{ vars.OUTSIDE_REPORTS_PROJECT != '' }}");
-  assert.deepEqual(Object.keys(workflow.on).sort(), ["schedule", "workflow_dispatch"], "nothing a change can trip");
+  assert.deepEqual(Object.keys(workflow.on).toSorted(compareCodeUnits),["schedule", "workflow_dispatch"], "nothing a change can trip");
   assert.deepEqual(workflow.permissions, { contents: "read" });
   assert.ok(steps.some((step) => step.uses?.startsWith("actions/checkout") && step.with?.repository === "${{ vars.OUTSIDE_REPORTS_PROJECT }}"), "the project is the variable");
   assert.doesNotMatch(JSON.stringify(workflow), /a11ign/i, "no project is named in the workflow (the header comments name the epic's issue; the parsed workflow has no comments)");
@@ -156,11 +160,11 @@ test("10. THE TOKEN IS NOT LEFT WHERE THE PROJECT'S INSTALL CAN READ IT: no chec
   assert.equal(checkouts.length, 2);
   for (const step of checkouts) assert.equal(step.with?.["persist-credentials"], false, `${JSON.stringify(step.with)} must not persist its credential into .git/config`);
   const last = steps.length - 1;
-  steps.forEach((step, index) => {
+  for (const [index, step] of steps.entries()) {
     const mentionsToken = JSON.stringify(step).includes(TOKEN);
     if (step.uses?.startsWith("actions/checkout") && step.with?.repository !== undefined) assert.equal(mentionsToken, true, "CONTROL: the project checkout is where the token is spent");
-    else assert.equal(mentionsToken, index === last, `step ${index} (${step.uses ?? step.run?.split("\n")[0]}): the token is in the report step and nowhere else`);
-  });
+    else assert.equal(mentionsToken, index === last, `step ${index} (${step.uses ?? step.run?.split("\n", 1)[0]}): the token is in the report step and nowhere else`);
+  }
   const install = steps.findIndex((step) => step.run?.includes("pnpm install"));
   assert.ok(install > 0 && install < last, "CONTROL: the project's install runs before the report step, which is why a persisted credential would be readable");
 });

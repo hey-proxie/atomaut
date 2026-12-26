@@ -17,9 +17,8 @@ const shelved = (held: number, numbers: number[]): Shelved[] => numbers.map((num
 /**
  * The record the gate's own `advance` writes for one tick over `blocked`: the tail reads what the count wrote, not a hand-built shape.
  * @param blocked the rows the gate shelved behind a holder
- * @param at the time of the tick, NOW when not given
  */
-const recordOf = (blocked: Shelved[], at = NOW) => advance(null, { now: at, holdings: holdingsOf(blocked, resolve).holdings }).record;
+const recordOf = (blocked: Shelved[]) => advance(null, { now: NOW, holdings: holdingsOf(blocked, resolve).holdings }).record;
 const spawned = { row: ROW, branch: "agent/x-4605", worktree: "../wt-4605", launchDir: "/tmp/wt-4605" };
 const order = { session: "worker-4605", prompt: "Build the row." };
 
@@ -29,7 +28,8 @@ test("a holder blocking three rows is told so, with the rows", () => {
 });
 
 test("a holder blocking one row is told too: the 5-row threshold is for the incident, not for the information", () => {
-  assert.match(blastTail(ROW, recordOf(shelved(ROW, [4701])), NOW), /your claim blocks 1 row \(#4701\)/);
+  const record = recordOf(shelved(ROW, [4701]));
+  assert.match(blastTail(ROW, record, NOW), /your claim blocks 1 row \(#4701\)/);
 });
 
 test("nothing shelved prints nothing: no line, no blank line", () => {
@@ -47,8 +47,9 @@ test("rows shelved behind ANOTHER holder are not this holder's", () => {
 test("the list is the count's list: every row the gate shelved behind the holder, none cut", () => {
   const numbers = Array.from({ length: 28 }, (_, i) => 5000 + i);
   const { holdings } = holdingsOf(shelved(ROW, numbers), resolve);
-  assert.deepEqual(shelvedBehind(ROW, recordOf(shelved(ROW, numbers)), NOW), holdings.get("worker-4605")?.rows);
-  assert.match(blastTail(ROW, recordOf(shelved(ROW, numbers)), NOW), /blocks 28 rows \(#5000, #5001,.*#5027\)/);
+  const record = recordOf(shelved(ROW, numbers));
+  assert.deepEqual(shelvedBehind(ROW, record, NOW), holdings.get("worker-4605")?.rows);
+  assert.match(blastTail(ROW, record, NOW), /blocks 28 rows \(#5000, #5001,.*#5027\)/);
 });
 
 test("a record older than one missed tick is not a reading of now, and one from before holdings were kept says nothing", () => {
@@ -70,17 +71,19 @@ test("the spawned order and a later wake both carry the line, and an order with 
 });
 
 test("a standing seat's order does not carry it", () => {
-  assert.doesNotMatch(addressed(order, "product-manager", { blocking: recordOf(shelved(ROW, [4701])), now: NOW }), /your claim blocks/);
+  const record = recordOf(shelved(ROW, [4701]));
+  assert.doesNotMatch(addressed(order, "product-manager", { blocking: record, now: NOW }), /your claim blocks/);
 });
+
+const ABSENT_FILE = () => { throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); };
 
 test("the reader returns the record, null for an absent file quietly, and null for a corrupt one with a diagnostic", () => {
   const logged: string[] = [];
   const record = recordOf(shelved(ROW, [4701]));
-  assert.deepEqual(readBlockingRecord("/state", { read: () => JSON.stringify(record), log: (line) => logged.push(line) }), record);
-  const absent = () => { throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); };
-  assert.equal(readBlockingRecord("/state", { read: absent, log: (line) => logged.push(line) }), null);
+  assert.deepEqual(readBlockingRecord("/state", { read: () => JSON.stringify(record), log: (line) => { logged.push(line); } }), record);
+  assert.equal(readBlockingRecord("/state", { read: ABSENT_FILE, log: (line) => { logged.push(line); } }), null);
   assert.equal(logged.length, 0);
-  assert.equal(readBlockingRecord("/state", { read: () => "{not json", log: (line) => logged.push(line) }), null);
+  assert.equal(readBlockingRecord("/state", { read: () => "{not json", log: (line) => { logged.push(line); } }), null);
   assert.equal(logged.length, 1);
   assert.match(logged[0], /blocking-impact\.json could not be read/);
 });

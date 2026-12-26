@@ -1,5 +1,6 @@
 import type { BranchCiRun } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
+import type { BranchCiReads, JobSource, PageItems, PageItemsOf, PageRequest, RunWithoutJobs } from "./ci-spend.types.ts";
 
 /** The runs or jobs GitHub is asked for in one page: its largest. */
 const PAGE_SIZE = 100;
@@ -8,19 +9,13 @@ const PAGE_SIZE = 100;
 export const MAX_PAGES = 5;
 
 /** The statuses GitHub reports for a run that has not started: all are read as `queued`, as `readCiRun` reads them. */
-const NOT_STARTED: readonly string[] = ["queued", "requested", "waiting", "pending"];
-
-/** What the jobs of a run are asked of: the `repository`, the `settled` runs (id to the attempt held) whose jobs are not asked for, and the `gh` that asks. */
-type JobSource = { repository: string; settled: ReadonlyMap<number, number>; gh: AsyncGh };
-
-/** What {@link readBranchCi} is asked besides the repository and the branch: the runs whose jobs are not asked for, and the runner the calls go through. */
-type BranchCiReads = { settled: ReadonlyMap<number, number>; run: AsyncGh };
+const NOT_STARTED: ReadonlySet<string> = new Set(["queued", "requested", "waiting", "pending"]);
 
 /**
  * A job's time as the board reads it: null for one not yet set, undefined for one that is no time.
  * @param value the time as the job's answer gives it
  */
-const timeOrNull = (value: unknown): string | null | undefined => (value === null || value === undefined ? null : isTime(value) ? value : undefined);
+const timeOrNull = (value: unknown): string | null | undefined => (value === null || value === undefined ? null : (isTime(value) ? value : undefined));
 
 /** Whether `labels` is a list of runner labels. */
 const areLabels = (labels: unknown): labels is string[] => Array.isArray(labels) && labels.every((label) => typeof label === "string");
@@ -77,12 +72,13 @@ async function addRunWithJobs(runs: BranchCiRun[], each: any, { repository, sett
  * One run of the list, without its jobs (its `run_attempt` as `attempt`, 1 when the list gives none), or null for a run whose shape this does not know, a `run_attempt` that is no positive integer included.
  * @param run the run as the list gives it
  */
-function runOf(run: any): (Omit<BranchCiRun, "jobs" | "attempt"> & { attempt: number }) | null {
-  const status = NOT_STARTED.includes(run?.status) ? "queued" : run?.status;
-  const known = typeof run?.id === "number" && typeof run?.head_sha === "string" && isTime(run?.created_at);
+function runOf(run: any): RunWithoutJobs | null {
+  const status = NOT_STARTED.has(run?.status) ? "queued" : run?.status;
+  const isKnown = typeof run?.id === "number" && typeof run?.head_sha === "string" && isTime(run?.created_at);
   const attempt = run?.run_attempt === undefined ? 1 : run.run_attempt;
-  const attemptKnown = Number.isInteger(attempt) && attempt >= 1;
-  return known && attemptKnown && ["queued", "in_progress", "completed"].includes(status) ? { id: run.id, headSha: run.head_sha, createdAt: run.created_at, status, attempt } : null;
+  const isAttemptKnown = Number.isSafeInteger(attempt) && attempt >= 1;
+  const isStatusKnown = ["queued", "in_progress", "completed"].includes(status);
+  return isStatusKnown && isKnown && isAttemptKnown ? { id: run.id, headSha: run.head_sha, createdAt: run.created_at, status, attempt } : null;
 }
 
 /**
@@ -91,18 +87,31 @@ function runOf(run: any): (Omit<BranchCiRun, "jobs" | "attempt"> & { attempt: nu
  * @param path the API path of the list, with any query it already has
  * @param itemsOf picks a page's items and its total from the parsed answer
  */
-async function readPages(gh: AsyncGh, path: string, itemsOf: (page: any) => { items: unknown; total: unknown }): Promise<any[] | null> {
+async function readPages(gh: AsyncGh, path: string, itemsOf: PageItemsOf): Promise<any[] | null> {
   const found: any[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const outcome = takePage(found, itemsOf(JSON.parse(await gh(["api", `${path}${path.includes("?") ? "&" : "?"}per_page=${PAGE_SIZE}&page=${page}`]))));
+    const outcome = await takeNextPage({ gh, path, page }, found, itemsOf);
     if (outcome !== undefined) return outcome;
   }
   return null;
 }
 
+/**
+ * Reads one page of the list and adds its items to `found`: the result of {@link takePage}.
+ * @param request the page to read: the async `gh` runner, the API path of the list, and the page, from 1
+ * @param found the items read so far
+ * @param itemsOf picks a page's items and its total from the parsed answer
+ */
+async function takeNextPage(request: PageRequest, found: any[], itemsOf: PageItemsOf): Promise<any[] | null | undefined> {
+  const { gh, path, page } = request;
+  const pagePath = `${path}${path.includes("?") ? "&" : "?"}per_page=${PAGE_SIZE}&page=${page}`;
+  const answer = JSON.parse(await gh(["api", pagePath]));
+  return takePage(found, itemsOf(answer));
+}
+
 /** Adds the `items` of a page, of which the host says `total` exist, to `found`, and answers `found` when the list is complete, null when it cannot be completed, and undefined when more pages are to be read. An empty page while the host says more exist is a list that cannot be completed. */
-function takePage(found: any[], { items, total }: { items: unknown; total: unknown }): any[] | null | undefined {
-  if (!Array.isArray(items) || !Number.isInteger(total)) return null;
+function takePage(found: any[], { items, total }: PageItems): any[] | null | undefined {
+  if (!Array.isArray(items) || !Number.isSafeInteger(total)) return null;
   found.push(...items);
   if (found.length >= (total as number)) return found;
   if (items.length === 0) return null;
@@ -118,7 +127,7 @@ function takePage(found: any[], { items, total }: { items: unknown; total: unkno
 async function jobsOfRun(repository: string, id: number, gh: AsyncGh): Promise<BranchCiRun["jobs"] | null> {
   const read = await readPages(gh, `repos/${repository}/actions/runs/${id}/jobs?filter=all`, (page) => ({ items: page?.jobs, total: page?.total_count }));
   const jobs = read?.map(jobOf);
-  return jobs === undefined || jobs.some((job) => job === null) ? null : (jobs as BranchCiRun["jobs"]);
+  return jobs === undefined || jobs.includes(null) ? null : (jobs as BranchCiRun["jobs"]);
 }
 
 /**
@@ -128,5 +137,5 @@ async function jobsOfRun(repository: string, id: number, gh: AsyncGh): Promise<B
 function jobOf(job: any): BranchCiRun["jobs"][number] | null {
   const startedAt = timeOrNull(job?.started_at);
   const completedAt = timeOrNull(job?.completed_at);
-  return areLabels(job?.labels) && startedAt !== undefined && completedAt !== undefined ? { labels: job.labels, startedAt, completedAt } : null;
+  return startedAt !== undefined && completedAt !== undefined && areLabels(job?.labels) ? { labels: job.labels, startedAt, completedAt } : null;
 }

@@ -14,11 +14,9 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
 import { COMPLETE_BODY, SKIP_NO_PACKAGES, capturingWrites } from "./row-file-fixture.ts";
+import type { BoardOutcome, BoardStepGiven, FailedBoardOutcome, FakeRowOptions, LabelWrite } from "./board-and-promotion.types.ts";
 
 afterEach(() => forgetActivation());
-
-
-type Board = { ok: true } | { ok: false; message: string };
 
 /**
  * The fake code host for one board step. Every label edit is recorded, because whether the labels were applied is a call a fake cannot answer otherwise.
@@ -26,7 +24,7 @@ type Board = { ok: true } | { ok: false; message: string };
  * @param given.moved whether the Status move succeeds
  * @param given.addFails whether adding the item to the project fails
  */
-const boardDeps = ({ moved, addFails = false }: { moved: boolean; addFails?: boolean }) => {
+const boardDependencies = ({ moved, addFails = false }: BoardStepGiven) => {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = REPO;
@@ -37,24 +35,24 @@ const boardDeps = ({ moved, addFails = false }: { moved: boolean; addFails?: boo
   const edits: string[][] = [];
   const addLabels = host.rows!.addLabelsToRowIn;
   host.rows!.addLabelsToRowIn = (request) => { edits.push([...request.labels]); addLabels(request); };
-  const deps = {
+  const dependencies = {
     run: (): string => { throw new Error("the fake code host acts on its own state: no gh is run"); },
     fetchBoardStatus: () => "Backlog",
     fetchLabels: () => ({ labels: ["backlog", "lane:any"], body: "", milestone: "Road to version one" }),
     moveStatus: () => (moved ? { moved: true } : { moved: false, reason: "GraphQL 500" }),
     ensureLabels: () => {},
   };
-  return { deps, edits };
+  return { deps: dependencies, edits };
 };
 
-const boardArgs = {
+const boardArguments = {
   issueNumber: 1248, url: "https://github.com/x/y/issues/1248",
   boarding: { status: "Backlog", label: "backlog" },
   session: "worker-capture", laneLabels: ["lane:any"], milestone: "Road to version one",
 };
 
 test("#1249: a Status failure names the labels it skipped, and how to apply both", () => {
-  const outcome = boardAndVerify(boardArgs, boardDeps({ moved: false }).deps as never);
+  const outcome = boardAndVerify(boardArguments, boardDependencies({ moved: false }).deps as never);
   assert.equal(outcome.ok, false);
   assert.match(outcome.message, /were NOT applied/,
     "the refusal must say the labels did not land -- following it exactly must leave the row boarded");
@@ -64,8 +62,8 @@ test("#1249: a Status failure names the labels it skipped, and how to apply both
 });
 
 test("#1249 POSITIVE CONTROL: when the Status succeeds the labels are actually APPLIED", () => {
-  const { deps, edits } = boardDeps({ moved: true });
-  const outcome = boardAndVerify(boardArgs, deps as never) as Board;
+  const { deps, edits } = boardDependencies({ moved: true });
+  const outcome = boardAndVerify(boardArguments, deps as never) as BoardOutcome;
   assert.equal(outcome.ok, true,
     "the success path must actually succeed -- the old control passed on a read-back refusal too");
   assert.deepEqual(edits, [["backlog", "lane:any"]],
@@ -73,17 +71,17 @@ test("#1249 POSITIVE CONTROL: when the Status succeeds the labels are actually A
 });
 
 test("#1249 NEGATIVE CONTROL: when the Status fails the labels are not applied at all", () => {
-  const { deps, edits } = boardDeps({ moved: false });
-  boardAndVerify(boardArgs, deps as never);
+  const { deps, edits } = boardDependencies({ moved: false });
+  boardAndVerify(boardArguments, deps as never);
   assert.deepEqual(edits, [],
     "the early return is what the refusal is reporting -- if the labels landed anyway it is lying");
 });
 
 test("#1250: the item-add rung names BOTH steps it skips, and repairs all three", () => {
-  const { deps, edits } = boardDeps({ moved: true, addFails: true });
-  const outcome = boardAndVerify(boardArgs, deps as never) as Board;
+  const { deps, edits } = boardDependencies({ moved: true, addFails: true });
+  const outcome = boardAndVerify(boardArguments, deps as never) as BoardOutcome;
   assert.equal(outcome.ok, false);
-  const message = (outcome as { message: string }).message;
+  const message = (outcome as FailedBoardOutcome).message;
   assert.match(message, /neither the Status "Backlog" nor/, "it must name the Status as skipped");
   assert.match(message, /`backlog`\/`lane:any`/, "and WHICH labels, not 'the labels'");
   assert.match(message, /item-edit 1 --owner \S+ --url \S+ --field Status --value "Backlog"/,
@@ -104,16 +102,7 @@ test("#1250: the item-add rung names BOTH steps it skips, and repairs all three"
  * @param options.claimedDuringStatusMove labels a concurrent claim adds during the Status move, the window a claim can land in
  * @param options.onLabelWrite a hook run before each label write
  */
-function fakeRow(options: {
-  labels?: string[];
-  state?: "OPEN" | "CLOSED";
-  body?: string;
-  status?: string;
-  failLabelWrite?: boolean;
-  additiveLabelWrite?: boolean;
-  claimedDuringStatusMove?: string[];
-  onLabelWrite?: () => void;
-} = {}) {
+function fakeRow(options: FakeRowOptions = {}) {
   const state = options.state ?? "OPEN";
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -123,7 +112,7 @@ function fakeRow(options: {
   world.rows.set(2050, held);
   substituteCodeHost(host);
   const row = { get labels() { return held.labels; }, set labels(labels: string[]) { held.labels = labels; }, status: options.status ?? "Backlog" };
-  const writes: { repo: string; number: number; labels: string[] }[] = [];
+  const writes: LabelWrite[] = [];
   const setLabels = host.rows!.setRowLabels;
   host.rows!.setRowLabels = (request) => {
     options.onLabelWrite?.();
@@ -132,7 +121,7 @@ function fakeRow(options: {
     if (options.additiveLabelWrite) held.labels = [...held.labels, ...request.labels.filter((label) => !held.labels.includes(label))];
     else setLabels(request);
   };
-  const deps = {
+  const dependencies = {
     run: (): string => { throw new Error("the fake code host acts on its own state: no gh is run"); },
     fetchLabels: () => ({ number: 2111, title: "a real row", state, labels: [...row.labels] }),
     fetchBoardStatus: () => row.status,
@@ -144,14 +133,14 @@ function fakeRow(options: {
     ensureLabels: () => {},
   };
   const labelWrites = () => writes;
-  return { row, deps, labelWrites };
+  return { row, deps: dependencies, labelWrites };
 }
 
 test("#2111 ACCEPTANCE, MUTATION TARGET: the Status moves first, and the labels are then written by "
   + "EXACTLY ONE request that SETS the whole list -- no `--add-label`/`--remove-label` pair anywhere, "
   + "because one `gh issue edit` invocation carrying both is one COMMAND and not one write (#677)", { skip: SKIP_NO_PACKAGES }, () => {
   const order: string[] = [];
-  const { row, deps, labelWrites } = fakeRow({ onLabelWrite: () => order.push("labels") });
+  const { row, deps, labelWrites } = fakeRow({ onLabelWrite: () => { order.push("labels"); } });
   const code = promoteRow(["--promote=2111", "--session=worker-capture"], {
     ...deps,
     moveStatus: (_n: number, status: string) => { order.push(`status:${status}`); row.status = status;

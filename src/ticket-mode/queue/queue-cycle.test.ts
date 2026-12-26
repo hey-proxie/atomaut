@@ -6,7 +6,7 @@ import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, find, talkRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { isPlanning } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { cycleDecided, cycleRoundStarted } from "./queue-cycle.ts";
 
 const EDGES = [{ from: "NBF-1", to: "NBF-2" }, { from: "NBF-2", to: "NBF-1" }];

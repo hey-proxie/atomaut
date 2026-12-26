@@ -7,42 +7,31 @@ import { renameSync, rmdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DOOMED_PREFIX } from "./cache-root.ts";
 import { SizeSample } from "./figures.ts";
-import { eachEntry, noteDirectory, removeEntry, type Entry, type Pass } from "./pass.ts";
-import { type Fate } from "./tally.ts";
-
-type Whole = {
-  pass: Pass;
-  /** Where the folder is while it is read. */
-  path: string;
-  /** What the run's line says of it: a folder that already had its doomed name may have been set aside while in use, so it is not called unused. */
-  label: "unused" | "being emptied";
-  /** Whether it was made before the first run, so it waits for the permission. A creation time of 0 is unknown and counts as before. */
-  inPile: boolean;
-  /** Whether this run removes it: decided once, so a permission given while it is counted waits for the next run, which renames it first. */
-  taken: boolean;
-  sample: SizeSample;
-  fates: Map<Fate, number>;
-};
+import { eachEntry, noteDirectory, didRemoveEntry } from "./pass.ts";
+import type { Act } from "./index.types.ts";
+import type { Entry, Pass } from "./pass.types.ts";
+import type { Fate } from "./tally.types.ts";
+import type { RenameOutcome, Whole } from "./whole-folder.types.ts";
 
 /** Takes, or counts, in the `pass` the folder at `path`, made at `created`. */
 export function takeWhole(pass: Pass, path: string, created: number): void {
   const label = basename(path).startsWith(DOOMED_PREFIX) ? "being emptied" : "unused";
-  const inPile = isInPile(pass, created);
-  const renamed = mayGo(pass, { inPile }) ? doomed(pass, path) : null;
-  const taken = renamed !== null;
+  const isPiled = isInPile(pass, created);
+  const renamed = canGo(pass, { isPiled }) ? doomed(pass, path) : null;
+  const isTaken = renamed !== null;
   const target = renamed ?? path;
-  const whole: Whole = { pass, path: target, label, inPile, taken, sample: new SizeSample(), fates: new Map() };
+  const whole: Whole = { pass, path: target, label, isPiled, taken: isTaken, sample: new SizeSample(), fates: new Map() };
   eachEntry(pass, target, (entry) => takeEntry(whole, entry));
   count(whole);
-  if (taken && mayGo(pass, { inPile }) && pass.tally.complete()) removeEmptied(pass, target);
+  if (isTaken && canGo(pass, { isPiled }) && pass.tally.complete()) removeEmptied(pass, target);
 }
 
 /** Whether a folder made at `created` is of the pile the `pass` waits for the permission to take. */
 export const isInPile = (pass: Pass, created: number): boolean => created < pass.options.pileBefore;
 
 /** Whether this `pass` may remove the `folder`. */
-function mayGo(pass: Pass, folder: Pick<Whole, "inPile">): boolean {
-  return pass.options.mode === "pass" && (!folder.inPile || pass.options.mayClearPile());
+function canGo(pass: Pass, folder: Pick<Whole, "isPiled">): boolean {
+  return pass.options.mode === "pass" && (!folder.isPiled || pass.options.mayClearPile());
 }
 
 /** The folder's doomed name, renaming `path` to it first; null when the rename failed, which the `pass` says and which leaves it as it was. */
@@ -59,7 +48,7 @@ function doomed(pass: Pass, path: string): string | null {
 export const doomedPathOf = (path: string): string => join(dirname(path), DOOMED_PREFIX + basename(path));
 
 /** Renames the version folder at `path` to its doomed name: where it now is, or why it is still where it was. */
-export function renameToDoomed(path: string): Readonly<{ target: string }> | Readonly<{ failure: string }> {
+export function renameToDoomed(path: string): RenameOutcome {
   const target = doomedPathOf(path);
   const failure = failureOf(() => renameSync(path, target));
   return failure === null ? { target } : { failure };
@@ -77,9 +66,9 @@ function takeEntry(whole: Whole, entry: Entry): void {
 
 /** Removes `child` when the run takes its folder `whole`, and says what became of it. */
 function fateOf(whole: Whole, child: string): Fate {
-  const { pass, path, inPile, taken } = whole;
-  if (taken && mayGo(pass, whole)) return removeEntry(pass, path, child) ? "removed" : "left";
-  return inPile && !pass.options.mayClearPile() ? "waiting" : "left";
+  const { pass, path, isPiled, taken } = whole;
+  if (taken && canGo(pass, whole)) return didRemoveEntry(pass, path, child) ? "removed" : "left";
+  return isPiled && !pass.options.mayClearPile() ? "waiting" : "left";
 }
 
 /** Adds what became of the folder `whole` to its pass's figures. */
@@ -98,7 +87,7 @@ function removeEmptied(pass: Pass, path: string): void {
 }
 
 /** Runs `act`, and answers why it failed, or null. */
-function failureOf(act: () => void): string | null {
+function failureOf(act: Act): string | null {
   try {
     act();
     return null;

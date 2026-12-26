@@ -12,12 +12,16 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import type { WorkspacePackage } from "./control-plane-hygiene.types.ts";
+import type { UserQuota } from "./control-plane-hygiene.types.ts";
+import type { QuotaReading } from "./control-plane-hygiene.types.ts";
+import type { Measured } from "./control-plane-hygiene.types.ts";
+import type { DistributionTrap } from "./control-plane-hygiene.types.ts";
+import type { MountOptionsRead, PackagesNamedIn, QuotaRead, QuotaVerdict, ReadQuota, UsedVerdict } from "./control-plane-hygiene.types.ts";
 
 const REPO_ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"],
-  { encoding: "utf8", env: sandboxGitEnv() }).trim();
-
-export type WorkspacePackage = { dir: string, name: string, rootExportsDist: boolean };
+  { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
 
 const TMP = "/tmp";
 const KIB = 1024;
@@ -41,9 +45,6 @@ export const QUOTACTL_PY = [
   "    print(json.dumps({'hardKb': hard, 'softKb': soft, 'usedBytes': used}))",
 ].join("\n");
 
-export type UserQuota = { hardKb: number, softKb: number, usedBytes: number };
-export type QuotaReading = { mountOptions: string | null, quota: UserQuota | null, quotaError: string | null, dfFreeBytes: number | null };
-
 function main() {
   refuseUnknownFlags([], { entry: import.meta.url, command: "pnpm run hygiene:report" });
 
@@ -58,9 +59,6 @@ function main() {
   process.exit(0);
 }
 
-type DistTrap = ReturnType<typeof distTrapReport>;
-type Measured = { trees: string[]; nmStates: string[]; venvStates: string[]; nmRealBytes: number; venvRealBytes: number; runsBytes: number; diskFreeKb: number; trap: DistTrap };
-
 function measureHygiene(): Measured {
   const trees = worktrees(REPO_ROOT);
   const nmStates = trees.map((t) => linkState(join(t, "node_modules")));
@@ -69,18 +67,18 @@ function measureHygiene(): Measured {
   const venvRealBytes = trees.reduce((sum, t, i) => sum + (venvStates[i] === "real" ? du(join(t, ".venv")) : 0), 0);
   const runsBytes = du(join(REPO_ROOT, "runs"));
   const diskFreeKb = diskFreeKbOf();
-  const trap = distTrapReport(REPO_ROOT);
+  const trap = distributionTrapReport(REPO_ROOT);
   return { trees, nmStates, venvStates, nmRealBytes, venvRealBytes, runsBytes, diskFreeKb, trap };
 }
 
 function diskFreeKbOf(): number {
   const diskFreeOut = execFileSync("df", ["-k", homedir()], { encoding: "utf8" }).trim().split("\n").pop() ?? "";
-  return Number(diskFreeOut.trim().split(/\s+/)[3]);
+  return Number(diskFreeOut.trim().split(/\s+/, 4)[3]);
 }
 
 function hygieneRows(measured: Measured): Array<[string, string, string]> {
   return [worktreeRow(measured.trees), nodeModulesRealRow(measured), nodeModulesSymlinkRow(measured), nodeModulesMissingRow(measured),
-    venvRealRow(measured), distRow(measured.trap), runsRow(measured.runsBytes), tmpQuotaRow(), diskFreeRow(measured.diskFreeKb)];
+    venvRealRow(measured), distributionRow(measured.trap), runsRow(measured.runsBytes), temporaryQuotaRow(), diskFreeRow(measured.diskFreeKb)];
 }
 
 function printRows(rows: Array<[string, string, string]>): void {
@@ -127,7 +125,7 @@ function venvRealRow(measured: Measured): [string, string, string] {
     + "ever exceeds 1."];
 }
 
-function distRow(trap: DistTrap): [string, string, string] {
+function distributionRow(trap: DistributionTrap): [string, string, string] {
   return ["Per-worktree `dist`, for packages another package imports by name",
     `${trap.exposed.length} of ${trap.importedByOthers} exposed (${trap.checked} packages checked)`,
     trap.protectedByRoot
@@ -159,9 +157,9 @@ function humanMb(bytes: number) {
 /** The `/tmp` quota row of the report. `read` is injectable so a test never touches the real host.
  * @returns
  */
-export function tmpQuotaRow(read: (path: string) => QuotaReading = readTmpQuota): [string, string, string] {
+export function temporaryQuotaRow(read: ReadQuota = readTemporaryQuota): [string, string, string] {
   const reading = read(TMP);
-  const verdict = classifyTmpQuota(reading);
+  const verdict = classifyTemporaryQuota(reading);
   const dfNote = reading.dfFreeBytes === null ? "" : `; df shows ${humanMb(reading.dfFreeBytes)} free`;
   return [`${TMP} user quota`, `${verdict.state} -- ${verdict.detail}${dfNote}`,
     "RULE: read the QUOTA, never `df` (#2220): at 80% and 3.1 GB free a 50 MB write was refused, and the "
@@ -178,7 +176,7 @@ export function tmpQuotaRow(read: (path: string) => QuotaReading = readTmpQuota)
  * @param path the directory whose mount is read
  * @param exec runs a host command, injectable for a test
  */
-export function readTmpQuota(path: string = TMP, exec: typeof execFileSync = execFileSync): QuotaReading {
+export function readTemporaryQuota(path: string = TMP, exec: typeof execFileSync = execFileSync): QuotaReading {
   const mount = mountOptionsOf(path, exec);
   if (mount.quotaError !== null) return { mountOptions: null, quota: null, quotaError: mount.quotaError, dfFreeBytes: null };
   const dfFreeBytes = dfFreeBytesOf(path);
@@ -186,11 +184,11 @@ export function readTmpQuota(path: string = TMP, exec: typeof execFileSync = exe
   return { mountOptions: mount.mountOptions, quota, quotaError, dfFreeBytes };
 }
 
-function mountOptionsOf(path: string, exec: typeof execFileSync): { mountOptions: string | null; quotaError: string | null } {
+function mountOptionsOf(path: string, exec: typeof execFileSync): MountOptionsRead {
   try {
     return { mountOptions: String(exec("findmnt", ["-no", "OPTIONS", "-T", path], { encoding: "utf8" })).trim(), quotaError: null };
-  } catch (cause) {
-    return { mountOptions: null, quotaError: `findmnt failed: ${errorLine(cause)}` };
+  } catch (error) {
+    return { mountOptions: null, quotaError: `findmnt failed: ${errorLine(error)}` };
   }
 }
 
@@ -203,22 +201,25 @@ function dfFreeBytesOf(path: string): number | null {
   }
 }
 
-function quotaOf(path: string, exec: typeof execFileSync): { quota: UserQuota | null; quotaError: string | null } {
+function quotaOf(path: string, exec: typeof execFileSync): QuotaRead {
   try {
-    return quotaFromOutput(String(exec("python3", ["-c", QUOTACTL_PY, path, String(process.getuid?.() ?? -1)], { encoding: "utf8" })));
-  } catch (cause) {
-    return { quota: null, quotaError: `python3 quotactl_fd failed: ${errorLine(cause)}` };
+    const output = exec("python3", ["-c", QUOTACTL_PY, path, String(process.getuid?.() ?? -1)], { encoding: "utf8" });
+    return quotaFromOutput(String(output));
+  } catch (error) {
+    return { quota: null, quotaError: `python3 quotactl_fd failed: ${errorLine(error)}` };
   }
 }
 
-function quotaFromOutput(out: string): { quota: UserQuota | null; quotaError: string | null } {
+function quotaFromOutput(out: string): QuotaRead {
   const parsed = JSON.parse(out);
   return parsed.error ? { quota: null, quotaError: `quotactl_fd: ${parsed.error}` } : { quota: parsed, quotaError: null };
 }
 
 function errorLine(cause: unknown) {
-  return String(cause instanceof Error ? cause.message : cause).split("\n")[0];
+  return String(Error.isError(cause) ? cause.message : cause).split("\n", 1)[0];
 }
+
+const notMeasurable = (why: string) => ({ state: ("NOT MEASURABLE" as const), detail: why });
 
 /**
  * EXHAUSTED | CONSTRAINED | OK | NOT MEASURABLE, from the QUOTA alone. `dfFreeBytes` is deliberately never
@@ -227,8 +228,7 @@ function errorLine(cause: unknown) {
  * It is a diagnostic for a host that has a quota, so a host without one reads NOT MEASURABLE.
  * @param reading the mount options, quota and df figure read for the path
  */
-export function classifyTmpQuota(reading: QuotaReading): { state: "EXHAUSTED" | "CONSTRAINED" | "OK" | "NOT MEASURABLE"; detail: string; } {
-  const notMeasurable = (why: string) => ({ state: ("NOT MEASURABLE" as const), detail: why });
+export function classifyTemporaryQuota(reading: QuotaReading): QuotaVerdict {
   if (reading.mountOptions === null) return notMeasurable(reading.quotaError ?? "the mount options could not be read");
   if (!reading.mountOptions.split(",").includes("usrquota")) return notMeasurable("the mount declares no usrquota");
   if (reading.quota === null) return notMeasurable(reading.quotaError ?? "the quota could not be read");
@@ -237,7 +237,7 @@ export function classifyTmpQuota(reading: QuotaReading): { state: "EXHAUSTED" | 
   return usedVerdict(reading.quota, limits);
 }
 
-function usedVerdict(quota: UserQuota, limits: number[]): { state: "EXHAUSTED" | "CONSTRAINED" | "OK"; detail: string; } {
+function usedVerdict(quota: UserQuota, limits: number[]): UsedVerdict {
   const limitBytes = Math.min(...limits) * KIB;
   const usedFraction = quota.usedBytes / limitBytes;
   const detail = `${humanMb(quota.usedBytes)} of ${humanMb(limitBytes)} used (${(usedFraction * 100).toFixed(0)}%)`;
@@ -251,7 +251,7 @@ function usedVerdict(quota: UserQuota, limits: number[]): { state: "EXHAUSTED" |
  * @param rows the rendered rows: label, measurement and rule
  */
 export function undecidedRefusal(rows: Array<[string, string, string]>): string | null {
-  const undecided = rows.filter(([, , rule]) => /we should clean|TODO|tidy/i.test(rule));
+  const undecided = rows.filter((row) => /we should clean|TODO|tidy/i.test(row[2]));
   if (undecided.length === 0) return null;
   return `REFUSING: ${undecided.length} row(s) have no recorded rule or decision, only an `
     + "intention -- that is a failed acceptance for this row by its own definition.\n"
@@ -262,12 +262,12 @@ export function undecidedRefusal(rows: Array<[string, string, string]>): string 
 
 /**
  * A package can only be exposed when the root's own prepare stops building every package: the guarantee is one global one, not one per package.
- * @param repoRoot the repository root whose packages are checked
+ * @param repositoryRoot the repository root whose packages are checked
  */
-export function distTrapReport(repoRoot: string) {
-  const packages = workspacePackages(repoRoot);
-  const needed = packagesImportedByName(repoRoot, packages);
-  const protectedByRoot = rootPrepareBuildsEverything(repoRoot);
+export function distributionTrapReport(repositoryRoot: string) {
+  const packages = workspacePackages(repositoryRoot);
+  const needed = packagesImportedByName(repositoryRoot, packages);
+  const protectedByRoot = rootPrepareBuildsEverything(repositoryRoot);
   const exposed = protectedByRoot ? [] : packages.filter((p) => needed.has(p.name) && p.rootExportsDist);
   return { checked: packages.length, importedByOthers: needed.size, exposed, protectedByRoot };
 }
@@ -278,17 +278,17 @@ export function distTrapReport(repoRoot: string) {
  * matters: `nvda-worker`'s bare import resolves through `exports["."]` straight to `src/index.mjs`
  * (ADR 0031, no build step by design), so it needs no install-time build guarantee at all -- flagging it
  * on "resolves into dist/" alone was this check's own first false positive.
- * @param repoRoot the repository root whose `packages/` directory is read
+ * @param repositoryRoot the repository root whose `packages/` directory is read
  */
-export function workspacePackages(repoRoot: string) {
-  const dir = join(repoRoot, "packages");
-  const dirsWithPackageJson = readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && existsSync(join(dir, e.name, "package.json")));
-  return dirsWithPackageJson.map((entry) => {
-    const pkg = JSON.parse(readFileSync(join(dir, entry.name, "package.json"), "utf8"));
-    const rootExport = pkg.exports?.["."] ?? pkg.main ?? "";
-    const rootExportsDist = /(^|\/)dist\//.test(typeof rootExport === "string" ? rootExport : JSON.stringify(rootExport));
-    return { dir: entry.name, name: pkg.name, rootExportsDist };
+export function workspacePackages(repositoryRoot: string) {
+  const directory = join(repositoryRoot, "packages");
+  const directoriesWithPackageJson = readdirSync(directory, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && existsSync(join(directory, entry.name, "package.json")));
+  return directoriesWithPackageJson.map((entry) => {
+    const packageJson = JSON.parse(readFileSync(join(directory, entry.name, "package.json"), "utf8"));
+    const rootExport = packageJson.exports?.["."] ?? packageJson.main ?? "";
+    const isRootExportsDistribution = /(^|\/)dist\//.test(typeof rootExport === "string" ? rootExport : JSON.stringify(rootExport));
+    return { dir: entry.name, name: packageJson.name, rootExportsDist: isRootExportsDistribution };
   });
 }
 
@@ -303,12 +303,12 @@ export function workspacePackages(repoRoot: string) {
  * identical lifecycle hook, just at the top level rather than per-workspace) runs the SAME coordinated
  * `tsc --build` `pnpm run build` already uses everywhere else -- one process, so there is nothing left to
  * race with itself.
- * @param repoRoot the repository root whose own `package.json` is read
+ * @param repositoryRoot the repository root whose own `package.json` is read
  */
-export function rootPrepareBuildsEverything(repoRoot: string) {
-  const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
-  const prepare = pkg.scripts?.prepare ?? "";
-  const build = pkg.scripts?.build ?? "";
+export function rootPrepareBuildsEverything(repositoryRoot: string) {
+  const packageJson = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8"));
+  const prepare = packageJson.scripts?.prepare ?? "";
+  const build = packageJson.scripts?.build ?? "";
   return Boolean(build) && (prepare.includes("pnpm run build") || prepare.includes(build));
 }
 
@@ -322,31 +322,31 @@ export function rootPrepareBuildsEverything(repoRoot: string) {
  * positive -- checked against the real repo while building this, which is what found the false positives
  * a cruder "does the name appear" search produced first.
  * An exit of 1 from `git grep` means nothing matched, an empty result rather than an error.
- * @param repoRoot the repository root that is searched
+ * @param repositoryRoot the repository root that is searched
  * @param packages the workspace packages whose bare names are searched for
  */
-export function packagesImportedByName(repoRoot: string, packages: WorkspacePackage[]) {
+export function packagesImportedByName(repositoryRoot: string, packages: WorkspacePackage[]) {
   const bareQuoted = packages.map((p) => `from "${p.name}"`);
-  const grepArgs = ["grep", "-l", "-F", ...bareQuoted.flatMap((pattern) => ["-e", pattern])];
-  const rgOut = filesMatchingGrep(repoRoot, grepArgs);
-  return packagesNamedIn({ repoRoot, packages, rgOut });
+  const grepArguments = ["grep", "-l", "-F", ...bareQuoted.flatMap((pattern) => ["-e", pattern])];
+  const rgOut = filesMatchingGrep(repositoryRoot, grepArguments);
+  return packagesNamedIn({ repoRoot: repositoryRoot, packages, rgOut });
 }
 
-function filesMatchingGrep(repoRoot: string, grepArgs: string[]): string[] {
+function filesMatchingGrep(repositoryRoot: string, grepArguments: string[]): string[] {
   try {
-    return execFileSync("git", grepArgs, { cwd: repoRoot, encoding: "utf8", env: sandboxGitEnv() }).split("\n").filter(Boolean);
+    return execFileSync("git", grepArguments, { cwd: repositoryRoot, encoding: "utf8", env: sandboxGitEnvironment() }).split("\n").filter(Boolean);
   } catch {
     return [];
   }
 }
 
-function packagesNamedIn({ repoRoot, packages, rgOut }: { repoRoot: string; packages: WorkspacePackage[]; rgOut: string[]; }): Set<string> {
+function packagesNamedIn({ repoRoot, packages, rgOut }: PackagesNamedIn): Set<string> {
   const needed: Set<string> = new Set();
-  for (const pkg of packages) {
-    const pattern = `from "${pkg.name}"`;
-    if (rgOut.some((f) => !f.startsWith(`packages/${pkg.dir}/`)
+  for (const packageJson of packages) {
+    const pattern = `from "${packageJson.name}"`;
+    if (rgOut.some((f) => !f.startsWith(`packages/${packageJson.dir}/`)
       && readFileSync(join(repoRoot, f), "utf8").includes(pattern))) {
-      needed.add(pkg.name);
+      needed.add(packageJson.name);
     }
   }
   return needed;
@@ -363,11 +363,11 @@ export function linkState(path: string) {
 
 /** Every registered worktree, real path and branch -- `git worktree list --porcelain`, not a glob, so a
  * worktree living outside the usual sibling-directory convention is still counted.
- * @param repoRoot the repository whose worktrees are listed
+ * @param repositoryRoot the repository whose worktrees are listed
  */
-export function worktrees(repoRoot = REPO_ROOT) {
+export function worktrees(repositoryRoot = REPO_ROOT) {
   const out = execFileSync("git", ["worktree", "list", "--porcelain"],
-    { cwd: repoRoot, encoding: "utf8", env: sandboxGitEnv() });
+    { cwd: repositoryRoot, encoding: "utf8", env: sandboxGitEnvironment() });
   const paths: string[] = [];
   for (const line of out.split("\n")) {
     if (line.startsWith("worktree ")) paths.push(line.slice("worktree ".length));
@@ -383,7 +383,7 @@ function du(path: string) {
 function duKilobytes(path: string): number {
   try {
     const out = execFileSync("du", ["-sk", path], { encoding: "utf8" });
-    return Number(out.split("\t")[0]);
+    return Number(out.split("\t", 1)[0]);
   } catch {
     return 0;
   }

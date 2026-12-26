@@ -1,90 +1,47 @@
 // @ts-check
 import { readFileSync, realpathSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
+import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
-import type { ExecResult, Repair, RepairResult, RepairRuns } from "../../plugins/manifest.ts";
+import type { RepairRuns, RepairResult, Repair, ExecResult } from "../../plugins/manifest.types.ts";
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
-import { type Edit, spliceJson } from "../../ticket-mode/settings-view/json-edit.ts";
+import { spliceJson } from "../../ticket-mode/settings-view/json-edit.ts";
 import { ensureCloned } from "../../ticket-mode/worktree-ready/org-repos.ts";
 import { defaultGit } from "../../ticket-mode/worktree-ready/worktree.ts";
-import { ensureBun, realBunDeps } from "../programs/bun.ts";
-import { installHerdr, realHerdrInstallDeps } from "../herdr/herdr-install.ts";
+import { ensureBun, realBunDependencies } from "../programs/bun.ts";
+import { installHerdr, realHerdrInstallDependencies } from "../herdr/herdr-install.ts";
 import { reinstallPlugin } from "../herdr-upkeep.ts";
-import { hostFilePath, readOrNull, TOOL_ROOT, type Env } from "../paths.ts";
-import { defaultServiceDeps } from "../service.ts";
+import { hostFilePath, readOrNull, TOOL_ROOT } from "../paths.ts";
+import type { Environment } from "../paths.types.ts";
+import { defaultServiceDependencies } from "../service.ts";
 import { fetchMissingUiBuild } from "../tool-copy/tool-install.ts";
 import { writeAtomic } from "../write-atomic.ts";
-
-/** A repair that has something to run: every one but those that name an escalation item. */
-export type Runnable = Extract<Repair, { run: unknown }>;
-
-/** A row as the runner reads it: its name, whether it passed or warns, and its repair. `Check` and `PluginCheck` are both this. */
-export type RepairableRow = Readonly<{ name: string; ok: boolean; warning?: true; repair?: Repair }>;
-
-/** Who runs the repairs: `doctor --fix`, at a person's terminal or from a worker; or the update service, every ten minutes. */
-export type RepairContext = "doctor" | "update";
-
-export type RepairOptions = Readonly<{
-  context: RepairContext;
-  /** Say what each repair would do, and run none. */
-  dryRun: boolean;
-  /** Whether a run is live now: a repair that restarts what runs use waits while one is. Asked only when a row needs such a repair. */
-  runsLive: () => boolean;
-}>;
-
-/** What a repair needs of the machine: each is a seam, so a test runs none of it. */
-export type RepairSeams = Readonly<{
-  /** Runs `atomaut <args>` as this copy of the tool runs it: its exit status and what it printed. */
-  agentOrg: (args: readonly string[]) => Promise<ExecResult>;
-  /** Runs a program (`herdr`, `node`, `pnpm`) in `cwd`: its exit status and what it printed. */
-  run: (file: string, args: readonly string[], cwd?: string) => Promise<ExecResult>;
-  /** Puts the herdr this release pins in place, and answers where; THROWS with the reason. */
-  installHerdr: () => Promise<{ path: string; version: string }>;
-  /** Renames the file at `path` aside, to `<path>.unreadable-<UTC time>`, and answers the new path; THROWS with the reason. */
-  moveAside: (path: string) => string;
-  /**
-   * Makes the edits `edits` asks for of the host file as it reads now, keeping every other byte and the old file beside it (`<host file>.before-repair-<UTC time>`), and answers that backup's path, or null when
-   * `edits` asks for none; THROWS with the reason.
-   */
-  editHostFile: (edits: (host: Readonly<Record<string, unknown>>) => readonly Edit[]) => string | null;
-  /** {@link RepairSeams.editHostFile} for the project's declaration (HEY-8), refused when its reader refuses the result, with the old file kept at `project.json.bak`. */
-  editProjectFile: (edits: (project: Readonly<Record<string, unknown>>) => readonly Edit[]) => Promise<string | null>;
-  /** Fetches the running release's missing UI build, as `doctor --fix` always has: the line to say, and whether it failed. */
-  fetchUiBuild: () => { line: string; failed: boolean };
-  /** Clones the repository `owner/name` beside the machine's other clones and records it in the host file's `clones`, and answers the key; THROWS with the reason. */
-  cloneRepository: (fullName: string, clones: Readonly<Record<string, string>>) => Promise<string>;
-  /**
-   * Installs bun when this machine has none, then reinstalls the herdr plugin `repo` (`owner/repo`) where it is, or moves it to `tag`, and makes the terminal run it, as the update moves one (A11-469), and
-   * answers what it did; THROWS with the reason.
-   */
-  reinstallHerdrPlugin: (repo: string, tag?: string) => Promise<string>;
-}>;
+import type { HostFileEdits, HostFileLocation, RepairAttempt, Runnable, RepairableRow, RepairMachine, RepairOptions, RepairProgram, RepairSeams, RepairWork } from "./doctor-repair.types.ts";
 
 /**
  * A row that the runner looks at: one that failed, or one that warns.
  * @param row the row, with whether its check passed and whether it warns
  */
-export const needsFix = (row: Pick<RepairableRow, "ok" | "warning">): boolean => !row.ok || row.warning === true;
+export const isFixNeeded = (row: Pick<RepairableRow, "ok" | "warning">): boolean => !row.ok || row.warning === true;
 
 /**
  * The first line of what a repair threw: the line it is said with.
- * @param err what the repair threw, of any kind
+ * @param error what the repair threw, of any kind
  */
-export const messageOf = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0];
+export const messageOf = (error: unknown): string => String((error as Error)?.message ?? error).split("\n", 1)[0];
 
 /**
- * A repair that runs `atomaut <args>`: ok when it exits 0, else the first line it printed.
+ * A repair that runs `atomaut <commandArguments>`: ok when it exits 0, else the first line it printed.
  * @param seams the seams the repair runs its program through
- * @param args the arguments after `atomaut`
+ * @param commandArguments the arguments after `atomaut`
  * @param runs the kind of run the repair starts, when it starts one
  */
-export function agentOrgRepair(seams: RepairSeams, args: readonly string[], runs?: RepairRuns): Runnable {
-  const command = `atomaut ${args.join(" ")}`;
+export function agentOrgRepair(seams: RepairSeams, commandArguments: readonly string[], runs?: RepairRuns): Runnable {
+  const command = `atomaut ${commandArguments.join(" ")}`;
   return {
     says: `run \`${command}\``, ...(runs === undefined ? {} : { runs }),
     run: async () => {
-      const result = await seams.agentOrg(args);
+      const result = await seams.agentOrg(commandArguments);
       return result.status === 0 ? { ok: true, line: `\`${command}\` ran` } : { ok: false, line: `\`${command}\` failed: ${firstLineOf(result)}` };
     },
   };
@@ -95,7 +52,7 @@ export function agentOrgRepair(seams: RepairSeams, args: readonly string[], runs
  * @param result the program's exit status and what it printed
  */
 export function firstLineOf(result: ExecResult): string {
-  return (result.stderr || result.stdout).trim().split("\n")[0] || `exit ${result.status ?? result.signal ?? "unknown"}`;
+  return (result.stderr || result.stdout).trim().split("\n", 1)[0] || `exit ${result.status ?? result.signal ?? "unknown"}`;
 }
 
 /**
@@ -106,7 +63,7 @@ export function firstLineOf(result: ExecResult): string {
  * @param target.args its arguments
  * @param target.cwd the folder it runs in, when given
  */
-export function programRepair(seams: RepairSeams, { file, args, cwd }: Readonly<{ file: string; args: readonly string[]; cwd?: string }>): Runnable {
+export function programRepair(seams: RepairSeams, { file, args, cwd }: RepairProgram): Runnable {
   const command = [file, ...args].join(" ");
   return {
     says: `run \`${command}\``,
@@ -122,14 +79,14 @@ export function programRepair(seams: RepairSeams, { file, args, cwd }: Readonly<
  * @param says the line the repair is said with before it runs
  * @param work the function that does the repair, answering its line or throwing
  */
-export function guardedRepair(says: string, work: () => Promise<string> | string): Runnable {
+export function guardedRepair(says: string, work: RepairWork): Runnable {
   return {
     says,
     run: async () => {
       try {
         return { ok: true, line: await work() };
-      } catch (err) {
-        return { ok: false, line: messageOf(err) };
+      } catch (error) {
+        return { ok: false, line: messageOf(error) };
       }
     },
   };
@@ -163,7 +120,7 @@ export async function repairAll(rows: readonly RepairableRow[], options: RepairO
  */
 function repairLine(row: RepairableRow, decided: Map<string, string | null>, options: RepairOptions): string | Promise<string> | null {
   const { repair } = row;
-  if (repair === undefined || !needsFix(row)) return null;
+  if (repair === undefined || !isFixNeeded(row)) return null;
   const held = decided.has(repair.says) ? decided.get(repair.says)! : heldBack(repair, options);
   if (held !== null) {
     decided.set(repair.says, held);
@@ -179,7 +136,7 @@ function repairLine(row: RepairableRow, decided: Map<string, string | null>, opt
  * @param name the row's name
  */
 async function attempted(name: string, repair: Runnable): Promise<string> {
-  const result = await repair.run().catch((err: unknown): RepairResult => ({ ok: false, line: messageOf(err) }));
+  const result = await settled(() => repair.run());
   return result.ok ? `repaired ${name}: ${result.line}` : `could not repair ${name}: ${result.line}`;
 }
 
@@ -188,9 +145,22 @@ async function attempted(name: string, repair: Runnable): Promise<string> {
  * @param name the row's name
  */
 async function previewed(name: string, repair: Runnable): Promise<string> {
-  if (repair.preview === undefined) return `would repair ${name}: ${repair.says}`;
-  const preview = await repair.preview().catch((err: unknown): RepairResult => ({ ok: false, line: messageOf(err) }));
-  return `would repair ${name}: ${preview.line}`;
+  const { preview } = repair;
+  if (preview === undefined) return `would repair ${name}: ${repair.says}`;
+  const result = await settled(() => preview());
+  return `would repair ${name}: ${result.line}`;
+}
+
+/**
+ * The result of an attempt, or the failure its error names.
+ * @param attempt the attempt, which may throw
+ */
+async function settled(attempt: RepairAttempt): Promise<RepairResult> {
+  try {
+    return await attempt();
+  } catch (error) {
+    return { ok: false, line: messageOf(error) };
+  }
 }
 
 /**
@@ -204,18 +174,21 @@ async function previewed(name: string, repair: Runnable): Promise<string> {
  */
 function heldBack(repair: Repair, { context, runsLive }: RepairOptions): string | null {
   if (repair.item !== undefined) return `left for a person (${repair.item})`;
-  if (repair.creates !== undefined && context === "update") return "left for `atomaut doctor --fix`, since the update creates nothing a person has not asked for";
-  if (repair.runs === "update" && context === "update") return "left to the update that is running now";
-  if (repair.runs === "install" && context === "update") return "left to `atomaut doctor --fix`, since the update installs a plugin only once per release";
+  if (context === "update" && repair.creates !== undefined) return "left for `atomaut doctor --fix`, since the update creates nothing a person has not asked for";
+  if (context === "update" && repair.runs === "update") return "left to the update that is running now";
+  if (context === "update" && repair.runs === "install") return "left to `atomaut doctor --fix`, since the update installs a plugin only once per release";
   if (repair.runs === "restart" && runsLive()) return "waits until no run is live, since it restarts what the live runs use";
-  if (repair.runs === "start" && context === "update") return "left as it is by the update, since a service that is not running may be a person's choice (`atomaut stop`, an onboard opt-out); `atomaut doctor --fix` starts it";
+  if (context === "update" && repair.runs === "start") return "left as it is by the update, since a service that is not running may be a person's choice (`atomaut stop`, an onboard opt-out); `atomaut doctor --fix` starts it";
   return null;
 }
 
 /** What a real seam answers when the test runner is running: nothing is started, for every program a repair runs. */
 const UNDER_TESTS = "refused: a test never runs a repair's real program (A11-500); inject RepairSeams";
 
-const underTests = (env: Env): boolean => Boolean(env[RUN_ROOT_ENV]);
+const isUnderTests = (environment: Environment): boolean => {
+  const runRoot = environment[RUN_ROOT_ENV];
+  return Boolean(runRoot);
+};
 const refusedUnderTests: ExecResult = { status: null, stdout: "", stderr: UNDER_TESTS, spawnError: UNDER_TESTS, signal: null };
 
 /** How long one repair's program may run: an install or a clone takes minutes. */
@@ -229,64 +202,62 @@ const REPAIR_TIMEOUT_MS = 600_000;
  * @param target.platform the operating system
  * @param target.arch the processor architecture
  */
-export function realRepairSeams({ env, home, platform, arch }: Readonly<{ env: Env; home: string; platform: NodeJS.Platform; arch: string }>): RepairSeams {
+export function realRepairSeams({ env, home, platform, arch }: RepairMachine): RepairSeams {
   const machine = { env, home, platform, arch };
   return { ...programSeams(machine), ...hostFileSeams(env, home), ...cloneSeams(env, home), ...pluginSeams(machine) };
 }
 
-type Machine = Readonly<{ env: Env; home: string; platform: NodeJS.Platform; arch: string }>;
-
-function programSeams({ env, home, platform, arch }: Machine): Pick<RepairSeams, "agentOrg" | "run" | "installHerdr" | "fetchUiBuild"> {
+function programSeams({ env, home, platform, arch }: RepairMachine): Pick<RepairSeams, "agentOrg" | "run" | "installHerdr" | "fetchUiBuild"> {
   const bin = join(TOOL_ROOT, "src", "bin.ts");
   return {
-    agentOrg: (args) => (underTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(process.execPath, [bin, ...args], { timeoutMs: REPAIR_TIMEOUT_MS })),
-    run: (file, args, cwd) => (underTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(file, args, { timeoutMs: REPAIR_TIMEOUT_MS, ...(cwd === undefined ? {} : { cwd }) })),
-    installHerdr: () => (underTests(env) ? Promise.reject(new Error(UNDER_TESTS)) : installHerdr(realHerdrInstallDeps({ home, env, platform, arch }))),
-    fetchUiBuild: () => (underTests(env) ? { line: UNDER_TESTS, failed: true } : fetchMissingUiBuild(TOOL_ROOT)),
+    agentOrg: (arguments_) => (isUnderTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(process.execPath, [bin, ...arguments_], { timeoutMs: REPAIR_TIMEOUT_MS })),
+    run: (file, arguments_, cwd) => (isUnderTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(file, arguments_, { timeoutMs: REPAIR_TIMEOUT_MS, ...(cwd === undefined ? {} : { cwd }) })),
+    installHerdr: () => (isUnderTests(env) ? Promise.reject(new Error(UNDER_TESTS)) : installHerdr(realHerdrInstallDependencies({ home, env, platform, arch }))),
+    fetchUiBuild: () => (isUnderTests(env) ? { line: UNDER_TESTS, failed: true } : fetchMissingUiBuild(TOOL_ROOT)),
   };
 }
 
-function hostFileSeams(env: Env, home: string): Pick<RepairSeams, "moveAside" | "editHostFile" | "editProjectFile"> {
+function hostFileSeams(environment: Environment, home: string): Pick<RepairSeams, "moveAside" | "editHostFile" | "editProjectFile"> {
   return {
-    moveAside: (path) => moveFileAside(env, path),
+    moveAside: (path) => moveFileAside(environment, path),
     editHostFile: (edits) => {
-      if (underTests(env)) throw new Error(UNDER_TESTS);
-      return editHostFile(hostFilePath(env, home, readOrNull), edits, new Date());
+      if (isUnderTests(environment)) throw new Error(UNDER_TESTS);
+      return editHostFile(hostFilePath(environment, home, readOrNull), edits, new Date());
     },
-    editProjectFile: (edits) => editProjectFileOf({ env, home }, edits),
+    editProjectFile: (edits) => editProjectFileOf({ env: environment, home }, edits),
   };
 }
 
-function moveFileAside(env: Env, path: string): string {
-  if (underTests(env)) throw new Error(UNDER_TESTS);
+function moveFileAside(environment: Environment, path: string): string {
+  if (isUnderTests(environment)) throw new Error(UNDER_TESTS);
   const aside = `${path}.unreadable-${stampOf(new Date())}`;
   renameSync(path, aside);
   return aside;
 }
 
-async function editProjectFileOf({ env, home }: Readonly<{ env: Env; home: string }>, edits: Parameters<RepairSeams["editProjectFile"]>[0]): Promise<string | null> {
-  if (underTests(env)) throw new Error(UNDER_TESTS);
+async function editProjectFileOf({ env, home }: HostFileLocation, edits: Parameters<RepairSeams["editProjectFile"]>[0]): Promise<string | null> {
+  if (isUnderTests(env)) throw new Error(UNDER_TESTS);
   const { editProjectDeclaration } = await import("../../ticket-mode/settings-view/settings-edit.ts");
   return editProjectDeclaration({ hostPath: hostFilePath(env, home, readOrNull) }, edits);
 }
 
-function cloneSeams(env: Env, home: string): Pick<RepairSeams, "cloneRepository"> {
+function cloneSeams(environment: Environment, home: string): Pick<RepairSeams, "cloneRepository"> {
   return {
     cloneRepository: (fullName, clones) => {
-      if (underTests(env)) return Promise.reject(new Error(UNDER_TESTS));
+      if (isUnderTests(environment)) return Promise.reject(new Error(UNDER_TESTS));
       const name = fullName.slice(fullName.indexOf("/") + 1);
-      return ensureCloned({ name, fullName }, { clones, recordClone: () => {}, hostFile: hostFilePath(env, home, readOrNull), codeHost: loadedCodeHost(env), git: defaultGit });
+      return ensureCloned({ name, fullName }, { clones, recordClone: () => {}, hostFile: hostFilePath(environment, home, readOrNull), codeHost: loadedCodeHost(environment), git: defaultGit });
     },
   };
 }
 
-function pluginSeams({ env, home, platform, arch }: Machine): Pick<RepairSeams, "reinstallHerdrPlugin"> {
+function pluginSeams({ env, home, platform, arch }: RepairMachine): Pick<RepairSeams, "reinstallHerdrPlugin"> {
   return {
-    reinstallHerdrPlugin: async (repo, tag) => {
-      if (underTests(env)) throw new Error(UNDER_TESTS);
-      const bun = await ensureBun(realBunDeps({ home, env, platform, arch }));
+    reinstallHerdrPlugin: async (repository, tag) => {
+      if (isUnderTests(env)) throw new Error(UNDER_TESTS);
+      const bun = await ensureBun(realBunDependencies({ home, env, platform, arch }));
       const { herdrPluginWiring } = await importUpdate();
-      const did = reinstallPlugin(herdrPluginWiring(defaultServiceDeps()), repo, tag);
+      const did = reinstallPlugin(herdrPluginWiring(defaultServiceDependencies()), repository, tag);
       return bun.installed ? `installed bun at ${bun.path}; ${did}` : did;
     },
   };
@@ -295,7 +266,7 @@ function pluginSeams({ env, home, platform, arch }: Machine): Pick<RepairSeams, 
 /** `update.ts`, imported when a repair needs it: it runs `repairAll` from this module, so a static import would be a cycle. */
 const importUpdate = (): Promise<typeof import("../update.ts")> => import("../update.ts");
 
-const stampOf = (now: Date): string => now.toISOString().replace(/[:.]/g, "-");
+const stampOf = (now: Date): string => now.toISOString().replaceAll(/[:.]/g, "-");
 /** The permission bits of a file's mode. */
 const PERMISSION_BITS = 0o777;
 
@@ -306,7 +277,7 @@ const PERMISSION_BITS = 0o777;
  * @param edits asks for the edits, given the host file as it reads now
  * @param now the time the backup's name is stamped with
  */
-export function editHostFile(hostFile: string, edits: (host: Readonly<Record<string, unknown>>) => readonly Edit[], now: Date): string | null {
+export function editHostFile(hostFile: string, edits: HostFileEdits, now: Date): string | null {
   const path = realpathSync(hostFile);
   const text = readFileSync(path, "utf8");
   const wanted = edits(JSON.parse(text) as Record<string, unknown>);

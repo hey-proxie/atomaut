@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { noReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { movedKey, moveQueuePulls, moveReviewerMemory } from "./rewrite.ts";
+import type { PublishedPulls, PullStatesEntry } from "./rewrite.types.ts";
 
 const OLD = "https://github.com/a11ign/agent-org/pull/7";
 const NEW = "https://github.com/hey-proxie/atomaut/pull/7";
@@ -30,7 +31,7 @@ test("HEY-152: moveQueuePulls rewrites the address in the outcome's, the review'
   assert.deepEqual(Object.keys(entry.pullHeads), [NEW]);
   assert.equal(entry.standoff.url, NEW);
   assert.equal(moved.runLog?.["HEY-152"][0].kind === "verdict" && moved.runLog["HEY-152"][0].url, NEW);
-  assert.deepEqual((moved.publish as unknown as { prs: unknown }).prs, prs(NEW), "and the publish run's");
+  assert.deepEqual((moved.publish as unknown as PublishedPulls).prs, prs(NEW), "and the publish run's");
 });
 
 test("HEY-152: moveQueuePulls leaves free text that quotes the old address as it was written, whether a reason, a description or a log note", () => {
@@ -59,10 +60,11 @@ test("HEY-152: a rewrite spells the address as GitHub spells the repository now,
   assert.equal(moveQueuePulls(once, cased), once, "and a second pass finds it moved already, whatever the case");
 });
 
+const holds = (states: Record<string, string>): Queue => ({ entries: [{ ticket: { key: "HEY-152" }, pullStates: states }], max: 1, paused: false } as unknown as Queue);
+
 test("HEY-152: an object that holds a pull request under both names keeps the value written under the current name, wherever the old key stands", () => {
-  const holds = (states: Record<string, string>): Queue => ({ entries: [{ ticket: { key: "HEY-152" }, pullStates: states }], max: 1, paused: false } as unknown as Queue);
   for (const states of [{ [OLD]: "stale", [NEW]: "fresh" }, { [NEW]: "fresh", [OLD]: "stale" }]) {
-    const moved = moveQueuePulls(holds(states), MOVES).entries[0] as unknown as { pullStates: Record<string, string> };
+    const moved = moveQueuePulls(holds(states), MOVES).entries[0] as unknown as PullStatesEntry;
     assert.deepEqual(moved.pullStates, { [NEW]: "fresh" });
   }
 });

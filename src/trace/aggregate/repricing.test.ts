@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aggregate, renderAggregate } from "../aggregate.ts";
 import { PRICES, type TraceEvent } from "../store.ts";
-import { ROW_REPO, WEEK_A, NOW, HELD_FROM, assertNear, turn, pull, weekOf, present, type TurnFields } from "./aggregate-fixture.ts";
+import { ROW_REPO, WEEK_A, NOW, HELD_FROM, assertNear, turn, pull, weekOf, present } from "./aggregate-fixture.ts";
+import type { StoredTurnFields } from "./repricing.types.ts";
 
 /** A report prices a turn from `PRICES` as it stands and ignores the stored figure: an unchanged transcript is not read again, so a price added later reached none of the turns stored before it.
  * @param fields the turn's fields, as the store holds them
@@ -13,7 +14,7 @@ import { ROW_REPO, WEEK_A, NOW, HELD_FROM, assertNear, turn, pull, weekOf, prese
  * @param fields.costUsd the dollars stored with the turn, or null
  * @param fields.extra the other fields of the turn
  */
-const storedAt = ({ when, model, costUsd, extra = {} }: { when: string; model: string; costUsd: number | null; extra?: Partial<TurnFields>; }) => turn({ when, session: "worker-9", row: 9, cost: costUsd, model, tokens: [1000, 500, 0, 0], ...extra });
+const storedAt = ({ when, model, costUsd, extra = {} }: StoredTurnFields) => turn({ when, session: "worker-9", row: 9, cost: costUsd, model, tokens: [1000, 500, 0, 0], ...extra });
 const oneRow = (events: TraceEvent[]) => aggregate({
   events, pulls: [pull({ number: 1, row: 9, openedIso: "2026-09-21T10:00:00Z", mergedIso: "2026-09-23T10:00:00Z" })], rowRepo: ROW_REPO, now: NOW, since: WEEK_A, held: { from: HELD_FROM, basis: "t" },
 });

@@ -11,21 +11,24 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canaryUnderRootRunner, NO_ROOT_CONFIG, type ChildRun } from "../lib/canary-run-fixture.ts";
-import { assertCaught, assertRefused, assertServedAClone, isUnder, LEAK, READER, seenBy, shellNaming, WRITER, type Shell } from "./named-project-tree.test.support.ts";
+import { canaryUnderRootRunner, NO_ROOT_CONFIG } from "../lib/canary-run-fixture.ts";
+import { assertCaught, assertRefused, assertServedAClone, isUnder, LEAK, READER, seenBy, shellNaming, WRITER } from "./named-project-tree.test.support.ts";
+import type { DeclaredCheckout, PassingRunCache, PassingRun } from "./named-project-tree.types.ts";
 
 /** One run for the two cases that pass: its canary reads what it is served, and then writes the declaration of it, saying where to `HEY76_OUT` with `.writer` after it. */
 const READS_THEN_WRITES = `{ ${READER} } { process.env.HEY76_OUT += ".writer"; ${WRITER} }`;
 
-let passing: { shell: Shell; result: ChildRun } | undefined;
+const passed: PassingRunCache = {};
 
 /** The run of `READS_THEN_WRITES`, made by the first case that asks. */
-function passingRun(): { shell: Shell; result: ChildRun } {
-  if (passing === undefined) {
-    const shell = shellNaming("rstest-reads-writes");
-    passing = { shell, result: canaryUnderRootRunner(shell, READS_THEN_WRITES) };
-  }
-  return passing;
+function passingRun(): PassingRun {
+  passed.run ??= makePassingRun();
+  return passed.run;
+}
+
+function makePassingRun(): PassingRun {
+  const shell = shellNaming("rstest-reads-writes");
+  return { shell, result: canaryUnderRootRunner(shell, READS_THEN_WRITES) };
 }
 
 test("under rstest, a named checkout is served as a clone of its committed tree", { skip: NO_ROOT_CONFIG }, () => {
@@ -35,7 +38,7 @@ test("under rstest, a named checkout is served as a clone of its committed tree"
 
 test("under rstest, a test that writes the project it is served leaves the named checkout as it was", { skip: NO_ROOT_CONFIG }, () => {
   const { shell, result } = passingRun();
-  const { declaration } = seenBy<{ declaration: string }>({ ...shell, out: `${shell.out}.writer` }, result);
+  const { declaration } = seenBy<DeclaredCheckout>({ ...shell, out: `${shell.out}.writer` }, result);
   assert.ok(isUnder(shell.temp, declaration), declaration);
 });
 

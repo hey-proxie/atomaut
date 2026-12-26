@@ -14,6 +14,9 @@ import { READY_LABEL } from "./claims/claim-labels.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import { connectionOfSelected, readsRowsByLabel } from "./packaging/rows-by-label-fixtures.ts";
 import { readRowsByLabel } from "./ticket-port/rows-by-label.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { RepositoryCall } from "./work-gate.types.ts";
+import type { GhRun, GhRunInRepository } from "./work-gate/index.types.ts";
 
 const row = (number: number, labels: string[]) => ({
   number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: "## Region\n\n```\nsrc/x.ts\n```\n", blockedBy: [], milestone: null,
@@ -29,17 +32,17 @@ const FIXTURE = [row(9, [READY_LABEL]), row(8, [BACKLOG_LABEL]), row(7, [NEEDS_C
  * CONNECTION read (`repository.issues(labels:)`, which is no search) cut to the fields it selected. `gh issue list --label` is not answered: the gate no longer sends one.
  * @param open the open rows, newest first, as `gh issue list` orders them
  */
-function serverSide(open: ReturnType<typeof row>[]) {
-  return (args: string[]): string => {
-    const byLabel = readsRowsByLabel(args);
+function serverSide(open: ReturnType<typeof row>[]): GhRun {
+  return (commandArguments: string[]): string => {
+    const byLabel = readsRowsByLabel(commandArguments);
     if (byLabel !== null) {
-      assert.equal(byLabel.state, "OPEN", `an unexpected by-label read: gh ${args.join(" ")}`);
-      return connectionOfSelected(open.filter((r) => r.labels.some((label) => label.name === byLabel.label)) as never, args);
+      assert.equal(byLabel.state, "OPEN", `an unexpected by-label read: gh ${commandArguments.join(" ")}`);
+      return connectionOfSelected(open.filter((r) => r.labels.some((label) => label.name === byLabel.label)) as never, commandArguments);
     }
-    if (args[0] === "api") return args.some((a) => a.endsWith("/events")) ? "2026-10-10T11:00:00Z\n" : "";
-    assert.deepEqual(args.slice(0, 2), ["issue", "list"], `an unexpected call: gh ${args.join(" ")}`);
-    assert.ok(!args.includes("--label") && !args.includes("--search"), `a SEARCH-backed list is no longer asked (#5050): gh ${args.join(" ")}`);
-    const at = (flag: string) => args[args.indexOf(flag) + 1];
+    if (commandArguments[0] === "api") return commandArguments.some((a) => a.endsWith("/events")) ? "2026-10-10T11:00:00Z\n" : "";
+    assert.deepEqual(commandArguments.slice(0, 2), ["issue", "list"], `an unexpected call: gh ${commandArguments.join(" ")}`);
+    assert.ok(!commandArguments.includes("--label") && !commandArguments.includes("--search"), `a SEARCH-backed list is no longer asked (#5050): gh ${commandArguments.join(" ")}`);
+    const at = (flag: string) => commandArguments[commandArguments.indexOf(flag) + 1];
     const fields = at("--json").split(",");
     const rows = open.slice(0, Number(at("--limit")));
     return JSON.stringify(rows.map((r) => Object.fromEntries(fields.map((f) => [f, (r as any)[f]]))));
@@ -50,9 +53,9 @@ function serverSide(open: ReturnType<typeof row>[]) {
  * A `batch` that answers as the server does and keeps what it was asked.
  * @param server answers one call's arguments with its stdout
  */
-function countingBatch(server: (args: string[]) => string) {
+function countingBatch(server: GhRun) {
   const asked: string[][] = [];
-  const batch = (calls: { args: string[]; repo: string | undefined }[]) => {
+  const batch = (calls: RepositoryCall[]) => {
     for (const call of calls) asked.push(call.args);
     return calls.map((call) => ({ stdout: server(call.args) }));
   };
@@ -63,8 +66,36 @@ function countingBatch(server: (args: string[]) => string) {
  * The reference: each reader asked of the server, one by one, as the gate did before the fold.
  * @param server answers one call's arguments with its stdout
  */
-const reference = (server: (args: string[]) => string) => ({
-  promotableRows: readPromotableRows(server), chairmanBlocked: readChairmanBlocked(server), openRowsRead: readOpenRows(server),
+const reference = (server: GhRun) => ({
+  promotableRows: readPromotableRows(server), chairmanBlocked: readChairmanBlocked(server), openRowsRead: readOpenRows({ run: server }),
+});
+
+/**
+ * The by-label read of one lane, or `null` when the read is refused: a read asking for a field the open list does not carry is not folded.
+ * @param select the fields the read asks for
+ * @param read answers one call's arguments with its stdout
+ */
+const byLabel = (select: string, read: GhRun) => {
+  try { return readRowsByLabel({ label: BACKLOG_LABEL, state: "OPEN", select, run: read }); } catch { return null; }
+};
+
+/**
+ * The three lanes of one repository, each read through the given runner, aimed at `repository` when one is named.
+ * @param read answers one call's arguments, and the repository it is aimed at, with its stdout
+ */
+const lanes = (read: GhRunInRepository) => ["o/a", "o/b"].map((repository) => {
+  const aim = (commandArguments: string[]) => read(commandArguments, repository);
+  return { readyRows: readReadyRows(aim), promotableRows: readPromotableRows(aim), chairmanBlocked: readChairmanBlocked(aim), openRows: readOpenRows({ run: aim }) };
+});
+
+/**
+ * The open list and the two by-label reads of test (1c), each answered by `read`.
+ * @param read answers one call's arguments with its stdout
+ */
+const wave = (read: GhRun) => ({
+  open: read(["issue", "list", "--state", "open", "--limit", String(OPEN_ROWS_LIMIT), "--json", "number,labels"]),
+  narrower: byLabel("number assignees", read),
+  same: byLabel("number", read),
 });
 
 test("(1a) THE CONTROL: the folded lanes are the server-side lanes, row for row, and the wave sends ONE call where it sent three", () => {
@@ -86,30 +117,23 @@ test("(1b) a FULL open list may have been cut, so nothing is made from it: the l
   const beyond = row(2000, [BACKLOG_LABEL]);
   const open = [...FIXTURE, ...filler, beyond];
   const server = serverSide(open);
-  assert.ok(JSON.parse(server(["issue", "list", "--state", "open", "--limit", String(OPEN_ROWS_LIMIT), "--json", "number,labels"])).length === OPEN_ROWS_LIMIT, "POSITIVE CONTROL: the open list does come back full");
+  const openList = server(["issue", "list", "--state", "open", "--limit", String(OPEN_ROWS_LIMIT), "--json", "number,labels"]);
+  assert.ok(JSON.parse(openList).length === OPEN_ROWS_LIMIT, "POSITIVE CONTROL: the open list does come back full");
   const unfolded = reference(server);
   const direct: string[][] = [];
-  const answeringAlone = (args: string[]) => { direct.push(args); return server(args); };
+  const answeringAlone = (commandArguments: string[]) => { direct.push(commandArguments); return server(commandArguments); };
   const { asked, batch } = countingBatch(server);
-  const folded = readWithFirstWaveTogether((read) => ({ promotableRows: readPromotableRows(read), chairmanBlocked: readChairmanBlocked(read), openRowsRead: readOpenRows(read) }), { run: answeringAlone, batch });
+  const folded = readWithFirstWaveTogether((read) => ({ promotableRows: readPromotableRows(read), chairmanBlocked: readChairmanBlocked(read), openRowsRead: readOpenRows({ run: read }) }), { run: answeringAlone, batch });
   assert.deepEqual(folded, unfolded);
   assert.ok((folded.promotableRows ?? []).some((r: any) => r.number === 2000), "the backlog row beyond the 500 is in the lane");
   assert.equal(readsRowsByLabel(asked[0]), null, "the batch sent the whole list first");
-  assert.deepEqual(asked.slice(1).map((a) => readsRowsByLabel(a)?.label).sort(), [BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL].sort(), "and then the two by-label reads, together, as they were asked before the fold");
+  assert.deepEqual(asked.slice(1).map((a) => readsRowsByLabel(a)?.label ?? "").toSorted(compareCodeUnits), [BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL].toSorted(compareCodeUnits), "and then the two by-label reads, together, as they were asked before the fold");
   assert.equal(direct.filter((a) => a[0] === "issue" || readsRowsByLabel(a) !== null).length, 0, "none of them one by one");
 });
 
 test("(1c) a read that asks for a field the open list does not carry is not folded", () => {
   const server = serverSide(FIXTURE.map((r) => ({ ...r, assignees: [] })) as any);
   const { asked, batch } = countingBatch(server);
-  const byLabel = (select: string, read: (args: string[]) => string) => {
-    try { return readRowsByLabel({ label: BACKLOG_LABEL, state: "OPEN", select, run: read }); } catch { return null; }
-  };
-  const wave = (read: (args: string[]) => string) => ({
-    open: read(["issue", "list", "--state", "open", "--limit", String(OPEN_ROWS_LIMIT), "--json", "number,labels"]),
-    narrower: byLabel("number assignees", read),
-    same: byLabel("number", read),
-  });
   const answered = readWithFirstWaveTogether(wave, { run: server, batch });
   assert.equal(asked.length, 2, `the open list and the read with the extra field; the read of \`number\` alone is made from the list: ${asked.map((a) => a.join(" ")).join(" | ")}`);
   assert.deepEqual(asked.map((a) => readsRowsByLabel(a) !== null), [false, true], "the one by-label read sent is the one the list could not answer");
@@ -120,21 +144,17 @@ test("(1c) a read that asks for a field the open list does not carry is not fold
 test("(1d) each repository's tracker is folded into its OWN open list: two trackers, two calls where it was eight", () => {
   const serverA = serverSide(FIXTURE);
   const serverB = serverSide([row(31, [READY_LABEL]), row(30, [BACKLOG_LABEL])]);
-  const bySide = (repo: string | undefined) => (repo === "o/b" ? serverB : serverA);
-  const asked: { args: string[]; repo: string | undefined }[] = [];
-  const batch = (calls: { args: string[]; repo: string | undefined }[]) => {
+  const bySide = (repository: string | undefined) => (repository === "o/b" ? serverB : serverA);
+  const asked: RepositoryCall[] = [];
+  const batch = (calls: RepositoryCall[]) => {
     asked.push(...calls);
     return calls.map((call) => ({ stdout: bySide(call.repo)(call.args) }));
   };
-  const lanes = (read: (args: string[], repo?: string) => string) => ["o/a", "o/b"].map((repo) => {
-    const aim = (args: string[]) => read(args, repo);
-    return { readyRows: readReadyRows(aim), promotableRows: readPromotableRows(aim), chairmanBlocked: readChairmanBlocked(aim), openRows: readOpenRows(aim) };
-  });
-  const run = (args: string[], repo?: string) => bySide(repo)(args);
+  const run = (commandArguments: string[], repository?: string) => bySide(repository)(commandArguments);
   const folded = readWithFirstWaveTogether(lanes, { run, batch });
   const unfolded = lanes(run);
   assert.deepEqual(folded, unfolded);
-  assert.deepEqual(asked.map((c) => c.repo).sort(), ["o/a", "o/b"], "one call per repository");
+  assert.deepEqual(asked.map((c) => c.repo ?? "").toSorted(compareCodeUnits), ["o/a", "o/b"], "one call per repository");
   assert.ok(asked.every((c) => readsRowsByLabel(c.args) === null && c.args[0] === "issue"), "and each is the whole open list, with no by-label read beside it (#5050)");
   assert.ok(unfolded[1].readyRows!.length === 1 && unfolded[1].promotableRows!.length === 1, "POSITIVE CONTROL: the second repository's lanes are not empty, so a lane made from the FIRST repository's list would differ");
 });

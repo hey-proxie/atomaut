@@ -14,48 +14,31 @@
  * A LEASE ENDS when it is released, when the connection that holds it closes, or when its holder is gone at a sweep. A DETACHED lease (`budget acquire`, whose process ends at once) is held by its run, and ends
  * with the run's last scope; a person's shell has no run, so one of theirs ends after {@link DETACHED_IDLE_MS} with no heartbeat.
  */
-import { commandKey, expectedPeak, expectedPerJob, type Peaks } from "../host-pressure/peaks.ts";
-import { type Asker, type Budget, budgetFor, BYTES_PER_GB, gigabytes, type Look, memoryRoom, neverFits, shortOfMemory, tokensFor, type Wanted, waitReason } from "./budget.ts";
-import { CALM_BEFORE_GROWTH_MS, isElastic, owedJobs, resizedTo, shareNow, smallLeases, type SmallLease, withMost } from "./elastic.ts";
+import { commandKey, expectedPeak, expectedPerJob } from "../host-pressure/peaks.ts";
+import { budgetFor, BYTES_PER_GB, gigabytes, memoryRoom, neverFits, shortOfMemory, tokensFor, waitReason } from "./budget.ts";
+import type { Budget, Look, Wanted } from "./index.types.ts";
+import { CALM_BEFORE_GROWTH_MS, isElastic, owedJobs, resizedTo, shareNow, smallLeases, withMost } from "./elastic.ts";
+import type { SmallLease } from "./index.types.ts";
 import { shortReason } from "./floor.ts";
-import { type Elastic, holderBytes, holderOf, type Lease, type Ledger, loansReturned, serviceBytes } from "./ledger.ts";
-import { isShortOfCpu, type QueueWords, queueWords, waitingReason } from "./queue-words.ts";
+import { holderBytes, holderOf, loansReturned, serviceBytes } from "./ledger.ts";
+import type { Lease, Ledger } from "./index.types.ts";
+import { isShortOfCpu, queueWords, waitingReason } from "./queue-words.ts";
+import type { QueueWords } from "./index.types.ts";
 import { capacityOf, isOneJob, leastOf, MEMORY_KEPT_MS, PASSED_OVER_MS, roomPast } from "./reservation.ts";
-import { keptWords, type WaitingAsk } from "./waiting.ts";
+import { keptWords } from "./waiting.ts";
+import type { WaitingAsk } from "./index.types.ts";
+import type { DeskSeams, LeaseTest } from "./desk.types.ts";
+import type { Ask, ShareAsk, HoldAsk, HoldAnswer, ShareAnswer } from "./index.types.ts";
+import type { Reply, Pending, Patience, Waiter, Reservation } from "./desk.types.ts";
 
-/** What is asked of the desk: by which process, for what name, and how much. What is left out is worked out as the lease is given. `single` is one process that asks for a total of memory (HEY-249): it holds one token, and its total is never cut. `minJobs` is the fewest of its `jobs` it may start with (HEY-306). */
-export type Ask = Readonly<{ pid: number; name: string; jobs?: number; minJobs?: number; memoryBytes?: number; scope?: string; wait?: boolean; detached?: boolean; single?: boolean; elastic?: boolean }>;
 
-/** What the holder of an elastic lease asks (HEY-291): what it was given when it started, which a restarted board makes its lease from; the items still `running`; and the most it can use from now on (`jobs`). */
-export type ShareAsk = Readonly<{ pid: number; name: string; scope?: string; at: number; startedJobs: number; most?: number; perJobBytes: number; running: number; jobs?: number }>;
 
-/** What the holder of a share that no connection holds tells the board (HEY-339): what it really has, since when (`at`), and, for one that started on a local estimate, why (`estimated`). */
-export type HoldAsk = Readonly<{ pid: number; name: string; scope?: string; jobs: number; memoryBytes: number; at: number; asked?: number; single?: boolean; elastic?: Elastic; baselineBytes?: number; estimated?: string }>;
 
-export type HoldAnswer = Readonly<{ ok: true; lease: Lease }> | Readonly<{ ok: false; reason: string }>;
 
-export type ShareAnswer = Readonly<{ ok: true; jobs: number; memoryBytes: number; reason: string }> | Readonly<{ ok: false; reason: string }>;
 
-/** A lease, or why there is none. `waiting` is said once, and the lease follows when it fits. */
-export type Answer = Readonly<{ ok: true; lease: Lease }> | Readonly<{ ok: false; reason: string; waiting?: true }>;
 
-export type Reply = (answer: Answer) => void;
 
-/** A request that waits: withdrawn by `withdraw`. */
-export type Pending = Readonly<{ withdraw: () => void }>;
 
-/** What the desk reads: the host as last looked at, the live runs, the learnt peaks, which run a process is in, and whether it lives. */
-export type DeskSeams = Readonly<{
-  look: () => Omit<Look, "ledger">;
-  peaks: () => Peaks;
-  unitOf: (pid: number) => string | null;
-  /** The service outside the runs whose memory the process `pid` grows, or null. */
-  serviceOf: (pid: number) => string | null;
-  isAlive: (pid: number) => boolean;
-  now: () => number;
-  newId: () => string;
-  log: (line: string) => void;
-}>;
 
 /** How long a detached lease of a person's shell stands with no heartbeat. */
 export const DETACHED_IDLE_MS = 3_600_000;
@@ -66,8 +49,6 @@ const BYTES_PER_JOB = BYTES_PER_GB;
 /** What the lone job of an empty ledger is given of the `perJob` bytes it takes: the `memoryBytes` its budget has when that is less, though not under a gigabyte, so that it waits rather than start in none (HEY-249). PURE. */
 const loneBytes = (perJob: number, { memoryBytes }: Budget): number => Math.min(perJob, Math.max(memoryBytes, BYTES_PER_GB));
 
-/** When an ask that waits last began to be passed over (`from`), how long cores have been kept for it while it was short of memory (`shortMs`), and when it was last seen so (`shortAt`). */
-type Patience = { from: number; shortMs: number; shortAt?: number };
 
 /** Why an ask that nothing holds back is still listed: it fits, and is given at the next look. */
 const NEXT_LOOK = "waits for the next look at the host";
@@ -75,20 +56,16 @@ const NEXT_LOOK = "waits for the next look at the host";
 /** What marks a lease given past the cores kept for another. */
 const PASSED = { passed: true } as const;
 
-/** An ask that waits, or is being answered: when it asked (`since`), and the service it is of when it is in no run. */
-type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: number; service: string | null; patience: Patience }>;
 
-/** The ask cores are kept for, and how many leases of one job may be held past it. */
-type Reservation = Readonly<{ waiter: Waiter; room: number }>;
 
 /** Whether an ask is for a lease whose holder asks again: one that says `elastic`, and is not `detached` or `single`, which have no process that could. PURE. */
 const isElasticAsk = ({ elastic, detached, single }: Ask): boolean => elastic === true && detached !== true && single !== true;
 
 /** The least `ask` could ever be given, which decides whether the host could give it at all: the `--min-jobs` it named, else its jobs, and the memory it named for each of them. An elastic ask starts on what is free. PURE. */
 function narrowest(ask: Ask): Wanted {
-  const { jobs, minJobs, memoryBytes } = ask;
-  if (jobs === undefined) return { jobs: 0, memoryBytes: memoryBytes ?? 0 };
-  return { jobs: isElasticAsk(ask) ? 0 : (minJobs ?? jobs), memoryBytes: ((memoryBytes ?? 0) / jobs) * (minJobs ?? 1) };
+  const { jobs, minJobs, memoryBytes = 0 } = ask;
+  if (jobs === undefined) return { jobs: 0, memoryBytes };
+  return { jobs: isElasticAsk(ask) ? 0 : (minJobs ?? jobs), memoryBytes: (memoryBytes / jobs) * (minJobs ?? 1) };
 }
 
 export class Desk {
@@ -203,8 +180,8 @@ export class Desk {
   /** Note the time the host's calm began, or that it is over. */
   #noteCalm(): void {
     const { sample, state } = this.#seams.look();
-    const calm = !("unavailable" in sample) && state?.state === "calm" && shortReason(sample) === null;
-    this.#calmSince = calm ? (this.#calmSince ?? this.#seams.now()) : null;
+    const isCalm = !("unavailable" in sample) && state?.state === "calm" && shortReason(sample) === null;
+    this.#calmSince = isCalm ? (this.#calmSince ?? this.#seams.now()) : null;
   }
 
   /** Whether the host has been calm long enough for a lease to grow. */
@@ -244,8 +221,8 @@ export class Desk {
   /** The elastic lease that `ask` names, made from what its holder says. */
   #madeAgain(ask: ShareAsk): Lease {
     const { pid, name, scope, most, startedJobs, perJobBytes, running } = ask;
-    const unread = "unavailable" in this.#seams.look().sample;
-    const jobs = Math.max(1, running, unread ? startedJobs : 0);
+    const isUnread = "unavailable" in this.#seams.look().sample;
+    const jobs = Math.max(1, running, isUnread ? startedJobs : 0);
     const asker = { pid, unit: this.#seams.unitOf(pid) };
     const again = { pid, name, ...(scope === undefined ? {} : { scope }), ...(most === undefined ? {} : { jobs: most }) };
     const made = this.#leaseOf({ asker, ask: again }, { jobs, memoryBytes: Math.round(jobs * perJobBytes) });
@@ -379,13 +356,13 @@ export class Desk {
   #freeWhenShort(waiter: Waiter, short: string | null): number | null {
     const look = this.#look();
     const { sample } = look;
-    if ("unavailable" in sample || short === null || !isShortOfCpu(short)) return null;
+    if (short === null || "unavailable" in sample || !isShortOfCpu(short)) return null;
     return tokensFor(waiter.asker, { ...look, sample });
   }
 
   /** What one job of `ask` takes, of the `declared` jobs: the larger of the memory it named for each of its jobs and what its command was measured to take for each, else a gigabyte. */
   #perJob(ask: Ask, declared: number): number {
-    const named = ask.memoryBytes !== undefined && ask.jobs !== undefined ? ask.memoryBytes / ask.jobs : 0;
+    const named = ask.memoryBytes === undefined || ask.jobs === undefined ? 0 : ask.memoryBytes / ask.jobs;
     return Math.max(named, this.#measured(ask.name, declared) ?? 0) || BYTES_PER_JOB;
   }
 
@@ -439,7 +416,7 @@ export class Desk {
   }
 
   /** Take back the leases `isGone` picks. Returns whether any was taken. */
-  #takeBack(isGone: (lease: Lease) => boolean): boolean {
+  #takeBack(isGone: LeaseTest): boolean {
     const released = this.#ledger.filter(isGone);
     if (released.length === 0) return false;
     this.#ledger = this.#ledger.filter((lease) => !released.includes(lease));
@@ -450,6 +427,7 @@ export class Desk {
   /** Give each waiter whose request now fits its lease, in the order they asked. One that does not fit is passed over, until cores are kept for it. Also called after requests are withdrawn, since cores may have been kept for one of them. */
   serve(): void {
     this.#lapseForMemory();
+    // eslint-disable-next-line unicorn/no-useless-spread -- serving one ask may add to the waiters, so the loop walks a copy of them as they were
     for (const waiter of [...this.#waiters]) this.#serveOne(waiter);
   }
 
@@ -491,6 +469,6 @@ export class Desk {
     if (lease.detached !== true) return !this.#seams.isAlive(lease.pid);
     if (lease.unit === null) return this.#seams.now() - (this.#beats.get(lease.id) ?? lease.at) >= DETACHED_IDLE_MS;
     const { sample } = this.#seams.look();
-    return !("unavailable" in sample) && !sample.scopes.some((scope) => scope.unit === lease.unit);
+    return !("unavailable" in sample) && sample.scopes.every((scope) => scope.unit !== lease.unit);
   }
 }

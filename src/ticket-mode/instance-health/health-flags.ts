@@ -2,10 +2,11 @@
 /**
  * Imports types only and is pure, because the board's UI bundles it: the header and `doctor` say the same words for the same figures.
  */
-import type { CallService } from "../outside-calls/call-outcomes.ts";
-import type { HealthFigures } from "./health-figures.ts";
-import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.ts";
-import type { WatchdogView } from "./watchdog-record.ts";
+import type { CallService } from "../outside-calls/call-outcomes.types.ts";
+import type { HealthFigures } from "./health-figures.types.ts";
+import type { WatchdogView } from "./watchdog-record.types.ts";
+import type { HealthFlag } from "./health-flags.types.ts";
+import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.types.ts";
 
 /** The loop p99 the header and `doctor` flag above, in ms: the after-merge target, which the header has always warned at. */
 export const LOOP_P99_WARN_MS = 100;
@@ -13,9 +14,6 @@ export const LOOP_P99_WARN_MS = 100;
 export const CALL_FAILURES_WARN_PER_100 = 1;
 /** The share of the last hour's reviewer starts that may be restarts before the header and `doctor` flag it (A11-519). */
 export const RESTART_RATE_WARN = 0.1;
-
-/** One thing worth a person's eye: which figure, and a sentence that says what it reads. */
-export type HealthFlag = Readonly<{ figure: "loop" | "calls" | "watchdog" | "reviewers"; text: string }>;
 
 /** How many restarted heads a reviewer flag names, the most restarted first. */
 const NAMED_HEADS = 3;
@@ -50,9 +48,9 @@ function figureFlags(figures: HealthFigures): HealthFlag[] {
   const { lastMinute, lastHour } = figures.loop;
   const over = [lastMinute.p99Ms > LOOP_P99_WARN_MS ? `${delay(lastMinute.p99Ms)} over the last minute` : null, lastHour.p99Ms > LOOP_P99_WARN_MS ? `${delay(lastHour.p99Ms)} over the last hour` : null].filter((part) => part !== null);
   if (over.length > 0) flags.push({ figure: "loop", text: `Event loop lag p99 is ${over.join(" and ")}, over ${LOOP_P99_WARN_MS} ms: background work is holding the board` });
-  (Object.entries(figures.calls) as [CallService, HealthFigures["calls"][CallService]][]).forEach(([service, call]) => {
+  for (const [service, call] of Object.entries(figures.calls) as [CallService, HealthFigures["calls"][CallService]][]) {
     if (call.failuresPer100 > CALL_FAILURES_WARN_PER_100) flags.push({ figure: "calls", text: `${SERVICE_WORDS[service]} calls fail ${call.failuresPer100} in 100 (${call.failures} of ${call.calls} in the last hour), over ${CALL_FAILURES_WARN_PER_100}` });
-  });
+  }
   flags.push(...reviewerFlags(figures.reviewers));
   return flags;
 }

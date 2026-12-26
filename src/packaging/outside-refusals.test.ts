@@ -20,14 +20,15 @@ import { ORG_LOGINS } from "../messaging/sources/readers.ts";
 import { readArmingOf } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { rows } from "../plugins/rows.ts";
 import { forgetActivation, messagingHost } from "../plugins/fakes/messaging-world.test.support.ts";
+import type { VerdictRequest } from "./outside-refusals.types.ts";
 
 const REPO = "owner/project";
-const dir = mkdtempSync(join(tmpdir(), "outside-refusals-"));
-after(() => rmSync(dir, { recursive: true, force: true }));
-let stateCount = 0;
-const fresh = (): string => join(dir, `state-${stateCount++}`);
+const directory = mkdtempSync(join(tmpdir(), "outside-refusals-"));
+after(() => rmSync(directory, { recursive: true, force: true }));
+const stateCounter = { next: 0 };
+const fresh = (): string => join(directory, `state-${stateCounter.next++}`);
 const declared = (name: string, text: string | null): string => {
-  const path = join(dir, name);
+  const path = join(directory, name);
   if (text !== null) writeFileSync(path, text);
   return path;
 };
@@ -38,14 +39,18 @@ const pr = (number: number, over: Record<string, unknown> = {}) => ({
   number, headRefOid: `${String(number).padStart(2, "0")}c0ffee1234`, isCrossRepository: false, author: { login: AUTHOR }, statusCheckRollup: [jobRun("SUCCESS")], ...over,
 });
 const lines: string[] = [];
-const records = (stateDir: string): any[] => (existsSync(join(stateDir, REFUSALS_SHADOW_FILE))
-  ? readFileSync(join(stateDir, REFUSALS_SHADOW_FILE), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line))
+const records = (stateDirectory: string): any[] => (existsSync(join(stateDirectory, REFUSALS_SHADOW_FILE))
+  ? readFileSync(join(stateDirectory, REFUSALS_SHADOW_FILE), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line))
   : []);
 const verdicts = (table: Record<number, DeliberateRefusal>, asked: number[] = []) =>
-  ((({ number }: { number: number | string; }) => { asked.push(Number(number)); return table[Number(number)] ?? { kind: "clear" }; }) as never);
+  ((({ number }: VerdictRequest) => { asked.push(Number(number)); return table[Number(number)] ?? { kind: "clear" }; }) as never);
 afterEach(() => forgetActivation());
-const never = (args: string[]): string => { throw new Error(`no gh expected, got ${args.join(" ")}`); };
-const base = (stateDir: string, over: Record<string, unknown> = {}) => ({ scope: REPO, run: never, log: (line: string) => { lines.push(line); }, stateDir, now: () => "2026-10-16T12:00:00Z", ...over });
+const never = (commandArguments: string[]): string => { throw new Error(`no gh expected, got ${commandArguments.join(" ")}`); };
+const gh = (commandArguments: string[]): string => {
+  if (commandArguments[0] === "fake-open-pull-nodes") return JSON.stringify(rows().readOpenPullNodes({ repo: commandArguments[1] }));
+  throw new Error(`no gh expected, got ${commandArguments.join(" ")}`);
+};
+const base = (stateDirectory: string, over: Record<string, unknown> = {}) => ({ scope: REPO, run: never, log: (line: string) => { lines.push(line); }, stateDir: stateDirectory, now: () => "2026-10-16T12:00:00Z", ...over });
 const on = declared("on.json", '{ "outside.refusals": true }');
 const off = declared("off.json", '{ "outside.refusals": false }');
 
@@ -59,12 +64,12 @@ test("the flag is `outside.refusals`, and only the literal `true` in an object o
 });
 
 function assertOffSettlesNothing(switchesPath: string, flag: false | undefined): void {
-  const stateDir = fresh();
+  const stateDirectory = fresh();
   const asked: number[] = [];
-  const result = settleOutsideRefusals([pr(1), pr(2)], base(stateDir, { switchesPath, ...(flag === undefined ? {} : { on: flag }), verdictOf: verdicts({}, asked) }));
+  const result = settleOutsideRefusals([pr(1), pr(2)], base(stateDirectory, { switchesPath, ...(flag === undefined ? {} : { on: flag }), verdictOf: verdicts({}, asked) }));
   assert.deepEqual(result.recorded, []);
   assert.deepEqual(asked, [], "no verdict was asked");
-  assert.equal(existsSync(stateDir), false, "no state directory was made");
+  assert.equal(existsSync(stateDirectory), false, "no state directory was made");
 }
 
 test("OFF asks nothing, reads nothing and writes nothing, whatever the pull requests are", () => {
@@ -73,7 +78,7 @@ test("OFF asks nothing, reads nothing and writes nothing, whatever the pull requ
 
 
 test("ON records the home's verdict beside the job's, with the reason line, and says which pull requests DISAGREE", () => {
-  const stateDir = fresh();
+  const stateDirectory = fresh();
   lines.length = 0;
   const table: Record<number, DeliberateRefusal> = {
     1: { kind: "clear" },
@@ -82,7 +87,7 @@ test("ON records the home's verdict beside the job's, with the reason line, and 
     4: { kind: "clear" },
   };
   const prs = [pr(1), pr(2, { statusCheckRollup: [jobRun("FAILURE")] }), pr(3, { statusCheckRollup: [jobRun("SUCCESS")] }), pr(4, { statusCheckRollup: [jobRun("FAILURE")] })];
-  const options = base(stateDir, { switchesPath: on, verdictOf: verdicts(table) });
+  const options = base(stateDirectory, { switchesPath: on, verdictOf: verdicts(table) });
   const result = { recorded: [...settleOutsideRefusals(prs, options).recorded, ...settleOutsideRefusals(prs, options).recorded] };
   assert.deepEqual(result.recorded.map((r) => [r.number, r.home, r.job, r.agreement]), [
     [1, "pass", "pass", "agree"], [2, "refuse", "refuse", "agree"], [3, "refuse", "pass", "disagree"], [4, "pass", "refuse", "disagree"],
@@ -90,39 +95,39 @@ test("ON records the home's verdict beside the job's, with the reason line, and 
   assert.equal(result.recorded[1].reason, "head is not the branch tip");
   assert.equal(result.recorded[2].reason, "CANNOT ASK: could not read #3", "a failed read is a refusal, and says it could not ask");
   assert.equal(result.recorded[0].reason, "clear");
-  assert.deepEqual(records(stateDir), result.recorded, "what is returned is what is on disk");
+  assert.deepEqual(records(stateDirectory), result.recorded, "what is returned is what is on disk");
   assert.ok(lines.some((line) => line.includes("#3@") && line.includes("DISAGREE")) && lines.some((line) => line.includes("#1@") && line.includes(" AGREE")));
 });
 
 /** The operations the real verdict reads a pull request through: the pass may ask the code host for these and for nothing else. */
-const VERDICT_READS = ["pullTextOf", "branchRefTextOf", "approvalFactsOf", "addedFilesTextOf", "fileAtTextOf", "defaultBranchFileTextOf"];
+const VERDICT_READS = new Set(["pullTextOf", "branchRefTextOf", "approvalFactsOf", "addedFilesTextOf", "fileAtTextOf", "defaultBranchFileTextOf"]);
 
 test("ON BLOCKS NOTHING: the pass returns no list for the gate to act on, and what it asks of the code host is only the verdict's reads", () => {
-  const stateDir = fresh();
+  const stateDirectory = fresh();
   const { world, calls } = messagingHost(REPO);
-  const result = settleOutsideRefusals([pr(5, { statusCheckRollup: [jobRun("FAILURE")] })], base(stateDir, { switchesPath: on }));
+  const result = settleOutsideRefusals([pr(5, { statusCheckRollup: [jobRun("FAILURE")] })], base(stateDirectory, { switchesPath: on }));
   assert.deepEqual(Object.keys(result), ["recorded"], "the only output is the record");
   assert.equal(result.recorded[0].home, "refuse", "the REAL verdict, with every read refused, refuses (cannot ask) and does not throw");
-  assert.ok(calls.length > 0 && calls.every((call) => VERDICT_READS.includes(call.op)), `only reads: ${calls.map((call) => call.op).join(", ")}`);
+  assert.ok(calls.length > 0 && calls.every((call) => VERDICT_READS.has(call.op)), `only reads: ${calls.map((call) => call.op).join(", ")}`);
   assert.deepEqual([world.calls, world.rows.size, world.pulls.size], [[], 0, 0], "and the world it asked of was not touched");
 });
 
 
 test("a head already recorded is not asked again, and a push is", () => {
-  const stateDir = fresh();
+  const stateDirectory = fresh();
   const asked: number[] = [];
-  const options = base(stateDir, { switchesPath: on, verdictOf: verdicts({}, asked) });
+  const options = base(stateDirectory, { switchesPath: on, verdictOf: verdicts({}, asked) });
   assert.equal(settleOutsideRefusals([pr(6)], options).recorded.length, 1);
   assert.equal(settleOutsideRefusals([pr(6)], options).recorded.length, 0, "the second pass over the same head writes nothing");
   assert.deepEqual(asked, [6]);
-  assert.equal(records(stateDir).length, 1);
+  assert.equal(records(stateDirectory).length, 1);
   assert.equal(settleOutsideRefusals([pr(6, { headRefOid: "ffffffff00" })], options).recorded.length, 1, "CONTROL: a new head is a new question");
-  assert.equal(records(stateDir).length, 2);
+  assert.equal(records(stateDirectory).length, 2);
 });
 
 
 test("only agent pull requests, and only once the job has settled at the head (a positive control beside every skip)", () => {
-  const stateDir = fresh();
+  const stateDirectory = fresh();
   const asked: number[] = [];
   const prs = [
     pr(10),
@@ -130,7 +135,7 @@ test("only agent pull requests, and only once the job has settled at the head (a
     pr(15, { statusCheckRollup: [] }), pr(16, { statusCheckRollup: [jobRun(null, "IN_PROGRESS")] }), pr(17, { statusCheckRollup: [jobRun("CANCELLED")] }),
     pr(18, { statusCheckRollup: [jobRun("SUCCESS", "COMPLETED", "ts")] }), pr(19, { headRefOid: "" }),
   ];
-  const result = settleOutsideRefusals(prs, base(stateDir, { switchesPath: on, verdictOf: verdicts({}, asked) }));
+  const result = settleOutsideRefusals(prs, base(stateDirectory, { switchesPath: on, verdictOf: verdicts({}, asked) }));
   assert.deepEqual(asked, [10], "CONTROL: the ordinary agent pull request is asked, and nothing else is");
   assert.deepEqual(result.recorded.map((r) => r.number), [10]);
 });
@@ -148,25 +153,25 @@ test("the job's verdict is the NEWEST run's, and a skipped job is a pass", () =>
 });
 
 test("one tick computes at most MAX_REFUSAL_SHADOWS_PER_TICK verdicts; the rest wait for the next", () => {
-  const stateDir = fresh();
+  const stateDirectory = fresh();
   const asked: number[] = [];
   const prs = Array.from({ length: MAX_REFUSAL_SHADOWS_PER_TICK + 2 }, (_, i) => pr(30 + i));
-  const options = base(stateDir, { switchesPath: on, verdictOf: verdicts({}, asked) });
+  const options = base(stateDirectory, { switchesPath: on, verdictOf: verdicts({}, asked) });
   assert.equal(settleOutsideRefusals(prs, options).recorded.length, MAX_REFUSAL_SHADOWS_PER_TICK);
   assert.equal(settleOutsideRefusals(prs, options).recorded.length, 2, "the next tick reaches the rest");
   assert.equal(new Set(asked).size, prs.length);
 });
 
 test("a record file that cannot be read records nothing and says so, rather than asking again every tick", () => {
-  const stateDir = fresh();
-  writeFileSync(join(dir, "plain-file"), "x");
+  const stateDirectory = fresh();
+  writeFileSync(join(directory, "plain-file"), "x");
   const asked: number[] = [];
   lines.length = 0;
-  const result = settleOutsideRefusals([pr(40)], base(join(dir, "plain-file"), { switchesPath: on, verdictOf: verdicts({}, asked) }));
+  const result = settleOutsideRefusals([pr(40)], base(join(directory, "plain-file"), { switchesPath: on, verdictOf: verdicts({}, asked) }));
   assert.deepEqual(result.recorded, []);
   assert.deepEqual(asked, []);
   assert.ok(lines.some((line) => line.includes("COULD NOT READ")));
-  assert.equal(existsSync(stateDir), false);
+  assert.equal(existsSync(stateDirectory), false);
 });
 
 test("the host gate's own chain, `readArmingOf`, runs the pass once, records, and arms and orders exactly what it did with the flag off", () => {
@@ -174,21 +179,17 @@ test("the host gate's own chain, `readArmingOf`, runs the pass once, records, an
   messagingHost(REPO, (world) => {
     world.pulls.set(7, { number: 7, body: "", headRefName: "agent/seven", labels: [], isDraft: false, armed: true, merged: false, mergedAt: null, createdAt: "2026-10-10T10:00:00Z", comments: [] });
   });
-  const gh = (args: string[]): string => {
-    if (args[0] === "fake-open-pull-nodes") return JSON.stringify(rows().readOpenPullNodes({ repo: args[1] }));
-    throw new Error(`no gh expected, got ${args.join(" ")}`);
-  };
   const tick = (refusals: Record<string, unknown>) => readArmingOf(prs, ["gate"], {
     scope: REPO, run: gh, env: {}, log: (line: string) => { lines.push(line); }, portFor: (() => { throw new Error("no port expected"); }) as never, refusals,
   });
-  const stateDir = fresh(), asked: number[] = [];
-  const offResult = tick({ stateDir, on: false, verdictOf: verdicts({}, asked) });
+  const stateDirectory = fresh(), asked: number[] = [];
+  const offResult = tick({ stateDir: stateDirectory, on: false, verdictOf: verdicts({}, asked) });
   assert.deepEqual(asked, [], "off: the pass asked nothing");
-  assert.equal(existsSync(stateDir), false, "off: the pass wrote nothing");
-  const onResult = tick({ stateDir, on: true, verdictOf: verdicts({ 7: { kind: "refused", why: "the head is not the branch tip" } }, asked) });
+  assert.equal(existsSync(stateDirectory), false, "off: the pass wrote nothing");
+  const onResult = tick({ stateDir: stateDirectory, on: true, verdictOf: verdicts({ 7: { kind: "refused", why: "the head is not the branch tip" } }, asked) });
   assert.deepEqual(asked, [7], "on: the tick asked once");
-  assert.deepEqual(records(stateDir).map((r) => [r.number, r.home, r.job, r.agreement]), [[7, "refuse", "pass", "disagree"]], "on: the tick recorded the disagreement");
+  assert.deepEqual(records(stateDirectory).map((r) => [r.number, r.home, r.job, r.agreement]), [[7, "refuse", "pass", "disagree"]], "on: the tick recorded the disagreement");
   assert.deepEqual(onResult, offResult, "the verdict changed nothing the tick returned: SHADOW blocks nothing");
-  tick({ stateDir, on: true, verdictOf: verdicts({}, asked) });
+  tick({ stateDir: stateDirectory, on: true, verdictOf: verdicts({}, asked) });
   assert.deepEqual(asked, [7], "a second tick over the same head asks nothing");
 });

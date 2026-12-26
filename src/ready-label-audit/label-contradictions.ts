@@ -1,10 +1,11 @@
 /**
  * The checks that compare the `ready` label with the labels that contradict it: the mutex, hand claims, half-promoted rows, stranded declines and state labels.
  */
-import { READY_LABEL, WAS_READY_LABEL, CLAIM_LABEL, STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
+import { READY_LABEL, DECLINED_FROM_READY_LABEL, CLAIM_LABEL, STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
 import { BACKLOG_LABEL, SESSION_PREFIX, BLOCKED_LABEL } from "../project/project-vocabulary.ts";
 import { fetchOpenIssuesChecked, rowName } from "./tracker-walk.ts";
-import type { LabelledIssue } from "./tracker-walk.ts";
+import type { LabelledIssue } from "./index.types.ts";
+import type { BothBoardLabelsRow, HandClaim, MutexViolation, StateLabelReport } from "./label-contradictions.types.ts";
 
 /**
  * The labels that mean "not actually pickable" without `ready`, so a row carrying `ready` beside one of them is a contradiction.
@@ -42,7 +43,7 @@ function printMutexViolations(violations: ReturnType<typeof mutexViolations>) {
  * Pure: which open issues carry `ready` together with a label that already means "not pickable"?
  * @param issues the open issues to check
  */
-function mutexViolations(issues: LabelledIssue[]): Array<{ number: number; title: string; conflicting: string[]; }> {
+function mutexViolations(issues: LabelledIssue[]): MutexViolation[] {
   const violations = [];
   for (const { number, title, labels } of issues) {
     const conflicting = conflictingMutexLabels(labels);
@@ -98,7 +99,7 @@ function printHandClaims(claims: ReturnType<typeof handClaims>) {
  * @param given.title the row's title
  * @param given.sessions the `session:` labels that hold the row
  */
-function handClaimFinding({ number, title, sessions }: { number: number; title: string; sessions: string[]; }): string {
+function handClaimFinding({ number, title, sessions }: HandClaim): string {
   const who = sessions.length > 0 ? sessions.join(", ") : "an unknown session";
   const causes = HAND_CLAIM_CAUSES.map(({ cause, remedy }, i) => `(${i + 1}) ${cause} -- ${remedy}`).join("; ");
   return `HAND CLAIM  ${rowName(number)} "${title}" -- \`ready\` and \`in-progress\` together, held by ${who}. A claim `
@@ -111,7 +112,7 @@ function handClaimFinding({ number, title, sessions }: { number: number; title: 
  * A row claimed through `row-claim.ts` never reaches this filter, because the claim removes `ready` in the same request that sets `in-progress`.
  * @param issues the open issues to check
  */
-function handClaims(issues: LabelledIssue[]): Array<{ number: number; title: string; sessions: string[]; }> {
+function handClaims(issues: LabelledIssue[]): HandClaim[] {
   const claims = [];
   for (const { number, title, labels } of issues) {
     if (labels.includes(READY_LABEL) && labels.includes(CLAIM_LABEL)) claims.push({ number, title, sessions: labels.filter((label) => label.startsWith(SESSION_PREFIX)) });
@@ -161,8 +162,8 @@ function warnBothBoardLabels(count: number) {
  * The source-side fix is `row-file.ts --promote`, which sets the whole label list in one request, so it cannot leave this state; this check reports promotions that happened some other way.
  * @param issues the open issues to check
  */
-function bothBoardLabels(issues: LabelledIssue[]): Array<{ number: number; title: string; labels: string[]; }> {
-  return (issues ?? [])
+function bothBoardLabels(issues: LabelledIssue[] = []): BothBoardLabelsRow[] {
+  return issues
     .map((i) => ({ number: Number(i.number), title: String(i.title ?? ""),
       labels: (i.labels ?? []).map(String) }))
     .filter((r) => r.labels.includes(BACKLOG_LABEL) && r.labels.includes(READY_LABEL));
@@ -184,7 +185,7 @@ export function reportStateLabels(): number {
   return findings.length;
 }
 
-function printStateLabelFindings({ findings, issues, reportedCount }: { findings: ReturnType<typeof stateLabelFindings>; issues: LabelledIssue[]; reportedCount: number; }) {
+function printStateLabelFindings({ findings, issues, reportedCount }: StateLabelReport) {
   const titles = new Map(issues.map((i) => [i.number, i.title]));
   for (const { number, labels, kind } of findings) {
     const head = kind === "NONE" ? `NO STATE LABEL  ${rowName(number)}` : `TWO STATE LABELS  ${rowName(number)}  ${labels.join(", ")}`;
@@ -220,12 +221,12 @@ function printStrandedRows(stranded: LabelledIssue[]) {
 
 /**
  * A row that should be `ready` and is not. No other check can see it, since an absent label has nothing to conflict with.
- * `WAS_READY_LABEL` is the marker: `declineRow` is its only writer and removes it in the same edit that restores `ready` or adds `blocked`, so a row matching here is a restore that failed or a hand edit.
+ * `DECLINED_FROM_READY_LABEL` is the marker: `declineRow` is its only writer and removes it in the same edit that restores `ready` or adds `blocked`, so a row matching here is a restore that failed or a hand edit.
  * @param issues the open issues to check
  */
 function strandedByIncompleteDecline(issues: LabelledIssue[]): LabelledIssue[] {
   return issues.filter((issue) =>
-    issue.labels.includes(WAS_READY_LABEL)
+    issue.labels.includes(DECLINED_FROM_READY_LABEL)
     && !issue.labels.includes(READY_LABEL)
     && !issue.labels.includes(CLAIM_LABEL));
 }

@@ -17,11 +17,12 @@ import { isBrokenRed, isHeldRed, HOLD_OWN_JOBS } from "../pulls/red-pr.ts";
 import { readLedger as readHandFixLedger, ledgerLine as handFixLine } from "../failures/hand-fix-ledger.ts";
 import { HOLD_RED_JOBS } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { blankComments } from "../lib/blank-comments.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { HAND_FIXES_ONE, HOUR_MS, NOW, SKIP_FIXTURE } from "./org-retro-fixture.ts";
+import type { ReadingsStateAt, ReportFixture, SourceFile } from "./org-retro.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -119,14 +120,15 @@ test("isBrokenRed: a hold's own two red jobs are HELD, not red; a real red besid
   const raceNotHold = labelled(["session:worker-1"], [check("deliberateRefusals", "FAILURE", "2026-10-01T19:00:00Z"), check("gate", "FAILURE", "2026-10-01T19:01:00Z")]);
   assert.equal(isBrokenRed(raceNotHold), true, "a head-vs-tip race (#294) fails the same job with no hold, and that is broken");
   assert.equal(isHeldRed(raceNotHold), false);
-  assert.equal(isBrokenRed(labelled([HOLD], [check("ts / run", "SUCCESS", "2026-10-01T19:00:00Z")])), false, "a held PR that is green is neither");
-  assert.equal(isHeldRed(labelled([HOLD], [check("ts / run", "SUCCESS", "2026-10-01T19:00:00Z")])), false, "...so the held line is for held RED PRs");
+  const heldGreen = labelled([HOLD], [check("ts / run", "SUCCESS", "2026-10-01T19:00:00Z")]);
+  assert.equal(isBrokenRed(heldGreen), false, "a held PR that is green is neither");
+  assert.equal(isHeldRed(heldGreen), false, "...so the held line is for held RED PRs");
 });
 
 test("the hold's two jobs are the jobs ci.yml defines, and the same two the gate's own exemption uses", { skip: SKIP_FIXTURE }, () => {
   const ci = readFileSync(join(HOME_CHECKOUT, ".github/workflows/ci.yml"), "utf8");
   assert.deepEqual([...HOLD_OWN_JOBS], [...HOLD_RED_JOBS], "red-pr.ts is a leaf and cannot import pr-orders.ts, so the copy is pinned here");
-  for (const job of HOLD_OWN_JOBS) assert.match(ci, new RegExp(`\\n {2}${job}:\\n`), `${job} is a job in ci.yml`);
+  for (const job of HOLD_OWN_JOBS) assert.match(ci, new RegExp(String.raw`\n {2}${job}:\n`), `${job} is a job in ci.yml`);
   const from = ci.indexOf("\n  deliberateRefusals:\n");
   const next = ci.slice(from + 1).search(/\n {2}[\w-]+:\n/);
   assert.match(ci.slice(from, from + 1 + next), /merge-guard\.(mjs|ts) --ci-gate/, "the job that runs the hold refusal is deliberateRefusals");
@@ -165,13 +167,14 @@ const WRITE_CALL = /\b(writeFileSync|appendFileSync|renameSync)\(/;
  * @param source the text of one source file
  */
 function stateFilesRead(source: string): string[] {
-  return [...new Set([...blankComments(source).matchAll(/\$\{\w+\}\/([a-z][\w.-]*)/g)].map((m) => m[1]))];
+  return [...new Set(blankComments(source).matchAll(/\$\{\w+\}\/([a-z][\w.-]*)/g).map((m) => m[1]))];
 }
 
-function sourceFiles(dir: URL): { name: string; text: string }[] {
-  return readdirSync(dir, { withFileTypes: true, recursive: true })
-    .filter((e) => e.isFile() && /\.(mjs|ts)$/.test(e.name) && !e.name.includes(".test.") && e.name !== SELF)
-    .map((e) => ({ name: e.name, text: readFileSync(join(e.parentPath, e.name), "utf8") }));
+/** Every source file of agent-org, except this scan and the tests. */
+function sourceFiles(): SourceFile[] {
+  return readdirSync(ATOMAUT_SRC, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile() && /\.(mjs|ts)$/.test(entry.name) && !entry.name.includes(".test.") && entry.name !== SELF)
+    .map((entry) => ({ name: entry.name, text: readFileSync(join(entry.parentPath, entry.name), "utf8") }));
 }
 
 /**
@@ -179,13 +182,13 @@ function sourceFiles(dir: URL): { name: string; text: string }[] {
  * @param names the file names read from the state directory
  * @param writers the other source files, with their text
  */
-function readButNeverWritten(names: string[], writers: { text: string }[]): string[] {
-  return names.filter((name) => !writers.some((w) => blankComments(w.text).includes(name) && WRITE_CALL.test(blankComments(w.text))));
+function readButNeverWritten(names: string[], writers: SourceFile[]): string[] {
+  return names.filter((name) => writers.every((w) => !(blankComments(w.text).includes(name) && WRITE_CALL.test(blankComments(w.text)))));
 }
 
 test("every file org-retro.ts reads from the state directory is written by some module in agent-org (#2954)", () => {
   const source = readFileSync(new URL(SELF, ATOMAUT_SRC), "utf8");
-  const writers = sourceFiles(ATOMAUT_SRC);
+  const writers = sourceFiles();
   const read = stateFilesRead(source);
   assert.ok(read.includes("wake-ledger"), "POSITIVE CONTROL: the scan finds the wake ledger, so the population is not empty");
   assert.deepEqual(readButNeverWritten(["wake-ledger"], writers), [], "POSITIVE CONTROL: and the writer search finds wake.ts writing it");
@@ -194,7 +197,7 @@ test("every file org-retro.ts reads from the state directory is written by some 
 
 test("the scan notices the fault it exists for, and stops complaining when it is remedied", () => {
   const source = readFileSync(new URL(SELF, ATOMAUT_SRC), "utf8");
-  const writers = sourceFiles(ATOMAUT_SRC);
+  const writers = sourceFiles();
   const restored = `${source}\nconst x = readText(\`\${stateDir}/hand-fix-ledger\`);\n`;
   assert.deepEqual(readButNeverWritten(stateFilesRead(restored), writers), ["hand-fix-ledger"], "the read #2954 removed, restored, goes red");
   const written = [...writers, { name: "fixture.mjs", text: 'appendFileSync(`${dir}/hand-fix-ledger`, "x");' }];
@@ -229,9 +232,9 @@ test("the report computes each number from the fixture window with its hand-chec
 
 test("an unreadable source prints `unknown`, never 0 -- and never a stall", () => {
   const text = renderReport(buildReport({ merged: null, openPrs: null, journal: null, ledger: null, turns: null, handFixes: null }, NOW));
-  for (const label of ["PRs merged", "Idle minutes while a claimable row existed", "Stalls \\(org-stalled wakes\\)", "voidings", "org-health offers by signal",
+  for (const label of ["PRs merged", "Idle minutes while a claimable row existed", String.raw`Stalls \(org-stalled wakes\)`, "voidings", "org-health offers by signal",
     "Red PRs now", "Tokens per merged PR", "HAND FIXES"]) {
-    assert.match(text, new RegExp(`${label}[^\\n]*: ${UNKNOWN}`, "i"), `${label} must read unknown`);
+    assert.match(text, new RegExp(String.raw`${label}[^\n]*: ${UNKNOWN}`, "i"), `${label} must read unknown`);
   }
   assert.doesNotMatch(text, /STALL/, "an unreadable merged list is not a window with no merges");
   assert.doesNotMatch(text, /: 0\b/, "no refused read may print as a zero");
@@ -298,7 +301,7 @@ function retrospectiveTickWith(now: number, ledger: string) {
 
 test("a report that throws offers nothing and says so on stderr, rather than stopping the orders behind it", () => {
   const said: string[] = [];
-  const orders = retrospectiveTick({ now: OFFER_NOW, stateDir: "/nonexistent", read: () => { throw new Error("boom\nsecond line"); }, log: (line) => said.push(line), readLedger: () => "", readUntiered: () => null });
+  const orders = retrospectiveTick({ now: OFFER_NOW, stateDir: "/nonexistent", read: () => { throw new Error("boom\nsecond line"); }, log: (line) => { said.push(line); }, readLedger: () => "", readUntiered: () => null });
   assert.deepEqual(orders, []);
   assert.match(said.join(""), /org-retro: could not build today's retrospective \(boom\) -- no org-retrospective order this tick\./);
 });
@@ -323,14 +326,15 @@ test("the prompt names the paused line after the class-fix instruction: a paused
 /** The hand-checked yesterday: `ceo`'s 2026-10-02 retrospective numbers, every one a literal. */
 const YESTERDAY = { date: "2026-10-01", numbers: { prsMerged: 46, medianOpenToMergeMinutes: 37, idleMinutes: 470, orgStalledWakes: 1, claimStalledWakes: 4, claimStallVoidings: 4,
   orgHealthOffers: 0, redPrs: 1, tokensPerMergedPr: 10_393_972, handFixes: 0 } };
-const readingsText = (...entries: object[]) => entries.map((e) => JSON.stringify(e)).join("\n") + "\n";
+const readingsText = (...entries: object[]) => entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n";
+const yesterday = (numbers: object) => parseReadings(readingsText({ date: "2026-10-01", numbers: { ...YESTERDAY.numbers, ...numbers } }));
 
 function assertUnreadableVerdicts(why: string, readings: ReturnType<typeof parseReadings> | undefined, verdict: string) {
   const text = renderReport(reportWith({ idleTicks: 5, merged: 3, readings }));
-  const verdicts = text.split("\nAgainst ")[1].split("\n").filter((line) => line.startsWith("- "));
+  const verdicts = text.split("\nAgainst ", 2)[1].split("\n").filter((line) => line.startsWith("- "));
   assert.equal(verdicts.length, NUMBERS.length, why);
-  for (const verdictLine of verdicts) assert.match(verdictLine, new RegExp(`: (${verdict}|unknown) \\(now`), `${why}: ${verdictLine}`);
-  assert.doesNotMatch(text.split("\nAgainst ")[1], /: same|delta/, `${why}: never same, never a delta`);
+  for (const verdictLine of verdicts) assert.match(verdictLine, new RegExp(String.raw`: (${verdict}|unknown) \(now`), `${why}: ${verdictLine}`);
+  assert.doesNotMatch(text.split("\nAgainst ", 2)[1], /: same|delta/, `${why}: never same, never a delta`);
 }
 
 /**
@@ -340,7 +344,7 @@ function assertUnreadableVerdicts(why: string, readings: ReturnType<typeof parse
  * @param given.merged how many pull requests merged in the window
  * @param given.readings the parsed readings file, undefined when no read was made
  */
-function reportWith({ idleTicks, merged, readings }: { idleTicks: number; merged: number; readings: ReturnType<typeof parseReadings> | undefined }) {
+function reportWith({ idleTicks, merged, readings }: ReportFixture) {
   const journal = Array.from({ length: idleTicks }, (_, i) => tick(`${new Date(SINCE + (i + 1) * 60_000).toISOString().slice(0, 19)}+00:00`, [IDLE_OFFER(2824)])).join("\n");
   const prs = Array.from({ length: merged }, (_, i) => ({ number: i + 1, createdAt: "2026-10-01T10:00:00Z", mergedAt: "2026-10-01T10:30:00Z" }));
   return buildReport({ merged: prs, openPrs: [], journal, ledger: "", turns: [], handFixes: HAND_FIXES_ONE, readings }, NOW);
@@ -354,7 +358,7 @@ test("POPULATION FROM THE REPORT: every number it carries has a declared directi
   assert.deepEqual(undeclaredDirections(report.numbers), [], "every number the report carries is in the direction table");
   for (const id of ids) assert.match(NUMBERS.find((n) => n.id === id)?.better ?? "", /^(lower|higher)$/, `${id} declares which way is better`);
   assert.deepEqual(NUMBERS.map((n) => n.id).filter((id) => !ids.includes(id)), [], "and no table entry is dead: each one is a number the report carries");
-  const printed = renderReport(report).split("\nAgainst ")[1].split("\n").filter((line) => line.startsWith("- "));
+  const printed = renderReport(report).split("\nAgainst ", 2)[1].split("\n").filter((line) => line.startsWith("- "));
   assert.equal(printed.length, ids.length, "one verdict line per number the report carries");
   for (const { label } of NUMBERS) assert.ok(printed.some((line) => line.startsWith(`- ${label}: `)), `${label} is printed with a verdict`);
 
@@ -364,7 +368,6 @@ test("POPULATION FROM THE REPORT: every number it carries has a declared directi
 });
 
 test("verdicts on a pair of consecutive days: idle 470 -> 100 is better, 100 -> 470 is worse, PRs merged 46 -> 10 is worse, 10 -> 46 is better", () => {
-  const yesterday = (numbers: object) => parseReadings(readingsText({ date: "2026-10-01", numbers: { ...YESTERDAY.numbers, ...numbers } }));
   const better = renderReport(reportWith({ idleTicks: 50, merged: 46, readings: yesterday({}) }));
   assert.match(better, /^- Idle minutes while a claimable row existed: better \(now 100, previous 470 on 2026-10-01, delta -370\)/m, "470 -> 100");
   assert.match(better, /^- PRs merged: same \(now 46, previous 46 on 2026-10-01, delta 0\)/m, "46 -> 46 is same");
@@ -384,19 +387,20 @@ test("verdictFor is decided by the declared direction alone: the same pair reads
 });
 
 test("no previous line, or a readings file that cannot be read, prints `no baseline` / `unknown`: never `same`, never a delta against 0", () => {
-  const dir = tmpDir("org-retro-");
+  const directory = temporaryDirectory("org-retro-");
   const unreadable = [
-    ["an absent file is a first day", readReadings(join(dir, "absent.jsonl")), "no baseline"],
+    ["an absent file is a first day", readReadings(join(directory, "absent.jsonl")), "no baseline"],
     ["an empty file is a first day", parseReadings(""), "no baseline"],
     ["a file holding no line that reads", parseReadings("not json\n{\"date\":1}\n"), "unknown"],
-    ["a path the disk will not read as a file", readReadings(dir), "unknown"],
+    ["a path the disk will not read as a file", readReadings(directory), "unknown"],
     ["no read made at all", undefined, "unknown"],
     ["only TODAY's own line (the offer repeating): today is not its own baseline", parseReadings(readingsText({ date: "2026-10-02", numbers: YESTERDAY.numbers })), "no baseline"],
   ] as const;
   for (const [why, readings, verdict] of unreadable) assertUnreadableVerdicts(why, readings, verdict);
   const partial = previousReading(parseReadings(readingsText({ date: "2026-10-01", numbers: { prsMerged: null } })), "2026-10-02");
   assert.equal(compareReadings({ prsMerged: 3 }, partial)[0].verdict, "no baseline", "a previous number that was itself unknown is no baseline");
-  assert.equal(compareReadings({ prsMerged: null }, previousReading(parseReadings(readingsText(YESTERDAY)), "2026-10-02"))[0].verdict, "unknown", "a number unknown now is unknown, not 0");
+  const knownYesterday = previousReading(parseReadings(readingsText(YESTERDAY)), "2026-10-02");
+  assert.equal(compareReadings({ prsMerged: null }, knownYesterday)[0].verdict, "unknown", "a number unknown now is unknown, not 0");
 });
 
 test("the baseline is the latest line BEFORE today, however old, and a corrupt line does not hide the good ones", () => {
@@ -406,42 +410,43 @@ test("the baseline is the latest line BEFORE today, however old, and a corrupt l
 });
 
 test("delivering the offer appends exactly one line per UTC date, and a manual run appends none", () => {
-  const dir = tmpDir("org-retro-");
-  const path = join(dir, READINGS_FILE);
-  const read = ({ now, stateDir }: { now: number; stateDir: string }) => ({ ...fixtureRead(), readings: readReadings(join(stateDir, READINGS_FILE)), now });
-  const tickAt = (now: number) => retrospectiveTick({ now, stateDir: dir, read: read as never, log: () => undefined, readLedger: () => "", readUntiered: () => null });
+  const directory = temporaryDirectory("org-retro-");
+  const path = join(directory, READINGS_FILE);
+  const read = ({ now, stateDir }: ReadingsStateAt) => ({ ...fixtureRead(), readings: readReadings(join(stateDir, READINGS_FILE)), now });
+  const tickAt = (now: number) => retrospectiveTick({ now, stateDir: directory, read: read as never, log: () => undefined, readLedger: () => "", readUntiered: () => null });
   const lines = () => readFileSync(path, "utf8").split("\n").filter((line) => line !== "");
   assert.equal(tickAt(OFFER_NOW).length, 1);
   assert.equal(lines().length, 1, "the first offer of the date writes one line");
-  assert.deepEqual(Object.keys(JSON.parse(lines()[0])), ["date", "numbers"]);
-  assert.equal(JSON.parse(lines()[0]).date, "2026-10-02");
+  const first = JSON.parse(lines()[0]);
+  assert.deepEqual(Object.keys(first), ["date", "numbers"]);
+  assert.equal(first.date, "2026-10-02");
   assert.equal(tickAt(LATER_SAME_DATE).length, 1, "the offer repeats until the ledger shows it delivered");
   assert.equal(lines().length, 1, "and the same date does not write a second line");
   assert.equal(tickAt(NEXT_DATE).length, 1);
   assert.deepEqual(lines().map((line) => JSON.parse(line).date), ["2026-10-02", "2026-10-03"], "the next UTC date writes its own");
-  assert.match(retrospectiveTick({ now: NEXT_DATE, stateDir: dir, read: read as never, log: () => undefined, readLedger: () => "", readUntiered: () => null })[0].prompt, /Against the previous reading, 2026-10-02:/,
+  assert.match(retrospectiveTick({ now: NEXT_DATE, stateDir: directory, read: read as never, log: () => undefined, readLedger: () => "", readUntiered: () => null })[0].prompt, /Against the previous reading, 2026-10-02:/,
     "and the order the model reads carries the comparison with the line just written");
   assert.equal(readReadings(path).entries.length, 2);
-  assert.equal(recordReading({ stateDir: dir, date: "2026-10-03", numbers: {} }), "already recorded");
-  const blocked = tmpDir("org-retro-");
+  assert.equal(recordReading({ stateDir: directory, date: "2026-10-03", numbers: {} }), "already recorded");
+  const blocked = temporaryDirectory("org-retro-");
   mkdirSync(join(blocked, READINGS_FILE));
   assert.equal(recordReading({ stateDir: blocked, date: "2026-10-09", numbers: {} }), "not recorded");
 });
 
 test("a readings file with no line that parses is left as it is, not appended to (#2985)", () => {
-  const dir = tmpDir("org-retro-");
-  const path = join(dir, READINGS_FILE);
+  const directory = temporaryDirectory("org-retro-");
+  const path = join(directory, READINGS_FILE);
   writeFileSync(path, "not json\n");
-  assert.equal(recordReading({ stateDir: dir, date: "2026-10-09", numbers: { prsMerged: 1 } }), "not recorded");
+  assert.equal(recordReading({ stateDir: directory, date: "2026-10-09", numbers: { prsMerged: 1 } }), "not recorded");
   assert.equal(readFileSync(path, "utf8"), "not json\n", "the corruption is not masked by a valid line beside it");
   assert.equal(readReadings(path).status, "unreadable", "so the next report still says unknown, never a baseline built on the line we wrote");
   writeFileSync(path, `not json\n${JSON.stringify({ date: "2026-10-01", numbers: { prsMerged: 5 } })}\n`);
-  assert.equal(recordReading({ stateDir: dir, date: "2026-10-09", numbers: { prsMerged: 1 } }), "recorded");
+  assert.equal(recordReading({ stateDir: directory, date: "2026-10-09", numbers: { prsMerged: 1 } }), "recorded");
 });
 
 test("a failing write does not stop the offer, and says so", () => {
   const said: string[] = [];
-  const orders = retrospectiveTick({ now: OFFER_NOW, stateDir: "/nonexistent", read: fixtureRead as never, log: (line) => said.push(line), readLedger: () => "", readUntiered: () => null,
+  const orders = retrospectiveTick({ now: OFFER_NOW, stateDir: "/nonexistent", read: fixtureRead as never, log: (line) => { said.push(line); }, readLedger: () => "", readUntiered: () => null,
     record: () => { throw new Error("ENOSPC: no space left\nsecond line"); } });
   assert.equal(orders.length, 1, "the order still goes out");
   assert.match(said.join(""), /today's reading was not recorded \(ENOSPC: no space left\)/);
@@ -449,7 +454,7 @@ test("a failing write does not stop the offer, and says so", () => {
 
 test("a readings file that could not be read does not stop the offer, and says so (twin: the failing write above)", () => {
   const said: string[] = [];
-  const orders = retrospectiveTick({ now: OFFER_NOW, stateDir: "/nonexistent", read: fixtureRead as never, log: (line) => said.push(line), readLedger: () => "", readUntiered: () => null,
+  const orders = retrospectiveTick({ now: OFFER_NOW, stateDir: "/nonexistent", read: fixtureRead as never, log: (line) => { said.push(line); }, readLedger: () => "", readUntiered: () => null,
     record: () => "not recorded" });
   assert.equal(orders.length, 1, "the order still goes out");
   assert.match(said.join(""), /could not be read, so today's reading was not recorded\.\n/);
@@ -457,15 +462,15 @@ test("a readings file that could not be read does not stop the offer, and says s
 });
 
 test("a manual run of the CLI reads the previous line and writes nothing", () => {
-  const home = tmpDir("org-retro-home-");
-  const stateDir = join(home, ".cache", "atomaut");
-  mkdirSync(stateDir, { recursive: true });
-  const path = join(stateDir, READINGS_FILE);
+  const home = temporaryDirectory("org-retro-home-");
+  const stateDirectory = join(home, ".cache", "atomaut");
+  mkdirSync(stateDirectory, { recursive: true });
+  const path = join(stateDirectory, READINGS_FILE);
   writeFileSync(path, readingsText(YESTERDAY));
   const out = execFileSync(process.execPath, [new URL("../org-retro.ts", import.meta.url).pathname, "--now=2026-10-02T00:00:00Z"],
-    { encoding: "utf8", env: { HOME: home, PATH: "", ATOMAUT_HOST: hostFileWithoutStateDir() } });
+    { encoding: "utf8", env: { HOME: home, PATH: "", ATOMAUT_HOST: hostFileWithoutStateDirectory() } });
   assert.match(out, /Against the previous reading, 2026-10-01:/, "it compared against the line");
   assert.equal(readFileSync(path, "utf8"), readingsText(YESTERDAY), "and wrote nothing");
-  assert.deepEqual(readdirSync(stateDir), [READINGS_FILE], "not even another file");
+  assert.deepEqual(readdirSync(stateDirectory), [READINGS_FILE], "not even another file");
 });
 

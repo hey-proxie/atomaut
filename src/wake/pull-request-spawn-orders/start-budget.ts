@@ -2,9 +2,13 @@
  * The start budget of one tick: how many seconds of `agent start` calls a tick may spend before it defers the rest to the next tick.
  */
 
+import type { CommandRunner } from "../index.types.ts";
+import type { Clock } from "../../messaging/sources/watched.types.ts";
+import type { TimedStart } from "./start-budget.types.ts";
+
 /**
  * agent-org#1025: THE SPAWNS OF ONE TICK SHARE A START BUDGET. `defaultRun` waits up to 30 s on each `herdr agent start`, and a chairman row
- * ({@link startsFresh}) or a reviewer is not held by {@link MAX_SPAWNS_PER_TICK}, so a tick that starts three waits three timeouts in turn: the
+ * ({@link isStartingFresh}) or a reviewer is not held by {@link MAX_SPAWNS_PER_TICK}, so a tick that starts three waits three timeouts in turn: the
  * 402 s tick of the row read three `agent start` calls at 30,024 to 30,031 ms, within 7 ms of `timeout: 30_000`, which is the timeout and not a start.
  *
  * A start that would BEGIN with the budget already spent is deferred to the next tick (its order is refused, which writes nothing to the ledger, so a
@@ -19,9 +23,9 @@ export const START_BUDGET_DEFERRED = "deferred: this tick's agent starts have us
 
 /**
  * Is this `herdr` argument list the one call that starts an agent (`--session org agent start <name> ...`)? Every other `agent` verb is cheap.
- * @param args the `herdr` argument list
+ * @param arguments_ the `herdr` argument list
  */
-const isAgentStart = (args: readonly string[]): boolean => args.includes("agent") && args[args.indexOf("agent") + 1] === "start";
+const isAgentStart = (arguments_: readonly string[]): boolean => arguments_.includes("agent") && arguments_[arguments_.indexOf("agent") + 1] === "start";
 
 /**
  * One tick's start budget ({@link START_BUDGET_MS}): `timed` is `run` with each `agent start` call's wall added up, and `hold` is why no further start may
@@ -29,11 +33,11 @@ const isAgentStart = (args: readonly string[]): boolean => args.includes("agent"
  * @param clock the clock the starts are timed by
  * @param budgetMs the budget the starts may spend
  */
-export function startBudgetOf(clock: () => number, budgetMs: number = START_BUDGET_MS) {
+export function startBudgetOf(clock: Clock, budgetMs: number = START_BUDGET_MS) {
   const spent = { ms: 0 };
   return {
-    timed: (run: (args: string[]) => string) => (args: string[]): string =>
-      isAgentStart(args) ? timedStart({ run, args, clock, spent }) : run(args),
+    timed: (run: CommandRunner) => (arguments_: string[]): string =>
+      isAgentStart(arguments_) ? timedStart({ run, args: arguments_, clock, spent }) : run(arguments_),
     hold: (): string | null => holdReason(spent.ms, budgetMs),
   };
 }
@@ -42,7 +46,7 @@ export function startBudgetOf(clock: () => number, budgetMs: number = START_BUDG
  * Runs one call, adding its wall time to the budget's `spent` even when the call throws.
  * @param call the call to time: its `run`, its `args`, the `clock` it is timed by and the `spent` time it adds to
  */
-function timedStart(call: Readonly<{ run: (args: string[]) => string; args: string[]; clock: () => number; spent: { ms: number } }>): string {
+function timedStart(call: Readonly<TimedStart>): string {
   const { run, args, clock, spent } = call;
   const began = clock();
   try {

@@ -6,15 +6,15 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readRepository, githubReaders } from "../../../../src/readings/dora.ts";
 import { forgetActivation, substituteCodeHost } from "../../../../src/plugins/active.ts";
-import { fakePluginDeps } from "../../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../../src/plugins/fakes/dependencies.ts";
 import { realExec } from "../../../../src/plugins/real-seams.ts";
-import type { ExecOptions, ExecResult } from "../../../../src/plugins/manifest.ts";
-import { tmpDirForFile } from "../../../../src/lib/tmp-fixture.ts";
+import type { ExecResult } from "../../../../src/plugins/manifest.types.ts";
+import type { ExecOptions } from "../../../../src/plugins/manifest.types.ts";
+import { temporaryDirectoryForFile } from "../../../../src/lib/temporary-fixture.ts";
 import { createCodeHost } from "../../code-host/code-host.ts";
 import { compareRangeOf, commitAndParentsTextOf, hasIssuesEnabled, pullMergeOf, releasesOf } from "./dora-rows.ts";
 import { recording } from "../recording-run.test.support.ts";
-
-type Any = any;
+import type { CallRecord, ReadWithArguments, UncheckedValue } from "./dora-rows.types.ts";
 
 test("the commit a tag names is ONE read that carries the parents: the tag is encoded in the path, and the text is handed back as printed", () => {
   const { run, asked } = recording("0123 9876,5555\n");
@@ -87,10 +87,10 @@ afterEach(() => { Date.now = realNow; forgetActivation(); });
  * @param options.timeoutMs the limit on each call, in milliseconds
  * @param options.prSleepMs how long the merged-list call takes, in milliseconds; 0 when it is not given
  */
-function readWith({ tags, budgetMs, timeoutMs, prSleepMs = 0 }: { tags: number; budgetMs: number; timeoutMs: number; prSleepMs?: number }) {
-  const calls: { line: string; timeoutMs: number | undefined }[] = [];
-  const exec = (_file: string, args: readonly string[], options: ExecOptions = {}): ExecResult => {
-    const line = args.join(" ");
+function readWith({ tags, budgetMs, timeoutMs, prSleepMs = 0 }: ReadWithArguments) {
+  const calls: CallRecord[] = [];
+  const exec = (_file: string, commandArguments: readonly string[], options: ExecOptions = {}): ExecResult => {
+    const line = commandArguments.join(" ");
     calls.push({ line, timeoutMs: options.timeoutMs });
     if (line.startsWith("api repos/a11ign/frequent/releases")) return { status: 0, stdout: JSON.stringify([releaseRows(tags)]), stderr: "" };
     if (line.startsWith("api repos/a11ign/frequent/commits/")) return { status: 0, stdout: `${SHA} ${PARENT}\n`, stderr: "" };
@@ -98,10 +98,10 @@ function readWith({ tags, budgetMs, timeoutMs, prSleepMs = 0 }: { tags: number; 
     if (line.startsWith("repo view")) return { status: 0, stdout: JSON.stringify({ hasIssuesEnabled: false }), stderr: "" };
     return { status: 1, stdout: "", stderr: `unexpected: ${line}` };
   };
-  substituteCodeHost(createCodeHost(fakePluginDeps({ exec })));
+  substituteCodeHost(createCodeHost(fakePluginDependencies({ exec })));
   const commitCalls = () => calls.filter(({ line }) => line.includes("/commits/")).length;
   Date.now = () => NOW + COMMIT_MS * commitCalls();
-  const reading = readRepository({ repository: REPOSITORY as Any, readers: githubReaders, now: NOW, limits: { timeoutMs, repositoryMs: budgetMs }, clones: { clones: {} } }) as Any;
+  const reading = readRepository({ repository: REPOSITORY as UncheckedValue, readers: githubReaders, now: NOW, limits: { timeoutMs, repositoryMs: budgetMs }, clones: { clones: {} } }) as UncheckedValue;
   return { reading, calls, commitCalls: commitCalls() };
 }
 
@@ -117,7 +117,7 @@ test("a budget spent by the tag reads says `was not started: ... budget is spent
   const { reading, calls, commitCalls } = readWith({ tags: TAGS, budgetMs: TAGS * COMMIT_MS, timeoutMs: 5_000 });
   assert.equal(reading.status, "read");
   assert.match(reading.reasons.leadTime, NOT_STARTED);
-  assert.ok(!calls.some(({ line }) => line.startsWith("api graphql")), "the control: the merged list (`gh api graphql`) really was not started");
+  assert.ok(calls.every(({ line }) => !line.startsWith("api graphql")), "the control: the merged list (`gh api graphql`) really was not started");
   assert.equal(commitCalls, TAGS, "the control: the tag reads are what spent it");
   assert.doesNotMatch(reading.reasons.leadTime, /timed out/);
 });
@@ -156,7 +156,7 @@ const TIGHT = { timeoutMs: 400, repositoryMs: 2_000 };
  * The runner is the real one over a script in a temp directory, so the real timeout ends the child and not a stub that answers "timed out".
  */
 function installHangingGh() {
-  const bin = tmpDirForFile("fake-gh-");
+  const bin = temporaryDirectoryForFile("fake-gh-");
   const script = join(bin, "gh");
   writeFileSync(script, `#!/bin/sh
 case "$*" in *${HUNG}*) exec sleep 30;; esac
@@ -168,15 +168,15 @@ esac
 `);
   chmodSync(script, 0o755);
   const started: string[] = [];
-  substituteCodeHost(createCodeHost(fakePluginDeps({ exec: (_file, args, options) => { started.push(args.join(" ")); return realExec(script, args, options); } })));
+  substituteCodeHost(createCodeHost(fakePluginDependencies({ exec: (_file, commandArguments, options) => { started.push(commandArguments.join(" ")); return realExec(script, commandArguments, options); } })));
   return { started };
 }
-const declared = (repo: string) => ({ repo, release: { kind: "tag" as const }, releasablePaths: ["src/"] });
+const declared = (repository: string) => ({ repo: repository, release: { kind: "tag" as const }, releasablePaths: ["src/"] });
 
 test("THE CONTROL: a repository whose `gh` never returns ends at the bound on the child, and the reading is unknown naming the call that ran out", () => {
   installHangingGh();
   const began = Date.now();
-  const reading = readRepository({ repository: declared(HUNG) as Any, now: NOW, limits: TIGHT, clones: { clones: {} } }) as Any;
+  const reading = readRepository({ repository: declared(HUNG) as UncheckedValue, now: NOW, limits: TIGHT, clones: { clones: {} } }) as UncheckedValue;
   const wall = Date.now() - began;
   assert.ok(wall < 10_000, `the read must finish inside the bound and not wait out the 30 s sleep, took ${wall} ms`);
   assert.equal(reading.status, "unknown");
@@ -185,13 +185,13 @@ test("THE CONTROL: a repository whose `gh` never returns ends at the bound on th
 
 test("a repository that reads fine through the same `gh` is read, not unknown (the script is healthy outside the hung repository)", () => {
   installHangingGh();
-  const reading = readRepository({ repository: declared(FIRST) as Any, now: NOW, limits: TIGHT, clones: { clones: {} } }) as Any;
+  const reading = readRepository({ repository: declared(FIRST) as UncheckedValue, now: NOW, limits: TIGHT, clones: { clones: {} } }) as UncheckedValue;
   assert.equal(reading.status, "no release yet");
 });
 
 test("a repository whose own budget is spent starts no more children and is unknown naming the call", () => {
   const { started } = installHangingGh();
-  const reading = readRepository({ repository: declared(FIRST) as Any, now: NOW, limits: { timeoutMs: 400, repositoryMs: 0 }, clones: { clones: {} } }) as Any;
+  const reading = readRepository({ repository: declared(FIRST) as UncheckedValue, now: NOW, limits: { timeoutMs: 400, repositoryMs: 0 }, clones: { clones: {} } }) as UncheckedValue;
   assert.equal(reading.status, "unknown");
   assert.match(reading.reason ?? "", /gh api repos\/a11ign\/first\/releases was not started: this repository's read budget is spent/);
   assert.deepEqual(started, [], "and not one `gh` was started");

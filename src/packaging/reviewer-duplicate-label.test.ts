@@ -12,12 +12,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { endFinishedReviewers } from "../wake/seat-reset.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { PassOverrides, RecordedLine, Workspace } from "./reviewer-duplicate-label.types.ts";
 
 const LABEL = "reviewer-9001";
 const T0 = 1_790_298_923_494;
-
-type Workspace = { label: string; status: string; id: string };
-type Line = Record<string, unknown>;
 
 /**
  * The listing as herdr prints it, and the tick's view of it (`agents`) -- one entry per workspace, labels repeated.
@@ -28,14 +27,14 @@ const listing = (...held: Workspace[]) => ({
   json: JSON.stringify({ result: { workspaces: held.map((w) => ({ label: w.label, agent_status: w.status, workspace_id: w.id })) } }),
 });
 
-function passKeepingOpenPullRequest(held: Workspace[], registry: Record<string, object>, seen: Line[]): Record<string, object> {
+function passKeepingOpenPullRequest(held: Workspace[], registry: Record<string, object>, seen: RecordedLine[]): Record<string, object> {
   const got = pass(held, { prState: "open", registry });
   seen.push(...got.absences);
   assert.deepEqual(got.closed, [], "an OPEN pull request's workspaces are never closed");
   return got.got.registry;
 }
 
-function passRecordingAbsences(held: Workspace[], registry: Record<string, object>, lines: Line[]): Record<string, object> {
+function passRecordingAbsences(held: Workspace[], registry: Record<string, object>, lines: RecordedLine[]): Record<string, object> {
   const got = pass(held, { prState: "open", registry });
   lines.push(...got.absences);
   return got.got.registry;
@@ -49,23 +48,23 @@ function passRecordingAbsences(held: Workspace[], registry: Record<string, objec
  * @param over.failing ids whose close throws
  * @param over.registry the registry to start from
  */
-function pass(held: Workspace[], over: { prState?: string; failing?: string[]; registry?: Record<string, object> } = {}) {
+function pass(held: Workspace[], over: PassOverrides = {}) {
   const { agents, json } = listing(...held);
   const closed: string[] = [];
-  const endings: Line[] = [];
-  const absences: Line[] = [];
+  const endings: RecordedLine[] = [];
+  const absences: RecordedLine[] = [];
   const warned: string[] = [];
-  const run = (args: string[]) => {
-    if (args.at(-1) === "list") return json;
-    const id = String(args.at(-1));
+  const run = (arguments_: string[]) => {
+    if (arguments_.at(-1) === "list") return json;
+    const id = String(arguments_.at(-1));
     if (over.failing?.includes(id)) throw new Error(`herdr: ${id} would not close`);
     closed.push(id);
     return "{}";
   };
   const got = endFinishedReviewers(agents, { registry: (over.registry ?? { [LABEL]: { spawnedAt: T0 } }) as never, now: T0 + 3_600_000, run,
     prState: () => over.prState ?? "closed", removeCheckout: () => null,
-    record: (line: object) => endings.push(line as Line), recordAbsence: (line: object) => absences.push(line as Line),
-    warn: (line: string) => warned.push(line) });
+    record: (line: object) => { endings.push(line as RecordedLine); }, recordAbsence: (line: object) => { absences.push(line as RecordedLine); },
+    warn: (line: string) => { warned.push(line); } });
   return { got, closed, endings, absences, warned };
 }
 
@@ -89,7 +88,7 @@ test("#3482 (positive control): two workspaces under one label, a merged pull re
 
 test("#3482: the real shape -- an idle reviewer beside an AGENTLESS duplicate -- is ended too, and the duplicate does not stop it", () => {
   const { got, closed } = pass([bare("w16N"), idle("w16B")]);
-  assert.deepEqual(closed.sort(), ["w16B", "w16N"]);
+  assert.deepEqual(closed.toSorted(compareCodeUnits), ["w16B", "w16N"]);
   assert.deepEqual(got.ended, [LABEL]);
 });
 
@@ -119,7 +118,7 @@ test("#3482: a label held by ONE workspace behaves exactly as before -- one clos
 test("#3482 (2): an agentless duplicate beside an agent-holding workspace, PR open, is reported ONCE, and the live reviewer is not called dead", () => {
   const held = [bare("w16N"), idle("w16B")];
   let registry: Record<string, object> = { [LABEL]: { spawnedAt: T0 } };
-  const seen: Line[] = [];
+  const seen: RecordedLine[] = [];
   for (let tick = 0; tick < 5; tick++) {
     registry = passKeepingOpenPullRequest(held, registry, seen);
   }
@@ -130,7 +129,7 @@ test("#3482 (2): an agentless duplicate beside an agent-holding workspace, PR op
 
 test("#3482 (2): the duplicate is reported again if it goes and comes back, and a lone agent-holding workspace reports nothing", () => {
   let registry: Record<string, object> = { [LABEL]: { spawnedAt: T0 } };
-  const lines: Line[] = [];
+  const lines: RecordedLine[] = [];
   for (const held of [[idle("w1")], [idle("w1"), bare("w2")], [idle("w1")], [idle("w1"), bare("w3")]]) {
     registry = passRecordingAbsences(held, registry, lines);
   }

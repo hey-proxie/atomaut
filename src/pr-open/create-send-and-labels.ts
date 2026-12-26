@@ -2,7 +2,6 @@
  * Sends a create or an edit through `gh`, holds it when GitHub rate-limits it, and labels and arms the pull request that was made.
  */
 import { EXIT_NOTHING_SENT, EXIT_LANDED_THEN_FAILED, EXIT_QUEUED } from "./exit-codes.ts";
-import { messageOf, flagAfter } from "./invocation-args.ts";
 import { defaultGit } from "./git-and-row-reads.ts";
 import { isOwnerSession } from "./tree-and-author-refusals.ts";
 import { ownerOfTree } from "./pr-owner.ts";
@@ -12,6 +11,9 @@ import { join } from "node:path";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import { attachFollowUps } from "../gh-ledger/retry-queue.ts";
+import type { ArmStepsInput, AttachStepsInput, Attempt, BranchRead, BranchReadState, CiPendingInput, EnsureLabelSeams, ExitStatusError, GitFactRead, HeldInQueueDependencies, HeldLineInput, LabelAfterCreateInput, LabelCreatedInput, LabelOwnerInput, LabelStepsInput, LabelWarnInput, LandedFailureInput, LandedThenFailedInput, OnThrow, QueuedEntry, QueuedRef, SendDependencies, SendFailureDependencies, SendFailureLineInput } from "./create-send-and-labels.types.ts";
+import type { CommandRead } from "./index.types.ts";
+import { messageOf, flagAfter } from "./invocation-arguments.ts";
 
 /** What a session label made by pr-open says it is for. */
 const SESSION_LABEL_DESCRIPTION = "The session that owns the pull request (pr:open)";
@@ -19,7 +21,7 @@ const SESSION_LABEL_DESCRIPTION = "The session that owns the pull request (pr:op
 /** `err` returns nothing, so a caller collecting lines cannot accidentally satisfy it with a length.
  * @param line the text to write to stderr
  */
-export const writeErr = (line: string) => {
+export const writeError = (line: string) => {
   process.stderr.write(line);
 };
 
@@ -27,17 +29,17 @@ export const PR_OPEN_ENV = "A11Y_PR_OPEN";
 /**
  * `plugins/github/wrapper/gh` refuses `gh pr create` unless this variable is set (#4397), so the one create that may pass is this tool's. It is set on the `gh`
  * child alone: the row's Acceptance command runs from `process.env`, which never carries it.
- * @param args the arguments of the `gh` call
+ * @param commandArguments the arguments of the `gh` call
  */
-export const defaultGh = (args: string[]) => {
+export const defaultGh = (commandArguments: string[]) => {
   rmSync(QUEUED_TO, { force: true });
-  rows().runnerWith({ inherit: true, env: { [PR_OPEN_ENV]: "1", A11Y_GH_QUEUED_TO: QUEUED_TO } })(args);
+  rows().runnerWith({ inherit: true, env: { [PR_OPEN_ENV]: "1", A11Y_GH_QUEUED_TO: QUEUED_TO } })(commandArguments);
 };
 /** (#4898) WHERE `plugins/github/wrapper/gh` LEAVES THE QUEUE ENTRY IT HELD: `<queue dir> TAB <id> TAB <reset epoch>`, written only for a call it queued. */
 const QUEUED_TO = join(tmpdir(), `pr-open-queued-${process.pid}`);
 
 /**
- * The spawn, with its deps injected so the failure path has a test. `head` and `branch` are read only
+ * The spawn, with its dependencies injected so the failure path has a test. `head` and `branch` are read only
  * when something has already gone wrong, so the happy path pays nothing for them.
  * `arm` false (a ticket-mode run, which never merges) sends the create and nothing after it: no arm, and no label where `owner` names none.
  * A failure after the create has landed is a partial success with its own code, not a nothing-sent refusal.
@@ -47,38 +49,32 @@ const QUEUED_TO = join(tmpdir(), `pr-open-queued-${process.pid}`);
  * armAfterCreate returns a whole gh argv, so run takes it as given, not sliced.
  * @param mode the operation, `create` or `edit`
  * @param rest the args handed to `gh pr <mode>`
- * @param [deps]
- * @param deps.run the function
- * @param deps.git the function
- * @param deps.err the function
- * @param deps.owner the function
- * @param deps.labelExists the function
- * @param deps.queued the function
- * @param deps.attach the attach
- * @param deps.arm the boolean
+ * @param [dependencies]
+ * @param dependencies.run the function
+ * @param dependencies.git the function
+ * @param dependencies.err the function
+ * @param dependencies.owner the function
+ * @param dependencies.labelExists the function
+ * @param dependencies.queued the function
+ * @param dependencies.attach the attach
+ * @param dependencies.arm the boolean
  * @returns the exit code: 0, EXIT_NOTHING_SENT, or EXIT_LANDED_THEN_FAILED
  */
-export function sendToGitHub(mode: string, rest: string[], { run = defaultGh, git = defaultGit, err = writeErr, owner = ownerOfTree, labelExists, queued = readQueuedEntry, attach = attachFollowUps, arm = true }: SendDeps = {}): number {
+export function sendToGitHub(mode: string, rest: string[], { run = defaultGh, git = defaultGit, err: printError = writeError, owner = ownerOfTree, labelExists, queued = readQueuedEntry, attach = attachFollowUps, arm = true }: SendDependencies = {}): number {
   const { fact, head, eightCharHead, branch } = treeReads(mode, git);
-  const failure = attemptOr(() => run(rows().pullWriteArgs(mode, rest)),
-    (error) => sendFailure({ mode, rest, error, fact, head, branch, owner, labelExists, queued, attach, arm, err }));
+  const failure = attemptOr(() => run(rows().pullWriteArguments(mode, rest)),
+    (error) => sendFailure({ mode, rest, error, fact, head, branch, owner, labelExists, queued, attach, arm, err: printError }));
   if (failure !== null) return failure;
-  const landed = runArmSteps(mode, rest, { run, err, arm, branch, fact, head });
+  const landed = runArmSteps(mode, rest, { run, err: printError, arm, branch, fact, head });
   if (landed !== null) return landed;
-  labelCreatedPr(mode, rest, { run, err, owner: owner(), labelExists, branch: branch() });
-  if (mode === "create") err(ciPendingLine({ head: eightCharHead() }));
+  labelCreatedPr(mode, rest, { run, err: printError, owner: owner(), labelExists, branch: branch() });
+  if (mode === "create") printError(ciPendingLine({ head: eightCharHead() }));
   return 0;
 }
 
-/** The seams of a create and its send: the runner, the git reader, the output, the owner, the label reader, the hold's reader and attacher, and whether it arms. */
-type SendDeps = {
-      run?: (args: string[]) => void; git?: (args: string[]) => string;
-      err?: (line: string) => void; owner?: () => string | null; labelExists?: (name: string, repo?: string) => boolean;
-      queued?: () => { dir: string; id: string; resetAt: number; } | null; attach?: typeof attachFollowUps; arm?: boolean;
-  };
 
-function treeReads(mode: string, git: (args: string[]) => string) {
-  const fact = (args: string[], fallback: string): string => gitOr(git, args, fallback);
+function treeReads(mode: string, git: CommandRead) {
+  const fact = (commandArguments: string[], fallback: string): string => gitOr(git, commandArguments, fallback);
   return {
     fact,
     head: () => fact(["rev-parse", "--short", "HEAD"], "(unknown)"),
@@ -87,16 +83,16 @@ function treeReads(mode: string, git: (args: string[]) => string) {
   };
 }
 
-function gitOr(git: (args: string[]) => string, args: string[], fallback: string): string {
+function gitOr(git: CommandRead, commandArguments: string[], fallback: string): string {
   try {
-    return git(args) || fallback;
+    return git(commandArguments) || fallback;
   } catch {
     return fallback;
   }
 }
 
-function branchReader(mode: string, fact: (args: string[], fallback: string) => string): () => string | null {
-  let branchRead: { value: string | null } | null = null;
+function branchReader(mode: string, fact: GitFactRead): BranchRead {
+  let branchRead: BranchReadState | null = null;
   return () => {
     if (mode !== "create") return null;
     if (branchRead === null) {
@@ -108,7 +104,7 @@ function branchReader(mode: string, fact: (args: string[], fallback: string) => 
 }
 
 /** Runs `attempt`; when it throws, returns what `onThrow` makes of the error, and null when it did not throw. */
-function attemptOr(attempt: () => void, onThrow: (error: unknown) => number): number | null {
+function attemptOr(attempt: Attempt, onThrow: OnThrow): number | null {
   try {
     attempt();
     return null;
@@ -117,56 +113,42 @@ function attemptOr(attempt: () => void, onThrow: (error: unknown) => number): nu
   }
 }
 
-function runArmSteps(mode: string, rest: string[], { run, err, arm, branch, fact, head }: {
-    run: (args: string[]) => void; err: (line: string) => void; arm: boolean; branch: () => string | null;
-    fact: (args: string[], fallback: string) => string; head: () => string;
-  }): number | null {
-  for (const args of arm ? armAfterCreate(mode, rest, branch()) : []) {
-    const landed = attemptOr(() => run(args), (error) => landedFailure({ mode, branch: branchName(fact), head: head(), step: args, message: messageOf(error), err }));
+function runArmSteps(mode: string, rest: string[], { run, err, arm, branch, fact, head }: ArmStepsInput): number | null {
+  const armSteps = arm ? armAfterCreate(mode, rest, branch()) : [];
+  for (const commandArguments of armSteps) {
+    const landed = attemptOr(() => run(commandArguments), (error) => landedFailure({ mode, branch: branchName(fact), head: head(), step: commandArguments, message: messageOf(error), err }));
     if (landed !== null) return landed;
   }
   return null;
 }
 
-function landedFailure({ mode, branch, head, step, message, err }: { mode: string; branch: string; head: string; step: string[]; message: string; err: (line: string) => void; }): number {
+function landedFailure({ mode, branch, head, step, message, err }: LandedFailureInput): number {
   err(`${landedThenFailedLine({ mode, branch, head, step, message })}\n`);
   return EXIT_LANDED_THEN_FAILED;
 }
 
-/** The refused create's seams: the create's mode and args, the throw, the tree's reads, and the seams the hold's steps ask. */
-type SendFailureDeps = {
-  mode: string; rest: string[]; error: unknown; fact: (args: string[], fallback: string) => string; head: () => string;
-  branch: () => string | null; owner: () => string | null; labelExists?: (name: string, repo?: string) => boolean;
-  queued: () => { dir: string; id: string; resetAt: number; } | null; attach: typeof attachFollowUps; arm: boolean; err: (line: string) => void;
-};
 
 /**
  * The line a create `gh` refused gets, and its exit code: the hold's, when the queue holds it (EXIT_QUEUED), and the
  * failure's for every other throw.
- * @param deps the create's mode and args, the throw, the tree's reads, and the seams the hold's steps ask
+ * @param dependencies the create's mode and args, the throw, the tree's reads, and the seams the hold's steps ask
  */
-function sendFailure(deps: SendFailureDeps): number {
-  if ((deps.error as { status?: number })?.status === EXIT_QUEUED) return heldInQueue({ mode: deps.mode, rest: deps.rest, arm: deps.arm, branch: deps.branch, owner: deps.owner, labelExists: deps.labelExists, queued: deps.queued, attach: deps.attach, fact: deps.fact, head: deps.head, err: deps.err });
-  deps.err(`${sendFailureLine({ mode: deps.mode, branch: branchName(deps.fact), head: deps.head(), message: messageOf(deps.error) })}\n`);
+function sendFailure(dependencies: SendFailureDependencies): number {
+  if ((dependencies.error as ExitStatusError)?.status === EXIT_QUEUED) return heldInQueue({ mode: dependencies.mode, rest: dependencies.rest, arm: dependencies.arm, branch: dependencies.branch, owner: dependencies.owner, labelExists: dependencies.labelExists, queued: dependencies.queued, attach: dependencies.attach, fact: dependencies.fact, head: dependencies.head, err: dependencies.err });
+  dependencies.err(`${sendFailureLine({ mode: dependencies.mode, branch: branchName(dependencies.fact), head: dependencies.head(), message: messageOf(dependencies.error) })}\n`);
   return EXIT_NOTHING_SENT;
 }
 
-/** The queue hold's seams: the create's mode and args, the hold's seams, and the tree's reads. */
-type HeldInQueueDeps = {
-  mode: string; rest: string[]; arm: boolean; branch: () => string | null; owner: () => string | null;
-  labelExists?: (name: string, repo?: string) => boolean; queued: () => { dir: string; id: string; resetAt: number; } | null;
-  attach: typeof attachFollowUps; fact: (args: string[], fallback: string) => string; head: () => string; err: (line: string) => void;
-};
 
 /**
  * The line and exit code for a create `gh` held in the queue: the hold's steps, the entry the queue read -- read once,
  * because reading it consumes the file the wrapper left -- and EXIT_QUEUED.
- * @param deps the create's mode and args, the hold's seams, and the tree's reads
+ * @param dependencies the create's mode and args, the hold's seams, and the tree's reads
  */
-function heldInQueue(deps: HeldInQueueDeps): number {
-  const steps = deps.mode === "create" ? [...(deps.arm ? armAfterCreate(deps.mode, deps.rest, deps.branch()) : []), ...labelStepsAfterCreate(deps.mode, deps.rest, { owner: deps.owner(), labelExists: deps.labelExists, branch: deps.branch() })] : [];
-  const entry = deps.queued();
-  deps.err(heldLine({ mode: deps.mode, branch: branchName(deps.fact), head: deps.head(), entry, attached: attachSteps(steps, { entry, attach: deps.attach }), arm: deps.arm }));
+function heldInQueue(dependencies: HeldInQueueDependencies): number {
+  const steps = dependencies.mode === "create" ? [...(dependencies.arm ? armAfterCreate(dependencies.mode, dependencies.rest, dependencies.branch()) : []), ...labelStepsAfterCreate(dependencies.mode, dependencies.rest, { owner: dependencies.owner(), labelExists: dependencies.labelExists, branch: dependencies.branch() })] : [];
+  const entry = dependencies.queued();
+  dependencies.err(heldLine({ mode: dependencies.mode, branch: branchName(dependencies.fact), head: dependencies.head(), entry, attached: attachSteps(steps, { entry, attach: dependencies.attach }), arm: dependencies.arm }));
   return EXIT_QUEUED;
 }
 
@@ -184,7 +166,7 @@ function heldInQueue(deps: HeldInQueueDeps): number {
  */
 export function armAfterCreate(mode: string, rest: string[], branch: string | null = null): string[][] {
   if (mode !== "create" || rest.includes("--draft")) return [];
-  return rows().armArgsAfterCreate({ rest, branch });
+  return rows().armArgumentsAfterCreate({ rest, branch });
 }
 
 /**
@@ -194,7 +176,7 @@ export function armAfterCreate(mode: string, rest: string[], branch: string | nu
  * shape where this message is guaranteed to be read is the shape where that field was wrong.
  * @param fact reads one git fact, with its fallback when git fails
  */
-function branchName(fact: (args: string[], fallback: string) => string) {
+function branchName(fact: GitFactRead) {
   const name = fact(["rev-parse", "--abbrev-ref", "HEAD"], "(unknown)");
   return name === "HEAD" ? `detached at ${fact(["rev-parse", "--short", "HEAD"], "(unknown)")}` : name;
 }
@@ -208,7 +190,7 @@ function branchName(fact: (args: string[], fallback: string) => string) {
  * @param at the short head that was opened
  * @param at.head the string
  */
-export function ciPendingLine({ head }: { head: string; }): string {
+export function ciPendingLine({ head }: CiPendingInput): string {
   return `pr-open: opened \`${head}\` -- CI has NOT run on it. If a check goes red the gate wakes you with the result; `
     + `until then your recap must say \`opened, CI pending on ${head}\` and never "passing" until the checks on that head `
     + `are green. A local run of a subset (a test file, \`test:changed\`) is reported as that subset, not as passing.\n`;
@@ -219,32 +201,32 @@ export function ciPendingLine({ head }: { head: string; }): string {
  * made the PR when the arm threw, and the throw escaped `main`, so Node exited 1: the code this script sets
  * when NOTHING was sent. A caller reading 1 retries the create against a PR that exists. So the line names
  * the branch whose PR exists and the one step to re-run, never the whole command.
- * @param deps the create's mode, the branch and head, the step that failed, and its message
- * @param deps.mode `create` or `edit`
- * @param deps.branch the branch the PR is for
- * @param deps.head the commit it was opened at
- * @param deps.step the `gh` arguments of the step that failed
- * @param deps.message the error's message
+ * @param dependencies the create's mode, the branch and head, the step that failed, and its message
+ * @param dependencies.mode `create` or `edit`
+ * @param dependencies.branch the branch the PR is for
+ * @param dependencies.head the commit it was opened at
+ * @param dependencies.step the `gh` arguments of the step that failed
+ * @param dependencies.message the error's message
  */
-function landedThenFailedLine({ mode, branch, head, step, message }: { mode: string; branch: string; head: string; step: string[]; message: string; }) {
+function landedThenFailedLine({ mode, branch, head, step, message }: LandedThenFailedInput) {
   const command = `gh ${step.join(" ")}`;
   return `pr-open: \`gh pr ${mode}\` LANDED -- the PR for \`${branch}\` at \`${head}\` exists -- but the step after `
     + `it, \`${command}\`, FAILED. Do not re-run pr-open, which would send the ${mode} again; run only `
-    + `\`${command}\` once the cause below is gone.\n  ${message.split("\n")[0]}`;
+    + `\`${command}\` once the cause below is gone.\n  ${message.split("\n", 1)[0]}`;
 }
 
 /**
  * The line a held call ends the turn with. It says WHAT is true (nothing was sent, the gate makes it, and when), WHAT NOT TO DO (rerun it,
  * ask a human), and, when the follow-ups could not travel with it, the one thing a person must still do.
- * @param deps the held call's mode, branch and head, its queue entry, the follow-ups that did not travel, and whether an arm was held
- * @param deps.mode `create` or `edit`
- * @param deps.branch the branch the call is for
- * @param deps.head the commit it was opened at
- * @param deps.entry the queue entry the call was held as, or null
- * @param deps.attached what went wrong attaching the follow-ups, or null
- * @param deps.arm whether the arm is held with it
+ * @param dependencies the held call's mode, branch and head, its queue entry, the follow-ups that did not travel, and whether an arm was held
+ * @param dependencies.mode `create` or `edit`
+ * @param dependencies.branch the branch the call is for
+ * @param dependencies.head the commit it was opened at
+ * @param dependencies.entry the queue entry the call was held as, or null
+ * @param dependencies.attached what went wrong attaching the follow-ups, or null
+ * @param dependencies.arm whether the arm is held with it
  */
-function heldLine({ mode, branch, head, entry, attached, arm }: { mode: string; branch: string; head: string; entry: { id: string; resetAt: number; } | null; attached: string | null; arm: boolean; }): string {
+function heldLine({ mode, branch, head, entry, attached, arm }: HeldLineInput): string {
   const where = branch.startsWith("detached at ") ? `Detached at \`${head}\`` : `Branch \`${branch}\` at \`${head}\``;
   const when = entry === null ? "after the reset" : `as ${entry.id} after ${new Date(entry.resetAt * 1000).toISOString().slice(11, 19)}Z`;
   const follows = mode === "create" && arm ? " The arm and the session label are held with it and made right after." : "";
@@ -255,18 +237,18 @@ function heldLine({ mode, branch, head, entry, attached, arm }: { mode: string; 
 
 /**
  * @param steps the `gh` argv of each follow-up step
- * @param deps the entry the call was held as and the function that attaches the steps to it
- * @param deps.entry the entry the call was held as, or null
- * @param deps.attach attaches the steps to that entry
+ * @param dependencies the entry the call was held as and the function that attaches the steps to it
+ * @param dependencies.entry the entry the call was held as, or null
+ * @param dependencies.attach attaches the steps to that entry
  * @returns what went wrong attaching `steps` to the held call, or null when they are attached (or there was none to attach)
  */
-function attachSteps(steps: string[][], { entry, attach }: { entry: { dir: string; id: string; } | null; attach: typeof attachFollowUps; }): string | null {
+function attachSteps(steps: string[][], { entry, attach }: AttachStepsInput): string | null {
   if (steps.length === 0) return null;
   if (entry === null) return "the entry the wrapper held could not be found, so the arm and the label were NOT attached";
   return attachOrWhy(entry, steps, attach);
 }
 
-function attachOrWhy(entry: { dir: string; id: string; }, steps: string[][], attach: typeof attachFollowUps): string | null {
+function attachOrWhy(entry: QueuedRef, steps: string[][], attach: typeof attachFollowUps): string | null {
   try {
     attach(entry, steps);
     return null;
@@ -280,25 +262,26 @@ function attachOrWhy(entry: { dir: string; id: string; }, steps: string[][], att
  * the tree's own), not a PR number, so they can be written down before the PR exists and made by the gate once the create has been.
  * @param mode the operation, `create` or `edit`
  * @param rest the args handed to `gh pr <mode>`
- * @param deps the owner, the label reader and the branch
- * @param deps.owner the session the tree is stamped with, or null
- * @param deps.labelExists answers whether the repository has a label
- * @param deps.branch the branch the create is made from
+ * @param dependencies the owner, the label reader and the branch
+ * @param dependencies.owner the session the tree is stamped with, or null
+ * @param dependencies.labelExists answers whether the repository has a label
+ * @param dependencies.branch the branch the create is made from
  * @returns the label's own `gh` argv, preceded by the label's creation when the repository is known not to have it
  */
-function labelStepsAfterCreate(mode: string, rest: string[], { owner, labelExists, branch }: { owner: string | null; labelExists?: (name: string, repo?: string) => boolean; branch: string | null; }): string[][] {
+function labelStepsAfterCreate(mode: string, rest: string[], { owner, labelExists, branch }: LabelStepsInput): string[][] {
   const steps: string[][] = [];
-  for (const args of labelAfterCreate(mode, rest, { owner, branch })) {
-    steps.push(...labelStepsOf(args, rest, { owner, labelExists }));
+  const labelSteps = labelAfterCreate(mode, rest, { owner, branch });
+  for (const commandArguments of labelSteps) {
+    steps.push(...labelStepsOf(commandArguments, rest, { owner, labelExists }));
   }
   return steps;
 }
 
-function labelStepsOf(args: string[], rest: string[], { owner, labelExists }: { owner: string | null; labelExists?: (name: string, repo?: string) => boolean; }): string[][] {
+function labelStepsOf(commandArguments: string[], rest: string[], { owner, labelExists }: LabelOwnerInput): string[][] {
   const name = `${SESSION_PREFIX}${owner}`;
-  const repo = flagAfter(rest, "--repo");
-  if (labelExists !== undefined && !labelExists(name, ...(repo === null ? [] : [repo]))) return [rows().labelCreateArgs({ name, description: SESSION_LABEL_DESCRIPTION, repo }), args];
-  return [args];
+  const repository = flagAfter(rest, "--repo");
+  if (labelExists !== undefined && !labelExists(name, ...(repository === null ? [] : [repository]))) return [rows().labelCreateArguments({ name, description: SESSION_LABEL_DESCRIPTION, repo: repository }), commandArguments];
+  return [commandArguments];
 }
 
 /**
@@ -335,10 +318,9 @@ function labelStepsOf(args: string[], rest: string[], { owner, labelExists }: { 
  * @param options.owner the worktree's stamped session, or null when nobody stamped it
  * @param options.branch the tree's own branch, which the create was made from
  */
-export function labelAfterCreate(mode: string, rest: string[], { owner, branch = null }: { owner: string | null; branch?: string | null; }): string[][] {
-  if (mode !== "create" || owner === null) return [];
-  if (!isOwnerSession(owner)) return [];
-  return rows().labelArgsAfterCreate({ rest, branch, label: `${SESSION_PREFIX}${owner}` });
+export function labelAfterCreate(mode: string, rest: string[], { owner, branch = null }: LabelAfterCreateInput): string[][] {
+  if (mode !== "create" || owner === null || !isOwnerSession(owner)) return [];
+  return rows().labelArgumentsAfterCreate({ rest, branch, label: `${SESSION_PREFIX}${owner}` });
 }
 
 /**
@@ -361,18 +343,18 @@ export function labelAfterCreate(mode: string, rest: string[], { owner, branch =
  * The branch and head are here because the retry needs them, and reconstructing which head the
  * acceptance passed against is the thing the stack does not say at all.
  * The where-clause is chosen whole, since filling a template would print a detached HEAD's sha twice.
- * @param deps the create's mode, branch, head, and the message of the error
- * @param deps.mode `create` or `edit`
- * @param deps.branch the branch the create was made from, or `detached at` a commit
- * @param deps.head the commit it was opened at
- * @param deps.message the error's message
+ * @param dependencies the create's mode, branch, head, and the message of the error
+ * @param dependencies.mode `create` or `edit`
+ * @param dependencies.branch the branch the create was made from, or `detached at` a commit
+ * @param dependencies.head the commit it was opened at
+ * @param dependencies.message the error's message
  */
-export function sendFailureLine({ mode, branch, head, message }: { mode: string; branch: string; head: string; message: string; }) {
+export function sendFailureLine({ mode, branch, head, message }: SendFailureLineInput) {
   const where = branch.startsWith("detached at ") ? `Detached at \`${head}\``
     : `Branch \`${branch}\` at \`${head}\``;
   return `pr-open: the body passed and the acceptance ran, but \`gh pr ${mode}\` FAILED -- nothing was `
     + `created. ${where}; retry the same command unchanged once the cause below is gone.`
-    + `\n  ${message.split("\n")[0]}`;
+    + `\n  ${message.split("\n", 1)[0]}`;
 }
 
 /**
@@ -385,31 +367,25 @@ export function sendFailureLine({ mode, branch, head, message }: { mode: string;
  * silently unlabelled PR is how this defect survived 20 merges unnoticed.
  * @param mode the operation, `create` or `edit`
  * @param rest the args handed to `gh pr <mode>`
- * @param deps the send's run and err seams, the owner, the label reader, and the branch
- * @param deps.run runs one `gh` call
- * @param deps.err prints a line
- * @param deps.owner the session to label with, or null
- * @param deps.labelExists answers whether the repository has a label
- * @param deps.branch the branch the create was made from
+ * @param dependencies the send's run and err seams, the owner, the label reader, and the branch
+ * @param dependencies.run runs one `gh` call
+ * @param dependencies.err prints a line
+ * @param dependencies.owner the session to label with, or null
+ * @param dependencies.labelExists answers whether the repository has a label
+ * @param dependencies.branch the branch the create was made from
  */
-function labelCreatedPr(mode: string, rest: string[], { run, err, owner, labelExists, branch }: {
-        run: (args: string[]) => void; err: (line: string) => void; owner: string | null;
-        labelExists?: (name: string, repo?: string) => boolean; branch: string | null;
-    }) {
-  for (const args of labelAfterCreate(mode, rest, { owner, branch })) {
-    labelOrWarn(args, { run, err, owner, labelExists, rest });
+function labelCreatedPr(mode: string, rest: string[], { run, err, owner, labelExists, branch }: LabelCreatedInput) {
+  const labelSteps = labelAfterCreate(mode, rest, { owner, branch });
+  for (const commandArguments of labelSteps) {
+    labelOrWarn(commandArguments, { run, err, owner, labelExists, rest });
   }
 }
 
-type LabelWarnDeps = {
-  run: (args: string[]) => void; err: (line: string) => void; owner: string | null;
-  labelExists?: (name: string, repo?: string) => boolean; rest: string[];
-};
 
-function labelOrWarn(args: string[], { run, err, owner, labelExists, rest }: LabelWarnDeps): void {
+function labelOrWarn(commandArguments: string[], { run, err, owner, labelExists, rest }: LabelWarnInput): void {
   try {
     ensureLabel(`${SESSION_PREFIX}${owner}`, { run, labelExists, repo: flagAfter(rest, "--repo") });
-    run(args);
+    run(commandArguments);
   } catch (error) {
     err(`pr-open: the PR was created but labelling it failed -- ${messageOf(error)}\n`
       + `  It carries no \`${SESSION_PREFIX}*\` label, so a red check on it wakes product-manager rather than its `
@@ -424,25 +400,25 @@ function labelOrWarn(args: string[], { run, err, owner, labelExists, rest }: Lab
  * propagates to `labelCreatedPr`'s warning rather than being swallowed: the same outage as the missing label.
  * OFF when `labelExists` is not wired, like `rowBody`: the tests call `main` directly and must not reach `gh`.
  * @param name the label's name
- * @param deps the run seam, the label reader and the repository
- * @param deps.run runs one `gh` call
- * @param deps.labelExists answers whether the repository has the label
- * @param deps.repo the repository, or null for the default
+ * @param dependencies the run seam, the label reader and the repository
+ * @param dependencies.run runs one `gh` call
+ * @param dependencies.labelExists answers whether the repository has the label
+ * @param dependencies.repo the repository, or null for the default
  */
-function ensureLabel(name: string, { run, labelExists, repo = null }: { run: (args: string[]) => void; labelExists?: (name: string, repo?: string) => boolean; repo?: string | null; }) {
-  if (labelExists === undefined || labelExists(name, ...(repo === null ? [] : [repo]))) return;
-  run(rows().labelCreateArgs({ name, description: SESSION_LABEL_DESCRIPTION, repo }));
+function ensureLabel(name: string, { run, labelExists, repo: repository = null }: EnsureLabelSeams) {
+  if (labelExists === undefined || labelExists(name, ...(repository === null ? [] : [repository]))) return;
+  run(rows().labelCreateArguments({ name, description: SESSION_LABEL_DESCRIPTION, repo: repository }));
 }
 /**
  * The entry the last `gh` call was held as, or null when none was (or an older wrapper left no file).
  * The file is consumed when it is read, because it is a per-process note, and the next call must not read this one's. No file means the call was not held, and nothing is guessed.
  * @param path the file the wrapper left its entry in
  */
-export function readQueuedEntry(path: string = QUEUED_TO): { dir: string; id: string; resetAt: number; } | null {
+export function readQueuedEntry(path: string = QUEUED_TO): QueuedEntry | null {
   const text = textOfQueuedEntry(path);
   if (text === null) return null;
-  const [dir, id, resetAt] = text.trim().split("\t");
-  return dir && id && Number.isFinite(Number(resetAt)) ? { dir, id, resetAt: Number(resetAt) } : null;
+  const [directory, id, resetAt] = text.trim().split("\t", 3);
+  return directory && id && Number.isFinite(Number(resetAt)) ? { dir: directory, id, resetAt: Number(resetAt) } : null;
 }
 
 function textOfQueuedEntry(path: string): string | null {

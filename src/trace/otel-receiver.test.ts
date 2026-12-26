@@ -3,29 +3,49 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createReceiver, eventsOfOtlpLogs, LOOPBACK, parseArgs, UNATTRIBUTED } from "./otel-receiver.ts";
-import { Server, IncomingMessage, ServerResponse } from "http";
-import { REQUEST, tmpDir, lines } from "./otel-receiver.test.support.ts";
+import { createReceiver, eventsOfOtlpLogs, LOOPBACK, parseArguments, UNATTRIBUTED } from "./otel-receiver.ts";
+import type { FixturePair, FixturePayload, PairChange, ReceiverBody } from "./otel-receiver.types.ts";
+import type { Server } from "http";
+import { REQUEST, temporaryDirectory, lines } from "./otel-receiver.test.support.ts";
 
 const OTHER = {"resourceLogs":[{"resource":{"attributes":[{"key":"org.role","value":{"stringValue":"worker-probe"}},{"key":"org.pane","value":{"stringValue":"probe-pane"}},{"key":"host.arch","value":{"stringValue":"amd64"}},{"key":"os.type","value":{"stringValue":"linux"}},{"key":"os.version","value":{"stringValue":"7.0.0-38-generic"}},{"key":"service.name","value":{"stringValue":"claude-code"}},{"key":"service.version","value":{"stringValue":"2.1.294"}}],"droppedAttributesCount":0},"scopeLogs":[{"scope":{"name":"com.anthropic.claude_code.events","version":"2.1.294"},"logRecords":[{"timeUnixNano":"1791447316602000000","observedTimeUnixNano":"1791447316602000000","body":{"stringValue":"claude_code.hook_registered"},"attributes":[{"key":"org.role","value":{"stringValue":"worker-probe"}},{"key":"org.pane","value":{"stringValue":"probe-pane"}},{"key":"user.id","value":{"stringValue":"REDACTED"}},{"key":"session.id","value":{"stringValue":"eec3945a-5a85-4c3c-9aa2-39e4b8445cef"}},{"key":"organization.id","value":{"stringValue":"REDACTED"}},{"key":"user.email","value":{"stringValue":"REDACTED"}},{"key":"user.account_uuid","value":{"stringValue":"REDACTED"}},{"key":"user.account_id","value":{"stringValue":"REDACTED"}},{"key":"terminal.type","value":{"stringValue":"xterm-256color"}},{"key":"event.name","value":{"stringValue":"hook_registered"}},{"key":"event.timestamp","value":{"stringValue":"2026-10-08T08:15:16.602Z"}},{"key":"event.sequence","value":{"intValue":2}},{"key":"hook_event","value":{"stringValue":"SessionStart"}},{"key":"hook_type","value":{"stringValue":"command"}},{"key":"hook_source","value":{"stringValue":"userSettings"}},{"key":"safe_mode","value":{"stringValue":"false"}}],"droppedAttributesCount":0},{"timeUnixNano":"1791447317355000000","observedTimeUnixNano":"1791447317355000000","body":{"stringValue":"claude_code.user_prompt"},"attributes":[{"key":"org.role","value":{"stringValue":"worker-probe"}},{"key":"org.pane","value":{"stringValue":"probe-pane"}},{"key":"user.id","value":{"stringValue":"REDACTED"}},{"key":"session.id","value":{"stringValue":"eec3945a-5a85-4c3c-9aa2-39e4b8445cef"}},{"key":"organization.id","value":{"stringValue":"REDACTED"}},{"key":"user.email","value":{"stringValue":"REDACTED"}},{"key":"user.account_uuid","value":{"stringValue":"REDACTED"}},{"key":"user.account_id","value":{"stringValue":"REDACTED"}},{"key":"terminal.type","value":{"stringValue":"xterm-256color"}},{"key":"event.name","value":{"stringValue":"user_prompt"}},{"key":"event.timestamp","value":{"stringValue":"2026-10-08T08:15:17.355Z"}},{"key":"event.sequence","value":{"intValue":14}},{"key":"prompt.id","value":{"stringValue":"a50257c3-696f-46fc-9f50-5483556d2fac"}},{"key":"prompt_length","value":{"stringValue":"30"}},{"key":"prompt","value":{"stringValue":"<REDACTED>"}},{"key":"prompt_text","value":{"stringValue":"<REDACTED>"}},{"key":"message.uuid","value":{"stringValue":"a37624e1-d3d8-4ea7-b607-7b7ad0aa49ae"}}],"droppedAttributesCount":0}]}]}]};
 const REQUEST_ID = "req_011CfpSK96NthX9vPNsW9X2b";
-
+/** The end-of-text byte, which no protobuf body is without. */
+const END_OF_TEXT = "\u{3}";
+/**
+ * The status of a reply, once it is given.
+ * @param reply the reply to read
+ */
+const statusOf = async (reply: Promise<Response>) => { const response = await reply; return response.status; };
+/**
+ * The `error` of a JSON reply, once it is read.
+ * @param reply the reply to read
+ */
+const errorOf = async (reply: Response) => { const { error } = await reply.json(); return error; };
 /**
  * A copy of an export with every attribute named in `drop` removed, on the resource and on each log record.
  * @param payload the export to copy, as the receiver is posted it
  * @param payload.resourceLogs the resource and log records of the export
  * @param drop the attribute keys to remove, or one key
  */
-function withoutAttributes(payload: { resourceLogs: { resource: { attributes: { key: string; value: { stringValue: string; }; }[]; droppedAttributesCount: number; }; scopeLogs: { scope: { name: string; version: string; }; logRecords: ({ timeUnixNano: string; observedTimeUnixNano: string; body: { stringValue: string; }; attributes: ({ key: string; value: { stringValue: string; intValue?: undefined; doubleValue?: undefined; }; }|{ key: string; value: { intValue: number; stringValue?: undefined; doubleValue?: undefined; }; }|{ key: string; value: { doubleValue: number; stringValue?: undefined; intValue?: undefined; }; })[]; droppedAttributesCount: number; }|{ timeUnixNano: string; observedTimeUnixNano: string; body: { stringValue: string; }; attributes: ({ key: string; value: { stringValue: string; intValue?: undefined; boolValue?: undefined; }; }|{ key: string; value: { intValue: number; stringValue?: undefined; boolValue?: undefined; }; }|{ key: string; value: { boolValue: boolean; stringValue?: undefined; intValue?: undefined; }; })[]; droppedAttributesCount: number; })[]; }[]; }[]; }, drop: string|any[]) {
-  const strip = (list: any[]) => list.filter((pair: { key: any; }) => !drop.includes(pair.key));
+function withoutAttributes(payload: FixturePayload, drop: string|any[]) {
+  const strip = (list: FixturePair[]) => list.filter((pair) => !drop.includes(pair.key));
   const copy = structuredClone(payload);
   for (const resourceLog of copy.resourceLogs) {
     resourceLog.resource.attributes = strip(resourceLog.resource.attributes);
-    resourceLog.scopeLogs.forEach((scope) => {
-      for (const record of scope.logRecords) record.attributes = strip(record.attributes);
-    });
+    changeRecordAttributes(resourceLog, strip);
   }
   return copy;
+}
+
+/**
+ * Gives each log record of one resource log the attributes `change` makes of its own.
+ * @param resourceLog the resource log whose records change
+ * @param change the function that gives the new attributes of a list
+ */
+function changeRecordAttributes(resourceLog: FixturePayload["resourceLogs"][number], change: PairChange) {
+  const records = resourceLog.scopeLogs.flatMap((scope) => scope.logRecords);
+  for (const record of records) record.attributes = change(record.attributes);
 }
 
 /**
@@ -37,14 +57,12 @@ function withoutAttributes(payload: { resourceLogs: { resource: { attributes: { 
  * @param key the attribute key to set
  * @param value the string to set it to
  */
-function withAttribute(payload: { resourceLogs: { resource: { attributes: { key: string; value: { stringValue: string; }; }[]; droppedAttributesCount: number; }; scopeLogs: { scope: { name: string; version: string; }; logRecords: ({ timeUnixNano: string; observedTimeUnixNano: string; body: { stringValue: string; }; attributes: ({ key: string; value: { stringValue: string; intValue?: undefined; doubleValue?: undefined; }; }|{ key: string; value: { intValue: number; stringValue?: undefined; doubleValue?: undefined; }; }|{ key: string; value: { doubleValue: number; stringValue?: undefined; intValue?: undefined; }; })[]; droppedAttributesCount: number; }|{ timeUnixNano: string; observedTimeUnixNano: string; body: { stringValue: string; }; attributes: ({ key: string; value: { stringValue: string; intValue?: undefined; boolValue?: undefined; }; }|{ key: string; value: { intValue: number; stringValue?: undefined; boolValue?: undefined; }; }|{ key: string; value: { boolValue: boolean; stringValue?: undefined; intValue?: undefined; }; })[]; droppedAttributesCount: number; })[]; }[]; }[]; }, key: string, value: string) {
-  const set = (list: any[]) => list.map((pair: { key: any; }) => (pair.key === key ? { key, value: { stringValue: value } } : pair));
+function withAttribute(payload: FixturePayload, key: string, value: string) {
+  const set = (list: FixturePair[]) => list.map((pair) => (pair.key === key ? { key, value: { stringValue: value } } : pair));
   const copy = structuredClone(payload);
   for (const resourceLog of copy.resourceLogs) {
     resourceLog.resource.attributes = set(resourceLog.resource.attributes);
-    resourceLog.scopeLogs.forEach((scope) => {
-      for (const record of scope.logRecords) record.attributes = set(record.attributes);
-    });
+    changeRecordAttributes(resourceLog, set);
   }
   return copy;
 }
@@ -56,9 +74,9 @@ function withAttribute(payload: { resourceLogs: { resource: { attributes: { key:
  * @param config.storePath the events file the receiver appends to, a fresh temp file by default
  * @param config.options the rest of the options, passed to `createReceiver` unchanged
  */
-async function withReceiver(body: { ({ post,storePath }: { post: any; storePath: any; }): Promise<void>; ({ post }: { post: any; }): Promise<void>; ({ post }: { post: any; }): Promise<void>; ({ post,storePath }: { post: any; storePath: any; }): Promise<void>; ({ post,storePath,logged }: { post: any; storePath: any; logged: any; }): Promise<void>; ({ post,storePath }: { post: any; storePath: any; }): Promise<void>; ({ post,storePath }: { post: any; storePath: any; }): Promise<void>; ({ post }: { post: any; }): Promise<void>; (arg0: { post: (payload: any,{ path,headers,method }?: { path?: string|undefined; headers?: { "content-type": string; }|undefined; method?: string|undefined; }) => Promise<Response>; storePath: string; logged: any[]; server: Server<IncomingMessage,ServerResponse>; }): any; }, { storePath = join(tmpDir("otel-"), "events.ndjson"), ...options } = {}) {
+async function withReceiver(body: ReceiverBody, { storePath = join(temporaryDirectory("otel-"), "events.ndjson"), ...options } = {}) {
   const logged: string[] = [];
-  const server = await createReceiver({ storePath, log: (line) => logged.push(line), ...options });
+  const server = await createReceiver({ storePath, log: (line) => { logged.push(line); }, ...options });
   const url = await listeningUrl(server);
   const post = (payload: BodyInit|null|undefined, { path = "/v1/logs", headers = { "content-type": "application/json" }, method = "POST" } = {}) =>
     fetch(`${url}${path}`, { method, headers, ...(method === "POST" ? { body: typeof payload === "string" ? payload : JSON.stringify(payload) } : {}) });
@@ -99,7 +117,7 @@ test("A REAL api_request becomes ONE source:otel record with org.role, prompt.id
 });
 
 test("THE SAME PAYLOAD TWICE IS ONE RECORD: the id is the request's, across posts, within one export and across a restart; another request is another record", async () => {
-  const storePath = join(tmpDir("otel-"), "events.ndjson");
+  const storePath = join(temporaryDirectory("otel-"), "events.ndjson");
   await withReceiver(async ({ post }) => {
     await post(REQUEST);
     await post(REQUEST);
@@ -138,7 +156,8 @@ test("A PAYLOAD WITH NO org.role IS STORED AS `unattributed`: not dropped, and n
     assert.equal(lines(storePath).find((event) => event.requestId === "req_empty_role").role, UNATTRIBUTED);
   });
   const resourceOnly = structuredClone(REQUEST);
-  for (const record of resourceOnly.resourceLogs[0].scopeLogs[0].logRecords) record.attributes = record.attributes.filter((pair) => pair.key !== "org.role");
+  const resourceRecords = resourceOnly.resourceLogs[0].scopeLogs[0].logRecords;
+  for (const record of resourceRecords) record.attributes = record.attributes.filter((pair) => pair.key !== "org.role");
   assert.equal(eventsOfOtlpLogs(resourceOnly).events[0].role, "worker-probe");
   const differing = structuredClone(REQUEST);
   differing.resourceLogs[0].scopeLogs[0].logRecords[0].attributes.find((pair) => pair.key === "org.role").value = { stringValue: "reviewer-9" };
@@ -147,18 +166,18 @@ test("A PAYLOAD WITH NO org.role IS STORED AS `unattributed`: not dropped, and n
 
 test("WHAT IT CANNOT READ IS REFUSED OUT LOUD, and nothing is stored for it", async () => {
   await withReceiver(async ({ post, storePath, logged }) => {
-    const protobuf = await post("\n\u0003abc", { headers: { "content-type": "application/x-protobuf" } });
+    const protobuf = await post(`\n${END_OF_TEXT}abc`, { headers: { "content-type": "application/x-protobuf" } });
     assert.equal(protobuf.status, 415);
-    assert.match((await protobuf.json()).error, /OTEL_EXPORTER_OTLP_PROTOCOL=http\/json/, "and it names the variable that fixes it");
-    assert.equal((await post(REQUEST, { headers: { "content-type": "application/json", "content-encoding": "gzip" } })).status, 415);
-    assert.equal((await post("{not json")).status, 400);
-    assert.equal((await post({ hello: "world" })).status, 400, "JSON that is not an OTLP logs export");
-    assert.equal((await post(REQUEST, { path: "/v1/metrics" })).status, 404);
-    assert.equal((await post(REQUEST, { method: "GET" })).status, 405);
+    assert.match(await errorOf(protobuf), /OTEL_EXPORTER_OTLP_PROTOCOL=http\/json/, "and it names the variable that fixes it");
+    assert.equal(await statusOf(post(REQUEST, { headers: { "content-type": "application/json", "content-encoding": "gzip" } })), 415);
+    assert.equal(await statusOf(post("{not json")), 400);
+    assert.equal(await statusOf(post({ hello: "world" })), 400, "JSON that is not an OTLP logs export");
+    assert.equal(await statusOf(post(REQUEST, { path: "/v1/metrics" })), 404);
+    assert.equal(await statusOf(post(REQUEST, { method: "GET" })), 405);
     assert.deepEqual(lines(storePath), []);
     assert.ok(logged.some((line: string|string[]) => line.includes("415")), "and the refusal is on the log, where the journal has it");
 
-    assert.equal((await post(REQUEST)).status, 200);
+    assert.equal(await statusOf(post(REQUEST)), 200);
     assert.equal(lines(storePath).length, 1);
   });
 });
@@ -180,16 +199,16 @@ test("A REQUEST WITH NO request_id IS REJECTED AND COUNTED (partialSuccess), nev
 
 test("A BODY OVER THE LIMIT IS 413 and stores nothing; the limit is a parameter so this needs no 8 MiB", async () => {
   await withReceiver(async ({ post, storePath }) => {
-    assert.equal((await post(REQUEST)).status, 413);
+    assert.equal(await statusOf(post(REQUEST)), 413);
     assert.deepEqual(lines(storePath), []);
   }, { maxBodyBytes: 1024 });
-  await withReceiver(async ({ post }) => assert.equal((await post(REQUEST)).status, 200), { maxBodyBytes: 1024 * 1024 });
+  await withReceiver(async ({ post }) => assert.equal(await statusOf(post(REQUEST)), 200), { maxBodyBytes: 1024 * 1024 });
 });
 
 test("IT LISTENS ON LOOPBACK AND HAS NO FLAG TO CHANGE THAT: an unknown argument is refused, not ignored", () => {
-  assert.deepEqual(parseArgs([]).port, 4318);
-  assert.deepEqual(parseArgs(["--port=4999", "--store=/s"]), { port: 4999, store: "/s" });
-  assert.throws(() => parseArgs(["--host=0.0.0.0"]), /unknown argument --host=0\.0\.0\.0/);
-  assert.throws(() => parseArgs(["--port=70000"]), /not a port/);
+  assert.deepEqual(parseArguments([]).port, 4318);
+  assert.deepEqual(parseArguments(["--port=4999", "--store=/s"]), { port: 4999, store: "/s" });
+  assert.throws(() => parseArguments(["--host=0.0.0.0"]), /unknown argument --host=0\.0\.0\.0/);
+  assert.throws(() => parseArguments(["--port=70000"]), /not a port/);
   assert.equal(LOOPBACK, "127.0.0.1");
 });

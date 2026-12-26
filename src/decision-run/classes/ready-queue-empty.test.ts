@@ -1,21 +1,24 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every port, `claude` and provider call is an injected stub; nothing here reaches a tracker or a model.
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { loadClasses, whyNotClass } from "../registry.ts";
+import { serveByRun } from "../../readings/serve-by-run.ts";
+import type { ServeOrder } from "../../readings/serve-by-run.types.ts";
+import type { DecisionOrder } from "../registry.types.ts";
+import type { ReadyQueueItems } from "./ready-queue-empty.types.ts";
+import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.types.ts";
+import assert from "node:assert/strict";
 import cls, {
   ALLOWED, ESCALATE, MAX_ROWS, NONE_PROMOTABLE, RECORD_ITEM, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, TIER_DEFAULT, TIER_LARGER, actionsFor, buildQuestion, itemOf, refOf, tierQuestion,
 } from "./ready-queue-empty.ts";
-import { loadClasses, whyNotClass, type DecisionOrder } from "../registry.ts";
-import { serveByRun, type ServeOrder } from "../../readings/serve-by-run.ts";
-import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
 
 const ROOT = mkdtempSync(join(tmpdir(), "ready-queue-empty-910-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));
-let made = 0;
-const fresh = (): string => { const dir = join(ROOT, `case-${made += 1}`); mkdirSync(dir, { recursive: true }); return dir; };
+const made = { count: 0 };
+const fresh = (): string => { const directory = join(ROOT, `case-${(made.count += 1)}`); mkdirSync(directory, { recursive: true }); return directory; };
 
 const HEAD = "c0cf4112";
 const NOW = Date.parse("2026-10-12T10:00:00.000Z");
@@ -32,23 +35,22 @@ const itemFor = (ref: ItemRef, over: Partial<TicketItem> = {}): TicketItem => ({
   relations: { blockedBy: [], parent: null, children: [], linkedChanges: [], notBefore: null, waitingFor: [] },
   ...over,
 });
-type Items = Record<string, Partial<TicketItem> | null>;
 const key = (r: ItemRef): string => `${r.scope}#${r.id}`;
 /**
  * A port over `{ "<scope>#<id>": overrides | null }`; the record issue and every listed row are readable unless `null`.
  * @param items the overrides by row key, where `null` makes the row unreadable
  */
-const portOf = (items: Items = {}) => ({
+const portOf = (items: ReadyQueueItems = {}) => ({
   readItem: (ref: ItemRef): TicketItem | null => {
     const itemKey = key(ref);
-    if (itemKey in items) return items[itemKey] === null ? null : itemFor(ref, items[itemKey] ?? {});
+    if (Object.hasOwn(items, itemKey)) return items[itemKey] === null ? null : itemFor(ref, items[itemKey] ?? {});
     return itemFor(ref);
   },
 });
-const stubPort = (items: Items = {}) => {
+const stubPort = () => {
   const log = { posts: [] as unknown[], changes: [] as unknown[] };
   const port = {
-    ...portOf(items),
+    ...portOf(),
     postDecision: (_ref: ItemRef, d: unknown) => { log.posts.push(d); return "c-1"; },
     changeState: (_ref: ItemRef, c: unknown) => { log.changes.push(c); return true; },
   } as unknown as TicketPort;
@@ -75,7 +77,8 @@ test("POSITIVE CONTROL: the question holds the order, the default and the allowe
 
 test("POSITIVE CONTROL: the file is a loadable class, the role excerpt is under its cap, the order is served on the record issue", async () => {
   assert.equal(whyNotClass(cls), null);
-  assert.equal((await loadClasses(join(import.meta.dirname))).get("ready-queue-empty")?.cause, "ready-queue-empty");
+  const classes = await loadClasses(join(import.meta.dirname));
+  assert.equal(classes.get("ready-queue-empty")?.cause, "ready-queue-empty");
   assert.ok(Buffer.byteLength(ROLE_EXCERPT, "utf8") <= ROLE_EXCERPT_CAP_BYTES, "under the named cap");
   assert.deepEqual(itemOf(ORDER), RECORD_ITEM);
   assert.equal(itemOf({ causeKey: "product-manager/lane-backlog-unpromoted/3" }), null);
@@ -114,7 +117,7 @@ function assertNoActionOffShelf(state: "ready" | "in-progress" | "done"): void {
 
 test("NEGATIVE CONTROL: a promotion is no action while an edge stands, the Open-check is missing, no head was given or the run re-read another head", () => {
   const ROW_A_KEY = "a11ign/a11ign#11";
-  const cases: [string, Items, ServeOrder, unknown][] = [
+  const cases: [string, ReadyQueueItems, ServeOrder, unknown][] = [
     ["open blocker", { [ROW_A_KEY]: { relations: { ...itemFor(ROW_A).relations, blockedBy: [ROW_B] } } }, ORDER, PROMOTE_ANSWER],
     ["waiting for", { [ROW_A_KEY]: { relations: { ...itemFor(ROW_A).relations, waitingFor: ["a ruling"] } } }, ORDER, PROMOTE_ANSWER],
     ["not-before ahead", { [ROW_A_KEY]: { relations: { ...itemFor(ROW_A).relations, notBefore: "2026-10-13T00:00:00Z" } } }, ORDER, PROMOTE_ANSWER],
@@ -128,46 +131,48 @@ test("NEGATIVE CONTROL: a promotion is no action while an edge stands, the Open-
   for (const refused of cases) assertNotPromoted(refused);
 });
 
-function assertNotPromoted([name, items, order, answer]: [string, Items, ServeOrder, unknown]): void {
+function assertNotPromoted([name, items, order, answer]: [string, ReadyQueueItems, ServeOrder, unknown]): void {
   const question = buildQuestion(order, portOf(items), NOW);
   assert.deepEqual(actionsFor(answer, order), [], name);
   assert.equal(actionsFor(NONE, order).length, 2, name);
   if (name === "no head given") assert.deepEqual(question.allowed, [NONE_PROMOTABLE, ESCALATE]);
 }
 
+/** Runs the order through `serveByRun` with a run that answers `structured`, against the first row. */
+async function runServed(structured: unknown) {
+  const directory = fresh();
+  writeFileSync(join(directory, "seats.json"), JSON.stringify({ "ready-queue-empty": "run" }));
+  const { port, log } = stubPort();
+  const result = await serveByRun(ORDER, {
+    classes: new Map([["ready-queue-empty", cls]]), seats: { path: join(directory, "seats.json") }, itemOf: () => ROW_A, port: () => port, stateDir: fresh(),
+    roleExcerpt: () => ROLE_EXCERPT, now: () => NOW,
+    run: { cwd: directory, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: structured, session_id: "run-1" }), timedOut: false }) },
+  });
+  return { result, log };
+}
+
 test("through serveByRun: one examined row posts; an answer naming several rows or `escalate` falls back to the seat", async () => {
-  const run = async (structured: unknown) => {
-    const dir = fresh();
-    writeFileSync(join(dir, "seats.json"), JSON.stringify({ "ready-queue-empty": "run" }));
-    const { port, log } = stubPort();
-    const result = await serveByRun(ORDER, {
-      classes: new Map([["ready-queue-empty", cls]]), seats: { path: join(dir, "seats.json") }, itemOf: () => ROW_A, port: () => port, stateDir: fresh(),
-      roleExcerpt: () => ROLE_EXCERPT, now: () => NOW,
-      run: { cwd: dir, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: structured, session_id: "run-1" }), timedOut: false }) },
-    });
-    return { result, log };
-  };
-  const one = await run({ answer: "none-promotable", text: "Finished.", rows: ["#11"] });
+  const one = await runServed({ answer: "none-promotable", text: "Finished.", rows: ["#11"] });
   assert.equal(one.result.outcome, "served");
   assert.equal(one.log.posts.length, 1);
   assert.deepEqual(one.log.changes, []);
-  const several = await run(NONE);
+  const several = await runServed(NONE);
   assert.equal(several.result.outcome, "fallback");
   assert.deepEqual(several.log, { posts: [], changes: [] });
-  const escalated = await run({ answer: "escalate", text: "Needs the seat.", rows: [] });
+  const escalated = await runServed({ answer: "escalate", text: "Needs the seat.", rows: [] });
   assert.deepEqual(escalated.result, { outcome: "fallback", reason: "no-action" });
 });
 
 test("NEGATIVE CONTROL: the tier is Haiku with no provider configured and Sonnet for a low-confidence pick", async () => {
   assert.deepEqual(tierQuestion(), { text: tierQuestion().text, default: TIER_DEFAULT, allowed: [TIER_DEFAULT, TIER_LARGER] });
   const tierOf = async (decide?: NonNullable<Parameters<typeof serveByRun>[1]["decide"]>) => {
-    const dir = fresh();
-    writeFileSync(join(dir, "seats.json"), JSON.stringify({ "ready-queue-empty": "run" }));
+    const directory = fresh();
+    writeFileSync(join(directory, "seats.json"), JSON.stringify({ "ready-queue-empty": "run" }));
     const { port } = stubPort();
     const result = await serveByRun(ORDER, {
-      classes: new Map([["ready-queue-empty", cls]]), seats: { path: join(dir, "seats.json") }, itemOf: () => ROW_A, port: () => port, stateDir: fresh(),
+      classes: new Map([["ready-queue-empty", cls]]), seats: { path: join(directory, "seats.json") }, itemOf: () => ROW_A, port: () => port, stateDir: fresh(),
       roleExcerpt: () => ROLE_EXCERPT, now: () => NOW, decisionDeps: { host: {} }, ...(decide === undefined ? {} : { decide }),
-      run: { cwd: dir, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: { answer: "none-promotable", text: "Stale.", rows: ["#11"] }, session_id: "r" }), timedOut: false }) },
+      run: { cwd: directory, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: { answer: "none-promotable", text: "Stale.", rows: ["#11"] }, session_id: "r" }), timedOut: false }) },
     });
     assert.equal(result.outcome, "served");
     return result.outcome === "served" ? result.tier : "";

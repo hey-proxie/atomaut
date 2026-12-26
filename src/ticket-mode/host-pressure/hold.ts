@@ -6,9 +6,10 @@
  * THE FIRST LOOK TAKES THE BASELINE and adds nothing: what a process had read before the hold is not the hold's. A process born later counts all it has done.
  */
 import { ticketKeyOf } from "../host-memory/words.ts";
-import type { RunProcess } from "./run-processes.ts";
+import type { RunProcess } from "./run-processes.types.ts";
+import type { HoldResource, Counting, Tally, Ended, Cause } from "./hold.types.ts";
+import type { ProcessIdentity } from "./hold.types.ts";
 
-export type HoldResource = "io" | "cpu";
 
 /** The share of all runs' total that a run needs to be named the cause. */
 export const CAUSE_SHARE = 0.5;
@@ -22,20 +23,9 @@ export const clip = (command: string): string => (command.length > COMMAND_MAX ?
 /** What the run of `unit` is called: its ticket's key, else the unit. PURE. */
 export const nameOf = (unit: string): string => ticketKeyOf({ unit }) ?? unit;
 
-/**
- * Which figure of a process a hold adds up, in place of the one of its resource. With `reapedIntoParent` the kernel adds a child's figure to its parent's when the child is reaped, as `/proc/<pid>/io` does: what the hold had already
- * read of an ended child is then taken off the nearest ancestor that lives, so it is not counted twice and what the child did before the hold is not the hold's.
- */
-export type Counting = Readonly<{ of: (process: RunProcess) => number; reapedIntoParent: boolean }>;
 
-/** What one process has added up to in a hold: the process, the total, the reading at the previous look (so a look adds only what is new), and whether it is the pane's shell or the agent, which are never stopped. */
-export type Tally = { readonly process: RunProcess; total: number; last: number; guarded: boolean };
 
-/** A process that ended: as it was last seen, and its last reading. */
-type Ended = Readonly<{ process: RunProcess; last: number }>;
 
-/** The run named for a hold: its unit, what its processes added up to, its share of all runs', and its heaviest command (null when the share is under half, or none runs that may be stopped). */
-export type Cause = Readonly<{ unit: string; figure: number; share: number; command: Tally | null }>;
 
 export class Hold {
   readonly #resource: HoldResource;
@@ -140,7 +130,7 @@ export class Hold {
   /** The tallies of those of `processes` that may be stopped, heaviest first. */
   #commandsOf(processes: readonly RunProcess[]): Tally[] {
     const alive = new Set(processes.map(keyOf));
-    return [...this.#tallies.values()].filter((tally) => !tally.guarded && tally.total > 0 && alive.has(keyOf(tally.process))).sort((a, b) => b.total - a.total);
+    return this.#tallies.values().filter((tally) => !tally.guarded && tally.total > 0 && alive.has(keyOf(tally.process))).toArray().toSorted((a, b) => b.total - a.total);
   }
 
   /**
@@ -162,7 +152,7 @@ export class Hold {
  * @param process.pid its pid
  * @param process.started its start time
  */
-export const keyOf = ({ pid, started }: Readonly<{ pid: number; started: number }>): string => `${pid}:${started}`;
+export const keyOf = ({ pid, started }: Readonly<ProcessIdentity>): string => `${pid}:${started}`;
 
 /**
  * What passed to each living process from the `ended` ones, by its key: the last reading of each ended process goes to its nearest ancestor among `processes`, and to none when it has none there. PURE.
@@ -209,8 +199,8 @@ function guardedOf(processes: readonly RunProcess[]): Set<string> {
  * @param commands the processes that may be stopped
  */
 function causeOf(totals: ReadonlyMap<string, number>, commands: readonly Tally[]): Cause | null {
-  const all = [...totals.values()].reduce((sum, each) => sum + each, 0);
-  const [largest] = [...totals].sort((a, b) => b[1] - a[1]);
+  const all = totals.values().reduce((sum, each) => sum + each, 0);
+  const [largest] = totals.entries().toArray().toSorted((a, b) => b[1] - a[1]);
   if (largest === undefined || all === 0) return null;
   const [unit, figure] = largest;
   const share = figure / all;

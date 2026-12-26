@@ -41,34 +41,35 @@ test("#5100 (4b) THE DECLARATION'S EDGES: `Flag: none` needs a reason, signals c
   assert.equal(machineryRefusal({ ok: false, why: "git said: bad revision" }, "no lines at all"), null, "an unreadable diff is not a refusal");
 });
 
+const BODY = "Acceptance: node -e \"process.exit(0)\"\n\nCloses: none — a test\n";
+
 /**
  * `main create` from a fixture whose diff is `files`, through the real `main` and its seams: what `pr:open` does, not what a helper does.
  * @param files the paths the diff changes
- * @param body the pull-request body `main` is given
  */
-function open(files: string[], body: string) {
+function open(files: string[]) {
   const sent: string[][] = [];
-  const err: string[] = [];
-  const code = main(["create", "--head", "agent/x", "--body-file", "body.md", "--body", body], {
-    run: (args: string[]) => { sent.push(args); },
-    git: (args: string[]) => (args[0] === "diff" ? (args.includes("--diff-filter=A") ? ACCEPTANCE_FILE : files.join("\0")) : args.includes("--abbrev-ref") ? "agent/x" : "abc123"),
-    readFile: () => body,
+  const error: string[] = [];
+  const code = main(["create", "--head", "agent/x", "--body-file", "body.md", "--body", BODY], {
+    run: (arguments_: string[]) => { sent.push(arguments_); },
+    git: (arguments_: string[]) => (arguments_[0] === "diff" ? (arguments_.includes("--diff-filter=A") ? ACCEPTANCE_FILE : files.join("\0")) : (arguments_.includes("--abbrev-ref") ? "agent/x" : "abc123")),
+    readFile: () => BODY,
     prHead: () => ({ ref: "agent/x", oid: "abc123" }),
     runAcceptance: () => 0,
     runMutation: () => 0,
     owner: () => "ceo",
     out: () => {},
-    err: (line: string) => { err.push(line); },
+    err: (line: string) => { error.push(line); },
   } as any);
-  return { code, sent, err: err.join("") };
+  return { code, sent, err: error.join("") };
 }
 
 test("#5100 (4c) THROUGH `main`: the machinery refusal is wired in, sends nothing, and is not raised for a diff with no machinery in it", () => {
-  const refused = open(["src/work-gate.ts", ACCEPTANCE_FILE], "Acceptance: node -e \"process.exit(0)\"\n\nCloses: none — a test\n");
+  const refused = open(["src/work-gate.ts", ACCEPTANCE_FILE]);
   assert.equal(refused.code, EXIT_NOTHING_SENT, refused.err);
   assert.match(refused.err, /touches the org's machinery/);
   assert.deepEqual(refused.sent, [], "nothing was sent to GitHub");
 
-  const plain = open(["docs/readme-note.md", ACCEPTANCE_FILE], "Acceptance: node -e \"process.exit(0)\"\n\nCloses: none — a test\n");
+  const plain = open(["docs/readme-note.md", ACCEPTANCE_FILE]);
   assert.doesNotMatch(plain.err, /touches the org's machinery/, "POSITIVE CONTROL: the same body for a docs change is not asked for a flag");
 });

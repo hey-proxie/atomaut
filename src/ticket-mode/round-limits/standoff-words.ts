@@ -1,7 +1,7 @@
 // @ts-check
 import { pullLabel } from "../board-view/pull-label.ts";
-import type { Verdict } from "../../review/review-verdict.ts";
-import type { PlannerDecision, Standoff } from "../queue/standoff-types.ts";
+import type { Verdict } from "../../review/review-verdict.types.ts";
+import type { PlannerDecision, Standoff } from "../queue/queue-standoff.types.ts";
 
 /**
  * How a comment that records a refused re-review starts. The gate (`review-verdict.ts`) reads a comment as a verdict only when it opens `Review of` or `Re-read of`, so this one is read as none. The board posts it from its own account, whose replies start a re-review, so {@link isRereviewComment} leaves them out.
@@ -39,9 +39,9 @@ export function rereviewComment({ head, blockAt }: Pick<Standoff, "head" | "bloc
  */
 export const standoffPlannerFeedback = (standoff: Standoff): string => (standoff.contested === true
   ? `${accountFor(standoff)}\n\nThe worker kept its code and answered the review: either it disputes a decision of the plan or the ticket, which you may change when a person did not make it, or it says the review is wrong. Check the facts yourself, then amend, uphold or override.`
-  : standoff.decisions === null
+  : (standoff.decisions === null
   ? `${accountFor(standoff)}\n\nThe worker's reply disputes a decision of the plan or the ticket, which you may change when a person did not make it.`
-  : `${accountFor(standoff)}\n\nThe ticket's Decisions bind the reviewer and the plan, and a person made them: you cannot change one. Decide whether the re-reviewer's reasons deny or contradict the changed Decision. If they do, uphold it and quote the Decision in your reason, so the worker answers the pull request with it.`);
+  : `${accountFor(standoff)}\n\nThe ticket's Decisions bind the reviewer and the plan, and a person made them: you cannot change one. Decide whether the re-reviewer's reasons deny or contradict the changed Decision. If they do, uphold it and quote the Decision in your reason, so the worker answers the pull request with it.`));
 
 /** The account of the stand-off `standoff`: for one the board opened for a stale block the worker answered with a reply and no push (A11-553) there is no re-review, so it is the block and the reply. */
 function accountFor(standoff: Standoff): string {
@@ -78,7 +78,7 @@ function accountOf({ url, head, blockAt, review, reply, reasons, decisions }: St
 }
 
 /** What the deciding agent's `decided` decision is told to the worker as: the words after "it". */
-const decidedWords = (decided: PlannerDecision): string => (decided.decision === "upheld" ? "upheld the decision and the review's reasons" : decided.decision === "amended" ? "amended the decision" : "overrode the review's block");
+const decidedWords = (decided: PlannerDecision): string => (decided.decision === "upheld" ? "upheld the decision and the review's reasons" : (decided.decision === "amended" ? "amended the decision" : "overrode the review's block"));
 
 /**
  * What the worker's round is told: the account, what the deciding agent decided when it did, and what it must do.
@@ -106,7 +106,7 @@ const DONE_BY: Readonly<Record<PlannerDecision["decision"], string>> = {
 };
 
 /** Whether the Decisions line `text` is the deciding agent's decision to uphold, or its heading (A11-553): it asks nothing new of the reviewer, whose block stands and which the worker answers, so no re-review is summoned by it. PURE. */
-export const asksNothingOfReviewer = (text: string): boolean => text.includes(`the deciding agent ${DONE_BY.upheld}`) || /^#{1,6}\s+Decisions \(the deciding agent, [^)]*\)\s*$/.test(text.trim());
+export const isAskingNothingOfReviewer = (text: string): boolean => text.includes(`the deciding agent ${DONE_BY.upheld}`) || /^#{1,6}\s+Decisions \(the deciding agent, [^)]*\)\s*$/.test(text.trim());
 
 /** The `reason` as the ticket keeps it: trimmed, and cut at {@link DECISION_REASON_CHARS} characters. */
 const keptReason = (reason: string): string => (reason.trim().length > DECISION_REASON_CHARS ? `${reason.trim().slice(0, DECISION_REASON_CHARS - 1).trimEnd()}…` : reason.trim());

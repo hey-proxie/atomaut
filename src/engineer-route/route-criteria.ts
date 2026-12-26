@@ -1,18 +1,10 @@
 /**
  * The guidance the provider is asked with: the five score levels, the three yes/no questions and each route's option, every one with the rows of ours that settled it, and the question set built from them.
  */
-import type { Question, ScoreLevels } from "../decisions/decision-provider.ts";
+import type { Question, ScoreLevels } from "../decisions/decision-provider.types.ts";
 import type { RouteGuidance } from "../project/project-config.ts";
-import type { Answers, Route } from "./route-shapes.ts";
-
-/**
- * One example row of ours whose merge settled an answer. The examples are real rows whose answer is known. `merged` is `git diff --numstat` of that merge, less the
- * `.acceptance/` and `.changeset/` files; first-pass CI is in no log this module can read.
- */
-type Example = { row: string; what: string; merged: string };
-type Level = { summary: string; signals: readonly string[]; examples: readonly Example[] };
-type Option = { what: string; notFor: string; examples: readonly Example[] };
-type YesNo = Readonly<Record<"yes" | "no", Option>>;
+import type { Answers, Route } from "./route-shapes.types.ts";
+import type { Example, Level, Option, YesNo } from "./route-criteria.types.ts";
 
 /**
  * The five levels of a `score`, level 1 first: a level's position IS its score (agent-org#564). The levels are sent as structure, not as one text each,

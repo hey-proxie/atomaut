@@ -1,5 +1,6 @@
 // @ts-check
-import { PRICES, type PriceRow } from "./prices.ts";
+import { PRICES } from "./prices.ts";
+import type { PriceRow } from "./index.types.ts";
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 
 /** The key the prices are read from. */
@@ -17,7 +18,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
  *
  * @param value the value to check
  */
-const isWholeTokens = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1;
+const isWholeTokens = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 
 /**
  * The trace's published table, as rows of a price table.

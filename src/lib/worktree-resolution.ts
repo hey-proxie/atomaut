@@ -8,6 +8,7 @@
 // @ts-check
 import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import type { ClassifiedPath, PackageNameField, RealpathOptions, ResolutionDependencies, ScopeEntry, SuiteStartOptions, SuiteStartVerdict, WorktreeResolution } from "./worktree-resolution.types.ts";
 
 /**
  * NOTHING_LINKED must not be folded into OWN_PACKAGES: a tree with no node_modules is a different fact, and only own packages license a suite run.
@@ -24,13 +25,18 @@ export const RESOLUTION = Object.freeze({
  */
 const SEVERITY = [RESOLUTION.OTHER_CHECKOUT, RESOLUTION.STALE_COPY, RESOLUTION.OWN_PACKAGES];
 
-type ResolutionDeps = { scope?: string; exists?: typeof existsSync; list?: typeof readdirSync; realpath?: typeof realpathSync; };
-
 /** The one named way past `suiteStartVerdict`'s refusal, so a deliberate run against another checkout is possible and loud. */
 export const OVERRIDE_ENV = "TOOLCHAIN_ALLOW_FOREIGN_RESOLUTION";
 
 /** The kinds a suite must not start under: both read a source that is not this branch's. */
-const REFUSED_KINDS: string[] = [RESOLUTION.OTHER_CHECKOUT, RESOLUTION.STALE_COPY];
+const REFUSED_KINDS: Set<string> = new Set([RESOLUTION.OTHER_CHECKOUT, RESOLUTION.STALE_COPY]);
+
+/**
+ * Orders two strings by their code units, as the plain sort of strings does.
+ * @param left the first string
+ * @param right the second string
+ */
+const compareCodeUnits = (left: string, right: string): number => (left < right ? -1 : Number(left > right));
 
 /**
  * A suite run in a tree that reads another checkout or a frozen copy measures that code, so the refusal sits where the measurement starts. A tree with nothing linked proceeds, since refusing would bury the runner's own message under a wrong diagnosis.
@@ -38,20 +44,20 @@ const REFUSED_KINDS: string[] = [RESOLUTION.OTHER_CHECKOUT, RESOLUTION.STALE_COP
  * @param given the environment the override is read from, and the resolution's scope and filesystem calls
  * @param given.env the environment the override is read from
  */
-export function suiteStartVerdict(worktree: string, { env = process.env, ...deps }: ResolutionDeps & { env?: Record<string, string | undefined>; } = {}): { action: "refuse" | "warn" | "proceed"; line: string | null; } {
-  const result = worktreeResolution(worktree, deps);
-  if (!REFUSED_KINDS.includes(result.kind)) return { action: "proceed", line: null };
+export function suiteStartVerdict(worktree: string, { env: environment = process.env, ...dependencies }: SuiteStartOptions = {}): SuiteStartVerdict {
+  const result = worktreeResolution(worktree, dependencies);
+  if (!REFUSED_KINDS.has(result.kind)) return { action: "proceed", line: null };
   const line = resolutionLine(worktree, result);
-  if (env[OVERRIDE_ENV] === "1") return { action: "warn", line: `${line} (${OVERRIDE_ENV}=1: running anyway)` };
+  if (environment[OVERRIDE_ENV] === "1") return { action: "warn", line: `${line} (${OVERRIDE_ENV}=1: running anyway)` };
   return { action: "refuse", line: `${line} Set ${OVERRIDE_ENV}=1 to run here anyway, knowing what it measures.` };
 }
 
-export function worktreeResolution(worktree: string, deps: ResolutionDeps = {}): { kind: string; scope: string; entries: ReturnType<typeof resolvedScopeEntries>; checkouts: string[]; } {
-  const scope = rootScope(worktree, deps.scope);
-  const entries = resolvedScopeEntries(worktree, { ...deps, scope });
-  const kinds = new Set(entries.map((e) => e.kind));
+export function worktreeResolution(worktree: string, dependencies: ResolutionDependencies = {}): WorktreeResolution {
+  const scope = rootScope(worktree, dependencies.scope);
+  const entries = resolvedScopeEntries(worktree, { ...dependencies, scope });
+  const kinds = new Set(entries.map((entry) => entry.kind));
   const kind = SEVERITY.find((k) => kinds.has(k)) ?? RESOLUTION.NOTHING_LINKED;
-  const checkouts = [...new Set(entries.map((e) => e.checkout).filter((c) => c !== null))].sort();
+  const checkouts = [...new Set(entries.map((entry) => entry.checkout).filter((checkout) => checkout !== null))].toSorted(compareCodeUnits);
   return { kind, scope, entries, checkouts };
 }
 
@@ -62,18 +68,18 @@ export function worktreeResolution(worktree: string, deps: ResolutionDeps = {}):
  */
 function rootScope(root: string, scope?: string): string {
   if (scope !== undefined) return scope;
-  const name = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { name?: unknown }).name;
+  const name = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as PackageNameField).name;
   const found = typeof name === "string" ? /^(@[^/]+)\//.exec(name)?.[1] : undefined;
   if (found === undefined) throw new Error("worktree-resolution needs `scope`: the root package.json name has none");
   return found;
 }
 
-export function resolvedScopeEntries(worktree: string, { scope, exists = existsSync, list = readdirSync, realpath = realpathSync }: ResolutionDeps = {}): Array<{ name: string; kind: string; resolved: string | null; checkout: string | null; }> {
-  const scopeDir = join(worktree, "node_modules", rootScope(worktree, scope));
-  if (!exists(scopeDir)) return [];
+export function resolvedScopeEntries(worktree: string, { scope, exists = existsSync, list = readdirSync, realpath = realpathSync }: ResolutionDependencies = {}): ScopeEntry[] {
+  const scopeDirectory = join(worktree, "node_modules", rootScope(worktree, scope));
+  if (!exists(scopeDirectory)) return [];
   const realWorktree = realOrNull(worktree, { realpath }) ?? worktree;
-  return list(scopeDir).sort().map((name) => {
-    const resolved = realOrNull(join(scopeDir, name), { realpath });
+  return list(scopeDirectory).toSorted(compareCodeUnits).map((name) => {
+    const resolved = realOrNull(join(scopeDirectory, name), { realpath });
     if (resolved === null) return { name, kind: RESOLUTION.NOTHING_LINKED, resolved: null, checkout: null };
     return { name, resolved, ...classifyResolvedPath(realWorktree, resolved) };
   });
@@ -85,7 +91,7 @@ export function resolvedScopeEntries(worktree: string, { scope, exists = existsS
  * @param given the realpath call, injectable
  * @param given.realpath the realpath call used to resolve the link
  */
-function realOrNull(path: string, { realpath = realpathSync }: { realpath?: typeof realpathSync; } = {}): string | null {
+function realOrNull(path: string, { realpath = realpathSync }: RealpathOptions = {}): string | null {
   try {
     return realpath(path);
   } catch {
@@ -98,7 +104,7 @@ function realOrNull(path: string, { realpath = realpathSync }: { realpath?: type
  * @param realWorktree the worktree's own real path
  * @param resolved the real path a link resolves to
  */
-export function classifyResolvedPath(realWorktree: string, resolved: string): { kind: string; checkout: string | null; } {
+export function classifyResolvedPath(realWorktree: string, resolved: string): ClassifiedPath {
   if (isUnder(resolved, join(realWorktree, "node_modules"))) return { kind: RESOLUTION.STALE_COPY, checkout: null };
   if (isUnder(resolved, join(realWorktree, "packages"))) return { kind: RESOLUTION.OWN_PACKAGES, checkout: null };
   return { kind: RESOLUTION.OTHER_CHECKOUT, checkout: checkoutOf(resolved) };
@@ -169,6 +175,6 @@ function otherCheckoutLine(worktree: string, { scope, entries, checkouts }: Pick
     + "links " + scope + "/* to this tree's packages/.";
 }
 
-function countOf(entries: Array<{ kind: string; }>, kind: string): number {
-  return entries.filter((e) => e.kind === kind).length;
+function countOf(entries: readonly Pick<ScopeEntry, "kind">[], kind: string): number {
+  return entries.filter((entry) => entry.kind === kind).length;
 }

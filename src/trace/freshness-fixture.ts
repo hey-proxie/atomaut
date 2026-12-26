@@ -3,8 +3,8 @@
  */
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sessionsWorking, storeFreshness, transcriptRoots } from "./freshness.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { areSessionsWorking, storeFreshness, transcriptRoots } from "./freshness.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 export const MINUTE = 60 * 1000;
 export const NOW = Date.parse("2026-10-10T12:00:00Z");
@@ -47,14 +47,14 @@ export function readingAfter(storeAge: number, touchAge: number) {
  * A scratch home with one transcript (`session.jsonl`, so its turns are keyed `session`), and a store beside the cache directory the tool names. In a check, the store answers none of the transcript's owed messages until a test writes it a turn.
  */
 export function home() {
-  const dir = tmpDir("freshness-");
-  const claude = join(dir, ".claude", "projects", "-proj");
+  const directory = temporaryDirectory("freshness-");
+  const claude = join(directory, ".claude", "projects", "-proj");
   mkdirSync(claude, { recursive: true });
   const transcript = join(claude, "session.jsonl");
-  const storePath = join(dir, "store", "events.ndjson");
-  mkdirSync(join(dir, "store"), { recursive: true });
+  const storePath = join(directory, "store", "events.ndjson");
+  mkdirSync(join(directory, "store"), { recursive: true });
   const touch = (ageMs: number, now = NOW) => { writeFileSync(transcript, `${[message("user", now - ageMs - 1000), message("assistant", now - ageMs)].join("\n")}\n`); setMtime(transcript, now - ageMs); };
-  const working = (now = NOW) => sessionsWorking({ roots: transcriptRoots(dir), now });
-  const read = (now = NOW) => storeFreshness({ storePath, now, roots: transcriptRoots(dir) });
-  return { dir, claude, transcript, storePath, touch, working, read };
+  const working = (now = NOW) => areSessionsWorking({ roots: transcriptRoots(directory), now });
+  const read = (now = NOW) => storeFreshness({ storePath, now, roots: transcriptRoots(directory) });
+  return { dir: directory, claude, transcript, storePath, touch, working, read };
 }

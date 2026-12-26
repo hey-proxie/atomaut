@@ -13,8 +13,10 @@ import path from "node:path";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { REPO, ROOT, gh, REPORTED_KINDS } from "./board-data.ts";
 import { rows } from "../plugins/rows.ts";
-import { dirOnOriginMain, summaryOnOriginMain } from "./board-origin-main-reads.ts";
+import { directoryOnOriginMain, summaryOnOriginMain } from "./board-origin-main-reads.ts";
 import { editionDay } from "./board-discussion.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { AbsenceFinish, AbsenceNotice, AbsencePosting, InstantDriftInput, LondonWallClock, RecordReader, ReportedRecordInput, StatedWritingTime, SummaryOnMainInput, SummaryVerdictInput, Verdict } from "./board-summary-check.types.ts";
 
 const ISSUE = "20";
 const SUMMARY_WORDS = 120;
@@ -22,10 +24,6 @@ const REPORTED = "docs/board/reported";
 
 /** Refused, but for a cause a person can act on tonight. */
 const EXIT = { WILL_RENDER: 0, ACT_TONIGHT: 1, CANNOT_ASK: 2 };
-
-type Verdict = { code: number; message: string; };
-type RemoteSummary = { text: string | null; asked: boolean; why: string; };
-type AbsenceNotice = { day: string; reminder: boolean; };
 
 
 const wordsIn = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
@@ -37,10 +35,10 @@ const ARRAY_IDENTITY = ({ gates: "command", achievements: "issue" } as Record<st
  * Key order is not a value; this makes two spellings of one record compare equal.
  * @param value the value to compare
  */
-const canonical = (value: unknown) => JSON.stringify(value, (_key, val) =>
-  val && typeof val === "object" && !Array.isArray(val)
-    ? Object.fromEntries(Object.keys(val).sort().map((k) => [k, val[k]]))
-    : val);
+const canonical = (value: unknown) => JSON.stringify(value, (_key, nestedValue) =>
+  nestedValue && typeof nestedValue === "object" && !Array.isArray(nestedValue)
+    ? Object.fromEntries(Object.keys(nestedValue).toSorted(compareCodeUnits).map((k) => [k, nestedValue[k]]))
+    : nestedValue);
 
 
 const MONTHS_IN_YEAR = 12;
@@ -63,7 +61,7 @@ const MS_PER_MINUTE = 60_000;
  * @param now the render instant, or "HH:MM" in Europe/London
  * @returns null when no time is stated at all
  */
-export function statedWritingTime(text: string, now: Date | string): { stated: string; driftMinutes: number; } | null {
+export function statedWritingTime(text: string, now: Date | string): StatedWritingTime | null {
   const match = /written at (\d{2}):(\d{2})(?: on (\d{1,2}) ([a-z]+))?/i.exec(text);
   if (!match) return null;
   const [, hh, mm, day, monthName] = match;
@@ -78,14 +76,12 @@ function driftFromClock(stated: string, statedOfDay: number, now: string) {
   return { stated, driftMinutes: Math.abs((nowH * MINUTES_PER_HOUR + nowM) - statedOfDay) };
 }
 
-function driftFromInstant({ stated, statedOfDay, day, monthName, now }: {
-  stated: string; statedOfDay: number; day: string; monthName: string; now: Date;
-}) {
+function driftFromInstant({ stated, statedOfDay, day, monthName, now }: InstantDriftInput) {
   const wall = londonWallMinutes(now);
   const month = monthName ? MONTH_NAMES.indexOf(monthName.toLowerCase()) : -1;
   if (month < 0) return { stated, driftMinutes: Math.abs((wall.minutes % MINUTES_PER_DAY) - statedOfDay) };
   const statedIn = (year: number) => Date.UTC(year, month, Number(day)) / MS_PER_MINUTE + statedOfDay;
-  const statedAt = statedIn(wall.year) - wall.minutes > MINUTES_PER_DAY ? statedIn(wall.year - 1) : statedIn(wall.year);
+  const statedAt = statedIn(wall.year - (statedIn(wall.year) - wall.minutes > MINUTES_PER_DAY ? 1 : 0));
   return { stated, driftMinutes: Math.abs(wall.minutes - statedAt) };
 }
 
@@ -95,7 +91,7 @@ function driftFromInstant({ stated, statedOfDay, day, monthName, now }: {
  * instant, so there is one clock read however many fields come from it.
  * @param now the instant to convert
  */
-function londonWallMinutes(now: Date): { year: number; minutes: number; } {
+function londonWallMinutes(now: Date): LondonWallClock {
   const day = editionDay(now);
   const [hour, minute] = new Intl.DateTimeFormat("en-GB",
     { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).split(":").map(Number);
@@ -133,31 +129,31 @@ function summaryVerdictFor(day: string): Verdict {
 }
 
 function reportedRecordVerdict(): Verdict {
-  const localDir = path.join(ROOT, REPORTED);
-  const localPaths = localReportedPaths(localDir);
-  const remoteDir = dirOnOriginMain(REPORTED);
+  const localDirectory = path.join(ROOT, REPORTED);
+  const localPaths = localReportedPaths(localDirectory);
+  const remoteDirectory = directoryOnOriginMain(REPORTED);
   return reportedVerdict({
-    localText: localRecordText(localDir, localPaths),
-    remote: { asked: remoteDir.asked, why: remoteDir.why, text: remoteRecordText(remoteDir.files) },
+    localText: localRecordText(localDirectory, localPaths),
+    remote: { asked: remoteDirectory.asked, why: remoteDirectory.why, text: remoteRecordText(remoteDirectory.files) },
   });
 }
 
-function localReportedPaths(localDir: string): string[] {
-  if (!existsSync(localDir)) return [];
-  const kindPaths = REPORTED_KINDS.flatMap((kind) => (existsSync(path.join(localDir, kind))
-    ? readdirSync(path.join(localDir, kind)).map((f) => `${REPORTED}/${kind}/${f}`) : []));
-  return existsSync(path.join(localDir, "meta.json")) ? [...kindPaths, `${REPORTED}/meta.json`] : kindPaths;
+function localReportedPaths(localDirectory: string): string[] {
+  if (!existsSync(localDirectory)) return [];
+  const kindPaths = REPORTED_KINDS.flatMap((kind) => (existsSync(path.join(localDirectory, kind))
+    ? readdirSync(path.join(localDirectory, kind)).map((f) => `${REPORTED}/${kind}/${f}`) : []));
+  return existsSync(path.join(localDirectory, "meta.json")) ? [...kindPaths, `${REPORTED}/meta.json`] : kindPaths;
 }
 
-function localRecordText(localDir: string, localPaths: string[]): string | null {
-  return existsSync(localDir)
-    ? JSON.stringify(assembleReported((rel) => readFileSync(path.join(ROOT, rel), "utf8"), localPaths))
+function localRecordText(localDirectory: string, localPaths: string[]): string | null {
+  return existsSync(localDirectory)
+    ? JSON.stringify(assembleReported((relativePath) => readFileSync(path.join(ROOT, relativePath), "utf8"), localPaths))
     : null;
 }
 
 function remoteRecordText(files: Map<string, string> | null): string | null {
   return files === null ? null
-    : JSON.stringify(assembleReported((rel) => files.get(rel) ?? null, [...files.keys()]));
+    : JSON.stringify(assembleReported((relativePath) => files.get(relativePath) ?? null, files.keys().toArray()));
 }
 
 function printVerdict(result: Verdict) {
@@ -177,7 +173,7 @@ function printMissingSummary(day: string) {
     + "Do not restate a count the document computes -- it goes stale between writing this and rendering.");
 }
 
-function finishAbsence({ argv, day }: { argv: string[]; day: string; }) {
+function finishAbsence({ argv, day }: AbsenceFinish) {
   const reminder = argv.includes("--reminder");
   const exitCode = reminder ? 0 : 1;
   if (!argv.includes("--post")) process.exit(exitCode);
@@ -195,7 +191,7 @@ function finishAbsence({ argv, day }: { argv: string[]; day: string; }) {
  * @param given.run runs `gh` with the given arguments and returns its output
  * @returns whether a comment was written (false = already reported for this date)
  */
-export function postAbsence({ day, issue, reminder, run = gh }: { day: string; issue: string; reminder: boolean; run?: (args: string[]) => string; }): boolean {
+export function postAbsence({ day, issue, reminder, run = gh }: AbsencePosting): boolean {
   const marker = noSummaryMarker(day);
   const existing = rows().commentBodiesOfIssue({ repo: REPO, number: issue, run });
   if (existing.some((body) => body.includes(marker))) {
@@ -246,11 +242,8 @@ function nextEditionDay(now = new Date()) {
  * @param given what the record was read as, here and on `origin/main`
  * @param given.localText the record as the working tree has it, or null when absent
  * @param given.remote the record as `origin/main` has it
- * @param given.remote.text the record's text on `origin/main`, or null when absent
- * @param given.remote.asked whether `origin/main` could be asked at all
- * @param given.remote.why what the read said, for the message
  */
-export function reportedVerdict({ localText, remote }: { localText: string | null; remote: { text: string | null; asked: boolean; why: string; }; }): { code: number; message: string; } {
+export function reportedVerdict({ localText, remote }: ReportedRecordInput): Verdict {
   if (!remote.asked) return unaskedRecordVerdict(remote.why);
   if (remote.text === null) return notOnMainRecordVerdict();
   if (localText === null) return missingLocallyRecordVerdict();
@@ -312,7 +305,8 @@ export function reportedDifferences(localText: string, remoteText: string): stri
 
 function sectionDifferences(local: Record<string, unknown> | null, remote: Record<string, unknown> | null) {
   const out: string[] = [];
-  for (const key of [...new Set([...Object.keys(local ?? {}), ...Object.keys(remote ?? {})])]) {
+  const keys = new Set([...Object.keys(local ?? {}), ...Object.keys(remote ?? {})]);
+  for (const key of keys) {
     out.push(...keyDifferences(key, local?.[key], remote?.[key]));
   }
   return out;
@@ -365,17 +359,11 @@ function indexEntries(section: string, items: unknown[]): Map<string, unknown> {
  * @param given.present whether the summary exists in the working tree
  * @param given.localText the summary in the working tree
  * @param given.remote the summary as `origin/main` has it
- * @param given.remote.text the summary's text on `origin/main`, or null when absent
- * @param given.remote.asked whether `origin/main` could be asked at all
- * @param given.remote.why what the read said, for the message
  */
-export function summaryVerdict({ day, present, localText, remote }: {
-        day: string; present: boolean; localText: string;
-        remote: { text: string | null; asked: boolean; why: string; };
-    }): { code: number; message: string; } {
+export function summaryVerdict({ day, present, localText, remote }: SummaryVerdictInput): Verdict {
   if (!remote.asked) return unaskedSummaryVerdict(day, remote.why);
-  const onMain = remote.text !== null && remote.text.trim().length > 0;
-  if (onMain) return summaryOnMainVerdict({ day, present, localText, remote });
+  const isOnMain = remote.text !== null && remote.text.trim().length > 0;
+  if (isOnMain) return summaryOnMainVerdict({ day, present, localText, remote });
   if (present) return unpushedSummaryVerdict(day, localText);
   return { code: EXIT.ACT_TONIGHT, message: "" };
 }
@@ -389,9 +377,7 @@ function unaskedSummaryVerdict(day: string, why: string): Verdict {
       + `  git fetch origin main && git show origin/main:docs/board/summaries/${day}.md` };
 }
 
-function summaryOnMainVerdict({ day, present, localText, remote }: {
-  day: string; present: boolean; localText: string; remote: RemoteSummary;
-}): Verdict {
+function summaryOnMainVerdict({ day, present, localText, remote }: SummaryOnMainInput): Verdict {
   const words = wordsIn((remote.text as string));
   if (words > SUMMARY_WORDS) return overlongSummaryVerdict(day, words);
   if (present && localText.trim() !== (remote.text ?? "").trim()) return mismatchedSummaryVerdict(day, localText, words);
@@ -430,12 +416,12 @@ function unpushedSummaryVerdict(day: string, localText: string): Verdict {
  * @param read reads a file's text by its path, or null when it has none
  * @param paths the paths of the record's files
  */
-export function assembleReported(read: (rel: string) => string | null, paths: string[]) {
-  const pick = (kind: string) => paths.filter((rel) => rel.includes(`/${kind}/`) && rel.endsWith(".json"))
-    .map((rel) => { const text = read(rel); return text === null ? null : JSON.parse(text); })
+export function assembleReported(read: RecordReader, paths: string[]) {
+  const pick = (kind: string) => paths.filter((relativePath) => relativePath.includes(`/${kind}/`) && relativePath.endsWith(".json"))
+    .map((relativePath) => { const text = read(relativePath); return text === null ? null : JSON.parse(text); })
     .filter((entry) => entry !== null)
-    .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity));
-  const metaPath = paths.find((rel) => rel.endsWith("/meta.json"));
+    .toSorted((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity));
+  const metaPath = paths.find((relativePath) => relativePath.endsWith("/meta.json"));
   const metaText = metaPath ? read(metaPath) : null;
   return { ...(metaText ? JSON.parse(metaText) : {}), gates: pick("gates"),
     achievements: pick("achievements") };

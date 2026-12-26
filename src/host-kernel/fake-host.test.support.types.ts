@@ -1,0 +1,18 @@
+import type { RebootHost } from "../host-kernel.ts";
+import type { TicketReads } from "../install/ticket-drain.types.ts";
+
+/** The fake clock: the time now, and a way to move it forward. */
+export type HostClock = { t: number; advance: (ms: number) => void };
+
+/** The fake stored reboot record: what it holds now, every write made to it, and the write itself. */
+export type HostStored = { record: any; writes: any[]; write: (record: any) => void };
+
+/** The rig a fake host is built on: the calls it has made, its clock, its stored record and the holds it has set. */
+export type HostRig = { calls: string[][]; clock: HostClock; stored: HostStored; holds: string[] };
+
+/** The overrides a test gives `host` to shape the fake host it builds. */
+export type HostOptions = {
+    running?: string; boot?: string[]; agents?: ReturnType<typeof import("../agents/herdr-agents.ts").readAgents> | (() => ReturnType<typeof import("../agents/herdr-agents.ts").readAgents>);
+    jobs?: string; record?: any; failReboot?: boolean; failStop?: boolean; unreadableRecord?: boolean; ignoreSeats?: string[];
+    facts?: RebootHost | (() => RebootHost); tickets?: TicketReads; failHold?: boolean;
+};

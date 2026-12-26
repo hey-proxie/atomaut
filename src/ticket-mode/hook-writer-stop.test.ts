@@ -4,12 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { MAX_STOP_REFUSALS, stopVerdict } from "./hook.ts";
 import { OUTCOME_KINDS } from "./ticket-source/outcome.ts";
 import { WRITER_FILE } from "./worker-files/worker-files.ts";
+import type { OutcomeRecord, WriterRunOptions } from "./hook-writer-stop.types.ts";
 
-function assertRefusedAsWriterOutcome(outcome: { kind: string }): void {
+function assertRefusedAsWriterOutcome(outcome: OutcomeRecord): void {
   const verdict = stopVerdict(runWith(outcome, { writer: true }));
   assert.equal(verdict.code, 2, JSON.stringify(outcome));
   assert.match(verdict.say.join("\n"), new RegExp(`the outcome "${outcome.kind}", which a new-ticket run cannot end on`));
@@ -22,11 +23,11 @@ function assertRefusedAsWriterOutcome(outcome: { kind: string }): void {
  * @param given.writer whether the run is a new-ticket run that carries the writer's mark
  * @param given.mode the mode the writer's mark names, "quick" when none is given
  */
-function runWith(outcome: object, { writer, mode = "quick" }: Readonly<{ writer: boolean; mode?: string }>): string {
-  const dir = tmpDir("ticket-hook-writer-");
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
-  if (writer) writeFileSync(join(dir, WRITER_FILE), `${JSON.stringify({ mode, tools: [] })}\n`);
-  return dir;
+function runWith(outcome: object, { writer, mode = "quick" }: WriterRunOptions): string {
+  const directory = temporaryDirectory("ticket-hook-writer-");
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify(outcome));
+  if (writer) writeFileSync(join(directory, WRITER_FILE), `${JSON.stringify({ mode, tools: [] })}\n`);
+  return directory;
 }
 
 test("A11-267: a new-ticket run that filed its ticket ends on created, and the hook allows the stop", () => {
@@ -65,9 +66,9 @@ test("A11-267: a worker run still refuses created, naming the kinds it may end o
 });
 
 test("A11-267: a writer's refusal is bounded like every other: past the limit the stop is allowed and the board fails the run", () => {
-  const dir = runWith({ kind: "created", created: [] }, { writer: true });
-  for (let refused = 0; refused < MAX_STOP_REFUSALS; refused += 1) assert.equal(stopVerdict(dir).code, 2, `refusal ${refused + 1}`);
-  const last = stopVerdict(dir);
+  const directory = runWith({ kind: "created", created: [] }, { writer: true });
+  for (let refused = 0; refused < MAX_STOP_REFUSALS; refused += 1) assert.equal(stopVerdict(directory).code, 2, `refusal ${refused + 1}`);
+  const last = stopVerdict(directory);
   assert.equal(last.code, 0);
   assert.match(last.say.join("\n"), /on the same invalid outcome in .*outcome\.json, so this one is allowed and the board fails the run/);
 });
@@ -95,12 +96,12 @@ test("A11-302: a migration pass ends on migrated with entries the plan check acc
 
 test("HEY-285: a new-ticket run may end on the tickets the board files, once each file they attach is there", () => {
   const outcome = { kind: "tickets", tickets: [{ ref: "a", title: "T", description: "D", priority: "low", attach: ["plan.md"] }] };
-  const dir = runWith(outcome, { writer: true });
-  const refused = stopVerdict(dir);
+  const directory = runWith(outcome, { writer: true });
+  const refused = stopVerdict(directory);
   assert.equal(refused.code, 2);
   assert.match(refused.say.join(" "), /its tickets attach files, and .*attach is not a folder/);
-  mkdirSync(join(dir, "attach"));
-  writeFileSync(join(dir, "attach", "plan.md"), "# Plan\n");
-  assert.equal(stopVerdict(dir).code, 0);
+  mkdirSync(join(directory, "attach"));
+  writeFileSync(join(directory, "attach", "plan.md"), "# Plan\n");
+  assert.equal(stopVerdict(directory).code, 0);
   assert.equal(stopVerdict(runWith({ kind: "tickets", tickets: [] }, { writer: true })).code, 2);
 });

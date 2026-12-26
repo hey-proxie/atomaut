@@ -2,7 +2,8 @@
  * A stand-in `PortHost` over a table of processes: nothing on this machine is read or signalled.
  * @module
  */
-import type { Listener, PortHost, ProcessFacts } from "./holder.ts";
+import type { FakePortOptions, PortHost, ProcessFacts } from "./index.types.ts";
+import type { ProcessTable } from "./port-host-fixture.types.ts";
 
 export const UNIT_ENV = { PORT: "7318", HERDR_SOCKET: "/h/sessions/tickets/herdr.sock", HERDR_PLUGIN_STATE_DIR: "/h/state-tickets", HERDR_PLUGIN_CONFIG_DIR: "/h/config-tickets" };
 export const UID = 501;
@@ -15,7 +16,6 @@ export const oldCopy = (over: Partial<ProcessFacts> = {}): ProcessFacts => ({ ui
 /** The launcher and the server it started, which listens. */
 export const launcherAndServer = (): [number, ProcessFacts][] => [[LAUNCHER, oldCopy()], [SERVER, oldCopy({ ppid: LAUNCHER })]];
 
-type Options = Readonly<{ processes?: [number, ProcessFacts][]; listeners?: readonly Listener[] | null; ignoresTerm?: readonly number[] }>;
 
 /**
  * The host, with the signals it was sent and the lines it said.
@@ -24,7 +24,7 @@ type Options = Readonly<{ processes?: [number, ProcessFacts][]; listeners?: read
  * @param options.listeners who listens on the port
  * @param options.ignoresTerm the pids that outlive SIGTERM; every other signalled process is gone
  */
-export function fakePortHost(options: Options = {}) {
+export function fakePortHost(options: FakePortOptions = {}) {
   const { processes = launcherAndServer(), listeners = [{ uid: UID, pid: SERVER }], ignoresTerm = [] } = options;
   const [table, signals, said, ports] = [new Map(processes), [] as string[], [] as string[], [] as number[]];
   const host: PortHost = {
@@ -38,6 +38,6 @@ export function fakePortHost(options: Options = {}) {
 }
 
 /** Removes `pid` from the `table` of `processes`, unless `signal` is a SIGTERM it ignores. */
-function deliver(processes: Readonly<{ table: Map<number, ProcessFacts>; ignoresTerm: readonly number[] }>, pid: number, signal: "SIGTERM" | "SIGKILL"): void {
+function deliver(processes: ProcessTable, pid: number, signal: "SIGTERM" | "SIGKILL"): void {
   if (signal === "SIGKILL" || !processes.ignoresTerm.includes(pid)) processes.table.delete(pid);
 }

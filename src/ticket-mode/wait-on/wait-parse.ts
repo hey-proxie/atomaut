@@ -1,5 +1,8 @@
 /** Items are checked for shape only: whether a job, run, pull request or ticket exists is the board's reading, later. */
-import { type CiRunWait, type SessionWait, type Wait, waitKey } from "./wait-types.ts";
+import { waitKey } from "./wait-types.ts";
+import type { CiRunWait, SessionWait, Wait } from "./index.types.ts";
+import type { ItemRead } from "./wait-parse.types.ts";
+import type { WaitParser } from "./wait-parse.types.ts";
 
 /** The most items one wait may declare. */
 export const MAX_WAITS = 40;
@@ -47,7 +50,7 @@ export function parseWaits(value: unknown): readonly Wait[] | string {
   const refusal = items.find((item): item is string => typeof item === "string");
   if (refusal !== undefined) return refusal;
   const waits = items.filter((item): item is Wait => typeof item !== "string");
-  return [...new Map(waits.map((wait): [string, Wait] => [waitKey(wait), wait])).values()];
+  return new Map(waits.map((wait): [string, Wait] => [waitKey(wait), wait])).values().toArray();
 }
 
 /**
@@ -74,7 +77,7 @@ function itemOf(item: unknown, at: string): Wait | string {
   const value = item[subject];
   if (typeof value !== "string") return `${at} ${subject} needs a string, you wrote ${wrote(value)}`;
   const until = item.until;
-  if (subject in UNTIL_VALUES && !untilKnown(until, UNTIL_VALUES[subject])) return `${at} ${subject} needs until: one of ${UNTIL_VALUES[subject].join(" or ")}, you wrote ${wrote(until)}`;
+  if (Object.hasOwn(UNTIL_VALUES, subject) && !hasKnownUntil(until, UNTIL_VALUES[subject])) return `${at} ${subject} needs until: one of ${UNTIL_VALUES[subject].join(" or ")}, you wrote ${wrote(until)}`;
   const wait = waitOf({ subject, value, until, at });
   return typeof wait === "string" ? wait : withExtraKeys(wait, item, at);
 }
@@ -85,7 +88,7 @@ function itemOf(item: unknown, at: string): Wait | string {
  * @param values the values the subject accepts
  * @returns whether `until` is one the subject accepts
  */
-function untilKnown(until: unknown, values: readonly string[]): boolean {
+function hasKnownUntil(until: unknown, values: readonly string[]): boolean {
   return typeof until === "string" && values.includes(until);
 }
 
@@ -149,12 +152,12 @@ const EXTRA_KEYS: Readonly<Record<string, readonly string[]>> = { pullRequest: [
  * @param at where the item sits in the declaration, for a refusal
  */
 function subjectKeyOf(item: Record<string, unknown>, at: string): string {
-  const subjects = SUBJECTS.filter((name) => name in item);
+  const subjects = SUBJECTS.filter((name) => Object.hasOwn(item, name));
   if (subjects.length !== 1) return `${at} needs exactly one of ${SUBJECTS.join(", ")}, you wrote ${subjects.length === 0 ? `${Object.keys(item).join(", ") || "no keys"}` : subjects.join(" and ")}`;
   const subject = subjects[0];
-  const allowed: readonly string[] = [subject, ...(EXTRA_KEYS[subject] ?? [])];
-  const extra = Object.keys(item).filter((name) => !allowed.includes(name));
-  return extra.length === 0 ? subject : `${at} (${subject}) has ${extra.join(", ")}, which it does not take${subject in UNTIL_VALUES ? "" : "; until goes only with pullRequest and ticket"}`;
+  const allowed: ReadonlySet<string> = new Set([subject, ...(EXTRA_KEYS[subject] ?? [])]);
+  const extra = Object.keys(item).filter((name) => !allowed.has(name));
+  return extra.length === 0 ? subject : `${at} (${subject}) has ${extra.join(", ")}, which it does not take${Object.hasOwn(UNTIL_VALUES, subject) ? "" :"; until goes only with pullRequest and ticket"}`;
 }
 
 /**
@@ -165,11 +168,8 @@ function waitOf(read: ItemRead): Wait | string {
   return WAIT_READERS[read.subject](read);
 }
 
-/** What one declared item says about its subject: the subject's key, its value, its `until` and where it sits. */
-type ItemRead = Readonly<{ subject: string; value: string; until: unknown; at: string }>;
-
 /** The reading of each subject's value, by the subject's key. */
-const WAIT_READERS: Readonly<Record<string, (read: ItemRead) => Wait | string>> = {
+const WAIT_READERS: Readonly<Record<string, WaitParser>> = {
   fleetJob: fleetJobOf,
   ciRun: ciRunOf,
   pullRequest: pullRequestOf,
@@ -225,14 +225,14 @@ const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d
 export function parseUntil(value: unknown): number | string {
   if (typeof value !== "string" || !ISO_TIME.test(value)) return `until needs an ISO time such as 2026-10-25T12:00:00Z, you wrote ${wrote(value)}`;
   const at = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`);
-  return Number.isFinite(at) && namesRealDay(value) ? at : `until needs an ISO time such as 2026-10-25T12:00:00Z, you wrote ${wrote(value)}`;
+  return Number.isFinite(at) && isRealDay(value) ? at : `until needs an ISO time such as 2026-10-25T12:00:00Z, you wrote ${wrote(value)}`;
 }
 
 /**
  * Whether the date a time starts with is a day that exists: the date parser rolls 31 February over to 3 March, and a typo would then move the deadline by days.
  * @param time an ISO time, whose date comes first
  */
-function namesRealDay(time: string): boolean {
+function isRealDay(time: string): boolean {
   const [year, month, day] = time.slice(0, "YYYY-MM-DD".length).split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;

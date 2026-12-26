@@ -14,12 +14,12 @@
  */
 export function startedPanes() {
   const prompted = new Set<string>();
-  return (args: string[]): string | null => {
-    const verb = args.slice(2, 4).join(" ");
-    if (verb === "agent prompt") prompted.add(args[4]);
+  return (arguments_: string[]): string | null => {
+    const verb = arguments_.slice(2, 4).join(" ");
+    if (verb === "agent prompt") prompted.add(arguments_[4]);
     if (verb !== "agent get") return null;
     return JSON.stringify({ result: { agent: {
-      agent_status: prompted.has(args[4]) ? "working" : "idle", interactive_ready: true, state_change_seq: 1 } } });
+      agent_status: prompted.has(arguments_[4]) ? "working" : "idle", interactive_ready: true, state_change_seq: 1 } } });
   };
 }
 

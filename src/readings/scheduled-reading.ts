@@ -4,44 +4,13 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { readingsDeclared, readingsPosted } from "./reading-schedule.ts";
+import type { Declaration, Measured, Measurement, MeasureAndPostArguments, ReadingCommentInput, ReadingRun, RefusedDeclaration, RunCommand, ScheduledRow, TakeDueReadingDependencies, ExpectVerdict, OwedReading } from "./scheduled-reading.types.ts";
 
 const execFileAsync = promisify(execFile);
 const GIT_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
-
-/** What a reading needs of a row: its number, body and comments. */
-export type ScheduledRow = {
-  number: number;
-  body: string | null | undefined;
-  comments: readonly { body?: string | null }[] | null | undefined;
-};
-
-/** Spawns `file` with `args` in `cwd` and resolves the stdout. Injected so a test spawns nothing. */
-export type RunCommand = (file: string, args: readonly string[], cwd: string) => Promise<string>;
-
-export type ExpectVerdict =
-  | { kind: "met"; bound: string }
-  | { kind: "not-met"; bound: string }
-  | { kind: "unreadable"; text: string };
-
-/** What one pass did with one row. `none` is a row that is not scheduled, or whose every reading is posted. */
-export type ReadingRun =
-  | { kind: "none" }
-  | { kind: "not-due"; n: number; at: string }
-  | { kind: "refused"; n: number | null; reason: string }
-  | { kind: "failed"; n: number; reason: string }
-  | { kind: "posted"; n: number; value: number; comment: string; verdict: ExpectVerdict | null };
-
-export type TakeDueReadingDeps = {
-  now: number;
-  post: (rowNumber: number, comment: string) => Promise<void>;
-  run?: RunCommand;
-  reposRoot?: string;
-};
-
-type Measurement = (checkout: string, run: RunCommand) => Promise<number>;
 
 /**
  * Lines in `git worktree list`, counted exactly as `wc -l` counts them: newline characters.
@@ -65,7 +34,7 @@ export const ALLOWED_COMMANDS: readonly string[] = Object.keys(ALLOWED_SCRIPTS);
  * A row declares its reading in these line-anchored fields: the command (only one on ALLOWED_SCRIPTS, never a shell string), the checkout's directory name, and an optional bound.
  * @param name the field's name, as the row writes it
  */
-const FIELD = (name: string) => new RegExp(`^[ \\t]*#{0,6}[ \\t]*${name}:[ \\t]*(.+?)[ \\t]*$`, "im");
+const FIELD = (name: string) => new RegExp(String.raw`^[ \t]*#{0,6}[ \t]*${name}:[ \t]*(.+?)[ \t]*$`, "im");
 const SCRIPT_FIELD = FIELD("Reading-script");
 const CHECKOUT_FIELD = FIELD("Reading-checkout");
 const EXPECT_FIELD = FIELD("Reading-expect");
@@ -73,15 +42,13 @@ const EXPECT_FIELD = FIELD("Reading-expect");
 const CHECKOUT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const EXPECT_BOUND = /^(<=|>=|==|<|>|=)?[ \t]*(\d+)$/;
 
-const normalizeCommand = (text: string) => text.replace(/\s+/g, " ");
+const normalizeCommand = (text: string) => text.replaceAll(/\s+/g, " ");
 
-type Declaration = { command: string; measure: Measurement; checkout: string };
-
-const defaultRun: RunCommand = async (file, args, cwd) => {
-  const { stdout } = await execFileAsync(file, [...args], {
+const defaultRun: RunCommand = async (file, arguments_, cwd) => {
+  const { stdout } = await execFileAsync(file, [...arguments_], {
     cwd,
     encoding: "utf8",
-    env: sandboxGitEnv(),
+    env: sandboxGitEnvironment(),
     timeout: GIT_TIMEOUT_MS,
     maxBuffer: MAX_OUTPUT_BYTES,
   });
@@ -94,19 +61,19 @@ const defaultRun: RunCommand = async (file, args, cwd) => {
  * A failed script posts NOTHING (no receipt, so the next pass retries) and the reason comes back in the result.
  * It is plumbing, not judgment: the row declares the command, the checkout and the schedule. A timed reading does not hold a worker, and a row with no `Reading-script:` is a hand-taken reading that this ignores.
  * @param row the row to read, with its number, body and comments
- * @param deps the clock, the poster and the optional seams
+ * @param dependencies the clock, the poster and the optional seams
  */
-export async function takeDueReading(row: ScheduledRow, deps: TakeDueReadingDeps): Promise<ReadingRun> {
+export async function takeDueReading(row: ScheduledRow, dependencies: TakeDueReadingDependencies): Promise<ReadingRun> {
   if (fieldValue(row.body, SCRIPT_FIELD) === null) return { kind: "none" };
   const declared = readingsDeclared(row.body);
   if (declared.length === 0) return refuseUndeclaredReading();
-  const reposRoot = deps.reposRoot ?? join(homedir(), "repos");
+  const reposRoot = dependencies.reposRoot ?? join(homedir(), "repos");
   const declaration = declarationOf(row, reposRoot);
   const owed = nextOwed(row);
   if ("refused" in declaration) return { kind: "refused", n: owed?.n ?? null, reason: declaration.refused };
   if (owed === null) return { kind: "none" };
-  if (Date.parse(owed.at) > deps.now) return { kind: "not-due", n: owed.n, at: owed.at };
-  return measureAndPost({ row, readingNumber: owed.n, declaration, deps });
+  if (Date.parse(owed.at) > dependencies.now) return { kind: "not-due", n: owed.n, at: owed.at };
+  return measureAndPost({ row, readingNumber: owed.n, declaration, dependencies });
 }
 
 function refuseUndeclaredReading(): ReadingRun {
@@ -117,7 +84,7 @@ function refuseUndeclaredReading(): ReadingRun {
  * The first declared reading with no receipt on the row, or `null` when every one is posted.
  * @param row the row whose readings are read
  */
-function nextOwed(row: ScheduledRow): { n: number; at: string } | null {
+function nextOwed(row: ScheduledRow): OwedReading | null {
   const posted = readingsPosted(row.comments);
   return readingsDeclared(row.body).find((r) => !posted.has(r.n)) ?? null;
 }
@@ -138,7 +105,7 @@ function fieldValue(body: string | null | undefined, field: RegExp): string | nu
  * @param row the row being declared
  * @param reposRoot the directory the checkouts are under
  */
-function declarationOf(row: ScheduledRow, reposRoot: string): Declaration | { refused: string } {
+function declarationOf(row: ScheduledRow, reposRoot: string): Declaration | RefusedDeclaration {
   const command = normalizeCommand(fieldValue(row.body, SCRIPT_FIELD) ?? "");
   const measure = Object.hasOwn(ALLOWED_SCRIPTS, command) ? ALLOWED_SCRIPTS[command] : undefined;
   if (!measure) {
@@ -149,26 +116,20 @@ function declarationOf(row: ScheduledRow, reposRoot: string): Declaration | { re
   if (!CHECKOUT_NAME.test(name)) return { refused: `Reading-checkout \`${name}\` is not a directory name under ${reposRoot}; nothing was run.` };
   return { command, measure, checkout: join(reposRoot, name) };
 }
-
-type MeasureAndPostArgs = { row: ScheduledRow; readingNumber: number; declaration: Declaration; deps: TakeDueReadingDeps };
-
-async function measureAndPost({ row, readingNumber, declaration, deps }: MeasureAndPostArgs): Promise<ReadingRun> {
-  const measured = await measureDeclared(declaration, deps.run ?? defaultRun);
+async function measureAndPost({ row, readingNumber, declaration, dependencies }: MeasureAndPostArguments): Promise<ReadingRun> {
+  const measured = await measureDeclared(declaration, dependencies.run ?? defaultRun);
   if ("reason" in measured) return { kind: "failed", n: readingNumber, reason: measured.reason };
   const verdict = judgeExpectation(row.body, measured.value);
-  const at = new Date(deps.now).toISOString();
+  const at = new Date(dependencies.now).toISOString();
   const comment = readingComment({ n: readingNumber, value: measured.value, command: declaration.command, at, verdict });
-  await deps.post(row.number, comment);
+  await dependencies.post(row.number, comment);
   return { kind: "posted", n: readingNumber, value: measured.value, comment, verdict };
 }
-
-type Measured = { value: number } | { reason: string };
-
 async function measureDeclared(declaration: Declaration, run: RunCommand): Promise<Measured> {
   try {
     return { value: await declaration.measure(declaration.checkout, run) };
-  } catch (cause) {
-    const why = cause instanceof Error ? cause.message : String(cause);
+  } catch (error) {
+    const why = Error.isError(error) ? error.message : String(error);
     return { reason: `\`${declaration.command}\` failed in ${declaration.checkout}: ${why}` };
   }
 }
@@ -176,17 +137,17 @@ async function measureDeclared(declaration: Declaration, run: RunCommand): Promi
 /**
  * The two lines the row's record needs, plus the bound's verdict when one was declared. The comment is the receipt: its first line is the one the schedule reads, so one comment advances the schedule and states the number.
  * A bound is only said on the row, since closing stays with the row's owner.
- * @param args the reading's number, value, command, time and verdict
- * @param args.n the reading's number
- * @param args.value the number the reading measured
- * @param args.command the declared command that was run
- * @param args.at the time the reading was taken, as an ISO string
- * @param args.verdict the comparison said on the row, or null when there is no bound
+ * @param arguments_ the reading's number, value, command, time and verdict
+ * @param arguments_.n the reading's number
+ * @param arguments_.value the number the reading measured
+ * @param arguments_.command the declared command that was run
+ * @param arguments_.at the time the reading was taken, as an ISO string
+ * @param arguments_.verdict the comparison said on the row, or null when there is no bound
  */
-export function readingComment(args: { n: number; value: number; command: string; at: string; verdict: ExpectVerdict | null }): string {
-  const stamp = `${new Date(args.at).toISOString().slice(0, 19)}Z`;
-  const lines = [`Reading ${args.n} posted`, `Reading ${args.n}: ${args.value} (${args.command}, ${stamp})`];
-  const said = verdictLine(args.verdict, args.value);
+export function readingComment(arguments_: ReadingCommentInput): string {
+  const stamp = `${new Date(arguments_.at).toISOString().slice(0, 19)}Z`;
+  const lines = [`Reading ${arguments_.n} posted`, `Reading ${arguments_.n}: ${arguments_.value} (${arguments_.command}, ${stamp})`];
+  const said = verdictLine(arguments_.verdict, arguments_.value);
   return (said === null ? lines : [...lines, said]).join("\n");
 }
 

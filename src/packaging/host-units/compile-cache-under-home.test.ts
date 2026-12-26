@@ -6,6 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { readdirSync } from "node:fs";
 import { basename } from "node:path";
 import "../host-units-project.ts";
@@ -23,14 +24,14 @@ import { driftReport } from "../../host-units.ts";
 const stubUnits = (units: Record<string, string>) => ({
   shippedDir: "/stub",
   readDir: (() => Object.keys(units)) as never,
-  read: ((p: string) => units[basename(String(p))]) as never,
+  read: ((p: string) => units[basename(p)]) as never,
 });
 
 test("#2458: every shipped service puts the compile cache under a home's .cache", () => {
   const listed = [...readdirSync(SHIPPED_DIR).filter((f) => f.endsWith(".service.in") && !Object.hasOwn(OPTIONAL_UNITS, f) && !Object.hasOwn(HOST_OPTIONAL_UNITS, f)).map((f) => `a11ign-${f.slice(0, -".in".length)}`),
-    ...readdirSync(PROJECT_UNITS_DIR).filter((f) => f.endsWith(".service"))].sort();
+    ...readdirSync(PROJECT_UNITS_DIR).filter((f) => f.endsWith(".service"))].toSorted(compareCodeUnits);
   const services = listed;
-  assert.deepEqual(services, shippedUnits(SHIPPED_DIR, { declaredKeys: WITHOUT_MESSAGING }).filter((unit) => unit.endsWith(".service")));
+  assert.deepEqual(services, shippedUnits({ directory: SHIPPED_DIR, declaredKeys: WITHOUT_MESSAGING }).filter((unit) => unit.endsWith(".service")));
   assert.notDeepEqual(services, [], "nothing ships, so the emptiness below would prove nothing");
   assert.deepEqual(compileCacheDrift({ declaredKeys: WITHOUT_MESSAGING }), []);
   for (const service of services) {
@@ -52,7 +53,7 @@ test("#2458 NEGATIVE CONTROL: a unit that says nothing, or names /tmp, or resets
     "a11ign-quoted.service": `[Service]\nEnvironment=PATH=/bin "NODE_COMPILE_CACHE=%h/.cache/node-compile-cache"\n`,
     "a11ign-timer-only.timer": "[Timer]\nOnCalendar=daily\n",
   }));
-  assert.deepEqual(findings.map((f) => f.unit).sort(), [
+  assert.deepEqual(findings.map((f) => f.unit).toSorted(compareCodeUnits), [
     "a11ign-commented.service", "a11ign-elsewhere.service", "a11ign-reset.service",
     "a11ign-silent.service", "a11ign-tmp.service"]);
   assert.match(findings.find((f) => f.unit === "a11ign-silent.service")?.detail ?? "", /declares no/);

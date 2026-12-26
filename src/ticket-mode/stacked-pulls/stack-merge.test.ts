@@ -2,7 +2,8 @@
 // no-token: none -- the decider is a pure function over the facts it is handed
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handBackNote, isStackMergeNote, refusalNote, STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf, stackMergeStep, type StackMergeStepInput } from "./stack-merge.ts";
+import { handBackNote, isStackMergeNote, refusalNote, STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf, stackMergeStep } from "./stack-merge.ts";
+import type { StackMergeOverrides, StackMergeStepInput } from "./stack-merge.types.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1872";
 const HEAD = "a".repeat(40);
@@ -13,7 +14,7 @@ const NOW = 1_000_000;
  * A stacked, open pull request on the default branch that is ready and has never been asked about: the one case that asks.
  * @param over the parts of the input a test changes from that default
  */
-const input = (over: { facts?: Partial<StackMergeStepInput["facts"]> } & Partial<Omit<StackMergeStepInput, "facts">> = {}): StackMergeStepInput => {
+const input = (over: StackMergeOverrides = {}): StackMergeStepInput => {
   const { facts, ...rest } = over;
   return { url: URL, facts: { stacked: true, base: "main", defaultBranch: "main", head: HEAD, settled: null, refusal: null, ...facts }, ready: true, asked: undefined, now: NOW, ...rest };
 };

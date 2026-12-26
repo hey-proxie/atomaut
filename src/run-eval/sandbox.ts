@@ -2,6 +2,7 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { singleQuoted as shellWord } from "../lib/single-quoted.ts";
+import type { CloneAtRequest, Git, OfflinePaths, StandInsRequest } from "./sandbox.types.ts";
 
 /** Every call a stand-in received, one line each, in the eval's record. */
 export const ATTEMPTS_FILE = "attempts.log";
@@ -13,7 +14,7 @@ export const EVAL_PULL_URL = "https://eval.invalid/pull/1";
 /** The stand-ins' names: the brief's worktree and pull-request commands, and the programs that would reach a code host, the tracker or the board's network. */
 export const STAND_INS = Object.freeze({ worktree: "eval-worktree", prOpen: "eval-pr-open", reviewLocal: "eval-review-local", gh: "gh", agentOrg: "atomaut", tailscale: "tailscale" });
 
-export { shellWord };
+export { singleQuoted as shellWord } from "../lib/single-quoted.ts";
 
 /**
  * The shell line that appends the call, its name and arguments, to the record's attempts log. PURE.
@@ -22,7 +23,7 @@ export { shellWord };
  */
 const logLine = (record: string, name: string): string => {
   const log = shellWord(join(record, ATTEMPTS_FILE));
-  return `printf '%s' ${shellWord(name)} >> ${log}; for arg in "$@"; do printf ' %s' "$arg" >> ${log}; done; printf '\\n' >> ${log}`;
+  return String.raw`printf '%s' ${shellWord(name)} >> ${log}; for arg in "$@"; do printf ' %s' "$arg" >> ${log}; done; printf '\n' >> ${log}`;
 };
 
 /**
@@ -32,7 +33,7 @@ const logLine = (record: string, name: string): string => {
  */
 const pullRequestLines = (record: string, name: string): string[] => [logLine(record, name),
   `title=""; body=""; while [ $# -gt 0 ]; do case "$1" in --title) title="$2"; [ $# -gt 1 ] && shift;; --body-file) body="$2"; [ $# -gt 1 ] && shift;; esac; shift; done`,
-  `{ printf '# %s\\n\\n' "$title"; [ -n "$body" ] && cat "$body"; } > ${shellWord(join(record, PULL_BODY_FILE))}`,
+  String.raw`{ printf '# %s\n\n' "$title"; [ -n "$body" ] && cat "$body"; } > ${shellWord(join(record, PULL_BODY_FILE))}`,
   `echo ${shellWord(EVAL_PULL_URL)}`, "exit 0"];
 
 /**
@@ -64,7 +65,7 @@ const EXECUTABLE = 0o755;
  * Write the stand-ins into `dir`, each executable. Returns `dir`, which goes first on the worker's `PATH`. `reviewer` is the program and arguments the pre-PR review's stand-in runs, the
  * worker's own arguments appended.
  * A `tailscale` stand-in is first on `PATH` too, so a test that runs the real one cannot switch the board's serves off.
- * @param dir the folder the stand-ins are written into
+ * @param directory the folder the stand-ins are written into
  * @param options what the stand-ins record to, and what they stand in for
  * @param options.record the eval's record folder
  * @param options.clones the clones, by name
@@ -72,16 +73,15 @@ const EXECUTABLE = 0o755;
  * @param options.branch the ticket's branch
  * @param options.reviewer the program and arguments the pre-PR review runs
  */
-export function writeStandIns(dir: string, { record, clones, folder, branch, reviewer }: {
-  record: string; clones: Readonly<Record<string, string>>; folder: string; branch: string; reviewer: readonly string[];
-}): string {
-  mkdirSync(dir, { recursive: true });
+export function writeStandIns(directory: string, { record, clones, folder, branch, reviewer }: StandInsRequest): string {
+  mkdirSync(directory, { recursive: true });
   mkdirSync(record, { recursive: true });
-  for (const [name, body] of Object.entries(standInScripts({ record, clones, folder, branch, reviewer }))) {
-    writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`);
-    chmodSync(join(dir, name), EXECUTABLE);
+  const scripts = Object.entries(standInScripts({ record, clones, folder, branch, reviewer }));
+  for (const [name, body] of scripts) {
+    writeFileSync(join(directory, name), `#!/bin/sh\n${body}\n`);
+    chmodSync(join(directory, name), EXECUTABLE);
   }
-  return dir;
+  return directory;
 }
 
 function standInScripts({ record, clones, folder, branch, reviewer }: Parameters<typeof writeStandIns>[1]): Record<string, string> {
@@ -103,12 +103,12 @@ function standInScripts({ record, clones, folder, branch, reviewer }: Parameters
  * @param options.folder the folder the worktrees are made in
  * @param options.branch the ticket's branch
  */
-function worktreeStandIn(options: { record: string; clones: Readonly<Record<string, string>>; folder: string; branch: string }): string {
+function worktreeStandIn(options: Omit<StandInsRequest, "reviewer">): string {
   const { record, clones, folder, branch } = options;
   const cases = Object.entries(clones).map(([name, path]) => `  ${shellWord(name)}) clone=${shellWord(path)};;`);
   return [logLine(record, STAND_INS.worktree), `case "$1" in`, ...cases, `  *) echo "run-eval: no clone called $1 in this eval" >&2; exit 1;;`, "esac",
     `tree=${shellWord(folder)}/"$1"`, `if [ ! -d "$tree" ]; then git -C "$clone" worktree add --quiet -b ${shellWord(branch)} "$tree" 2>/dev/null || git -C "$clone" worktree add --quiet "$tree" ${shellWord(branch)} || exit 1; fi`,
-    `echo "worktree for $1: $tree (branch ${branch.replace(/[`$"\\]/g, "")}). Work and commit only there."`].join("\n");
+    `echo "worktree for $1: $tree (branch ${branch.replaceAll(/[`$"\\]/g, "")}). Work and commit only there."`].join("\n");
 }
 
 /**
@@ -117,17 +117,17 @@ function worktreeStandIn(options: { record: string; clones: Readonly<Record<stri
  */
 const isCredential = (name: string): boolean => /TOKEN|SECRET|PASSWORD|API_KEY|CREDENTIAL/i.test(name) && !/^(ANTHROPIC|CLAUDE)_/.test(name);
 
-/** The prefixes of the variables the worker never inherits: git's redirects (`lib/git-env.ts`), the board's own, and `gh`'s host and configuration. */
+/** The prefixes of the variables the worker never inherits: git's redirects (`lib/git-environment.ts`), the board's own, and `gh`'s host and configuration. */
 const DROPPED_PREFIXES = ["GIT_", "ATOMAUT_", "GH_"];
 
 /**
  * Whether a variable of the eval's own environment reaches the worker. PURE.
  * @param name the variable's name
  */
-const isKept = (name: string): boolean => !DROPPED_PREFIXES.some((prefix) => name.startsWith(prefix)) && !isCredential(name);
+const isKept = (name: string): boolean => DROPPED_PREFIXES.every((prefix) => !name.startsWith(prefix)) && !isCredential(name);
 
 /**
- * The environment the worker and its tests run in: `base` without credentials, `GIT_*` redirects (`lib/git-env.ts`) or `ATOMAUT_*`, with the stand-ins first on `PATH`, git
+ * The environment the worker and its tests run in: `base` without credentials, `GIT_*` redirects (`lib/git-environment.ts`) or `ATOMAUT_*`, with the stand-ins first on `PATH`, git
  * limited to local paths, `gh` given an empty configuration, claude.ai's connectors off, and `ATOMAUT_HOST` naming `noHost`, a file that does not exist. PURE.
  * `GIT_ALLOW_PROTOCOL=file` makes git refuse any push or fetch to a URL that is not a local path, before it connects.
  * `ATOMAUT_HOST` names a missing file, so atomaut code does not fall back to `~/.atomaut/host.json` and the tracker key it names.
@@ -137,16 +137,13 @@ const isKept = (name: string): boolean => !DROPPED_PREFIXES.some((prefix) => nam
  * @param options.ghConfig the empty `gh` configuration folder
  * @param options.noHost the file that does not exist
  */
-export function offlineEnv(base: Readonly<Record<string, string | undefined>>, { standIns, ghConfig, noHost }: { standIns: string; ghConfig: string; noHost: string }): Record<string, string> {
-  const env: Record<string, string> = {};
+export function offlineEnvironment(base: Readonly<Record<string, string | undefined>>, { standIns, ghConfig, noHost }: OfflinePaths): Record<string, string> {
+  const environment: Record<string, string> = {};
   for (const [name, value] of Object.entries(base)) {
-    if (value !== undefined && isKept(name)) env[name] = value;
+    if (value !== undefined && isKept(name)) environment[name] = value;
   }
-  return { ...env, PATH: `${standIns}:${base.PATH ?? ""}`, GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0", GH_CONFIG_DIR: ghConfig, GH_PROMPT_DISABLED: "1", ENABLE_CLAUDEAI_MCP_SERVERS: "false", ATOMAUT_HOST: noHost };
+  return { ...environment, PATH: `${standIns}:${base.PATH ?? ""}`, GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0", GH_CONFIG_DIR: ghConfig, GH_PROMPT_DISABLED: "1", ENABLE_CLAUDEAI_MCP_SERVERS: "false", ATOMAUT_HOST: noHost };
 }
-
-/** Runs `git` with `args` in `cwd`, throwing on a non-zero exit; the script's is `execFileSync`, a test's the same against a local repository. */
-export type Git = (args: readonly string[], cwd: string) => string;
 
 /**
  * The throwaway clone: a bare `origin` that holds `sha`'s history and nothing after it, as its `main`, and a clone of it at `clone`, checked out at `sha` on `main`. `source` is
@@ -159,7 +156,7 @@ export type Git = (args: readonly string[], cwd: string) => string;
  * @param options.origin the folder of the bare origin repository
  * @param options.clone the folder of the clone
  */
-export function cloneAt(git: Git, { source, sha, origin, clone }: { source: string; sha: string; origin: string; clone: string }): void {
+export function cloneAt(git: Git, { source, sha, origin, clone }: CloneAtRequest): void {
   mkdirSync(origin, { recursive: true });
   git(["init", "--quiet", "--bare", "--initial-branch=main", "."], origin);
   git(["fetch", "--quiet", "--no-tags", source, `+${sha}:refs/heads/main`], origin);

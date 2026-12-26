@@ -24,6 +24,7 @@ import { afterEach, test } from "node:test";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { readOpenRows } from "./reads.ts";
+import type { CapturedRun, StderrOutcome } from "./open-rows-null-said.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -31,7 +32,7 @@ const NO_HOME = { home: false, webhook: false };
 
 function assertRefusedAndSaid(answer: string) {
   codeHost().failures.set("openRowsOf", new Error(`the answer was not a list: ${JSON.stringify(answer)}\nmore`));
-  const read = stderrOf(() => readOpenRows(undefined, null, NO_HOME));
+  const read = stderrOf(() => readOpenRows({ conditional: null, ...NO_HOME }));
   assert.equal(read.value, null, `read as refused for ${answer}`);
   assert.equal(read.said, `NOTE: the open rows could not be read (the answer was not a list: ${JSON.stringify(answer)}); read as refused\n`, `said for ${answer}`);
 }
@@ -44,24 +45,24 @@ test("agent-org#1624: an open-rows read that was refused with an answer that is 
 
 test("agent-org#1624: a refused open-rows call still says gh's reason (the path that was already said)", () => {
   codeHost().failures.set("openRowsOf", new Error("HTTP 502: Bad Gateway\nmore"));
-  const refused = stderrOf(() => readOpenRows(undefined, null, NO_HOME));
+  const refused = stderrOf(() => readOpenRows({ conditional: null, ...NO_HOME }));
   assert.equal(refused.value, null);
   assert.equal(refused.said, "NOTE: the open rows could not be read (HTTP 502: Bad Gateway); read as refused\n");
 });
 
 test("agent-org#1624: the conditional read says its own refusal, and the listed read that follows says its own", () => {
-  const dir = mkdtempSync(join(tmpdir(), "open-rows-null-said-"));
+  const directory = mkdtempSync(join(tmpdir(), "open-rows-null-said-"));
   try {
-    assertConditionalRefusalSaidTwice(dir);
+    assertConditionalRefusalSaidTwice(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertConditionalRefusalSaidTwice(dir: string) {
+function assertConditionalRefusalSaidTwice(directory: string) {
   codeHost().failures.set("openRowsOf", new Error("the answer was not a list: \"{}\""));
-  const conditional = { ask: () => { throw new Error("HTTP 502: Bad Gateway\nmore"); }, dir, now: 1_000, repo: "a11ign/agent-org" };
-  const read = stderrOf(() => readOpenRows(undefined, conditional, NO_HOME));
+  const conditional = { ask: () => { throw new Error("HTTP 502: Bad Gateway\nmore"); }, dir: directory, now: 1_000, repo: "a11ign/agent-org" };
+  const read = stderrOf(() => readOpenRows({ conditional, ...NO_HOME }));
   assert.equal(read.value, null);
   assert.match(read.said, /^NOTE: the conditional read of a11ign\/agent-org's open rows failed \(HTTP 502: Bad Gateway\); read as the gate always has\n/);
   assert.match(read.said, /NOTE: the open rows could not be read \(the answer was not a list: "\{\}"\); read as refused\n$/);
@@ -69,7 +70,7 @@ function assertConditionalRefusalSaidTwice(dir: string) {
 
 test("agent-org#1624 RED CONTROL: a list answer is returned and nothing is said", () => {
   codeHost();
-  const answered = stderrOf(() => readOpenRows(undefined, null, NO_HOME));
+  const answered = stderrOf(() => readOpenRows({ conditional: null, ...NO_HOME }));
   assert.deepEqual(answered.value, []);
   assert.equal(answered.said, "");
 });
@@ -82,7 +83,7 @@ function codeHost() {
 }
 
 /** What `process.stderr` received while `run` ran, and what `run` returned. */
-function stderrOf<T>(run: () => T): { value: T; said: string; } {
+function stderrOf<T>(run: CapturedRun<T>): StderrOutcome<T> {
   const captured: string[] = [];
   const write = captureStderr(captured);
   try {
@@ -95,6 +96,6 @@ function stderrOf<T>(run: () => T): { value: T; said: string; } {
 /** Replaces `process.stderr.write` with a capture into `captured`; returns the write it replaced. */
 function captureStderr(captured: string[]): typeof process.stderr.write {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { captured.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { captured.push(chunk); return true; }) as typeof process.stderr.write;
   return write;
 }

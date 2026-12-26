@@ -2,8 +2,8 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import type { DoctorDeps } from "../doctor-deps.ts";
-import { byName, deps, integrationsSaying, web, newestSeen } from "../fake-machine-fixture.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
+import { byName, dependencies, integrationsSaying, web, newestSeen } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,8 +11,13 @@ import type { HerdrStatusFile } from "../../herdr-upkeep.ts";
 import { report } from "../report.ts";
 import { releaseLink } from "../../terminal-holder/terminal-release-fixture.ts";
 
+const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
+
 const MOVE = "run `atomaut start herdr --move` at a quiet moment: it stops the server that runs outside the unit and starts the unit (every pane restarts once)";
-const scopeOf = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps(over)))["herdr scope"];
+const scopeOf = async (over: Partial<DoctorDependencies>) => {
+  const checks = await checksOf(over);
+  return checks["herdr scope"];
+};
 
 test("A11-169: herdr scope passes for a server in atomaut-herdr.service, and fails inside the instance's cgroup and in the old transient scope, each with the --move command", async () => {
   const unit = await scopeOf({});
@@ -34,7 +39,7 @@ test("A11-169: herdr scope passes for a server in atomaut-herdr.service, and fai
 test("A11-169: with no herdr server running, herdr scope passes while the herdr service is registered and fails, with its start command, when it is not", async () => {
   const none = await scopeOf({ herdrPlace: () => ({ kind: "none" }) });
   assert.equal(none.ok, true);
-  const unregistered = byName(await diagnose(deps({ herdrPlace: () => ({ kind: "none" }), serviceState: (name) => (name === "herdr" ? "not-registered" : "running") })));
+  const unregistered = await checksOf({ herdrPlace: () => ({ kind: "none" }), serviceState: (name) => (name === "herdr" ? "not-registered" : "running") });
   assert.equal(unregistered["herdr scope"].ok, false);
   assert.equal(unregistered["herdr scope"].fix, "run `atomaut start herdr`");
   assert.equal(unregistered["herdr service"].ok, false);
@@ -42,12 +47,17 @@ test("A11-169: with no herdr server running, herdr scope passes while the herdr 
 });
 
 test("A11-90: the herdr scope check is asked only when the instance is registered", async () => {
-  const unregistered = byName(await diagnose(deps({ serviceState: (name) => (name === "instance" ? "not-registered" : "running"), herdrPlace: () => { throw new Error("not asked"); } })));
+  const unregistered = await checksOf({ serviceState: (name) => (name === "instance" ? "not-registered" : "running"), herdrPlace: () => { throw new Error("not asked"); } });
   assert.equal(unregistered["herdr scope"], undefined);
 });
 
 const SEEN: HerdrStatusFile = { kind: "status", status: { checkedAt: "2026-10-24T09:50:00.000Z", herdr: { newest: "0.9.5" }, plugins: [{ repo: "devswha/herdr-web-ui", newest: "v0.4.13" }] } };
-const herdrRows = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps(over)));
+const herdrRows = async (over: Partial<DoctorDependencies>) => await checksOf(over);
+
+const herdrRowsEntry = async (key: string, ...arguments_: Parameters<typeof herdrRows>) => {
+  const rows = await herdrRows(...arguments_);
+  return rows[key];
+};
 
 test("A11-184: doctor fails the claude integration when outdated and the codex integration when missing, each naming its install command; an opencode integration herdr does not list WARNS with the herdr upgrade as its fix, for a herdr build that predates OpenCode cannot be taught by the install; all three current pass", async () => {
   const broken = await herdrRows({ herdrIntegrations: integrationsSaying("claude: outdated (v8 < v10)\ncodex: not installed (/h/.codex/herdr-agent-state.sh)\n") });
@@ -57,7 +67,7 @@ test("A11-184: doctor fails the claude integration when outdated and the codex i
   assert.match(broken["herdr codex integration"].fix ?? "", /run `herdr integration install codex`/);
   assert.deepEqual([broken["herdr opencode integration"].ok, broken["herdr opencode integration"].warning], [true, true]);
   assert.equal(broken["herdr opencode integration"].detail, "not listed by herdr: this herdr build predates the opencode integration, so no opencode worker can run on it");
-  assert.equal(broken["herdr opencode integration"].fix, PINNED_STEP(LINUX_HAND));
+  assert.equal(broken["herdr opencode integration"].fix, PINNED_STEP);
   assert.ok(!(broken["herdr opencode integration"].fix ?? "").includes("herdr integration install"), "the install command is not the fix for a herdr that does not know the name");
   const current = await herdrRows({});
   assert.deepEqual([current["herdr claude integration"].ok, current["herdr claude integration"].detail, current["herdr codex integration"].detail, current["herdr opencode integration"].detail], [true, "current (v10)", "current (v8)", "current (v13)"]);
@@ -78,15 +88,16 @@ test("A11-184: with no herdr on PATH the herdr row fails and the integration, ve
   assert.deepEqual(Object.keys(rows).filter((name) => name.startsWith("herdr ")).filter((name) => name !== "herdr service" && name !== "herdr scope"), []);
 });
 
-const PINNED_STEP = (hand: string) => `at a quiet moment, with no live run on the board, run \`${hand}\`, then \`atomaut stop herdr\` and \`atomaut start herdr\`: every pane restarts once`;
 const LINUX_HAND = "mkdir -p ~/.local/bin && curl -fsSL https://github.com/herdrdev/herdr/releases/download/v0.9.3/herdr-linux-x86_64 -o ~/.local/bin/herdr.download && chmod +x ~/.local/bin/herdr.download && mv ~/.local/bin/herdr.download ~/.local/bin/herdr";
+const PINNED_STEP = `at a quiet moment, with no live run on the board, run \`${LINUX_HAND}\`, then \`atomaut stop herdr\` and \`atomaut start herdr\`: every pane restarts once`;
 
 test("A11-223: doctor reports herdr's version against the one this release pins: at the pin it is ok, and the newest release is told for information only", async () => {
-  const checks = await diagnose(deps({ herdrStatus: () => SEEN }));
+  const checks = await diagnose(dependencies({ herdrStatus: () => SEEN }));
   const row = byName(checks)["herdr version"];
   assert.deepEqual([row.ok, row.warning, row.fix, row.detail], [true, undefined, null, "herdr 0.9.3, the version this release pins (herdr 0.9.5 is out; the pin moves with an atomaut release)"]);
   assert.ok(checks.every((check) => check.ok));
-  const quiet = byName(await diagnose(deps({ herdrStatus: () => ({ kind: "absent" }) })))["herdr version"];
+  const herdrVersionChecks = await checksOf({ herdrStatus: () => ({ kind: "absent" }) });
+  const quiet = herdrVersionChecks["herdr version"];
   assert.deepEqual([quiet.ok, quiet.warning, quiet.detail], [true, undefined, "herdr 0.9.3, the version this release pins"]);
 });
 
@@ -95,17 +106,18 @@ test("A11-223: a herdr newer or older than the pin is a warning with the pinned 
 });
 
 async function assertPinWarning(printed: string, detail: string): Promise<void> {
-  const checks = await diagnose(deps({ herdrStatus: () => SEEN, herdrVersion: () => printed }));
+  const checks = await diagnose(dependencies({ herdrStatus: () => SEEN, herdrVersion: () => printed }));
   const row = byName(checks)["herdr version"];
   assert.deepEqual([row.ok, row.warning, row.detail], [true, true, detail]);
-  assert.equal(row.fix, PINNED_STEP(LINUX_HAND));
+  assert.equal(row.fix, PINNED_STEP);
   assert.ok(!(row.fix ?? "").includes("herdr update"));
   assert.ok(checks.every((check) => check.ok), "nothing else fails, so doctor exits 0");
-  assert.match(report(checks), new RegExp(`^WARN {2}herdr version: ${detail.replaceAll(".", "\\.")}\\n {6}fix: at a quiet moment`, "m"));
+  assert.match(report(checks), new RegExp(`^WARN {2}herdr version: ${detail.replaceAll(".", String.raw`\.`)}\n {6}fix: at a quiet moment`, "m"));
 }
 
 test("A11-223: the pinned step names the build of the machine doctor runs on", async () => {
-  const mac = byName(await diagnose(deps({ herdrVersion: () => "herdr 0.9.5", platform: "darwin", arch: "arm64" })))["herdr version"];
+  const herdrVersionChecks = await checksOf({ herdrVersion: () => "herdr 0.9.5", platform: "darwin", arch: "arm64" });
+  const mac = herdrVersionChecks["herdr version"];
   assert.match(mac.fix ?? "", /v0\.9\.3\/herdr-macos-aarch64 /);
 });
 
@@ -125,19 +137,19 @@ test("A11-223: doctor's herdr fix gives the command, not just 'install herdr': o
   assert.equal(rows.herdr.ok, false);
   assert.equal(rows.herdr.detail, "`herdr` is not on PATH");
   assert.equal(rows.herdr.fix, `run \`atomaut onboard\`, which installs herdr 0.9.3, or by hand: \`${LINUX_HAND}\``);
-  const mac = (await herdrRows({ which: (name) => (name === "herdr" ? null : `/home/me/.local/bin/${name}`), platform: "darwin", arch: "arm64" })).herdr;
+  const mac = await herdrRowsEntry("herdr", { which: (name) => (name === "herdr" ? null : `/home/me/.local/bin/${name}`), platform: "darwin", arch: "arm64" });
   assert.match(mac.fix ?? "", /v0\.9\.3\/herdr-macos-aarch64 -o ~\/\.local\/bin\/herdr\.download/);
 });
 
 test("A11-184: doctor warns when an installed herdr plugin is behind its newest release tag, with the command that moves it; at the newest tag it passes, and a plugin that is not installed has no row", async () => {
-  const pinned = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web(null) }))["herdr plugin devswha/herdr-web-ui"];
+  const pinned = await herdrRowsEntry("herdr plugin devswha/herdr-web-ui", { herdrStatus: () => SEEN, herdrPlugins: () => web(null) });
   assert.deepEqual([pinned.ok, pinned.warning, pinned.detail], [true, true, "at @35bf28fa, the newest release is v0.4.13"]);
   assert.equal(pinned.fix, "run `atomaut update`, which moves it, or `herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y`");
-  const older = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.12") }))["herdr plugin devswha/herdr-web-ui"];
+  const older = await herdrRowsEntry("herdr plugin devswha/herdr-web-ui", { herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.12") });
   assert.deepEqual([older.warning, older.detail], [true, "at v0.4.12, the newest release is v0.4.13"]);
-  const current = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13") }))["herdr plugin devswha/herdr-web-ui"];
+  const current = await herdrRowsEntry("herdr plugin devswha/herdr-web-ui", { herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13") });
   assert.deepEqual([current.ok, current.warning, current.detail], [true, undefined, "at v0.4.13, which is the newest release"]);
-  assert.equal((await herdrRows({ herdrStatus: () => SEEN }))["herdr plugin devswha/herdr-web-ui"], undefined, "no plugins.json lists it");
+  assert.equal(await herdrRowsEntry("herdr plugin devswha/herdr-web-ui", { herdrStatus: () => SEEN }), undefined, "no plugins.json lists it");
 });
 
 /**
@@ -151,64 +163,65 @@ const WEB = "herdr plugin devswha/herdr-web-ui";
 
 test("A11-287: with the old and the renamed entry listed, doctor reads the newest one and is ok once it is at the newest release and the old one is gone", async () => {
   const renamed = JSON.stringify([copy("devswha.ovis", "v0.4.16", 2)]);
-  const row = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16"), herdrPlugins: () => renamed }))[WEB];
+  const row = await herdrRowsEntry(WEB, { herdrStatus: () => newestSeen("v0.4.16"), herdrPlugins: () => renamed });
   assert.deepEqual([row.ok, row.warning, row.detail, row.fix], [true, undefined, "at v0.4.16, which is the newest release", null]);
   const both = JSON.stringify([copy("devswha.herdr-web-ui", "v0.4.13", 1), copy("devswha.ovis", "v0.4.16", 2)]);
-  const behindRow = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.17"), herdrPlugins: () => both }))[WEB];
+  const behindRow = await herdrRowsEntry(WEB, { herdrStatus: () => newestSeen("v0.4.17"), herdrPlugins: () => both });
   assert.deepEqual([behindRow.warning, behindRow.detail], [true, "at v0.4.16, the newest release is v0.4.17"], "the old entry at v0.4.13 is not the one read");
 });
 
 test("A11-287: an older copy still listed beside the newest one is a warning naming the uninstall of each", async () => {
   const both = JSON.stringify([copy("devswha.herdr-web-ui", "v0.4.13", 1), copy("devswha.ovis", "v0.4.16", 2)]);
-  const row = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16"), herdrPlugins: () => both }))[WEB];
+  const row = await herdrRowsEntry(WEB, { herdrStatus: () => newestSeen("v0.4.16"), herdrPlugins: () => both });
   assert.deepEqual([row.ok, row.warning, row.detail], [true, true, "at v0.4.16, and an older copy is still listed: devswha.herdr-web-ui"]);
   assert.equal(row.fix, "run `herdr plugin uninstall devswha.herdr-web-ui`, which `atomaut update` also runs");
-  const unknown = (await herdrRows({ herdrPlugins: () => both }))[WEB];
+  const unknown = await herdrRowsEntry(WEB, { herdrPlugins: () => both });
   assert.deepEqual([unknown.warning, unknown.detail], [true, "at v0.4.16, and an older copy is still listed: devswha.herdr-web-ui"], "whether or not the newest release is known");
 });
 
 test("A11-287: a step the last update recorded as not taking for the newest release is a failed row naming the command and the last line of herdr's output; for an older release it is not", async () => {
   const failed = { command: "herdr plugin install devswha/herdr-web-ui --ref v0.4.16 -y", tag: "v0.4.16", output: "bun install\nerror: bun install failed", at: "2026-10-25T09:50:00.000Z" };
   const old = JSON.stringify([copy("devswha.herdr-web-ui", "v0.4.13", 1)]);
-  const row = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => old }))[WEB];
+  const row = await herdrRowsEntry(WEB, { herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => old });
   assert.deepEqual([row.ok, row.detail], [false, "at v0.4.13, the newest release is v0.4.16, and `herdr plugin install devswha/herdr-web-ui --ref v0.4.16 -y` did not take: error: bun install failed"]);
   assert.equal(row.fix, "run `herdr plugin install devswha/herdr-web-ui --ref v0.4.16 -y` by hand and read its output; `atomaut update` does not run it again for this release, and stops reporting this once it takes");
-  const taken = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => web("v0.4.16") }))[WEB];
+  const taken = await herdrRowsEntry(WEB, { herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => web("v0.4.16") });
   assert.deepEqual([taken.ok, taken.detail], [true, "at v0.4.16, which is the newest release"], "HEY-78: the plugin is there and built, by a repair or a hand fix, so the record of its install is over");
-  const past = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => web("v0.4.17") }))[WEB];
+  const past = await herdrRowsEntry(WEB, { herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => web("v0.4.17") });
   assert.equal(past.ok, true, "nor is one moved past it, which a repair would move back");
-  const newer = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.17", failed), herdrPlugins: () => old }))[WEB];
+  const newer = await herdrRowsEntry(WEB, { herdrStatus: () => newestSeen("v0.4.17", failed), herdrPlugins: () => old });
   assert.deepEqual([newer.ok, newer.warning], [true, true], "a newer release is out: the update tries it, so this is the ordinary warning");
 });
 
+const gone = (missing: readonly string[]) => (path: string) => !path.includes("/.ovis/") && missing.every((folder) => path !== `/h/p/devswha.herdr-web-ui-1/${folder}`);
+
 test("A11-500: an installed herdr plugin whose folder has no node_modules or no dist fails, whatever release it is at (A11-469)", async () => {
-  const gone = (missing: readonly string[]) => (path: string) => !path.includes("/.ovis/") && !missing.some((folder) => path === `/h/p/devswha.herdr-web-ui-1/${folder}`);
-  const both = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13"), exists: gone(["node_modules", "dist"]) }))[WEB];
+  const both = await herdrRowsEntry(WEB, { herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13"), exists: gone(["node_modules", "dist"]) });
   assert.deepEqual([both.ok, both.detail, both.fix], [false, "at v0.4.13, and its folder /h/p/devswha.herdr-web-ui-1 has no prebuilt release (.ovis/server/bin) and no node_modules/dist, so it cannot run", "run `atomaut doctor --fix`, which installs bun when this machine has none and reinstalls it; `atomaut update` tries that once per release where bun is installed"]);
-  const released = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13"), exists: (path) => !/\/(node_modules|dist|from-source)$/.test(path), realpath: releaseLink }))[WEB];
+  const released = await herdrRowsEntry(WEB, { herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13"), exists: (path) => !/\/(node_modules|dist|from-source)$/.test(path), realpath: releaseLink });
   assert.deepEqual([released.ok, released.warning], [true, undefined], "HEY-78: a prebuilt release needs no node_modules and no dist");
-  const dist = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.12"), exists: gone(["dist"]) }))[WEB];
-  assert.deepEqual([dist.ok, dist.detail], [false, "at v0.4.12, and its folder /h/p/devswha.herdr-web-ui-1 has no dist, so it cannot run"], "the missing build is the row, not the warning that it is behind");
-  const built = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13") }))[WEB];
+  const distribution = await herdrRowsEntry(WEB, { herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.12"), exists: gone(["dist"]) });
+  assert.deepEqual([distribution.ok, distribution.detail], [false, "at v0.4.12, and its folder /h/p/devswha.herdr-web-ui-1 has no dist, so it cannot run"], "the missing build is the row, not the warning that it is behind");
+  const built = await herdrRowsEntry(WEB, { herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13") });
   assert.deepEqual([built.ok, built.warning], [true, undefined]);
 });
 
 test("HEY-87: doctor shows the herdr plugin copies row among the herdr rows, only when herdr is on PATH, and says nothing when the machine keeps no copies by folder", async () => {
   const copies = { dir: "/h/.config/herdr/plugins/github-installations", left: [3, 4, 5].map((n) => ({ path: `/h/.config/herdr/plugins/github-installations/devswha.ovis/${n}-0`, plugin: "devswha.ovis" })), untracked: 0, bytes: 3 * 1024 ** 3, unreadable: [] };
-  const row = (await herdrRows({ herdrPluginCopies: () => copies }))["herdr plugin copies"];
+  const row = await herdrRowsEntry("herdr plugin copies", { herdrPluginCopies: () => copies });
   assert.deepEqual([row.ok, row.warning, row.detail], [true, true, "3 plugin copies herdr has not freed take 3.0 GB (devswha.ovis)"]);
   assert.match(row.fix ?? "", /`atomaut stop herdr` then `atomaut start herdr`/);
   assert.equal(row.repair, undefined, "doctor --fix never restarts herdr");
   const unreadable = await herdrRows({ herdrPluginCopies: () => ({ ...copies, left: [], bytes: 0, unreadable: [{ path: copies.dir, why: "EACCES" }] }) });
   assert.deepEqual([unreadable["herdr plugin copies"], unreadable["herdr plugin installations"].warning], [undefined, true], "an installations folder that cannot be read is a warning, not an empty count");
-  assert.equal((await herdrRows({ herdrPluginCopies: () => null }))["herdr plugin copies"], undefined, "herdr before 0.9.5");
-  assert.equal((await herdrRows({}))["herdr plugin copies"], undefined, "no reading given");
+  assert.equal(await herdrRowsEntry("herdr plugin copies", { herdrPluginCopies: () => null }), undefined, "herdr before 0.9.5");
+  assert.equal(await herdrRowsEntry("herdr plugin copies", {}), undefined, "no reading given");
   const noHerdr = await herdrRows({ which: (name) => (name === "herdr" ? null : `/home/me/.local/bin/${name}`), herdrIntegrations: () => { throw new Error("not asked"); }, herdrPluginCopies: () => { throw new Error("not asked"); } });
   assert.equal(noHerdr["herdr plugin copies"], undefined, "herdr is not on PATH");
 });
 
 test("A11-184: a herdr status file that cannot be read fails one row, with the command that writes it again", async () => {
-  const row = (await herdrRows({ herdrStatus: () => ({ kind: "unreadable", why: "it is not valid JSON" }) }))["herdr status"];
+  const row = await herdrRowsEntry("herdr status", { herdrStatus: () => ({ kind: "unreadable", why: "it is not valid JSON" }) });
   assert.deepEqual([row.ok, row.detail, row.fix], [false, "the herdr status file cannot be read: it is not valid JSON", "run `atomaut update`, which writes the file again, or check its permissions"]);
 });
 
@@ -220,5 +233,6 @@ test("HEY-364: doctor says a host has no opencode in an ok row, and names no ope
   assert.equal(rows["herdr claude integration"].ok, true);
   const unread = await herdrRows({ ...without, herdrIntegrations: () => ({ status: 1, stdout: "", stderr: "refused" }) });
   assert.equal(unread["herdr integrations"].fix, "run `herdr integration install claude` and `herdr integration install codex`");
-  assert.equal((await herdrRows({}))["herdr opencode integration"].ok, true);
+  const opencodeRow = await herdrRowsEntry("herdr opencode integration", {});
+  assert.equal(opencodeRow.ok, true);
 });

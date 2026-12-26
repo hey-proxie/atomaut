@@ -5,7 +5,8 @@
  * itself, at most {@link MAX_TRIES} times, and tells no worker of it meanwhile.
  */
 import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
-import type { UnacquiredRecord, WaitView } from "./store.ts";
+import type { Facts, Judgement } from "./judge.types.ts";
+import type { UnacquiredRecord, WaitView } from "./store.types.ts";
 
 /** The most reruns the board makes of one run. */
 export const MAX_TRIES = 8;
@@ -18,19 +19,21 @@ export const UNSAID_HOLD_MS = 15 * MINUTE_MS;
 /** The wait before the try that follows `tries` reruns (ms). */
 export const waitAfter = (tries: number): number => WAIT_MINUTES[Math.min(tries, WAIT_MINUTES.length - 1)] * MINUTE_MS;
 
-/**
- * What a run is: `none` of this; unacquired jobs `beside-real` failures, which go the usual way; `unsaid`, where the host cannot yet say; or `held` for the board, which is `due` when a rerun is owed now.
- * `hidden` names the jobs no worker is told of.
- */
-export type Judgement =
-  | Readonly<{ kind: "none" }>
-  | Readonly<{ kind: "beside-real"; hidden: readonly string[] }>
-  | Readonly<{ kind: "unsaid"; hidden: readonly string[] }>
-  | Readonly<{ kind: "held"; hidden: readonly string[]; unacquired: readonly CiJob[]; view: WaitView | null; due: boolean }>;
-
 const NONE: Judgement = { kind: "none" };
 const FAILED: ReadonlySet<string> = new Set(["failure", "cancelled", "timed_out"]);
 const UNSTARTED: ReadonlySet<string> = new Set(["failure", "cancelled"]);
+
+/**
+ * Whether a job conclusion is one that counts as failed.
+ * @param conclusion the job's conclusion, or none
+ */
+const isFailedConclusion = (conclusion: string | null | undefined): boolean => typeof conclusion === "string" && FAILED.has(conclusion);
+
+/**
+ * Whether a job conclusion is one that ended before it started.
+ * @param conclusion the job's conclusion, or none
+ */
+const isUnstarted = (conclusion: string | null | undefined): boolean => typeof conclusion === "string" && UNSTARTED.has(conclusion);
 
 const namesOf = (jobs: readonly CiJob[]): string[] => jobs.map(({ name }) => name);
 const timeOf = (value: string | null | undefined): number => (value === null || value === undefined ? 0 : Date.parse(value));
@@ -38,7 +41,7 @@ const timeOf = (value: string | null | undefined): number => (value === null || 
 /** What `run` is at `now`, given the `record` kept of it. A host that does not say the run's commit says none of the facts, and its runs are none of this. */
 export function judge(run: CiRun, now: number, record: UnacquiredRecord | undefined): Judgement {
   if (run.headSha === undefined || run.jobList === undefined) return NONE;
-  const failed = run.jobList.filter(({ conclusion }) => FAILED.has(conclusion ?? ""));
+  const failed = run.jobList.filter(({ conclusion }) => isFailedConclusion(conclusion));
   const unacquired = failed.filter(({ notAcquired }) => notAcquired === true);
   const facts = { run, failed, unacquired, record };
   const unsaid = unsaidOf(facts, now);
@@ -46,14 +49,12 @@ export function judge(run: CiRun, now: number, record: UnacquiredRecord | undefi
   return run.status === "completed" ? judgeEnded(facts, now) : judgeGoing(facts);
 }
 
-type Facts = Readonly<{ run: CiRun; failed: readonly CiJob[]; unacquired: readonly CiJob[]; record: UnacquiredRecord | undefined }>;
-
 /**
  * What a run is, at `now`, while the host cannot say of one of its `failed` jobs, or null when it says enough of them, of the `unacquired` ones and of the `record`. A job that ended recently holds every red of the run back. Past that, with no job known to be unacquired, what was held stays held only until
  * shortly after its next look was due, so one failed read neither tells a red nor forgets the count, and a lasting one cannot hide it for good.
  */
 function unsaidOf({ failed, unacquired, record }: Facts, now: number): Judgement | null {
-  const cannotSay = failed.filter(({ conclusion, notAcquired }) => UNSTARTED.has(conclusion ?? "") && notAcquired === undefined);
+  const cannotSay = failed.filter(({ conclusion, notAcquired }) => isUnstarted(conclusion) && notAcquired === undefined);
   if (cannotSay.some(({ completedAt }) => now < timeOf(completedAt) + UNSAID_HOLD_MS)) return { kind: "unsaid", hidden: namesOf(failed) };
   if (cannotSay.length === 0 || unacquired.length > 0) return null;
   const isStillHeld = record !== undefined && now < (record.view?.at ?? 0) + UNSAID_HOLD_MS;
@@ -69,7 +70,7 @@ const isReal = (job: CiJob, lastEnd: number): boolean => job.notAcquired !== tru
 function judgeGoing({ failed, unacquired, record }: Facts): Judgement {
   if (record === undefined && unacquired.length === 0) return NONE;
   const lastEnd = lastEndOf(unacquired);
-  const hidden = unacquired.length === 0 ? record!.hidden.filter((name) => !failed.some((job) => job.name === name)) : namesOf(failed.filter((job) => !isReal(job, lastEnd)));
+  const hidden = unacquired.length === 0 ? record!.hidden.filter((name) => failed.every((job) => job.name !== name)) : namesOf(failed.filter((job) => !isReal(job, lastEnd)));
   return { kind: "held", hidden, unacquired, view: goingView(unacquired, record), due: false };
 }
 

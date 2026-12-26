@@ -7,6 +7,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { overlapHolders, overlapHits, overlapWait } from "./overlap-hold.ts";
 import { waitNote } from "./pull-status-and-notes.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
+import type { HoldCase } from "./small-review-overlap.types.ts";
 
 const urlOf = (number: number): string => `https://github.com/hey-proxie/atomaut/pull/${number}`;
 
@@ -37,7 +38,7 @@ test("HEY-297: a file of the same name in two repositories is two files", () => 
   assert.equal(overlapWait(waiting, [holder, waiting])?.key, "OLD");
 });
 
-const HOLDS: readonly Readonly<{ name: string; holder: ViewEntry; paths: string[] }>[] = [
+const HOLDS: readonly HoldCase[] = [
   { name: "two shared files", holder: inReview(1, ["src/a.ts", "src/b.ts"]), paths: ["src/a.ts", "src/b.ts"] },
   { name: "a shared folder", holder: inReview(1, ["x.ts"], { paths: ["atomaut:src/"] }), paths: ["src/"] },
   { name: "a list cut short", holder: inReview(1, ["src/a.ts", ""]), paths: ["src/a.ts"] },

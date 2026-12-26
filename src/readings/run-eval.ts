@@ -17,129 +17,91 @@
  * With `tickets.localReview` on, each ticket also keeps how many pre-PR reviews its worker ran and their tokens (`run-eval/local-review.ts`), and `bar` sets an off run against an on run
  * by the epic's bar for that key (`run-eval/pre-review-bar.ts`, A11-440).
  *
- * NO `gh`, `git`, `claude` OR `codex` CALL IS MADE IN THIS FILE: they are `RunEvalDeps`, supplied by `scripts/run-eval.ts`, and the tests hand in fakes.
+ * NO `gh`, `git`, `claude` OR `codex` CALL IS MADE IN THIS FILE: they are `RunEvalDependencies`, supplied by `scripts/run-eval.ts`, and the tests hand in fakes.
  */
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installSkill, REVIEWER_EFFORT, REVIEWER_MODEL, verdictOf, type Label } from "../review/review-eval.ts";
+import { installSkill, REVIEWER_EFFORT, REVIEWER_MODEL, verdictOf } from "../review/review-eval.ts";
 import { filesOutside, readDiff, similarity } from "../run-eval/diff-score.ts";
-import { offlineEnv, PULL_BODY_FILE, writeStandIns, type Git, cloneAt } from "../run-eval/sandbox.ts";
+import { offlineEnvironment, PULL_BODY_FILE, writeStandIns, cloneAt } from "../run-eval/sandbox.ts";
+import type { Git } from "../run-eval/sandbox.types.ts";
 import { compareTable } from "../run-eval/compare.ts";
 import { localReviewsOf } from "../run-eval/local-review.ts";
 import { barText, feedbackRoundTokens } from "../run-eval/pre-review-bar.ts";
-import { DEFAULT_TEST, type EvalEntry } from "../run-eval/set.ts";
-import { loadRun, setNameOf, storeRun, type Stopped } from "../run-eval/store.ts";
-import { evalBrief, evalSettings, resultOf, tokensOfResult, workerArgs, type HostBrief, type Place } from "../run-eval/worker.ts";
-import { type SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
+import { DEFAULT_TEST } from "../run-eval/set.ts";
+import type { EvalEntry } from "../run-eval/set.types.ts";
+import { loadRun, setNameOf, storeRun } from "../run-eval/store.ts";
+import { evalBrief, evalSettings, resultOf, tokensOfResult, workerArguments } from "../run-eval/worker.ts";
+import type { Place } from "../run-eval/worker.types.ts";
 import { latestOutcomes, readOutcomes } from "../ticket-mode/outcomes/outcome-record.ts";
-import { type Ticket } from "../ticket-mode/ticket-source/source.ts";
-import { BRIEF_FILE, type ParentTicket } from "../ticket-mode/worker-files/worker-files.ts";
-import { firstLine, refuse, twoRuns, type TwoRuns } from "../run-eval/command-line.ts";
-import { askedRun, type StoreOptions } from "../run-eval/asked-run.ts";
-import { report, type Scores, type TicketResult } from "../run-eval/score-table.ts";
+import { BRIEF_FILE } from "../ticket-mode/worker-files/worker-files.ts";
+import { firstLine, refuse, twoRuns } from "../run-eval/command-line.ts";
+import { report } from "../run-eval/score-table.ts";
+import type { Scores, TicketResult } from "../run-eval/score-table.types.ts";
+import { askedRun } from "../run-eval/asked-run.ts";
+import type { BarJudgement, BarPlace, BarSetup, CheckIn, CompareSetup, ComparePlace, Defaults, ErroredRun, EvalPlace, MainSetup, OutputWriter, PlaceFailure, PromptFields, ReviewIn, ReviewOutcome, RunEvalDependencies, RunOptions, SetResult, SetWork, Step, Worked, WorkerRun } from "./run-eval.types.ts";
+import type { TwoRuns } from "../run-eval/command-line.types.ts";
+export { parseArguments as parseArgs, USAGE } from "../run-eval/command-line.ts";
+export { SETS_DIR, setFile } from "../run-eval/asked-run.ts";
+export type { StoreOptions } from "../run-eval/asked-run.types.ts";
+export { report, stoppedLine } from "../run-eval/score-table.ts";
+export type { Scores, TicketResult } from "../run-eval/score-table.types.ts";
 
-export { parseArgs, USAGE } from "../run-eval/command-line.ts";
-export { SETS_DIR, setFile, type StoreOptions } from "../run-eval/asked-run.ts";
-export { report, stoppedLine, type Scores, type TicketResult } from "../run-eval/score-table.ts";
-
-/** What the eval reads and runs. Every one is read-only toward the tracker and the code host. */
-export type RunEvalDeps = Readonly<{
-  /** The ticket, and its attachments downloaded into `dir`; and its parent with the parent's attachments (under `dir/parent`), or null when it has none. */
-  readTicket: (key: string, dir: string) => Promise<{ ticket: Ticket; attachments: readonly string[]; parent: ParentTicket | null }>;
-  /** The merged pull request's diff, its base to its head. */
-  readMergedDiff: (repo: string, number: number) => string;
-  /** Where the history of `repo` up to `sha` is fetched from: the host's checkout when it holds `sha`, else the repository's URL. */
-  sourceOf: (repo: string, sha: string) => string;
-  git: Git;
-  /** Run the headless worker, `claude` with `args` in `cwd`, and return what it printed. */
-  work: (opts: { cwd: string; args: readonly string[]; env: Record<string, string> }) => Promise<string>;
-  /** Run a shell command in `cwd`; true when it exits 0. */
-  test: (opts: { cwd: string; command: string; env: Record<string, string> }) => Promise<boolean>;
-  /** Ask the reviewer, working in `cwd`, and return its last message (`review-eval.ts`'s `review`). */
-  review: (opts: { cwd: string; prompt: string; model: string; effort: string }) => Promise<string>;
-  /** The program the pre-PR review's stand-in runs (`scripts/eval-review-local.ts` under this node), the ticket's folder and record named after it, then the worker's own arguments. */
-  reviewer: readonly string[];
-  host: HostBrief;
-  env: Readonly<Record<string, string | undefined>>;
-  now: () => number;
-}>;
-
-
-
-/** The model and effort the worker runs with, and the directory each ticket's throwaway folder is made under. */
-export type RunOptions = Readonly<{ model: string; effort: string; workDir: string }>;
 
 /**
  * The repository's name without its owner, which is the clone's name in the brief, as the host's `clones` name it. PURE.
- * @param repo the repository, as `owner/name`
+ * @param repository the repository, as `owner/name`
  */
-const nameOf = (repo: string): string => repo.replace(/^[^/]+\//, "");
-
-/** A ticket's throwaway folder: the worker's places, and the eval's own bare origin, record of stand-in calls, empty `gh` configuration and the host file that does not exist. */
-type EvalPlace = Place & Readonly<{ dir: string; origin: string; record: string; ghConfig: string; noHost: string }>;
+const nameOf = (repository: string): string => repository.replace(/^[^/]+\//, "");
 
 /**
  * The tree the worker left: its worktree under the folder, or the clone itself when it made none.
  * @param place the ticket's places
- * @param repo the repository, as `owner/name`
+ * @param repository the repository, as `owner/name`
  */
-const treeOf = (place: Place, repo: string): string => (existsSync(join(place.folder, nameOf(repo))) ? join(place.folder, nameOf(repo)) : place.clones[nameOf(repo)]);
+const treeOf = (place: Place, repository: string): string => (existsSync(join(place.folder, nameOf(repository))) ? join(place.folder, nameOf(repository)) : place.clones[nameOf(repository)]);
 
 /** Where a failed worker's output is kept, beside its stand-ins' record, so why it failed (a spent allowance, say) can be read after the run. */
 export const WORKER_FAILED_FILE = "worker-failed.txt";
 
 const UNKNOWN: Scores = { tests: null, verdict: null, similarity: null, outside: [], tokens: null, wallMs: 0 };
 
-type Io = Readonly<{ out?: (text: string) => void; err?: (text: string) => void }>;
-
-/** What `main` is handed: the board's saved model and effort, the directories, the store, the key's schema, and the output streams. */
-type MainSetup = {
-  defaults: { model: string; effort: string }; workDir?: string; setsDir?: string; store: StoreOptions; schema: readonly SchemaEntry[];
-} & Io;
-
 /**
  * The command. Returns the exit code: 0 when every ticket ran (whatever it scored), 1 when the token cap stopped the run, 2 a refusal. `defaults` are the board's saved model and
  * effort. A run of the whole set is stored by its set, sha and key; one with `--only` is not, since it would stand for the set. A run already stored is refused unless `--replace`,
  * before any ticket starts, so a second run is never spent by accident.
  * @param argv the command line's arguments
- * @param deps what the eval reads and runs
+ * @param dependencies what the eval reads and runs
  * @param setup the board's saved model and effort, the directories, the store, the key's schema and the output streams
  */
-export async function main(argv: readonly string[], deps: RunEvalDeps, setup: MainSetup): Promise<number> {
-  const { defaults, out = (text: string) => process.stdout.write(text), err = (text: string) => process.stderr.write(text), workDir, store } = setup;
+export async function main(argv: readonly string[], dependencies: RunEvalDependencies, setup: MainSetup): Promise<number> {
+  const { defaults, out = (text: string) => process.stdout.write(text), err: error = (text: string) => process.stderr.write(text), workDir, store } = setup;
   const asked = askedRun(argv, setup);
-  if (typeof asked === "string") return refuse(err, asked);
+  if (typeof asked === "string") return refuse(error, asked);
   const run = runOptionsOf(asked.options, defaults, workDir);
-  const { results, stopped } = await runSet({ chosen: asked.chosen, deps, run, tokenCap: store.tokenCap });
+  const { results, stopped } = await runSet({ chosen: asked.chosen, deps: dependencies, run, tokenCap: store.tokenCap });
   out(report(results, { ...run, set: asked.name, key: asked.key, stopped }));
-  if (asked.only !== undefined) out("not stored: --only runs part of the set\n");
-  else out(`stored at ${storeRun(store.resultsDir, { v: 1, set: setNameOf(asked.name), ...store.revision, key: asked.key, model: run.model, effort: run.effort, at: deps.now(), stopped, results })}\n`);
+  out(asked.only === undefined ? `stored at ${storeRun(store.resultsDir, { v: 1, set: setNameOf(asked.name), ...store.revision, key: asked.key, model: run.model, effort: run.effort, at: dependencies.now(), stopped, results })}\n` : "not stored: --only runs part of the set\n");
   return stopped === null ? 0 : 1;
 }
-
-/** The board's saved model and effort a run falls back to when `--model` or `--effort` names none. */
-type Defaults = Readonly<{ model: string; effort: string }>;
 
 /**
  * The run's model and effort -- what `--model` and `--effort` name, else the board's saved defaults -- and the directory its throwaway folders are made under:
  * `--work-dir` when it is given, else the system's temporary directory. PURE.
  * @param options the parsed arguments
  * @param defaults the board's saved model and effort
- * @param workDir the directory the caller asked for, or `undefined` for the system's temporary directory
+ * @param workDirectory the directory the caller asked for, or `undefined` for the system's temporary directory
  */
-function runOptionsOf(options: ReadonlyMap<string, string>, defaults: Defaults, workDir: string | undefined): RunOptions {
-  return { model: options.get("model") ?? defaults.model, effort: options.get("effort") ?? defaults.effort, workDir: workDir ?? mkdtempSync(join(tmpdir(), "run-eval-")) };
+function runOptionsOf(options: ReadonlyMap<string, string>, defaults: Defaults, workDirectory: string | undefined): RunOptions {
+  return { model: options.get("model") ?? defaults.model, effort: options.get("effort") ?? defaults.effort, workDir: workDirectory ?? mkdtempSync(join(tmpdir(), "run-eval-")) };
 }
-
-/** What one run of the tickets works with: the tickets in order, what the eval reads and runs, the run's options, and the token cap. */
-type SetWork = { chosen: readonly EvalEntry[]; deps: RunEvalDeps; run: RunOptions; tokenCap: number };
 
 /**
  * The tickets of `chosen` worked in order until the token cap is reached before the next would start. Unknown tokens count as none, and the report says how many were unknown.
  * @param work the tickets and what works them
  */
-async function runSet(work: SetWork): Promise<{ results: TicketResult[]; stopped: Stopped | null }> {
+async function runSet(work: SetWork): Promise<SetResult> {
   const { chosen, tokenCap } = work;
   const results: TicketResult[] = [];
   let spent = 0;
@@ -165,23 +127,23 @@ async function workOne(results: TicketResult[], entry: EvalEntry, work: SetWork)
 /**
  * One ticket, start to scores. Never throws: a step that fails leaves its score unknown and says why in the notes, and a ticket whose folder cannot be made is a row of unknowns.
  * @param entry the ticket and its repository
- * @param deps what the eval reads and runs
+ * @param dependencies what the eval reads and runs
  * @param options the model, the effort and the directory the throwaway folders are made under
  */
-export async function evaluateTicket(entry: EvalEntry, deps: RunEvalDeps, options: RunOptions): Promise<TicketResult> {
+export async function evaluateTicket(entry: EvalEntry, dependencies: RunEvalDependencies, options: RunOptions): Promise<TicketResult> {
   const made = placeOrFailure(entry, options.workDir);
   if ("failure" in made) return { entry, scores: UNKNOWN, notes: [`making its folder failed: ${made.failure}`], dir: "" };
-  return scoreIn({ entry, deps, options, place: made });
+  return scoreIn({ entry, deps: dependencies, options, place: made });
 }
 
 /**
  * The ticket's throwaway folder and the places in it, or why its folder could not be made.
  * @param entry the ticket and its repository
- * @param workDir the directory the folder is made under
+ * @param workDirectory the directory the folder is made under
  */
-function placeOrFailure(entry: EvalEntry, workDir: string): EvalPlace | { failure: string } {
+function placeOrFailure(entry: EvalEntry, workDirectory: string): EvalPlace | PlaceFailure {
   try {
-    return placeFor(entry, workDir);
+    return placeFor(entry, workDirectory);
   } catch (error) {
     return { failure: firstLine(error) };
   }
@@ -190,24 +152,15 @@ function placeOrFailure(entry: EvalEntry, workDir: string): EvalPlace | { failur
 /**
  * The ticket's throwaway folder and the places in it.
  * @param entry the ticket and its repository
- * @param workDir the directory the folder is made under
+ * @param workDirectory the directory the folder is made under
  */
-function placeFor(entry: EvalEntry, workDir: string): EvalPlace {
-  const dir = mkdtempSync(join(workDir, `${entry.ticket}-`));
-  const place = { dir, folder: join(dir, "folder"), ticketDir: join(dir, "ticket"), clones: { [nameOf(entry.repo)]: join(dir, "clone") }, standIns: join(dir, "bin"),
-    origin: join(dir, "origin.git"), record: join(dir, "record"), ghConfig: join(dir, "gh-config"), noHost: join(dir, "no-host.json") };
+function placeFor(entry: EvalEntry, workDirectory: string): EvalPlace {
+  const directory = mkdtempSync(join(workDirectory, `${entry.ticket}-`));
+  const place = { dir: directory, folder: join(directory, "folder"), ticketDir: join(directory, "ticket"), clones: { [nameOf(entry.repo)]: join(directory, "clone") }, standIns: join(directory, "bin"),
+    origin: join(directory, "origin.git"), record: join(directory, "record"), ghConfig: join(directory, "gh-config"), noHost: join(directory, "no-host.json") };
   for (const made of [place.folder, place.ticketDir, place.ghConfig]) mkdirSync(made, { recursive: true });
   return place;
 }
-
-/** What one ticket's worker is run with: the ticket, what the eval reads and runs, the run's options and the ticket's folder. */
-type WorkerRun = { entry: EvalEntry; deps: RunEvalDeps; options: RunOptions; place: EvalPlace };
-/** What a worker's run came to: its tokens and wall time, and a note when it failed. */
-type Worked = { tokens: number | null; wallMs: number; note?: string };
-/** What scoring the worker's tree takes: the ticket's run, its notes so far, the merged pull request's diff, and the worker's run. */
-type CheckIn = { work: WorkerRun; notes: string[]; merged: string; run: Worked };
-/** What the reviewer is asked about: what the eval runs, the ticket's folder, the worker's tree and its diff. */
-type ReviewIn = { deps: RunEvalDeps; place: EvalPlace; tree: string; diff: string };
 
 /**
  * The steps of one ticket in its folder: read, clone, prepare, work, then score what the worker left.
@@ -230,9 +183,9 @@ async function scoreIn(work: WorkerRun): Promise<TicketResult> {
 async function mergedWhenReady(work: WorkerRun, notes: string[]): Promise<string | null> {
   const { entry, deps, place } = work;
   const merged = await attempt(notes, "reading the merged diff", () => deps.readMergedDiff(entry.repo, entry.mergedPr));
-  const cloned = merged !== null && (await attempt(notes, "the clone", () => (cloneAt(deps.git, { source: deps.sourceOf(entry.repo, entry.baseSha), sha: entry.baseSha, origin: place.origin, clone: place.clones[nameOf(entry.repo)] }), true))) === true;
-  const prepared = cloned && (await attempt(notes, "reading the ticket", () => prepareWorker(work).then(() => true))) === true;
-  return merged !== null && prepared ? merged : null;
+  const isCloned = merged !== null && (await attempt(notes, "the clone", () => (cloneAt(deps.git, { source: deps.sourceOf(entry.repo, entry.baseSha), sha: entry.baseSha, origin: place.origin, clone: place.clones[nameOf(entry.repo)] }), true))) === true;
+  const isPrepared = isCloned && (await attempt(notes, "reading the ticket", async () => { await prepareWorker(work); return true; })) === true;
+  return merged !== null && isPrepared ? merged : null;
 }
 
 /**
@@ -244,7 +197,7 @@ async function checkWorker(fields: CheckIn): Promise<TicketResult> {
   const { work, notes, merged, run } = fields;
   const tree = treeOf(work.place, work.entry.repo);
   const diff = await attempt(notes, "reading the worker's diff", () => workerDiff(work.deps.git, tree, work.entry.baseSha));
-  const tests = await attempt(notes, "the tests", () => work.deps.test({ cwd: tree, command: work.entry.test ?? DEFAULT_TEST, env: offlineEnv(work.deps.env, work.place) }));
+  const tests = await attempt(notes, "the tests", () => work.deps.test({ cwd: tree, command: work.entry.test ?? DEFAULT_TEST, env: offlineEnvironment(work.deps.env, work.place) }));
   const review = diff === null ? null : await attempt(notes, "the review", () => reviewOf({ deps: work.deps, place: work.place, tree, diff }));
   if (review?.note !== undefined) notes.push(review.note);
   const worker = diff === null ? null : readDiff(diff);
@@ -259,7 +212,7 @@ async function checkWorker(fields: CheckIn): Promise<TicketResult> {
  * @param what what the step does, as its note names it
  * @param run the step
  */
-async function attempt<T>(notes: string[], what: string, run: () => T | Promise<T>): Promise<T | null> {
+async function attempt<T>(notes: string[], what: string, run: Step<T>): Promise<T | null> {
   try {
     return await run();
   } catch (error) {
@@ -272,7 +225,7 @@ async function attempt<T>(notes: string[], what: string, run: () => T | Promise<
  * The reviewer's verdict on the worker's diff, or null with the reason.
  * @param review what the reviewer is asked with: the eval's dependencies, the ticket's folder, the worker's tree and its diff
  */
-async function reviewOf(review: ReviewIn): Promise<{ verdict: Label | null; note?: string }> {
+async function reviewOf(review: ReviewIn): Promise<ReviewOutcome> {
   const { deps, place, tree, diff } = review;
   if (diff.trim() === "") return { verdict: null, note: "no review: the worker changed nothing" };
   const diffFile = join(place.dir, "worker.patch");
@@ -284,9 +237,6 @@ async function reviewOf(review: ReviewIn): Promise<{ verdict: Label | null; note
   const verdict = verdictOf(reply);
   return verdict === null ? { verdict, note: `no verdict in the review (kept at ${join(place.dir, "review.md")})` } : { verdict };
 }
-
-/** What the reviewer's prompt names: the ticket's file, the diff's file, and the pull request's body file or null. */
-type PromptFields = { ticket: string; diff: string; pullRequest: string | null };
 
 /**
  * The prompt the reviewer is given: `review-eval.ts`'s ask, with the ticket as the spec and the worker's pull request when it opened one. It states no expected verdict. PURE.
@@ -313,7 +263,7 @@ async function runWorker(work: WorkerRun): Promise<Worked> {
   const { entry, deps, options, place } = work;
   const started = deps.now();
   try {
-    const stdout = await deps.work({ cwd: place.folder, args: workerArgs({ name: `eval-${entry.ticket}`, model: options.model, effort: options.effort, ticketDir: place.ticketDir }), env: offlineEnv(deps.env, place) });
+    const stdout = await deps.work({ cwd: place.folder, args: workerArguments({ name: `eval-${entry.ticket}`, model: options.model, effort: options.effort, ticketDir: place.ticketDir }), env: offlineEnvironment(deps.env, place) });
     return workerFinished(work, stdout, started);
   } catch (error) {
     return workerFailed(work, error, started);
@@ -339,7 +289,7 @@ function workerFinished(work: WorkerRun, stdout: string, started: number): Worke
  */
 function workerFailed(work: WorkerRun, error: unknown, started: number): Worked {
   const { place, deps } = work;
-  const { stdout: printed, stderr } = error as { stdout?: unknown; stderr?: unknown };
+  const { stdout: printed, stderr } = error as ErroredRun;
   const why = failureOf(printed, stderr);
   mkdirSync(place.record, { recursive: true });
   writeFileSync(join(place.record, WORKER_FAILED_FILE), `${typeof printed === "string" ? printed : ""}\n--- stderr ---\n${typeof stderr === "string" ? stderr : ""}`);
@@ -354,7 +304,7 @@ function workerFailed(work: WorkerRun, error: unknown, started: number): Worked 
  */
 export function failureOf(stdout: unknown, stderr: unknown): string | null {
   const result = typeof stdout === "string" ? resultOf(stdout) : null;
-  if (result?.is_error === true && typeof result.result === "string" && result.result.trim() !== "") return result.result.trim().split("\n")[0];
+  if (result?.is_error === true && typeof result.result === "string" && result.result.trim() !== "") return result.result.trim().split("\n", 1)[0];
   const said = typeof stderr === "string" ? stderr.split("\n").find((line) => line.trim() !== "") : undefined;
   return said === undefined ? null : said.trim();
 }
@@ -385,22 +335,19 @@ function workerDiff(git: Git, tree: string, baseSha: string): string {
   return git(["diff", "--cached", baseSha], tree);
 }
 
-/** The output streams a command writes to, and the results directory a `compare` reads. */
-type CompareSetup = { resultsDir: string } & Io;
-
 /**
  * `compare --set <name> <A> <B>`: the two stored runs side by side. Returns 0, or 2 when a run cannot be read.
  * @param argv the command line's arguments
  * @param setup the results directory and the output streams
  */
 export function compareMain(argv: readonly string[], setup: CompareSetup): number {
-  const { resultsDir, out = (text: string) => process.stdout.write(text), err = (text: string) => process.stderr.write(text) } = setup;
+  const { resultsDir, out = (text: string) => process.stdout.write(text), err: error = (text: string) => process.stderr.write(text) } = setup;
   const runs = twoRuns(argv, "compare");
-  if (typeof runs === "string") return refuse(err, runs);
-  return compareCode(runs, { resultsDir, out, err });
+  if (typeof runs === "string") return refuse(error, runs);
+  return compareCode(runs, { resultsDir, out, err: error });
 }
 
-function compareCode(runs: TwoRuns, place: { resultsDir: string; out: (text: string) => void; err: (text: string) => void }): number {
+function compareCode(runs: TwoRuns, place: ComparePlace): number {
   try {
     place.out(compareTable(loadRun(place.resultsDir, runs.name, runs.refs[0]), loadRun(place.resultsDir, runs.name, runs.refs[1])));
     return 0;
@@ -409,13 +356,6 @@ function compareCode(runs: TwoRuns, place: { resultsDir: string; out: (text: str
   }
 }
 
-/** Where a `bar` reads the two runs and the outcome log, and where it writes. */
-type BarSetup = { resultsDir: string; outcomesFile: string } & Io;
-/** What a `bar` judges: the text it prints, and whether the bar is met. */
-type BarJudgement = { text: string; met: boolean };
-/** Where a `bar`'s verdict is printed and refused, once the arguments are read. */
-type BarPlace = { resultsDir: string; outcomesFile: string; out: (text: string) => void; err: (text: string) => void };
-
 /**
  * `bar --set <name> <off> <on>` (A11-440): a run with `tickets.localReview` off and one with it on, at one sha, against the epic's bar, a better first-pass verdict for reviewer tokens no more
  * than the feedback rounds it saves, each round costed at the median of the board's outcome log (`outcomesFile`). Returns 0 when the bar is met, 1 when it is not, 2 when it is refused.
@@ -423,10 +363,10 @@ type BarPlace = { resultsDir: string; outcomesFile: string; out: (text: string) 
  * @param setup the results directory, the outcome log and the output streams
  */
 export function barMain(argv: readonly string[], setup: BarSetup): number {
-  const { resultsDir, outcomesFile, out = (text: string) => process.stdout.write(text), err = (text: string) => process.stderr.write(text) } = setup;
+  const { resultsDir, outcomesFile, out = (text: string) => process.stdout.write(text), err: error = (text: string) => process.stderr.write(text) } = setup;
   const runs = twoRuns(argv, "bar");
-  if (typeof runs === "string") return refuse(err, runs);
-  return barCode(runs, { resultsDir, outcomesFile, out, err });
+  if (typeof runs === "string") return refuse(error, runs);
+  return barCode(runs, { resultsDir, outcomesFile, out, err: error });
 }
 
 /**
@@ -445,12 +385,12 @@ function barCode(runs: TwoRuns, place: BarPlace): number {
 /**
  * The bar's judgement of the two runs, with the feedback rounds costed at the outcome log's median.
  * @param runs the set and the two runs the bar compares
- * @param resultsDir the results directory
+ * @param resultsDirectory the directory the stored runs are read from
  * @param outcomesFile the outcome log
  */
-function barJudgement(runs: TwoRuns, resultsDir: string, outcomesFile: string): BarJudgement {
+function barJudgement(runs: TwoRuns, resultsDirectory: string, outcomesFile: string): BarJudgement {
   const roundTokens = feedbackRoundTokens(latestOutcomes(readOutcomes(outcomesFile)));
-  return barText(loadRun(resultsDir, runs.name, runs.refs[0]), loadRun(resultsDir, runs.name, runs.refs[1]), roundTokens);
+  return barText(loadRun(resultsDirectory, runs.name, runs.refs[0]), loadRun(resultsDirectory, runs.name, runs.refs[1]), roundTokens);
 }
 
 /**
@@ -458,7 +398,7 @@ function barJudgement(runs: TwoRuns, resultsDir: string, outcomesFile: string): 
  * @param judgement the judgement's text, and whether the bar is met
  * @param out where the text is written
  */
-function finishBar(judgement: BarJudgement, out: (text: string) => void): number {
+function finishBar(judgement: BarJudgement, out: OutputWriter): number {
   const { text, met } = judgement;
   out(text);
   return met ? 0 : 1;

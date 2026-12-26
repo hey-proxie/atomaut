@@ -6,11 +6,13 @@
  * the way the tick used to (`lane:ceo` alone), which must still be flagged: a check that exempted everything would pass the first test too.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { rowOffBoardOrders, type BoardFacts } from "./causes/rows-off-board.ts";
+import { rowOffBoardOrders } from "./causes/rows-off-board.ts";
+import type { BoardFacts } from "./rows-off-board.types.ts";
 import { settleOffBoardRows } from "./tick.ts";
-import type { ItemRef, StateChange, TicketPort } from "../ticket-port/port.ts";
+import type { RecordedChange } from "./tick-record-row.types.ts";
 import { TICK_RECORD_ROW_LABELS, createTickRecordRow } from "../work-tick.ts";
+import type { TicketPort } from "../ticket-port/port.types.ts";
+import assert from "node:assert/strict";
 
 const HOME = "a11ign/a11ign";
 const NOW = Date.parse("2026-10-13T12:00:00Z");
@@ -18,9 +20,9 @@ const OLD = NOW - 60 * 60_000;
 
 test("the tick creates its record row at Backlog, out of release, lane ceo, and the gate boards it with no order", () => {
   let argv: string[] = [];
-  const number = createTickRecordRow(HOME, (args) => { argv = args; return `https://github.com/${HOME}/issues/5275\n`; });
+  const number = createTickRecordRow(HOME, (commandArguments) => { argv = commandArguments; return `https://github.com/${HOME}/issues/5275\n`; });
   assert.equal(number, 5275);
-  const labels = argv.flatMap((arg, i) => (argv[i - 1] === "--label" ? [arg] : []));
+  const labels = argv.flatMap((argument, i) => (argv[i - 1] === "--label" ? [argument] : []));
   assert.deepEqual(labels, [...TICK_RECORD_ROW_LABELS]);
   assert.deepEqual(labels, ["lane:ceo", "backlog", "out-of-release"], "written out, not taken from the constants");
   const { changes, orders } = settle(5275, labels);
@@ -40,7 +42,7 @@ function assertBareRowFlagged(labels: string[]) {
 }
 
 function settle(number: number, labels: string[]) {
-  const changes: { ref: ItemRef; change: StateChange }[] = [];
+  const changes: RecordedChange[] = [];
   const portFor = (): TicketPort => ({
     readItem() { throw new Error("not read"); },
     postDecision() { return "1"; },

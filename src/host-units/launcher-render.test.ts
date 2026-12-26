@@ -12,29 +12,29 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import "../packaging/host-units-project.ts";
 import { installTool, renderedIn, shippedScriptText, homeHostConfig } from "./launcher-render.test.support.ts";
 
 const { launcherText } = await import("../install/shell-command/launcher.ts");
 
-/** The launcher's text for a host whose home is `home` and whose `tool` is `checkout`, with no `ATOMAUT_HOME`, so the install is `<home>/.atomaut`. */
-const rendered = (home: string, checkout: string): string | null => shippedScriptText("atomaut", { host: { ...homeHostConfig(), home, tool: checkout }, env: {} } as never);
+/** The launcher's text for a host whose home is `home` and whose `tool` is the checkout `/home/agent/repos/agent-org`, with no `ATOMAUT_HOME`, so the install is `<home>/.atomaut`. */
+const rendered = (home: string): string | null => shippedScriptText("atomaut", { host: { ...homeHostConfig(), home, tool: "/home/agent/repos/agent-org" }, env: {} } as never);
 
 test("@@tool@@ renders as the current link when this machine has an installed tool", () => {
-  const home = tmpDir("launcher-render-");
+  const home = temporaryDirectory("launcher-render-");
   const current = join(home, ".atomaut", "tool", "current");
   mkdirSync(join(home, ".atomaut", "tool", "versions", "v0.306.0", "src"), { recursive: true });
   writeFileSync(join(home, ".atomaut", "tool", "versions", "v0.306.0", "src", "bin.ts"), "");
   symlinkSync("versions/v0.306.0", current);
-  const text = rendered(home, "/home/agent/repos/agent-org");
+  const text = rendered(home);
   assert.ok(text?.includes(`exec node '${current}/src/bin.ts' "$@"`), text ?? "no text");
   assert.ok(!text?.includes("/home/agent/repos/agent-org"), "the checkout is not what it runs");
 });
 
 test("@@tool@@ renders as host.json's tool when there is no installed tool, as it always did", () => {
-  const home = tmpDir("launcher-render-");
-  const text = rendered(home, "/home/agent/repos/agent-org");
+  const home = temporaryDirectory("launcher-render-");
+  const text = rendered(home);
   assert.ok(text?.includes(`exec node '/home/agent/repos/agent-org/src/bin.ts' "$@"`), text ?? "no text");
   assert.ok(!text?.includes(`${home}/.atomaut/tool/current`));
 });
@@ -42,7 +42,7 @@ test("@@tool@@ renders as host.json's tool when there is no installed tool, as i
 const codeLines = (text: string): string[] => text.split("\n").filter((line) => line !== "" && !line.startsWith("#"));
 
 test("the launcher's code lines are the shim's, for the same home and current", () => {
-  const home = join(tmpDir("launcher-render-"), "custom-home");
+  const home = join(temporaryDirectory("launcher-render-"), "custom-home");
   const current = installTool(home);
   assert.deepEqual(codeLines(renderedIn(home)), codeLines(launcherText({ agentOrgHome: home, current })));
 });

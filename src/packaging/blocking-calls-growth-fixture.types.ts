@@ -1,0 +1,16 @@
+import type { BaseReads } from "./shrinking-list-fixture.types.ts";
+
+/** The baseline file as it is written: the files it lists, and the commands it names with the reason for each. */
+export type BlockingBaseline = { files: string[]; commands: Record<string, string> };
+
+/** What judging the baseline asks of git: the base, and the files renamed since it. */
+export type GrowthReads = BaseReads & Readonly<{ renamed: (repository: string, ref: string) => ReadonlyMap<string, string> }>;
+
+/** Where the judged files moved: the checkout they are in, and the renames since the base, when they are known. */
+export type GrowthMoves = { repo: string; renamed?: ReadonlyMap<string, string> };
+
+/** The options of judging a checkout's baseline: the environment the base is read under, and what answers for git. */
+export type GrowthOptions = { environment?: NodeJS.ProcessEnv; reads?: GrowthReads };
+
+/** The files a change added to the baseline, and how the judgement was made (against the base, or the first baseline only). */
+export type GrowthJudgement = { grown: string[]; judged: string };

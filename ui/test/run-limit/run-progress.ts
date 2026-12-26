@@ -1,15 +1,12 @@
 /** What a `ui:test` run is doing right now, kept from the reporter's events, and the summary printed when the run is stopped at its limit. */
 import { relative } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import type { TestCaseInfo, TestFileInfo, TestFileResult, TestResult } from "@rstest/core";
+import type { TestCaseInfo, TestFileResult, TestResult } from "@rstest/core";
 import { UI_ROOT } from "../site.ts";
+import type { FailureGroup, InFile, RunningTest } from "./run-progress.types.ts";
 
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
-
-type InFile = Pick<TestFileInfo, "testPath" | "project">;
-type RunningTest = Readonly<{ name: string; file: string; since: number }>;
-type FailureGroup = { count: number; readonly example: string };
 
 /** The files and tests that have started and not ended, and the failures so far. */
 export class RunProgress {
@@ -54,7 +51,7 @@ export class RunProgress {
   }
 
   #runningLines(now: number): string[] {
-    const tests = [...this.#tests.values()];
+    const tests = this.#tests.values().toArray();
     const busy = new Set(tests.map((test) => test.file));
     const idle = [...this.#files].filter(([file]) => !busy.has(file));
     const lines = [
@@ -66,7 +63,7 @@ export class RunProgress {
 
   #failureLines(): string[] {
     if (this.#failures.size === 0) return [];
-    const groups = [...this.#failures].sort(([, one], [, other]) => other.count - one.count);
+    const groups = [...this.#failures].toSorted(([, one], [, other]) => other.count - one.count);
     return ["Failures, by message:", ...groups.map(([message, { count, example }]) => `  ${count} × ${message}, e.g. ${example}`)];
   }
 }

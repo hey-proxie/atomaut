@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { VERIFY_STATE, withVerifyStamps } from "../specs/verify-stamp.ts";
 import { BODY, realProject } from "./verify-stamp-project.test.support.ts";
 
@@ -25,7 +25,7 @@ test("END TO END: the gate finds the real linked worktree at a draft's head and 
 });
 
 test("END TO END: a git that refuses is a red stamp that says what git said, never a tree that was not found", () => {
-  const checkout = join(tmpDir("verify-stamp-no-repo-"), "plain");
+  const checkout = join(temporaryDirectory("verify-stamp-no-repo-"), "plain");
   mkdirSync(checkout);
   writeFileSync(join(checkout, "package.json"), JSON.stringify({ scripts: { verify: "node verify.mjs" } }));
   const [refused] = withVerifyStamps([draft("f".repeat(40))], { checkout });

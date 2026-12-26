@@ -5,8 +5,10 @@
  * This herdr lives in a module of its own, apart from `pool-fixture.ts`, because that file imports `node:test`'s hooks, which a command must not load.
  */
 
+import type { FakeHerdrState } from "./fake-herdr.types.ts";
+
 /** The `herdr agent` verbs that take an agent target. */
-const TARGETED = ["prompt", "read", "send-keys", "get"];
+const TARGETED = new Set(["prompt", "read", "send-keys", "get"]);
 
 /** A pane id, as herdr names a workspace's panes: `w1:p1`. */
 const PANE_ID = /^w\d+:p\d+$/;
@@ -22,7 +24,7 @@ const PANE_ID = /^w\d+:p\d+$/;
 export function fakeHerdr(status: Map<string, string>) {
   const state = freshHerdrState(status);
   return {
-    run: (args: string[]): string => runHerdrCall(state, args),
+    run: (arguments_: string[]): string => runHerdrCall(state, arguments_),
     calls: state.calls, closing: state.closing, reading: state.reading, screens: state.screens,
     envs: state.envs, sessionless: state.sessionless,
     loseSessions: (): void => {
@@ -31,19 +33,6 @@ export function fakeHerdr(status: Map<string, string>) {
     restoreWithoutEnvironment: (): void => restoreEnvironments(state),
   };
 }
-
-type FakeHerdrState = {
-  status: Map<string, string>;
-  calls: string[][];
-  closing: { refusal: string | null };
-  reading: { refusal: string | null };
-  screens: Map<string, string>;
-  envs: Map<string, Record<string, string>>;
-  sessionless: { on: boolean };
-  opened: Map<string, string>;
-  closed: Map<string, string>;
-  nextWorkspace: () => number;
-};
 
 function freshHerdrState(status: Map<string, string>): FakeHerdrState {
   let made = 0;
@@ -54,46 +43,46 @@ function freshHerdrState(status: Map<string, string>): FakeHerdrState {
   };
 }
 
-function runHerdrCall(state: FakeHerdrState, args: string[]): string {
-  state.calls.push(args);
-  heldRefusals(state, args);
-  const target = agentTargetOf(args);
+function runHerdrCall(state: FakeHerdrState, arguments_: string[]): string {
+  state.calls.push(arguments_);
+  heldRefusals(state, arguments_);
+  const target = agentTargetOf(arguments_);
   refuseUnknownTarget(target);
-  return answerOf(state, args, target);
+  return answerOf(state, arguments_, target);
 }
 
-function heldRefusals(state: FakeHerdrState, args: string[]): void {
-  if (state.closing.refusal !== null && args.includes("workspace") && args.includes("close")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: state.closing.refusal } }) });
-  if (state.reading.refusal !== null && args.includes("agent") && args.includes("read")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: state.reading.refusal } }) });
+function heldRefusals(state: FakeHerdrState, arguments_: string[]): void {
+  if (state.closing.refusal !== null && arguments_.includes("workspace") && arguments_.includes("close")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: state.closing.refusal } }) });
+  if (state.reading.refusal !== null && arguments_.includes("agent") && arguments_.includes("read")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: state.reading.refusal } }) });
 }
 
 function refuseUnknownTarget(target: string | undefined): void {
   if (target !== undefined && !PANE_ID.test(target)) throw Object.assign(new Error("herdr exited 1"), { stderr: `agent target ${target} not found\n`, stdout: JSON.stringify({ error: { code: "agent_not_found", message: `agent target ${target} not found` } }) });
 }
 
-function answerOf(state: FakeHerdrState, args: string[], target: string | undefined): string {
-  if (args.includes("read")) return readStep(state, args, target);
-  if (args.includes("create")) return createStep(state, args);
-  if (args.includes("workspace") && args.includes("close")) return closeStep(state, args);
-  if (args.includes("agent") && args.includes("list")) return agentListStep(state);
-  if (args.includes("list")) return listStep(state);
+function answerOf(state: FakeHerdrState, arguments_: string[], target: string | undefined): string {
+  if (arguments_.includes("read")) return readStep(state, arguments_, target);
+  if (arguments_.includes("create")) return createStep(state, arguments_);
+  if (arguments_.includes("workspace") && arguments_.includes("close")) return closeStep(state, arguments_);
+  if (arguments_.includes("agent") && arguments_.includes("list")) return agentListStep(state);
+  if (arguments_.includes("list")) return listStep(state);
   return JSON.stringify({ type: "ok" });
 }
 
-function readStep(state: FakeHerdrState, args: string[], target: string | undefined): string {
-  const shown = target ?? paneReadOf(args);
+function readStep(state: FakeHerdrState, arguments_: string[], target: string | undefined): string {
+  const shown = target ?? paneReadOf(arguments_);
   return shown === undefined ? "" : state.screens.get(shown) ?? "";
 }
 
-function createStep(state: FakeHerdrState, args: string[]): string {
+function createStep(state: FakeHerdrState, arguments_: string[]): string {
   const next = state.nextWorkspace();
-  state.opened.set(String(args[args.indexOf("--label") + 1]), `w${next}`);
-  state.envs.set(`w${next}:p1`, Object.fromEntries(args.flatMap((arg, at) => (args[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : []))));
+  state.opened.set(String(arguments_[arguments_.indexOf("--label") + 1]), `w${next}`);
+  state.envs.set(`w${next}:p1`, Object.fromEntries(arguments_.flatMap((argument, at) => (arguments_[at - 1] === "--env" ? [[argument.slice(0, argument.indexOf("=")), argument.slice(argument.indexOf("=") + 1)]] : []))));
   return JSON.stringify({ result: { root_pane: { pane_id: `w${next}:p1` }, workspace: { workspace_id: `w${next}` } } });
 }
 
-function closeStep(state: FakeHerdrState, args: string[]): string {
-  const id = String(args[args.indexOf("close") + 1]);
+function closeStep(state: FakeHerdrState, arguments_: string[]): string {
+  const id = String(arguments_[arguments_.indexOf("close") + 1]);
   state.envs.delete(`${id}:p1`);
   for (const [label, workspace] of state.opened) {
     if (workspace === id) moveToClosed(state, label, id);
@@ -116,7 +105,7 @@ function listStep(state: FakeHerdrState): string {
 }
 
 function workspaceOf(state: FakeHerdrState, label: string): string {
-  return state.opened.get(label) ?? state.closed.get(label) ?? `w${label.replace(/\D/g, "")}`;
+  return state.opened.get(label) ?? state.closed.get(label) ?? `w${label.replaceAll(/\D/g, "")}`;
 }
 
 function restoreEnvironments(state: FakeHerdrState): void {
@@ -124,19 +113,19 @@ function restoreEnvironments(state: FakeHerdrState): void {
 }
 
 /**
- * The pane a `herdr pane read <pane>` call names in `args`: the board reads a pane's status line this way, and an agent's screen is the same pane's.
- * @param args the arguments of one herdr call
+ * The pane a `herdr pane read <pane>` call names in `arguments_`: the board reads a pane's status line this way, and an agent's screen is the same pane's.
+ * @param arguments_ the arguments of one herdr call
  */
-function paneReadOf(args: readonly string[]): string | undefined {
-  const at = args.indexOf("pane");
-  return at !== -1 && args[at + 1] === "read" ? args[at + 2] : undefined;
+function paneReadOf(arguments_: readonly string[]): string | undefined {
+  const at = arguments_.indexOf("pane");
+  return at !== -1 && arguments_[at + 1] === "read" ? arguments_[at + 2] : undefined;
 }
 
 /**
- * The agent target of an `agent <verb> <target>` call in `args`, or undefined for any other call.
- * @param args the arguments of one herdr call
+ * The agent target of an `agent <verb> <target>` call in `arguments_`, or undefined for any other call.
+ * @param arguments_ the arguments of one herdr call
  */
-function agentTargetOf(args: readonly string[]): string | undefined {
-  const at = args.indexOf("agent");
-  return at !== -1 && TARGETED.includes(args[at + 1] ?? "") ? args[at + 2] : undefined;
+function agentTargetOf(arguments_: readonly string[]): string | undefined {
+  const at = arguments_.indexOf("agent");
+  return at !== -1 && TARGETED.has(arguments_[at + 1] ?? "") ? arguments_[at + 2] : undefined;
 }

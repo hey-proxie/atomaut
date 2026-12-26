@@ -3,7 +3,7 @@
  */
 import { RECORDS_DIR } from "../lib/worktree-records.ts";
 import { ACTIVITY_WINDOW_MS } from "./prune-limits.ts";
-import type { PruneReport, ReportedWorktree } from "./prune-types.ts";
+import type { ReportedWorktree, PruneReport } from "./index.types.ts";
 
 /**
  * What `main()` prints on a dry run. WOULD REMOVE versus REMOVED, never the same word. A listing that says "removed" is indistinguishable
@@ -49,7 +49,7 @@ export function formatAppliedReport(report: PruneReport) {
 function removedLine(removal: ReportedWorktree): string {
   const cleared = removal.cleared !== undefined && removal.cleared.length > 0
     ? `  [cleared, ignored by the primary checkout: ${removal.cleared.join(", ")}]` : "";
-  const recovered = removal.recovery !== undefined ? `  [${removal.recovery}]` : "";
+  const recovered = removal.recovery === undefined ? "" : `  [${removal.recovery}]`;
   return `  ${removal.path}  (${removal.branch ?? "detached"})${cleared}${recovered}`;
 }
 
@@ -63,18 +63,22 @@ function pushGone(lines: string[], { gone, goneKept }: PruneReport, taking: stri
 }
 
 function pushHeld(lines: string[], held: PruneReport["held"]): void {
-  if (held.length > 0) {
-    lines.push(`refused ${held.length} HELD worktree(s) -- each line says what holds it; nothing removed:`);
-    for (const r of held) lines.push(`  ${r.path}  (${r.branch ?? "detached"}): ${r.reason}`);
+  if (held.length === 0) {
+    return;
   }
+
+  lines.push(`refused ${held.length} HELD worktree(s) -- each line says what holds it; nothing removed:`);
+  for (const r of held) lines.push(`  ${r.path}  (${r.branch ?? "detached"}): ${r.reason}`);
 }
 
 function pushRecords(lines: string[], records: PruneReport["records"]): void {
-  if (records.length > 0) {
-    lines.push(`refused ${records.length} worktree(s) holding ${RECORDS_DIR}/ records not verified in the `
-      + "primary checkout (#1373) -- nothing removed:");
-    for (const r of records) lines.push(`  ${r.path}  (${r.branch ?? "detached"}): ${r.reason}`);
+  if (records.length === 0) {
+    return;
   }
+
+  lines.push(`refused ${records.length} worktree(s) holding ${RECORDS_DIR}/ records not verified in the `
+    + "primary checkout (#1373) -- nothing removed:");
+  for (const r of records) lines.push(`  ${r.path}  (${r.branch ?? "detached"}): ${r.reason}`);
 }
 
 function pushUnexamined(lines: string[], unexamined: number): void {
@@ -114,5 +118,5 @@ function cherryPickedHeader(count: number): string {
 function pushSection(lines: string[], entries: ReportedWorktree[], header: string) {
   if (entries.length === 0) return;
   lines.push(header);
-  for (const e of entries) lines.push(`  ${e.path}  (${e.branch ?? "detached"})${e.reason === undefined ? "" : `: ${e.reason}`}`);
+  for (const entry of entries) lines.push(`  ${entry.path}  (${entry.branch ?? "detached"})${entry.reason === undefined ? "" : `: ${entry.reason}`}`);
 }

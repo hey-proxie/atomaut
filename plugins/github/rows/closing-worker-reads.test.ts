@@ -7,7 +7,7 @@ import { rowNumberStateAndLabelsOf, rowStateAndLabelsOf, rowWithCommentsOf } fro
 /** A `run` that records the argument list it was given and answers `answer`, or throws it. */
 const recording = (answer: string | Error) => {
   const seen: string[][] = [];
-  return { seen, run: (args: string[]): string => { seen.push(args); if (answer instanceof Error) throw answer; return answer; } };
+  return { seen, run: (arguments_: string[]): string => { seen.push(arguments_); if (Error.isError(answer)) throw answer; return answer; } };
 };
 
 const COMMENTED = '{"state":"CLOSED","body":"B","labels":[{"name":"x"}],"comments":[{"id":"IC_1","url":"u","body":"b","createdAt":"t","author":{"login":"a"}}]}';
@@ -31,13 +31,23 @@ test("a reply with no comments field THROWS: no comments would read as no ruling
   assert.throws(() => rowWithCommentsOf({ repo: "r/r", number: 1, run: recording("not json").run }), SyntaxError);
 });
 
+/**
+ * A refusal that says there is no such issue reads as null, whichever way the CLI gave it.
+ * @param refusal the refusal the read is given
+ * @param label what the assertion says when it fails
+ */
+function assertReadsAsNoIssue(refusal: Error, label: string): void {
+  assert.equal(rowWithCommentsOf({ repo: "a11ign/a11ign", number: 9999, run: recording(refusal).run }), null, label);
+}
+
 test("no such issue is null, in each of the three phrasings GitHub uses, whether the CLI put it on stderr or in the message; any other failure is thrown as it came", () => {
   for (const said of ["GraphQL: Could not resolve to an Issue with the number of 9999.", "GraphQL: Could not resolve to an issue with the number of 9999.", "issue not found", "no issue matches"]) {
-    assert.equal(rowWithCommentsOf({ repo: "a11ign/a11ign", number: 9999, run: recording(Object.assign(new Error("gh failed"), { stderr: said })).run }), null, `stderr: ${said}`);
-    assert.equal(rowWithCommentsOf({ repo: "a11ign/a11ign", number: 9999, run: recording(new Error(said)).run }), null, `message: ${said}`);
+    assertReadsAsNoIssue(Object.assign(new Error("gh failed"), { stderr: said }), `stderr: ${said}`);
+    assertReadsAsNoIssue(new Error(said), `message: ${said}`);
   }
   const bad = Object.assign(new Error("gh failed"), { stderr: "HTTP 502" });
-  assert.throws(() => rowWithCommentsOf({ repo: "a11ign/a11ign", number: 460, run: recording(bad).run }), (thrown) => thrown === bad, "a refusal that is not 'no such issue' is not a missing row");
+  const badRun = recording(bad).run;
+  assert.throws(() => rowWithCommentsOf({ repo: "a11ign/a11ign", number: 460, run: badRun }), (thrown) => thrown === bad, "a refusal that is not 'no such issue' is not a missing row");
 });
 
 test("a claim read is `issue view` of the row for its state and labels: a closed row, an open one, and the names of its labels", () => {

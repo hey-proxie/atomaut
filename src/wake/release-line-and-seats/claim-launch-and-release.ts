@@ -4,7 +4,7 @@
 import { basename, join } from "node:path";
 import { REFUSAL_EXCERPT } from "../../agents/herdr-agents.ts";
 import { PRIMARY_CHECKOUT } from "../fyi-queue.ts";
-import type { Exec } from "./claim-spawner.ts";
+import type { TreeCreation, TreeRefresh, WorktreeLaunch, WorktreeLaunchSeams } from "./claim-launch-and-release.types.ts";
 /**
  * The host's directory layout under one root: the linked worktrees AND the primary checkout beside them
  * (`PRIMARY_CHECKOUT` is `HOME_CHECKOUT`). `--worktrees-dir` moves the whole of it, because the claim's
@@ -33,25 +33,25 @@ export function layoutUnder(root: string) {
  * @param options.worktreesDir the directory the linked worktrees are made in
  * @param options.primary the primary checkout the fetch runs in
  */
-export function launchWorktree(role: string, { exec, exists, worktreesDir, primary }: { exec: Exec; exists: (path: string) => boolean; worktreesDir: string; primary: string; }): { dir: string; } | { refusal: string; } {
-  const dir = join(worktreesDir, `role-${role}`);
-  const git = (args: string[], cwd: string) => exec("git", args, { cwd, env: {} });
+export function launchWorktree(role: string, { exec, exists, worktreesDir, primary }: WorktreeLaunchSeams): WorktreeLaunch {
+  const directory = join(worktreesDir, `role-${role}`);
+  const git = (arguments_: string[], cwd: string) => exec("git", arguments_, { cwd, env: {} });
   const fetched = git(["fetch", "--quiet", "origin"], primary);
   if (fetched.status !== 0) return { refusal: `git fetch origin failed (${verdictLine(fetched.output)})` };
-  if (!exists(dir)) return createTree({ git, dir, primary });
-  refreshDetached({ git, dir });
-  return { dir };
+  if (!exists(directory)) return createTree({ git, directory, primary });
+  refreshDetached({ git, directory });
+  return { dir: directory };
 }
 
-function createTree({ git, dir, primary }: { git: (args: string[], cwd: string) => ReturnType<Exec>; dir: string; primary: string; }): { dir: string; } | { refusal: string; } {
-  const made = git(["worktree", "add", "--detach", dir, "origin/main"], primary);
-  return made.status === 0 ? { dir } : { refusal: `could not create ${dir} (${verdictLine(made.output)})` };
+function createTree({ git, directory, primary }: TreeCreation): WorktreeLaunch {
+  const made = git(["worktree", "add", "--detach", directory, "origin/main"], primary);
+  return made.status === 0 ? { dir: directory } : { refusal: `could not create ${directory} (${verdictLine(made.output)})` };
 }
 
-function refreshDetached({ git, dir }: { git: (args: string[], cwd: string) => ReturnType<Exec>; dir: string; }): void {
-  const onBranch = git(["symbolic-ref", "-q", "HEAD"], dir).status === 0;
-  const dirty = git(["status", "--porcelain", "--untracked-files=no"], dir).output.trim() !== "";
-  if (!onBranch && !dirty) git(["checkout", "--quiet", "--detach", "origin/main"], dir);
+function refreshDetached({ git, directory }: TreeRefresh): void {
+  const isOnBranch = git(["symbolic-ref", "-q", "HEAD"], directory).status === 0;
+  const isDirty = git(["status", "--porcelain", "--untracked-files=no"], directory).output.trim() !== "";
+  if (!isOnBranch && !isDirty) git(["checkout", "--quiet", "--detach", "origin/main"], directory);
 }
 
 /**
@@ -63,7 +63,7 @@ function refreshDetached({ git, dir }: { git: (args: string[], cwd: string) => R
 export function verdictLine(output: string) {
   const lines = output.split("\n").map((line) => line.trim()).filter(Boolean);
   const found = lines.find((line) => /NOT CLAIMED|REFUSED|COULD NOT|PARTIALLY WRITTEN|fatal:|error:/i.test(line));
-  return (found ?? lines[lines.length - 1] ?? "no output").slice(0, REFUSAL_EXCERPT * 2);
+  return (found ?? lines.at(-1) ?? "no output").slice(0, REFUSAL_EXCERPT * 2);
 }
 
 /**

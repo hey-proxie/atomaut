@@ -10,50 +10,23 @@
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { groupBy } from "../../lib/group-by.ts";
-import type { RunProcess } from "../host-pressure/run-processes.ts";
-import type { HostSample, Sample } from "../host-pressure/sample.ts";
-import { type Command, commandsOf, type Linked, messageFor, type Purposes, ticksOf, waitsOnPurpose } from "./commands.ts";
-
-/** What became of one telling: `told`; `later`, the run does not wait on it now; `refused`, the pane or the transcript could not be used; `never`, there is nothing to tell of this command. */
-export type Told = "told" | "later" | "refused" | "never";
-
-/** What the guard is told to say: the background task it is about, and the line. */
-export type StalledNotice = Readonly<{ task: string; text: string }>;
-
-/** A file's size and modification time. */
-export type FileState = Readonly<{ size: number; mtimeMs: number }>;
-
-/** What the guard reads and does. `links` are the targets of a process's fd 1 and fd 2, and `fileState` is null for what is no regular file. */
-export type GuardSeams = Readonly<{
-  processes: (scopes: readonly string[]) => Promise<readonly RunProcess[]>;
-  links: (pid: number) => Promise<readonly string[]>;
-  fileState: (path: string) => Promise<FileState | null>;
-  slotWaiters: () => readonly Readonly<{ pid: number; startTime: string }>[];
-  fleetCommand: () => readonly string[];
-  frozen: () => readonly string[];
-  tell: (unit: string, notice: StalledNotice) => Promise<Told>;
-  log: (line: string) => void;
-}>;
-
-/** The marks: how long still, how often looked at, the CPU that still counts as none (`idleTicks` plus `idleShare` of one core since the baseline), and how long after a refusal it asks again. A test shortens them; they are no host setting. */
-export type GuardOptions = Readonly<{ stallAfterMs: number; lookEveryMs: number; idleTicks: number; idleShare: number; retryAfterMs: number }>;
+import type { RunProcess } from "../host-pressure/run-processes.types.ts";
+import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
+import { commandsOf, messageFor, ticksOf, isWaitingOnPurpose } from "./commands.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { Command, Linked, Purposes } from "./commands.types.ts";
+import type { Baseline, GuardOptions, GuardSeams, Seen, UnitCommand } from "./watch.types.ts";
 
 const DEFAULT_OPTIONS: GuardOptions = { stallAfterMs: 10 * 60_000, lookEveryMs: 15_000, idleTicks: 60, idleShare: 0.01, retryAfterMs: 60_000 };
 
 /** The kernel's clock ticks per second, which `/proc/<pid>/stat` counts CPU time in. */
 const TICKS_PER_SECOND = 100;
 
-/** Where a command's clock started. */
-type Baseline = Readonly<{ since: number; ticks: number; files: string }>;
-
-/** A command of a run, and where it stands. */
-type Seen = Readonly<{ unit: string; command: Command; key: string; baseline: Baseline }>;
-
 export class StalledCommands {
   readonly #seams: GuardSeams;
   readonly #options: GuardOptions;
   #baselines = new Map<string, Baseline>();
-  #lookedAt = Number.NEGATIVE_INFINITY;
+  #lookedAt = -Infinity;
   readonly #done = new Set<string>();
   readonly #retryAt = new Map<string, number>();
   readonly #said = new Set<string>();
@@ -71,9 +44,7 @@ export class StalledCommands {
   onSample(sample: Sample): void {
     if (this.#looking !== null || "unavailable" in sample || sample.at - this.#lookedAt < this.#options.lookEveryMs) return;
     this.#lookedAt = sample.at;
-    this.#looking = this.#guardedLook(sample).finally(() => {
-      this.#looking = null;
-    });
+    this.#looking = this.#guardedLookThenClear(sample);
   }
 
   /** Settles when the look under way, if any, has ended. */
@@ -81,10 +52,19 @@ export class StalledCommands {
     return this.#looking ?? Promise.resolve();
   }
 
+  /** Take the look of `sample` as the one under way, and let go of it when it has ended. */
+  async #guardedLookThenClear(sample: HostSample): Promise<void> {
+    try {
+      await this.#guardedLook(sample);
+    } finally {
+      this.#looking = null;
+    }
+  }
+
   /** Look at `sample`. Never rejects: a look that fails is said once and costs nothing else. */
   async #guardedLook(sample: HostSample): Promise<void> {
     const looked = await attemptAsync(() => this.#look(sample));
-    if (!looked.ok) this.#sayOnce(`could not look at the runs' commands: ${messageOf(looked.error).split("\n")[0]}`);
+    if (!looked.ok) this.#sayOnce(`could not look at the runs' commands: ${messageOf(looked.error).split("\n", 1)[0]}`);
   }
 
   async #look(sample: HostSample): Promise<void> {
@@ -100,15 +80,16 @@ export class StalledCommands {
     return Promise.all(commands.map(async ({ unit, command }) => {
       const key = `${unit} ${command.root.pid}:${command.root.started}`;
       const now = { since: sample.at, ticks: ticksOf(command), files: await this.#filesOf(command) };
-      return { unit, command, key, baseline: command.unknown || waitsOnPurpose(command, purposes) ? now : this.#baselineOf(this.#baselines.get(key), now) };
+      return { unit, command, key, baseline: command.unknown || isWaitingOnPurpose(command, purposes) ? now : this.#baselineOf(this.#baselines.get(key), now) };
     }));
   }
 
   /** The commands of the runs of `sample` that are not frozen, each with its run's unit. */
-  async #commands(sample: HostSample): Promise<Readonly<{ unit: string; command: Command }>[]> {
+  async #commands(sample: HostSample): Promise<UnitCommand[]> {
     const frozen = new Set(this.#seams.frozen());
     const scopes = sample.scopes.filter(({ unit }) => !frozen.has(unit)).map(({ scope }) => scope);
-    const processes = await Promise.all((await this.#seams.processes(scopes)).map(async (process): Promise<Linked> => ({ process, links: await this.#seams.links(process.pid) })));
+    const found = await this.#seams.processes(scopes);
+    const processes = await Promise.all(found.map(async (process): Promise<Linked> => ({ process, links: await this.#seams.links(process.pid) })));
     return [...groupBy(processes, ({ process }) => process.unit)].flatMap(([unit, own]) => commandsOf(own).map((command) => ({ unit, command })));
   }
 
@@ -127,9 +108,9 @@ export class StalledCommands {
 
   /** The regular files behind the stdout and stderr of every process of a command's `tree`, with their sizes and times, as one text. */
   async #filesOf({ tree }: Command): Promise<string> {
-    const paths = [...new Set(tree.flatMap(({ links }) => links))].filter((path) => path.startsWith("/")).sort();
+    const paths = [...new Set(tree.flatMap(({ links }) => links))].filter((path) => path.startsWith("/")).toSorted(compareCodeUnits);
     const states = await Promise.all(paths.map(async (path) => ({ path, state: await this.#seams.fileState(path) })));
-    return states.flatMap(({ path, state }) => (state === null ? [] : [`${path} ${state.size} ${state.mtimeMs}`])).join("\n");
+    return states.flatMap(({ path, state }) => (state === null ? [] : `${path} ${state.size} ${state.mtimeMs}`)).join("\n");
   }
 
   /** Ask for the worker of the run of `unit` to be told of `command` at `now`, unless it was told, never can be, or a refusal is too recent: `key` names the command and `baseline` is since when it stands still. */
@@ -138,7 +119,7 @@ export class StalledCommands {
     if (this.#done.has(key) || this.#done.has(task) || (this.#retryAt.get(key) ?? now) > now) return;
     const answer = await this.#seams.tell(unit, { task: command.task, text: messageFor(command, { since: baseline.since, now }) });
     if (answer === "refused") this.#retryAt.set(key, now + this.#options.retryAfterMs);
-    if (answer === "told" || answer === "never") this.#done.add(key).add(task);
+    else if (answer === "told" || answer === "never") this.#done.add(key).add(task);
   }
 
   #sayOnce(line: string): void {

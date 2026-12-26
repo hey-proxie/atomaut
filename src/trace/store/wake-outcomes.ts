@@ -2,8 +2,10 @@
  * Rules on each wake's outcome (wrote, no-op, escalated, or not told) from its turns, the ledger's gh calls and the sends in its window, and splits the wakes by cause.
  */
 import { attempt } from "../../lib/attempt.ts";
-import type { TraceEvent, WakeOutcome } from "./event-types.ts";
+import type { TraceEvent } from "./event-types.ts";
+import type { WakeOutcome } from "./index.types.ts";
 import { GH_WRITE_VERBS } from "./turn-reading.ts";
+import type { CountedHoursInput, Evidence, HourNamer, OutcomeOfWakeInput, OutcomeRow, OutcomeSplit, OutcomeSplitInput, OutcomeWindow, Send, SenderOf, WakeOutcomesInput, WakeWindowInput } from "./wake-outcomes.types.ts";
 
 const MS_PER_SECOND = 1000;
 const HOUR_CHARS = "2026-10-08T13".length;
@@ -16,8 +18,6 @@ const LEDGER_WRITES = new Set(["issue", "pr"].flatMap((noun) => [...GH_WRITE_VER
 /** Calls known to change nothing. `api ...` is NOT here: `gh api <path> -f x=y` is a write and the ledger keeps two words. `auth git-credential` is what `git fetch` and `git push` ask; the push is `repoWrite`'s. */
 const LEDGER_READS = new Set(["issue view", "issue list", "issue status", "pr view", "pr list", "pr status", "pr checks", "pr diff", "run view", "run list", "run watch", "repo view",
   "search issues", "search prs", "label list", "release list", "release view", "auth status", "auth git-credential"]);
-
-type Send = { from: string | null; at: number };
 
 const SENT_BY = /^Sent to you by `([^`]+)`/;
 const SENT_BY_UNKNOWN = /^Sent to you by a caller/;
@@ -40,7 +40,7 @@ function sendsOfLine(line: string): Send[] {
 }
 
 /** Who sent a logged `record` and when, from either log's shape; `from` is `undefined` for a line that is no send. */
-function senderOf(record: any): { from: string | null | undefined; at: unknown; } {
+function senderOf(record: any): SenderOf {
   if ("sender" in record) return { from: typeof record.sender === "string" && record.sender !== "" ? record.sender : null, at: record.sentAt };
   if (typeof record.prompt !== "string") return { from: undefined, at: undefined };
   return { from: SENT_BY.exec(record.prompt)?.[1] ?? (SENT_BY_UNKNOWN.test(record.prompt) ? null : undefined), at: record.queuedAt };
@@ -63,7 +63,7 @@ const MS_PER_HOUR_OF = 60 * 60 * 1000;
  * @param seams.ledgerCalls calls per `<hour>\t<account>`, from the ledger files and their rollups
  * @param seams.events the store's events, whose `gh_call` lines are the store's own count of calls
  */
-export function countedHours({ ledgerCalls, events }: { ledgerCalls: Map<string, number>; events: TraceEvent[]; }): Set<string> {
+export function countedHours({ ledgerCalls, events }: CountedHoursInput): Set<string> {
   return hoursNotShort(ledgerCalls, callsPerHourAndAccount(events));
 }
 
@@ -74,9 +74,9 @@ export function countedHours({ ledgerCalls, events }: { ledgerCalls: Map<string,
  * @returns the hours the store is not short of
  */
 export function hoursNotShort(ledgerCalls: Map<string, number>, stored: Map<string, number>): Set<string> {
-  const hours = new Set([...ledgerCalls.keys(), ...stored.keys()].map((key) => key.split("\t")[0]));
-  const short = new Set([...stored].filter(([key, calls]) => calls > 0 && !ledgerCalls.has(key)).map(([key]) => key.split("\t")[0]));
-  for (const [key, calls] of ledgerCalls) if ((stored.get(key) ?? 0) < calls) short.add(key.split("\t")[0]);
+  const hours = new Set([...ledgerCalls.keys(), ...stored.keys()].map((key) => key.split("\t", 1)[0]));
+  const short = new Set([...stored].filter(([key, calls]) => calls > 0 && !ledgerCalls.has(key)).map(([key]) => key.split("\t", 1)[0]));
+  for (const [key, calls] of ledgerCalls) if ((stored.get(key) ?? 0) < calls) short.add(key.split("\t", 1)[0]);
   return hours.difference(short);
 }
 
@@ -92,7 +92,7 @@ function callsPerHourAndAccount(events: TraceEvent[]): Map<string, number> {
 const addCall = (calls: Map<string, number>, key: string) => calls.set(key, (calls.get(key) ?? 0) + 1);
 
 /** `hourOf`, computed once per distinct hour and not once per call: four million calls made it 22 s of every ingest run (A11-514). */
-function rememberedHourNames(): (ms: number) => string {
+function rememberedHourNames(): HourNamer {
   const hourNames: Map<number, string> = new Map();
   return (ms) => {
     const bucket = Math.floor(ms / MS_PER_HOUR_OF);
@@ -119,7 +119,7 @@ const pushTo = (map: Map<string, TraceEvent[]>, key: string, event: TraceEvent) 
  * @param seams.readable whether the ledger is whole for the whole of `[from, to]` (see {@link countedHours})
  * @param seams.now the current time in ms, against which a wake's last turn is judged young or settled
  */
-export function wakeOutcomes({ events, sends, readable, now }: { events: TraceEvent[]; sends: Send[]; readable: (from: number, to: number) => boolean; now: number; }): TraceEvent[] {
+export function wakeOutcomes({ events, sends, readable, now }: WakeOutcomesInput): TraceEvent[] {
   const { turnsOfWake, callsOf, wakesOf } = groupWakeEvents(events);
   return correctedWakesOf(wakesOf, { turnsOfWake, callsOf, sends, readable, now });
 }
@@ -137,19 +137,21 @@ function groupWakeEvents(events: TraceEvent[]) {
 }
 
 function correctedWakesOf(wakesOf: Map<string, TraceEvent[]>, evidence: Evidence): TraceEvent[] {
-  const corrected: TraceEvent[] = [];
-  for (const wakes of wakesOf.values()) {
-    wakes.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
-    wakes.forEach((wake, index) => {
-      const copy = correctedWake(wake, wakes[index + 1], evidence);
-      if (copy !== null) corrected.push(copy);
-    });
-  }
-  return corrected;
+  return wakesOf.values().toArray().flatMap((wakes) => correctedWakesIn(wakes, evidence));
 }
 
-/** What `wakeOutcomes` reads to rule on one wake. */
-type Evidence = { turnsOfWake: Map<string, TraceEvent[]>; callsOf: Map<string, TraceEvent[]>; sends: Send[]; readable: (from: number, to: number) => boolean; now: number; };
+/**
+ * The corrected copies of one session's wakes, each judged against the wake of that session that follows it.
+ * @param wakes the wake events of one session
+ * @param evidence what the wakes are ruled on from
+ */
+function correctedWakesIn(wakes: TraceEvent[], evidence: Evidence): TraceEvent[] {
+  const inOrder = wakes.toSorted((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  return inOrder.flatMap((wake, index) => {
+    const copy = correctedWake(wake, inOrder[index + 1], evidence);
+    return copy === null ? [] : [copy];
+  });
+}
 
 /** The corrected copy of `wake`, whose session's next wake is `next`, or `null` when `evidence` changes nothing yet. */
 function correctedWake(wake: TraceEvent, next: TraceEvent | undefined, evidence: Evidence): TraceEvent | null {
@@ -158,18 +160,19 @@ function correctedWake(wake: TraceEvent, next: TraceEvent | undefined, evidence:
   const outcome = outcomeOfWake({ wake, next, turns }, evidence);
   if (outcome === undefined) return null;
   const runId = turns[0].transcript ?? null;
-  return wake.outcome !== outcome || wake.runId !== runId ? { ...wake, outcome, runId } : null;
+  return wake.outcome === outcome && wake.runId === runId ? null : { ...wake, outcome, runId };
 }
 
 /** The turns of `wake` in time order, or `null` when its outcome is told or `turnsOfWake` holds none for it. */
 function untoldTurns(wake: TraceEvent, turnsOfWake: Map<string, TraceEvent[]>): TraceEvent[] | null {
   const turns = turnsOfWake.get(wake.id);
   if (typeof wake.outcome === "string" || !turns?.length) return null;
-  return turns.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  return turns.toSorted((a, b) => a.at - b.at || a.id.localeCompare(b.id));
 }
 
-function outcomeOfWake({ wake, next, turns }: { wake: TraceEvent; next: TraceEvent | undefined; turns: TraceEvent[]; }, { callsOf, sends, readable, now }: Evidence): WakeOutcome | null | undefined {
-  const lastTurnAt = turns[turns.length - 1].at;
+function outcomeOfWake({ wake, next, turns }: OutcomeOfWakeInput, { callsOf, sends, readable, now }: Evidence): WakeOutcome | null | undefined {
+  const [lastTurn] = turns.slice(-1);
+  const lastTurnAt = lastTurn.at;
   const { from, to } = wakeWindow({ wakeAt: wake.at, lastTurnAt, nextAt: next?.at });
   const calls = callsWithin(turns, callsOf, { from, to });
   if (calls.some(isLedgerWrite) || turns.some(changedSomething)) return "wrote";
@@ -186,18 +189,20 @@ function outcomeOfWake({ wake, next, turns }: { wake: TraceEvent; next: TraceEve
  * @param times.nextAt the time of the session's next order, if there is one
  * @returns the first and last time of the span
  */
-export function wakeWindow({ wakeAt, lastTurnAt, nextAt }: { wakeAt: number; lastTurnAt: number; nextAt: number | undefined; }): { from: number; to: number; } {
-  return { from: Math.floor(wakeAt / MS_PER_SECOND) * MS_PER_SECOND, to: Math.min(lastTurnAt + WINDOW_SLACK_MS, nextAt ?? Number.POSITIVE_INFINITY) };
+export function wakeWindow({ wakeAt, lastTurnAt, nextAt = Infinity }: WakeWindowInput): OutcomeWindow {
+  return { from: Math.floor(wakeAt / MS_PER_SECOND) * MS_PER_SECOND, to: Math.min(lastTurnAt + WINDOW_SLACK_MS, nextAt) };
 }
 
-function callsWithin(turns: TraceEvent[], callsOf: Map<string, TraceEvent[]>, { from, to }: { from: number; to: number; }): TraceEvent[] {
+function callsWithin(turns: TraceEvent[], callsOf: Map<string, TraceEvent[]>, { from, to }: OutcomeWindow): TraceEvent[] {
   const transcripts = [...new Set(turns.map((turn) => turn.transcript))];
   return transcripts.flatMap((id) => (id ? callsOf.get(id) ?? [] : [])).filter((call) => call.at >= from && call.at <= to);
 }
 
 const isLedgerWrite = (call: TraceEvent) => LEDGER_WRITES.has(call.command ?? "") && call.exit === 0;
 
-const changedSomething = (turn: TraceEvent) => (turn.touchedRows?.length ?? 0) + (turn.touchedPrs?.length ?? 0) > 0 || turn.repoWrite === true;
+function changedSomething(turn: TraceEvent): boolean {
+  return (turn.touchedRows?.length ?? 0) + (turn.touchedPrs?.length ?? 0) > 0 || turn.repoWrite === true;
+}
 
 /** Whether `turns` or their ledger `calls` leave room for a write nobody saw. */
 function isUnaccounted(turns: TraceEvent[], calls: TraceEvent[]): boolean {
@@ -212,25 +217,21 @@ function unwrittenOutcome(session: string, sent: Send[]): WakeOutcome | null {
   return sent.some((send) => send.from === null) ? null : "no-op";
 }
 
-export type OutcomeRow = { cause: string; wakes: number; wrote: number; noOp: number; escalated: number; null: number; unsettled: number };
-
 /**
  * The split of the wakes in `[from, to)` by cause. An outcome that is `null` or ABSENT counts as `null`: both are "not told", which is the line a reader must not mistake for `no-op`; `unsettled` is the absent ones, a part of `null`.
  * @param args the events to split and the window of time to split them over, as one object
  * @param args.events the store's events, wakes among them
- * @param args.window the window of time, from and to in milliseconds, whose wakes are counted
- * @param args.window.from the first time counted
- * @param args.window.to the time the count stops before
+ * @param args.window the window of time, from and to in milliseconds, whose wakes are counted: from is the first time counted, and to the time the count stops before
  * @returns the window, the total over all causes, and one row per cause
  */
-export function outcomeSplit({ events, window }: { events: TraceEvent[]; window: { from: number; to: number; }; }): { window: { from: number; to: number; }; total: OutcomeRow; byCause: OutcomeRow[]; } {
+export function outcomeSplit({ events, window }: OutcomeSplitInput): OutcomeSplit {
   const total = emptyOutcomeRow("all causes");
   const byCause: Map<string, OutcomeRow> = new Map();
   for (const event of events) {
     if (event.kind !== "wake" || event.at < window.from || event.at >= window.to) continue;
     countOutcome(event, [causeRowOf(byCause, event.cause ?? "(no cause)"), total]);
   }
-  return { window, total, byCause: [...byCause.values()].sort((a, b) => b.wakes - a.wakes || a.cause.localeCompare(b.cause)) };
+  return { window, total, byCause: byCause.values().toArray().toSorted((a, b) => b.wakes - a.wakes || a.cause.localeCompare(b.cause)) };
 }
 
 const emptyOutcomeRow = (cause: string): OutcomeRow => ({ cause, wakes: 0, wrote: 0, noOp: 0, escalated: 0, null: 0, unsettled: 0 });
@@ -242,10 +243,21 @@ function causeRowOf(byCause: Map<string, OutcomeRow>, cause: string): OutcomeRow
 }
 
 function countOutcome(wake: TraceEvent, rows: OutcomeRow[]) {
-  const field = wake.outcome === "wrote" ? "wrote" : wake.outcome === "no-op" ? "noOp" : wake.outcome === "escalated" ? "escalated" : "null";
+  const field = countField(wake.outcome);
   for (const into of rows) {
     into.wakes += 1;
     into[field] += 1;
   }
   if (wake.outcome === undefined) for (const into of rows) into.unsettled += 1;
+}
+
+/**
+ * The count an outcome goes into: `null` for a wake not told, which an absent outcome is too.
+ * @param outcome the wake's outcome, or none when it is not settled
+ */
+function countField(outcome: TraceEvent["outcome"]): "wrote" | "noOp" | "escalated" | "null" {
+  if (outcome === "wrote") return "wrote";
+  if (outcome === "no-op") return "noOp";
+  if (outcome === "escalated") return "escalated";
+  return "null";
 }

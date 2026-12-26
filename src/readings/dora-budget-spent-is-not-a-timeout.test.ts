@@ -7,15 +7,15 @@ import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
-import { linearHistory, memoryClone, type MemoryCloneState } from "../dora/clone-git-memory.ts";
+import { linearHistory, memoryClone } from "../dora/clone-git-memory.ts";
+import type { MemoryCloneState } from "../dora/clone-git-memory.types.ts";
 import { cloneWithoutTags } from "../dora/clone-retry-fixture.ts";
-import { removeAll, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { removeAll, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { githubReaders, readRepository, tagReleasesFrom } from "./dora.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-
-type Any = any;
-
+import type { UntypedFixture } from "./index.types.ts";
+import type { ReadTagsInput, PlacedRelease } from "./dora-budget-spent-is-not-a-timeout.types.ts";
 const MIN_TAGS = 100;
 const TAGS = 120;
 const MS_PER_MINUTE = 60_000;
@@ -25,7 +25,7 @@ const SHA = "0123456789012345678901234567890123456789";
 const PARENT = "9876543210987654321098765432109876543210";
 const REPOSITORY = { repo: "a11ign/frequent", release: { kind: "tag" as const }, releasablePaths: ["src/"] };
 
-const scratch = tmpDirForFile("dora-budget-");
+const scratch = temporaryDirectoryForFile("dora-budget-");
 const releaseRows = (count: number) => Array.from({ length: count }, (_, index) => ({ tag_name: `v${index}`, published_at: new Date(FIRST_RELEASE_AT + index * MS_PER_MINUTE).toISOString(), draft: false }));
 
 afterEach(() => forgetActivation());
@@ -50,7 +50,7 @@ function frequentRepository(tags: number) {
 test("the fixture is a repository that releases on every merge: at least 100 tags, each of them a call of its own when no clone answers", () => {
   assert.ok(TAGS >= MIN_TAGS);
   const { asked } = frequentRepository(TAGS);
-  const reading = readRepository({ repository: REPOSITORY as Any, readers: githubReaders, now: NOW, clones: { clones: {} } }) as Any;
+  const reading = readRepository({ repository: REPOSITORY as UntypedFixture, readers: githubReaders, now: NOW, clones: { clones: {} } }) as UntypedFixture;
   assert.equal(reading.status, "read");
   assert.deepEqual(asked, releaseRows(TAGS).map((row) => row.tag_name), "the commit of every tag is asked of the code host, once, in the order the releases are listed");
 });
@@ -67,20 +67,20 @@ const declared = (state: MemoryCloneState) => ({ clones: { frequent: "/clones/fr
  * @param given.clones the clones by repository, as `readRepository` takes them
  * @param given.rows the releases to list, one per tag; defaults to every tag
  */
-function readTags({ clones, rows = releaseRows(TAGS) }: { clones: Any; rows?: Any[] }) {
+function readTags({ clones, rows = releaseRows(TAGS) }: ReadTagsInput) {
   const asked: string[] = [];
-  let placed: { id: string, commit: string | null }[] = [];
+  let placed: PlacedRelease[] = [];
   const readers = {
-    releases: (repository: Any, window: Any) => {
-      const listed = tagReleasesFrom({ rows, repository, since: window.since, commits: { commitOf: (_repo: string, ref: string) => { asked.push(ref); return SHA; }, tagCommit: window.tagCommit } });
+    releases: (repository: UntypedFixture, window: UntypedFixture) => {
+      const listed = tagReleasesFrom({ rows, repository, since: window.since, commits: { commitOf: (_repository: string, ref: string) => { asked.push(ref); return SHA; }, tagCommit: window.tagCommit } });
       placed = listed.map((release) => ({ id: release.id, commit: release.commit }));
       return listed;
     },
     mergedPrs: () => [],
     regressions: () => [],
     range: () => null,
-  } as Any;
-  const reading = readRepository({ repository: REPOSITORY as Any, readers, now: NOW, clones }) as Any;
+  } as UntypedFixture;
+  const reading = readRepository({ repository: REPOSITORY as UntypedFixture, readers, now: NOW, clones }) as UntypedFixture;
   return { asked, placed, reading };
 }
 
@@ -116,9 +116,9 @@ test("a tag the clone does NOT hold, even after the fetch, is asked of GitHub: t
 
 test("a directory that cannot be removed does not stop the others, and is named in a failure thrown at the end", () => {
   const made = new Set([join(scratch, "stuck-a"), join(scratch, "stuck-b"), join(scratch, "stuck-c")]);
-  for (const dir of made) mkdirSync(dir);
+  for (const directory of made) mkdirSync(directory);
   const stuck = join(scratch, "stuck-b");
-  const remove = (dir: string) => { if (dir === stuck) throw Object.assign(new Error("busy"), { code: "ENOTEMPTY" }); rmdirSync(dir); };
+  const remove = (directory: string) => { if (directory === stuck) throw Object.assign(new Error("busy"), { code: "ENOTEMPTY" }); rmdirSync(directory); };
   assert.throws(() => removeAll(made, remove), (error: Error) => error.message.includes(`${stuck}: ENOTEMPTY`) && !error.message.includes("stuck-a"));
   assert.ok(!existsSync(join(scratch, "stuck-a")) && !existsSync(join(scratch, "stuck-c")), "the directories either side of the stuck one are removed");
   assert.deepEqual([...made], [stuck], "only the one that failed stays registered, for the exit fallback");

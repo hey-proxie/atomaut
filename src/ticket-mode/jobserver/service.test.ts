@@ -7,26 +7,28 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { admit } from "../host-pressure/admission.ts";
 import { loadPeaks } from "../host-pressure/peaks.ts";
-import type { SampleSeams } from "../host-pressure/sample.ts";
+import type { SampleSeams } from "../host-pressure/sample.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { shareOf } from "./budget-share.ts";
 import { connectJobserver, JobserverUnreachable } from "./client.ts";
-import { closedAfter, socketStateDir, UNIT_A, UNIT_B } from "./desk.test.support.ts";
-import { Jobserver, processLives, serviceOfProcess, unitOfProcess } from "./service.ts";
+import { closedAfter, socketStateDirectory, UNIT_A, UNIT_B } from "./desk.test.support.ts";
+import type { Alive, Host } from "./service.types.ts";
+import { Jobserver, isProcessLive, serviceOfProcess, unitOfProcess } from "./service.ts";
 import { jobserverSocket } from "./socket.ts";
 
 const ENTRY = { phase: "running", ticket: { key: "HEY-1", description: "", projectSummary: "github.com/me/atomaut", labels: [{ name: "Feature" }] } } as unknown as Entry;
 const QUEUE = { entries: [ENTRY] } as unknown as Queue;
 
-/** The host a test moves: its memory pressure, its scopes' memory, whether it can be read, and the clock. */
-type Host = { some: number; scopes: Record<string, number>; broken?: boolean; clock: number };
+/** A jobserver over `host` that keeps its socket and peaks in `stateDirectory` and asks `isAlive` of a process, and what it logs. */
+const keysOfQueue = () => ({ queue: QUEUE, clones: ["atomaut"], plans: false });
 
-/** A jobserver over `host` that keeps its socket and peaks in `stateDir` and asks `isAlive` of a process, and what it logs. */
-function made(host: Host, stateDir: string = socketStateDir(), isAlive: () => boolean = () => true) {
+/** A `/proc` cgroup file that says `path`, for a process. */
+const cgroup = (path: string) => () => `0::${path}\n`;
+
+function made(host: Host, stateDirectory: string = socketStateDirectory(), isAlive: Alive = () => true) {
   const logged: string[] = [];
-  const keys = () => ({ queue: QUEUE, clones: ["atomaut"], plans: false });
-  const jobserver = new Jobserver({ stateDir, keys, log: (line) => logged.push(line), seams: seams(host), unitOf: () => UNIT_A, isAlive, settleMs: 0 });
-  return { jobserver, logged, stateDir };
+  const jobserver = new Jobserver({ stateDir: stateDirectory, keys: keysOfQueue, log: (line) => { logged.push(line); }, seams: seams(host), unitOf: () => UNIT_A, isAlive, settleMs: 0 });
+  return { jobserver, logged, stateDirectory };
 }
 
 /** The reads of the machine `host`. */
@@ -39,7 +41,7 @@ const cgroups = (host: Host): Pick<SampleSeams, "sliceDir" | "list" | "read"> =>
   sliceDir: async () => "/slice",
   list: async () => Object.keys(host.scopes),
   read: async (path) => {
-    if (path.endsWith("memory.current")) return `${host.scopes[path.split("/")[2]!]}\n`;
+    if (path.endsWith("memory.current")) return `${host.scopes[path.split("/", 3)[2]!]}\n`;
     return path.endsWith("memory.stat") ? "anon 1\n" : "";
   },
 });
@@ -61,24 +63,26 @@ function psiOf({ broken, some }: Host): string {
 
 test("HEY-143: the started jobserver serves its socket with the host as it was last looked at, and stops", async () => {
   const host = { some: 0, scopes: {}, clock: 0 };
-  const { jobserver, stateDir } = made(host);
+  const { jobserver, stateDirectory } = made(host);
   await jobserver.start();
   closedAfter(() => jobserver.close());
-  const client = await connectJobserver(jobserverSocket(stateDir));
-  assert.deepEqual([(await client.budget(1)).state, (await client.budget(1)).jobs], ["calm", 5]);
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
+  const [budgetOne, budgetTwo] = [await client.budget(1), await client.budget(1)];
+  assert.deepEqual([budgetOne.state, budgetTwo.jobs], ["calm", 5]);
   host.some = 50;
   await jobserver.tick();
-  assert.equal((await client.budget(1)).state, "pressure");
+  const pressured = await client.budget(1);
+  assert.equal(pressured.state, "pressure");
   assert.deepEqual([jobserver.view().budget.state, jobserver.view().runs], ["pressure", 1]);
   await jobserver.close();
-  await assert.rejects(connectJobserver(jobserverSocket(stateDir)), JobserverUnreachable);
+  await assert.rejects(connectJobserver(jobserverSocket(stateDirectory)), JobserverUnreachable);
 });
 
 test("HEY-143: the view names the leases without their process or scope", async () => {
-  const { jobserver, stateDir } = made({ some: 0, scopes: {}, clock: 5 });
+  const { jobserver, stateDirectory } = made({ some: 0, scopes: {}, clock: 5 });
   await jobserver.start();
   closedAfter(() => jobserver.close());
-  const client = await connectJobserver(jobserverSocket(stateDir));
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
   closedAfter(() => client.close());
   const answer = await client.acquire({ pid: 1, name: "suite", jobs: 2, memoryBytes: 10 }, () => {});
   assert.ok(answer.ok);
@@ -89,33 +93,34 @@ test("HEY-143: when a run's scopes are gone its peak is written under its kind, 
   const run = `${UNIT_A}-1.scope`;
   const command = `${UNIT_A}-cmd-2.scope`;
   const host = { some: 0, scopes: { [run]: 1000 } as Record<string, number>, clock: 0 };
-  const { jobserver, stateDir } = made(host);
+  const { jobserver, stateDirectory } = made(host);
   await jobserver.start();
   closedAfter(() => jobserver.close());
-  const client = await connectJobserver(jobserverSocket(stateDir));
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
   closedAfter(() => client.close());
   await client.acquire({ pid: 1, name: "suite", jobs: 1, memoryBytes: 10, scope: command }, () => {});
   host.scopes = { [run]: 1000, [command]: 5000 };
   await jobserver.tick();
   host.scopes = {};
   await jobserver.tick();
-  const peaks = loadPeaks(stateDir);
-  assert.deepEqual(Object.keys(peaks).sort(), ["cmd:suite", "run:worker:atomaut/Feature"]);
+  const peaks = loadPeaks(stateDirectory);
+  assert.deepEqual(Object.keys(peaks).toSorted((a, b) => a.localeCompare(b)), ["cmd:suite", "run:worker:atomaut/Feature"]);
   assert.deepEqual([peaks["cmd:suite"]![0]!.memoryBytes, peaks["run:worker:atomaut/Feature"]![0]!.memoryBytes], [5000, 1000]);
   assert.deepEqual([peaks["cmd:suite"]![0]!.jobs, peaks["run:worker:atomaut/Feature"]![0]!.jobs], [1, undefined]);
 });
 
 test("HEY-143: a host that cannot be read is said once, and everything is then granted on a local estimate", async () => {
   const host = { some: 0, scopes: {}, clock: 0, broken: true };
-  const { jobserver, logged, stateDir } = made(host);
+  const { jobserver, logged, stateDirectory } = made(host);
   await jobserver.start();
   closedAfter(() => jobserver.close());
   await jobserver.tick();
   assert.deepEqual(logged, ["jobserver: the host's pressure cannot be read, so nothing is held back and each budget is a local estimate: ENOENT: no /proc/pressure"]);
-  const client = await connectJobserver(jobserverSocket(stateDir));
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
   closedAfter(() => client.close());
   assert.deepEqual(await client.budget(1), { jobs: 8, memoryBytes: 1000, state: null, reason: "no pressure figures on this host: local estimate" });
-  assert.ok((await client.acquire({ pid: 1, name: "n", jobs: 64 }, () => {})).ok);
+  const acquired = await client.acquire({ pid: 1, name: "n", jobs: 64 }, () => {});
+  assert.ok(acquired.ok);
   host.broken = false;
   await jobserver.tick();
   host.broken = true;
@@ -124,9 +129,9 @@ test("HEY-143: a host that cannot be read is said once, and everything is then g
 });
 
 test("HEY-143: a socket that cannot be served is logged, and the jobserver starts all the same", async () => {
-  const stateDir = socketStateDir();
-  mkdirSync(jobserverSocket(stateDir));
-  const { jobserver, logged } = made({ some: 0, scopes: {}, clock: 0 }, stateDir);
+  const stateDirectory = socketStateDirectory();
+  mkdirSync(jobserverSocket(stateDirectory));
+  const { jobserver, logged } = made({ some: 0, scopes: {}, clock: 0 }, stateDirectory);
   await jobserver.start();
   closedAfter(() => jobserver.close());
   assert.match(logged[0]!, /^jobserver: its socket cannot be served, so each worker estimates its own budget: /);
@@ -134,7 +139,6 @@ test("HEY-143: a socket that cannot be served is logged, and the jobserver start
 });
 
 test("HEY-143: a process is in the run its cgroup's scope is named after", () => {
-  const cgroup = (path: string) => () => `0::${path}\n`;
   const slice = "/user.slice/user-1000.slice/user@1000.service/agent.slice/agent-org-runs.slice";
   assert.equal(unitOfProcess(5, cgroup(`${slice}/agent-org-run-HEY_1-123.scope`)), "agent-org-run-HEY_1");
   assert.equal(unitOfProcess(5, cgroup(`${slice}/agent-org-run-HEY_1-cmd-9.scope`)), "agent-org-run-HEY_1");
@@ -143,7 +147,6 @@ test("HEY-143: a process is in the run its cgroup's scope is named after", () =>
 });
 
 test("HEY-249: a process is in the service its cgroup is named after, and never one of the board's own", () => {
-  const cgroup = (path: string) => () => `0::${path}\n`;
   const manager = "/user.slice/user-1000.slice/user@1000.service";
   assert.equal(serviceOfProcess(5, cgroup(`${manager}/app.slice/a11ign-trace-ingest.service`)), "a11ign-trace-ingest.service");
   for (const own of ["herdr", "instance", "ui"]) assert.equal(serviceOfProcess(5, cgroup(`${manager}/app.slice/atomaut-${own}.service`)), null, own);
@@ -152,8 +155,8 @@ test("HEY-249: a process is in the service its cgroup is named after, and never 
 });
 
 test("HEY-143: a process that lives is told from one that cannot be", () => {
-  assert.equal(processLives(process.ppid), true);
-  assert.equal(processLives(2 ** 30), false);
+  assert.equal(isProcessLive(process.ppid), true);
+  assert.equal(isProcessLive(2 ** 30), false);
 });
 
 test("HEY-143: each look is handed on once judged, and the host's view has the services with the most each lately used", async () => {
@@ -162,8 +165,8 @@ test("HEY-143: each look is handed on once judged, and the host's view has the s
   let bookctx = 4 * 1024 ** 3;
   const looks: (string | undefined)[] = [];
   const tree: SampleSeams = { ...seams(host), sliceDir: async () => `${manager}/agent-org-runs.slice`,
-    list: async (dir) => (dir === manager ? ["bookctx.service"] : []), read: async () => `${bookctx}\n` };
-  const jobserver = new Jobserver({ stateDir: socketStateDir(), keys: () => ({ queue: QUEUE, clones: [], plans: false }), log: () => {}, seams: tree,
+    list: async (directory) => (directory === manager ? ["bookctx.service"] : []), read: async () => `${bookctx}\n` };
+  const jobserver = new Jobserver({ stateDir: socketStateDirectory(), keys: () => ({ queue: QUEUE, clones: [], plans: false }), log: () => {}, seams: tree,
     onSample: async (_sample, state) => void looks.push(state?.state) });
   closedAfter(() => jobserver.close());
   await jobserver.tick();
@@ -179,12 +182,12 @@ test("HEY-143: each look is handed on once judged, and the host's view has the s
 test("HEY-291: a restarted jobserver takes an elastic lease back on, drops it once its process is gone, and learns its peak over the most jobs it held", async () => {
   const command = `${UNIT_A}-cmd-2.scope`;
   const host = { some: 0, scopes: { [command]: 4000 } as Record<string, number>, clock: 0 };
-  const stateDir = socketStateDir();
-  let alive = true;
-  const { jobserver } = made(host, stateDir, () => alive);
+  const stateDirectory = socketStateDirectory();
+  let isAlive = true;
+  const { jobserver } = made(host, stateDirectory, () => isAlive);
   await jobserver.start();
   closedAfter(() => jobserver.close());
-  const client = await connectJobserver(jobserverSocket(stateDir));
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
   closedAfter(() => client.close());
   const ask = { pid: 1, name: "replay", at: 0, startedJobs: 1, perJobBytes: 10, scope: command };
   const retaken = await client.share({ ...ask, running: 4 });
@@ -193,18 +196,18 @@ test("HEY-291: a restarted jobserver takes an elastic lease back on, drops it on
   await client.share({ ...ask, running: 0, jobs: 1 });
   assert.deepEqual(jobserver.view().leases.map((lease) => lease.jobs), [1]);
   await jobserver.tick();
-  alive = false;
+  isAlive = false;
   host.scopes = {};
   await jobserver.tick();
   assert.deepEqual(jobserver.view().leases, []);
-  assert.equal(loadPeaks(stateDir)["cmd:replay"]![0]!.jobs, 4);
+  assert.equal(loadPeaks(stateDirectory)["cmd:replay"]![0]!.jobs, 4);
 });
 
 test("HEY-291: a share that is not of its kind is refused", async () => {
-  const { jobserver, stateDir } = made({ some: 0, scopes: {}, clock: 0 });
+  const { jobserver, stateDirectory } = made({ some: 0, scopes: {}, clock: 0 });
   await jobserver.start();
   closedAfter(() => jobserver.close());
-  const client = await connectJobserver(jobserverSocket(stateDir));
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
   closedAfter(() => client.close());
   const answer = await client.share({ pid: 1, name: "replay", at: 0, startedJobs: 1, perJobBytes: 10, running: -1 });
   assert.deepEqual(answer, { ok: false, reason: "running is not of its kind" });
@@ -212,10 +215,10 @@ test("HEY-291: a share that is not of its kind is refused", async () => {
 
 test("HEY-291: the view says what a small lease could hold", async () => {
   const host = { some: 0, scopes: {}, clock: 0 };
-  const { jobserver, stateDir } = made(host);
+  const { jobserver, stateDirectory } = made(host);
   await jobserver.start();
   closedAfter(() => jobserver.close());
-  const client = await connectJobserver(jobserverSocket(stateDir));
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
   closedAfter(() => client.close());
   await client.share({ pid: 9, name: "replay", at: 0, startedJobs: 1, perJobBytes: 10, running: 1 });
   host.clock = 600_000;
@@ -227,7 +230,7 @@ test("HEY-291: the view says what a small lease could hold", async () => {
 async function startWhileDiskStalls(...looks: readonly (readonly "io"[])[]): Promise<string> {
   let own: readonly "io"[] = [];
   const pressure = async (resource: string): Promise<string> => ["some", "full"].map((kind) => `${kind} avg10=${resource === "io" ? 25 : 0} avg60=0.00 avg300=0.00 total=0\n`).join("");
-  const jobserver = new Jobserver({ stateDir: socketStateDir(), keys: () => ({ queue: QUEUE, clones: ["atomaut"], plans: false }), log: () => undefined, seams: { ...seams({ some: 0, scopes: {}, clock: 0 }), pressure }, own: async () => own });
+  const jobserver = new Jobserver({ stateDir: socketStateDirectory(), keys: () => ({ queue: QUEUE, clones: ["atomaut"], plans: false }), log: () => undefined, seams: { ...seams({ some: 0, scopes: {}, clock: 0 }), pressure }, own: async () => own });
   for (own of looks) await jobserver.tick();
   const admitted = admit({ role: "worker", keys: [] }, jobserver.hostView(), { runs: 1, claims: [] });
   return "wait" in admitted ? admitted.brief : "starts";
@@ -242,9 +245,9 @@ test("HEY-274: a start held by a disk stall is admitted at the look that finds t
   assert.equal(await startWhileDiskStalls([], ["io"]), "starts");
 });
 
-/** A jobserver of a host of 16 cores on `stateDir`, which keeps every ask for `settleMs`, with a run of process 1 and one of any other. */
-async function startedOnSixteen(stateDir: string, settleMs: number): Promise<Jobserver> {
-  const jobserver = new Jobserver({ stateDir, keys: () => ({ queue: QUEUE, clones: [], plans: false }), log: () => {}, seams: { ...seams({ some: 0, scopes: {}, clock: 0 }), cores: () => 16 },
+/** A jobserver of a host of 16 cores on `stateDirectory`, which keeps every ask for `settleMs`, with a run of process 1 and one of any other. */
+async function startedOnSixteen(stateDirectory: string, settleMs: number): Promise<Jobserver> {
+  const jobserver = new Jobserver({ stateDir: stateDirectory, keys: () => ({ queue: QUEUE, clones: [], plans: false }), log: () => {}, seams: { ...seams({ some: 0, scopes: {}, clock: 0 }), cores: () => 16 },
     unitOf: (pid) => (pid === 1 ? UNIT_A : UNIT_B), isAlive: () => true, settleMs });
   await jobserver.start();
   closedAfter(() => jobserver.close());
@@ -252,15 +255,15 @@ async function startedOnSixteen(stateDir: string, settleMs: number): Promise<Job
 }
 
 test("HEY-339: a restarted jobserver has a live run back on its ledger before it answers an ask, which gets none of the run's cores", async () => {
-  const stateDir = socketStateDir();
-  const connect = () => connectJobserver(jobserverSocket(stateDir));
-  const before = await startedOnSixteen(stateDir, 0);
+  const stateDirectory = socketStateDirectory();
+  const connect = () => connectJobserver(jobserverSocket(stateDirectory));
+  const before = await startedOnSixteen(stateDirectory, 0);
   const local = async () => assert.fail("the board answers");
   const share = await shareOf({ connect, local, err: () => {}, pause: () => sleep(10) }, { pid: 1, name: "replay", jobs: 8, memoryBytes: 100 });
   assert.ok("close" in share);
   closedAfter(() => share.close());
   await before.close();
-  const after = await startedOnSixteen(stateDir, 300);
+  const after = await startedOnSixteen(stateDirectory, 300);
   const client = await connect();
   closedAfter(() => client.close());
   const answer = await client.acquire({ pid: 2, name: "next" }, () => {});

@@ -1,12 +1,7 @@
 // @ts-check
 import { createHash } from "node:crypto";
 import type { Ticket } from "./source.ts";
-
-/**
- * A ticket as a run was briefed with it: `updatedAt` is null when the tracker does not say, and `readAt` is when the board read it (epoch milliseconds).
- * `updatedAt` is recorded and shown, so a reviewer can find the version the work was done against.
- */
-export type TicketRead = Readonly<{ updatedAt: string | null; hash: string; description: string; readAt: number }>;
+import type { TicketRead } from "./ticket-read.types.ts";
 
 /** The read of `ticket` at `readAt`. PURE. */
 export function ticketReadOf(ticket: Pick<Ticket, "description" | "updatedAt">, readAt: number): TicketRead {
@@ -19,7 +14,7 @@ export function ticketReadOf(ticket: Pick<Ticket, "description" | "updatedAt">, 
  * @param description the ticket's description as the tracker stores it
  */
 export function descriptionHash(description: string): string {
-  return createHash("sha256").update(description.replace(/\r\n/g, "\n").trimEnd()).digest("hex");
+  return createHash("sha256").update(description.replaceAll('\r\n', "\n").trimEnd()).digest("hex");
 }
 
 /**
@@ -28,4 +23,4 @@ export function descriptionHash(description: string): string {
  * @param a the first reading
  * @param b the second reading
  */
-export const sameDescription = (a: Pick<TicketRead, "hash">, b: Pick<TicketRead, "hash">): boolean => a.hash === b.hash;
+export const isSameDescription = (a: Pick<TicketRead, "hash">, b: Pick<TicketRead, "hash">): boolean => a.hash === b.hash;

@@ -18,6 +18,7 @@ import { readLedger, endedRuns, ledgerLine, WAKE_TTL_MS } from "../wake/session-
 import { undelivered, RESET } from "../wake/seat-reset.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { ChecksOptions, DependabotOptions, Delivery, LedgerStep, Order, Pr, Seed, SeedFor, TickStep } from "./verdict-valid-while-patch-unchanged.test.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -39,9 +40,6 @@ const diffOf = (added: string, hunk = "-3,3 +3,3", context = "unchanged line") =
 const PATCH_A = (hunk?: string, context?: string) => diffOf("the PR's own line", hunk, context);
 const PATCH_B = diffOf("the PR's own line, edited while resolving a conflict");
 
-/** What the fake code host is seeded with: the compare diff by head, the pull request's commits, and the failing check names by commit. `refuseAll` refuses every one of those reads, as a 403 does. */
-type Seed = { diffs: Record<string, string>; commits: string[]; failing: Record<string, string[]>; calls: string[]; unreadable: boolean; refuseAll: boolean };
-
 /** The compares the fake holds: abbreviations resolve, as GitHub's do, and a head it holds none of is refused like a 404. */
 class ResolvingDiffs extends Map<string, string | Error> {
   private readonly diffs: Record<string, string>;
@@ -51,27 +49,25 @@ class ResolvingDiffs extends Map<string, string | Error> {
     this.diffs = diffs;
   }
   override get(key: string) {
-    const wanted = key.split("...")[1];
+    const wanted = key.split("...", 2)[1];
     const found = Object.keys(this.diffs).find((h) => h.startsWith(wanted) || wanted.startsWith(h));
     return found === undefined ? new Error(`HTTP 404: no ${wanted}`) : this.diffs[found];
   }
 }
 
-const seedOf = (diffs: Record<string, string>, commits: string[] = [], over: Partial<Seed> = {}): Seed => ({ diffs, commits, failing: {}, calls: [], unreadable: false, refuseAll: false, ...over });
+const seedOf = (diffs: Record<string, string>, { commits = [], ...over }: Partial<Seed> = {}): Seed => ({ diffs, commits, failing: {}, calls: [], unreadable: false, refuseAll: false, ...over });
 
 const fakeGh = seedOf;
-const refusingGh = seedOf({}, [], { refuseAll: true });
+const refusingGh = seedOf({}, { refuseAll: true });
 
 /** The identities every pull request here is written by. The fixture host does not declare them, so the test supplies its own. */
 const TEST_IDENTITIES = { exact: ["a11ign-ai-workers", "worker-1", "dependabot[bot]"], pattern: [] };
 
-type Pr = Record<string, unknown>;
 const pr = (n: number, head: string, extra: Pr = {}): Pr => ({ number: n, isDraft: false, headRefOid: head, statusCheckRollup: GREEN,
   author: { login: "worker-1" }, isCrossRepository: false, comments: [], labels: [{ name: "session:worker-1" }], ...extra });
-const verdictAt = (n: number, head: string, word: string) =>
-  ({ body: `**Review of #${n} at \`${head.slice(0, 8)}\`, by reviewer-${n}: ${word}.**`, createdAt: "2026-10-02T17:50:00Z" });
+const verdictAt = (n: number, word: string) =>
+  ({ body: `**Review of #${n} at \`${AUTHORED.slice(0, 8)}\`, by reviewer-${n}: ${word}.**`, createdAt: "2026-10-02T17:50:00Z" });
 
-type Order = { cause: string, session: string, causeKey: string, prompt: string };
 const ordersOf = (pull: Pr, seed: Seed, extra: Record<string, unknown> = {}) => {
   const world = install(seed, Number(pull.number));
   const orders = decide({ prs: withPatchIds([pull]), readyRows: [], identities: TEST_IDENTITIES, ...extra }) as Order[];
@@ -112,7 +108,7 @@ test("#3045 the patch id ignores where the change sits and reads what it changes
 });
 
 test("#3045 (1) a verdict at an older head STANDS when the patch is equal, and does not when it is not", () => {
-  const answered = pr(3033, MERGES[0], { comments: [verdictAt(3033, AUTHORED, "convinced")] });
+  const answered = pr(3033, MERGES[0], { comments: [verdictAt(3033, "convinced")] });
   const sameWork = fakeGh({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_A("-40,3 +41,3", "main moved") });
   assert.deepEqual(awaiting(ordersOf(answered, sameWork)), [], "the same patch at a later head: the verdict stands");
   const changed = fakeGh({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_B });
@@ -120,72 +116,71 @@ test("#3045 (1) a verdict at an older head STANDS when the patch is equal, and d
 });
 
 test("#3045 (1) `MERGE_FROM_MAIN` and `isMergeFromMain` are DELETED, not kept as a fast path", () => {
-  const dir = fileURLToPath(new URL("..", import.meta.url));
+  const directory = fileURLToPath(new URL("..", import.meta.url));
   const ban = /\bisMergeFromMain\b|\bMERGE_FROM_MAIN\b|\breviewChainOf\b/;
   assert.ok(ban.test("const MERGE_FROM_MAIN = /x/; function isMergeFromMain(c) {} reviewChainOf(pr)"));
-  const files = [join(dir, "work-gate.ts"), join(dir, "work-gate", "pr-orders.ts"), join(dir, "review/review-verdict.ts")];
+  const files = [join(directory, "work-gate.ts"), join(directory, "work-gate", "pr-orders.ts"), join(directory, "review/review-verdict.ts")];
   assert.equal(files.length, 3);
-  for (const file of files) assert.ok(!ban.test(readFileSync(file, "utf8").replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, "")), `${file} still names the headline test`);
+  for (const file of files) assert.ok(!ban.test(readFileSync(file, "utf8").replaceAll(/^\s*(\/\/|\*|\/\*\*).*$/gm, "")), `${file} still names the headline test`);
 });
-
-type Delivery = { delivered: number, resets: number, keys: string[] };
 
 /**
  * Run a PR through ticks two minutes apart, through the wake ledger's own functions, and report what it would have written.
  * @param steps each tick's pull request, with the seed it is read through, in order
  */
-function runTicks(steps: { pr: Pr, seed: Seed }[]): Delivery {
-  const dir = mkdtempSync(join(tmpdir(), "patch-ledger-"));
+function runTicks(steps: TickStep[]): Delivery {
+  const directory = mkdtempSync(join(tmpdir(), "patch-ledger-"));
   try {
-    return replayTicks(dir, steps);
+    return replayTicks(directory, steps);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function replayTicks(dir: string, steps: { pr: Pr, seed: Seed }[]): Delivery {
-  const ledger = join(dir, "ledger");
-  const emitted = join(dir, "emitted");
+function replayTicks(directory: string, steps: TickStep[]): Delivery {
+  const ledger = join(directory, "ledger");
+  const emitted = join(directory, "emitted");
   const start = Date.parse("2026-10-02T17:46:00Z");
-  steps.forEach(({ pr: pull, seed }, stepIndex) => replayStep({ pull, seed, at: start + stepIndex * 2 * 60 * 1000, ledger, emitted }));
+  for (const [stepIndex, step] of steps.entries()) replayStep({ pull: step.pr, seed: step.seed, at: start + stepIndex * 2 * 60 * 1000, ledger, emitted });
   return deliveryOf(readFileSync(ledger, "utf8"));
 }
 
-function replayStep({ pull, seed, at, ledger, emitted }: { pull: Pr; seed: Seed; at: number; ledger: string; emitted: string }) {
+function replayStep({ pull, seed, at, ledger, emitted }: LedgerStep) {
   const orders = awaiting(ordersOf(pull, seed));
   const todo = undelivered(orders, readLedger(ledger, { read: readFileSync, now: at }));
-  for (const key of endedRuns(orders.map((o) => o.causeKey), emitted)) appendFileSync(ledger, `${at}\t${RESET}\t${key}\n`);
+  const endedKeys = endedRuns(orders.map((o) => o.causeKey), emitted);
+  for (const key of endedKeys) appendFileSync(ledger, `${at}\t${RESET}\t${key}\n`);
   for (const o of todo) appendFileSync(ledger, ledgerLine(at, o.causeKey, { recipient: o.session }));
 }
 
 function deliveryOf(text: string): Delivery {
   const lines = text.split("\n").filter((line) => line !== "");
   return { delivered: lines.filter((line) => !line.includes(`\t${RESET}\t`)).length, resets: lines.filter((line) => line.includes(`\t${RESET}\t`)).length,
-    keys: [...new Set(lines.filter((line) => !line.includes(`\t${RESET}\t`)).map((line) => line.split("\t")[1]))] };
+    keys: [...new Set(lines.filter((line) => !line.includes(`\t${RESET}\t`)).map((line) => line.split("\t", 2)[1]))] };
 }
 
 /**
  * One authored commit, then four merges from main, each pushed (checks pending) and then settled: nine ticks, 16 minutes.
  * @param gh builds the seed for the commits the pull request holds at a tick
  */
-function sequenceOf(gh: (commits: string[]) => Seed) {
+function sequenceOf(gh: SeedFor) {
   const steps = [{ pr: pr(3033, AUTHORED, { isDraft: true }), seed: gh([AUTHORED]) }];
-  MERGES.forEach((head, mergeIndex) => {
+  for (const [mergeIndex, head] of MERGES.entries()) {
     const chain = [AUTHORED, ...MERGES.slice(0, mergeIndex + 1)];
-    steps.push({ pr: pr(3033, head, { isDraft: true, statusCheckRollup: PENDING }), seed: gh(chain) });
-    steps.push({ pr: pr(3033, head, { isDraft: true }), seed: gh(chain) });
-  });
+    steps.push({ pr: pr(3033, head, { isDraft: true, statusCheckRollup: PENDING }), seed: gh(chain) }, { pr: pr(3033, head, { isDraft: true }), seed: gh(chain) });
+  }
   return steps;
 }
 
 test("#3045 (2) #3033's shape yields exactly ONE order across the whole sequence, and no RESET", () => {
   assert.ok(9 * 2 * 60 * 1000 < WAKE_TTL_MS, "the sequence is shorter than the ledger's window, so a second delivery can only be a re-arm");
   const diffs: Record<string, string> = { [AUTHORED]: PATCH_A() };
-  MERGES.forEach((head, i) => { diffs[head] = PATCH_A(`-${40 + i},3 +${41 + i},3`, `main moved ${i}`); });
-  const result = runTicks(sequenceOf((commits) => fakeGh(diffs, commits)));
+  for (const [i, head] of MERGES.entries()) { diffs[head] = PATCH_A(`-${40 + i},3 +${41 + i},3`, `main moved ${i}`); }
+  const result = runTicks(sequenceOf((commits) => fakeGh(diffs, { commits })));
+  const patchKey = patchIdOfDiff(PATCH_A())?.slice(0, 8);
   assert.equal(result.delivered, 1, `ONE draft-awaiting-verdict order, not one per merge: ${JSON.stringify(result.keys)}`);
   assert.equal(result.resets, 0, "the cause never vanished while CI re-ran, so no RESET re-armed it");
-  assert.match(result.keys[0], new RegExp(`/pr-3033/${patchIdOfDiff(PATCH_A())?.slice(0, 8)}$`), "keyed on the patch id, not a head");
+  assert.match(result.keys[0], new RegExp(`/pr-3033/${patchKey}$`), "keyed on the patch id, not a head");
 });
 
 test("#3045 (2) CONTROL: with the patch UNREAD the same sequence re-arms, so the test can see the defect", () => {
@@ -197,58 +192,71 @@ test("#3045 (2) CONTROL: with the patch UNREAD the same sequence re-arms, so the
 test("#3045 (2) CONTROL: a merge whose resolution CHANGED the patch is new work and keys a new order", () => {
   const diffs: Record<string, string> = { [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_B };
   const result = runTicks([
-    { pr: pr(3033, AUTHORED, { isDraft: true }), seed: fakeGh(diffs, [AUTHORED]) },
-    { pr: pr(3033, MERGES[0], { isDraft: true, statusCheckRollup: PENDING }), seed: fakeGh(diffs, [AUTHORED, MERGES[0]]) },
-    { pr: pr(3033, MERGES[0], { isDraft: true }), seed: fakeGh(diffs, [AUTHORED, MERGES[0]]) },
+    { pr: pr(3033, AUTHORED, { isDraft: true }), seed: fakeGh(diffs, { commits: [AUTHORED] }) },
+    { pr: pr(3033, MERGES[0], { isDraft: true, statusCheckRollup: PENDING }), seed: fakeGh(diffs, { commits: [AUTHORED, MERGES[0]] }) },
+    { pr: pr(3033, MERGES[0], { isDraft: true }), seed: fakeGh(diffs, { commits: [AUTHORED, MERGES[0]] }) },
   ]);
   assert.equal(result.keys.length, 2, "two patches, two keys");
 });
 
+const running = (head: string, extra: Pr = {}) => pr(3033, head, { isDraft: true, statusCheckRollup: PENDING, ...extra });
+
 test("#3045 (2) a head whose checks are RUNNING is kept in the question only when it adds no work, and never earns a verdict's follow-up", () => {
-  const running = (head: string, extra: Pr = {}) => pr(3033, head, { isDraft: true, statusCheckRollup: PENDING, ...extra });
   const chain = [AUTHORED, MERGES[0]];
-  assert.equal(awaiting(ordersOf(running(MERGES[0]), fakeGh({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_A("-9,3 +9,3") }, chain))).length, 1,
+  const intact = fakeGh({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_A("-9,3 +9,3") }, { commits: chain });
+  const runningHead = running(MERGES[0]);
+  assert.equal(awaiting(ordersOf(runningHead, intact)).length, 1,
     "the positive control: an update-branch head with the patch intact stays asked");
-  assert.deepEqual(awaiting(ordersOf(running(MERGES[0]), fakeGh({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_B }, chain))), [],
+  const changed = fakeGh({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_B }, { commits: chain });
+  assert.deepEqual(awaiting(ordersOf(runningHead, changed)), [],
     "a running head that CHANGED the patch is new work whose checks have not settled: nobody is asked yet");
-  assert.deepEqual(awaiting(ordersOf(running(MERGES[0]), refusingGh)), [], "an unread patch is not an equal one");
-  const answered = running(MERGES[0], { comments: [verdictAt(3033, AUTHORED, "convinced")] });
-  const orders = ordersOf(answered, fakeGh({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_A("-9,3 +9,3") }, chain));
+  assert.deepEqual(awaiting(ordersOf(runningHead, refusingGh)), [], "an unread patch is not an equal one");
+  const answered = running(MERGES[0], { comments: [verdictAt(3033, "convinced")] });
+  const orders = ordersOf(answered, intact);
   assert.deepEqual(orders.map((o) => o.cause), [], "settled checks are what a ready-flip waits for");
   const settled = { ...answered, statusCheckRollup: GREEN };
-  assert.deepEqual(ordersOf(settled, fakeGh({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_A("-9,3 +9,3") }, chain)).map((o) => o.cause),
+  assert.deepEqual(ordersOf(settled, intact).map((o) => o.cause),
     ["draft-convinced-not-ready"], "THE CONTROL: the same pull request with checks settled does reach the ready-flip");
 });
 
 test("#3045 (3a) a merge from main whose conflict resolution CHANGES the patch orders a review", () => {
-  const head = pr(3033, MERGES[0], { comments: [verdictAt(3033, AUTHORED, "convinced")] });
-  const orders = awaiting(ordersOf(head, fakeGh({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_B }, [AUTHORED, MERGES[0]])));
+  const chain = [AUTHORED, MERGES[0]];
+  const head = pr(3033, MERGES[0], { comments: [verdictAt(3033, "convinced")] });
+  const changed = fakeGh({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_B }, { commits: chain });
+  const orders = awaiting(ordersOf(head, changed));
   assert.equal(orders.length, 1);
   assert.equal(orders[0].session, "reviewer-3033");
-  assert.deepEqual(awaiting(ordersOf(head, fakeGh({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_A("-9,3 +9,3") }, [AUTHORED, MERGES[0]]))), [],
+  const intact = fakeGh({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_A("-9,3 +9,3") }, { commits: chain });
+  assert.deepEqual(awaiting(ordersOf(head, intact)), [],
     "the same merge with the patch intact orders none (the contrast that makes the line above a finding)");
 });
 
 test("#3045 (3b) a commit authored on top of the reviewed head orders a review", () => {
-  const head = pr(3033, MERGES[1], { comments: [verdictAt(3033, AUTHORED, "convinced")] });
+  const head = pr(3033, MERGES[1], { comments: [verdictAt(3033, "convinced")] });
   const diffs = { [AUTHORED]: PATCH_A(), [MERGES[1]]: diffOf("a line the author added after the review") };
-  assert.equal(awaiting(ordersOf(head, fakeGh(diffs, [AUTHORED, MERGES[1]]))).length, 1);
+  const amended = fakeGh(diffs, { commits: [AUTHORED, MERGES[1]] });
+  assert.equal(awaiting(ordersOf(head, amended)).length, 1);
 });
 
 test("#3045 (3c) a rebased head with the identical patch orders none", () => {
-  const rebased = pr(3033, REBASED, { comments: [verdictAt(3033, AUTHORED, "convinced")] });
-  const same = fakeGh({ [AUTHORED]: PATCH_A(), [REBASED]: PATCH_A("-77,3 +80,3", "rebased onto a newer main") }, [REBASED]);
+  const rebased = pr(3033, REBASED, { comments: [verdictAt(3033, "convinced")] });
+  const same = fakeGh({ [AUTHORED]: PATCH_A(), [REBASED]: PATCH_A("-77,3 +80,3", "rebased onto a newer main") }, { commits: [REBASED] });
   assert.deepEqual(awaiting(ordersOf(rebased, same)), []);
-  assert.equal(awaiting(ordersOf(rebased, fakeGh({ [AUTHORED]: PATCH_A(), [REBASED]: PATCH_B }, [REBASED]))).length, 1);
+  const changed = fakeGh({ [AUTHORED]: PATCH_A(), [REBASED]: PATCH_B }, { commits: [REBASED] });
+  assert.equal(awaiting(ordersOf(rebased, changed)).length, 1);
 });
 
 const refused = (head: string) => ({ ...pr(2049, head), reviewDecision: "CHANGES_REQUESTED",
   statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }],
-  labels: [{ name: "session:worker-4" }], comments: [verdictAt(2049, AUTHORED, "not convinced")],
+  labels: [{ name: "session:worker-4" }], comments: [verdictAt(2049, "not convinced")],
   reviews: [{ state: "CHANGES_REQUESTED", commit: { oid: AUTHORED } }] });
-const blockedPrompt = (pull: Pr, seed: Seed) => {
-  const [order] = ordersOf(pull, seed, { required: ["gate"] }).filter((o) => o.cause === "pr-review-blocked");
+const blockedOrder = (pull: Pr, seed: Seed) => {
+  const order = ordersOf(pull, seed, { required: ["gate"] }).find((o) => o.cause === "pr-review-blocked");
   assert.ok(order, "the refusal reaches its author");
+  return order;
+};
+const blockedPrompt = (pull: Pr, seed: Seed) => {
+  const order = blockedOrder(pull, seed);
   assert.equal(order.session, "worker-4");
   return order.prompt;
 };
@@ -270,12 +278,12 @@ test("#3045 (4) CONTROL: a refusal at an older head with a CHANGED patch still c
 /**
  * `fakeGh` that also answers the check-runs read: the failing names by commit. `calls` logs every read.
  * @param failing the names of the failing checks at each commit
- * @param calls the list each check-runs read is logged into
  * @param options the check-runs read's options
+ * @param options.calls the list each check-runs read is logged into
  * @param options.unreadable the check-runs read is refused when true
  */
-function fakeGhWithChecks(failing: Record<string, string[]>, calls: string[] = [], { unreadable = false }: { unreadable?: boolean } = {}): Seed {
-  return seedOf({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_A("-40,3 +41,3", "main moved") }, [], { failing, calls, unreadable });
+function fakeGhWithChecks(failing: Record<string, string[]>, { calls = [], unreadable = false }: ChecksOptions = {}): Seed {
+  return seedOf({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_A("-40,3 +41,3", "main moved") }, { failing, calls, unreadable });
 }
 const RED_AT_AUTHORED = { [AUTHORED]: ["ts / run", "gate"] };
 
@@ -287,7 +295,7 @@ const RED_AT_AUTHORED = { [AUTHORED]: ["ts / run", "gate"] };
  * @param options.word the verdict word in the refusal's body, `not convinced` by default
  * @param options.extra fields set over the pull request's defaults
  */
-const dependabot = ({ head, state = "CHANGES_REQUESTED", word = "not convinced", extra = {} }: { head: string; state?: string; word?: string; extra?: Pr }): Pr => pr(3154, head, {
+const dependabot = ({ head, state = "CHANGES_REQUESTED", word = "not convinced", extra = {} }: DependabotOptions): Pr => pr(3154, head, {
   author: { login: "dependabot[bot]" }, labels: [], comments: [], reviewDecision: state,
   reviews: [{ state, commit: { oid: AUTHORED }, submittedAt: "2026-10-03T10:02:16Z", body: `**Review of #3154 at \`${AUTHORED.slice(0, 8)}\`, by reviewer-3154: ${word}.**` }],
   ...extra,
@@ -317,13 +325,14 @@ test("#3199 (5c) NEGATIVE: the head still fails a check: the refusal STANDS", ()
 test("#3199 (5d) NEGATIVE: the earlier verdict was an APPROVAL, however red the older commit: it stands, and no check is even read", () => {
   const calls: string[] = [];
   const approved = dependabot({ head: MERGES[0], state: "APPROVED", word: "convinced" });
-  assert.deepEqual(awaiting(ordersOf(approved, fakeGhWithChecks(RED_AT_AUTHORED, calls))), []);
+  const orders = ordersOf(approved, fakeGhWithChecks(RED_AT_AUTHORED, { calls }));
+  assert.deepEqual(awaiting(orders), []);
   assert.deepEqual(calls, []);
 });
 
 test("#3199 (5e) NEGATIVE: a check-runs read that fails is not a green check: the refusal STANDS", () => {
   const calls: string[] = [];
-  const orders = ordersOf(dependabot({ head: MERGES[0] }), fakeGhWithChecks(RED_AT_AUTHORED, calls, { unreadable: true }));
+  const orders = ordersOf(dependabot({ head: MERGES[0] }), fakeGhWithChecks(RED_AT_AUTHORED, { calls, unreadable: true }));
   assert.deepEqual(awaiting(orders), []);
   assert.ok(causes(orders).includes("verdict-not-convinced"));
   assert.ok(calls.length > 0, "the read WAS attempted: the standing refusal is the failure's doing and not an unread branch");
@@ -336,20 +345,22 @@ test("#3199 (3) the fresh verdict at the head is what stands afterwards, so the 
       { state: "APPROVED", commit: { oid: MERGES[0] }, submittedAt: "2026-10-03T11:04:23Z", body: `**Review of #3154 at \`${MERGES[0].slice(0, 8)}\`, by reviewer-3154: convinced.**` },
     ],
   } });
-  assert.deepEqual(awaiting(ordersOf(answered, fakeGhWithChecks(RED_AT_AUTHORED))), []);
-  assert.ok(!causes(ordersOf(answered, fakeGhWithChecks(RED_AT_AUTHORED))).includes("verdict-not-convinced"));
+  const orders = ordersOf(answered, fakeGhWithChecks(RED_AT_AUTHORED));
+  assert.deepEqual(awaiting(orders), []);
+  assert.ok(!causes(orders).includes("verdict-not-convinced"));
 });
 
 test("#3199 (4) cost: only an equal-patch refusal reads check runs, one per commit compared, and the head only after a failure was found", () => {
   const read = (pull: Pr, failing: Record<string, string[]>) => {
     const calls: string[] = [];
-    ordersOf(pull, fakeGhWithChecks(failing, calls));
+    ordersOf(pull, fakeGhWithChecks(failing, { calls }));
     return calls;
   };
-  assert.deepEqual(read(pr(3033, MERGES[0], { comments: [verdictAt(3033, AUTHORED, "convinced")] }), RED_AT_AUTHORED), [], "a verdict that is not a refusal");
+  const answeredHead = pr(3033, MERGES[0], { comments: [verdictAt(3033, "convinced")] });
+  assert.deepEqual(read(answeredHead, RED_AT_AUTHORED), [], "a verdict that is not a refusal");
   assert.deepEqual(read(pr(3033, MERGES[0]), RED_AT_AUTHORED), [], "no verdict at all: the common path adds no call");
   const changedReads: string[] = [];
-  ordersOf(dependabot({ head: MERGES[0] }), seedOf({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_B }, [], { calls: changedReads }));
+  ordersOf(dependabot({ head: MERGES[0] }), seedOf({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_B }, { calls: changedReads }));
   assert.deepEqual(changedReads, [], "a CHANGED patch reads no check run");
   const lifted = read(dependabot({ head: MERGES[0] }), RED_AT_AUTHORED);
   assert.equal(lifted.length, 2, "the refused commit and the head, though the commit is named twice (its full oid and the opener's abbreviation)");
@@ -365,9 +376,9 @@ test("#3199 (2) `pr-review-blocked`: a lifted refusal never says the rework is t
   assert.doesNotMatch(ownedPrompt, /the rework is yours/);
   assert.match(blockedPrompt(owned, fakeGhWithChecks({})), /the refusal stands at the same work/);
   const unowned = { ...owned, labels: [] };
-  const [setOrder] = ordersOf(unowned, fakeGhWithChecks(RED_AT_AUTHORED), { required: ["gate"] }).filter((o) => o.cause === "pr-review-blocked");
+  const setOrder = blockedOrder(unowned, fakeGhWithChecks(RED_AT_AUTHORED));
   assert.match(setOrder.prompt, /\[LIFTED: posted while a check failed/);
-  const [kept] = ordersOf(unowned, fakeGhWithChecks({}), { required: ["gate"] }).filter((o) => o.cause === "pr-review-blocked");
+  const kept = blockedOrder(unowned, fakeGhWithChecks({}));
   assert.doesNotMatch(kept.prompt, /LIFTED/, "THE CONTROL: no lift, no note");
 });
 

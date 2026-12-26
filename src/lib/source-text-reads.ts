@@ -10,21 +10,22 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compareCodeUnits } from "./code-unit-order.ts";
 
 /** `src/`, found from this file (`src/lib/`), so a test reads the checkout it runs in. */
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 
 /**
- * `src/<file>` (`file` is relative to `src/`, such as `wake.ts`), then each non-test file under `src/<stem>/`, joined with a newline. `srcDir` is for a
+ * `src/<file>` (`file` is relative to `src/`, such as `wake.ts`), then each non-test file under `src/<stem>/`, joined with a newline. `sourceDirectory` is for a
  * test that builds a fixture tree; every caller of the real checkout passes nothing.
  */
-export function moduleSource(file: string, srcDir: string = SRC): string {
-  const stemDir = join(srcDir, file.replace(/\.ts$/, ""));
-  const moved = existsSync(stemDir)
-    ? readdirSync(stemDir, { recursive: true, encoding: "utf8" })
-        .map((entry) => entry.split("\\").join("/"))
+export function moduleSource(file: string, sourceDirectory: string = SRC): string {
+  const stemDirectory = join(sourceDirectory, file.replace(/\.ts$/, ""));
+  const moved = existsSync(stemDirectory)
+    ? readdirSync(stemDirectory, { recursive: true, encoding: "utf8" })
+        .map((entry) => entry.replaceAll("\\", "/"))
         .filter((entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts"))
-        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+        .toSorted(compareCodeUnits)
     : [];
-  return [readFileSync(join(srcDir, file), "utf8"), ...moved.map((entry) => readFileSync(join(stemDir, entry), "utf8"))].join("\n");
+  return [readFileSync(join(sourceDirectory, file), "utf8"), ...moved.map((entry) => readFileSync(join(stemDirectory, entry), "utf8"))].join("\n");
 }

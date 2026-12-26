@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { WritersView } from "../api/types.ts";
+import type { Runs, RunsAction } from "../new-ticket/use-writer-runs.types.ts";
 import { arrivedOf, underWayOf } from "./notifications-model.ts";
-
-type Runs = WritersView["runs"];
 
 /**
  * The requests that finished while this page was open: each was seen under way and is now finished, so it is new to the person. This is the page's memory only: a page that first sees a
@@ -10,7 +8,7 @@ type Runs = WritersView["runs"];
  * @param runs the writers' requests as the latest read gave them
  * @param onArrive called once a read brings new finished requests
  */
-export function useArrivals(runs: Runs, onArrive: () => void): ReadonlySet<string> {
+export function useArrivals(runs: Runs, onArrive: RunsAction): ReadonlySet<string> {
   const underWay = useRef<ReadonlySet<string>>(new Set());
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {

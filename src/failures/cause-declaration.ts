@@ -7,12 +7,10 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { HOME_PROJECT, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT, oneFolder, type HomeProject } from "../project/project-config.ts";
-import { GROUPS, CauseDeclarationRefusal, declareCause, declaredCauses, causesOf, judgmentCausesOf,
-  startCausesOf, profilesOf } from "./cause-shape.ts";
-
-export { GROUPS, CauseDeclarationRefusal, declareCause, declaredCauses, causesOf, judgmentCausesOf,
-  startCausesOf, profilesOf };
+import { HOME_PROJECT, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT, oneFolder } from "../project/project-config.ts";
+import { GROUPS, declareCause, declaredCauses, causesOf, judgmentCausesOf, startCausesOf, profilesOf } from "./cause-shape.ts";
+import type { HomeProject } from "../project/project-config.types.ts";
+export { CauseDeclarationRefusal, GROUPS, declareCause, declaredCauses, causesOf, judgmentCausesOf, startCausesOf, profilesOf } from "./cause-shape.ts";
 
 const SOURCE = ".agent-org/project.json";
 const require = createRequire(import.meta.url);
@@ -41,16 +39,16 @@ function readSettingsDocument(path: string): unknown {
 function readSettingsText(path: string): string {
   try {
     return readFileSync(path, "utf8");
-  } catch (cause) {
-    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "the declaration cannot be read", source: path, options: { cause } });
+  } catch (error) {
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "the declaration cannot be read", source: path, options: { cause: error } });
   }
 }
 
 function parseSettingsText(path: string, text: string): unknown {
   try {
     return JSON.parse(text);
-  } catch (cause) {
-    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it is not valid JSON", source: path, options: { cause } });
+  } catch (error) {
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it is not valid JSON", source: path, options: { cause: error } });
   }
 }
 

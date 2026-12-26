@@ -1,5 +1,6 @@
 // @ts-check
 import { READ_METHODS } from "../watch.ts";
+import type { BriefOptions, ReadsByName } from "./requests-fixture.types.ts";
 
 export const REPO = "a11ign/a11ign";
 
@@ -47,7 +48,7 @@ export function row(number: number, more: Record<string, unknown> = {}) {
  * @param options.lines replaces the required lines; `""` writes a brief with none
  * @param options.more the comment's other fields, such as `createdAt`
  */
-export function brief(body: string, { lines = /chairman-options/.test(body) ? OPTION_LINES : LINES, ...more }: { lines?: string; } & Record<string, unknown> = {}) {
+export function brief(body: string, { lines = /chairman-options/.test(body) ? OPTION_LINES : LINES, ...more }: BriefOptions = {}) {
   return { body: lines === "" ? body : `${body}\n${lines}`, createdAt: "2026-10-01T18:00:00Z", authorAssociation: "MEMBER", ...more };
 }
 
@@ -55,7 +56,7 @@ export function brief(body: string, { lines = /chairman-options/.test(body) ? OP
  * A reader that throws on EVERY name outside the three reads: the proof that a run is read-only is that nothing else is reachable.
  * @param reads the read methods the fixture answers, by name
  */
-export function readOnlyFixture(reads: Record<string, (query: any) => Promise<any>>) {
+export function readOnlyFixture(reads: ReadsByName) {
   const touched: string[] = ([]);
   const target = Object.fromEntries(Object.entries(reads).map(([name, read]) => [name, async (query: any) => { touched.push(name); return read(query); }]));
   const github = new Proxy(target, {

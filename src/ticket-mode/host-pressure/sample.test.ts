@@ -5,10 +5,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
-import { liveSampleSeams, runUsage, type SampleSeams, takeSample } from "./sample.ts";
+import { liveSampleSeams, runUsage, takeSample } from "./sample.ts";
+import type { SampleSeams } from "./sample.types.ts";
 import { GB, scopeSample } from "./samples.test.support.ts";
 
 const MEMINFO = "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 7000000 kB\n";
@@ -23,7 +24,7 @@ const charged = (bytes: number, stat: Readonly<Record<string, number>>): Readonl
 
 /** The seams of a host whose runs' slice holds `scopes`, each a map of its files' texts. */
 function host(scopes: Readonly<Record<string, Readonly<Record<string, string>>>>): SampleSeams {
-  const root = tmpDir("host-pressure-");
+  const root = temporaryDirectory("host-pressure-");
   const slice = join(root, "agent-org-runs.slice");
   mkdirSync(slice);
   writeFileSync(join(root, "meminfo"), MEMINFO);
@@ -45,7 +46,7 @@ test("HEY-143: the sample has the pressure, memory, load and cores, and each run
   assert.ok(!("unavailable" in sample));
   assert.deepEqual([sample.at, sample.load, sample.cores, sample.availableBytes], [1000, 2.5, 16, 24000000 * 1024]);
   assert.deepEqual(sample.psi.memory.some, { avg10: 1, avg60: 0.5 });
-  assert.deepEqual([...sample.scopes].sort((a, b) => a.scope.localeCompare(b.scope)), [
+  assert.deepEqual(sample.scopes.toSorted((a, b) => a.scope.localeCompare(b.scope)), [
     { scope: "agent-org-run-HEY_114-1797.scope", unit: "agent-org-run-HEY_114", bytes: 1000, cpuUsec: 500, swapBytes: 0 },
     { scope: "agent-org-run-HEY_114-cmd-123.scope", unit: "agent-org-run-HEY_114", bytes: 5000, cpuUsec: null, swapBytes: 0 },
   ]);
@@ -84,7 +85,7 @@ test("HEY-246: what a scope has swapped out counts in its run's use, and a scope
     "agent-org-run-HEY_2-1.scope": { "memory.current": "4000\n", "memory.stat": NO_CACHE },
   }));
   assert.ok(!("unavailable" in sample));
-  assert.deepEqual(sample.scopes.map(({ swapBytes }) => swapBytes).sort((a, b) => a - b), [0, 9000]);
+  assert.deepEqual(sample.scopes.map(({ swapBytes }) => swapBytes).toSorted((a, b) => a - b), [0, 9000]);
   assert.deepEqual(runUsage(sample.scopes), [{ unit: "agent-org-run-HEY_1", bytes: 10_000 }, { unit: "agent-org-run-HEY_2", bytes: 4000 }]);
 });
 
@@ -95,7 +96,7 @@ test("HEY-290: a scope holds what is charged to it less the page cache and recla
     "agent-org-run-HEY_3-1.scope": charged(3 * GB, { anon: GB, shmem: 2 * GB }),
   }));
   assert.ok(!("unavailable" in sample));
-  assert.deepEqual([...sample.scopes].sort((a, b) => a.scope.localeCompare(b.scope)).map(({ bytes }) => bytes), [GB, 7 * GB, 3 * GB]);
+  assert.deepEqual(sample.scopes.toSorted((a, b) => a.scope.localeCompare(b.scope)).map(({ bytes }) => bytes), [GB, 7 * GB, 3 * GB]);
 });
 
 test("HEY-290: a scope with no readable memory.stat is left out, as its charge alone counts its cache", async () => {

@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PLUGIN_INSTALL_ACTION, reinstallPlugin } from "../herdr-upkeep.ts";
 import { afterRun, OLD_ROOT, REPO, world } from "./herdr-upkeep-fixture.ts";
+import type { BrokenInstall } from "./herdr-upkeep-release.types.ts";
 
 const releaseOnly = { ref: "v0.4.13", unbuilt: ["node_modules", "dist"], release: true, launcher: true };
 
@@ -37,7 +38,7 @@ test("HEY-78: an install action that fails, or leaves no release, is one failure
 });
 
 /** Asserts that the install action of a plugin that stays `broken` is run by one upkeep run and by no later one at the same tag. */
-function assertActionHeld(broken: Readonly<{ fail?: string[]; buildFails?: boolean }>): void {
+function assertActionHeld(broken: BrokenInstall): void {
   const start = { ref: "v0.4.13", unbuilt: ["node_modules", "dist"], launcher: true, ...broken };
   const first = world(start);
   const ran = first.run();

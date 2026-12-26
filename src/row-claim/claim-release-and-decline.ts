@@ -3,7 +3,7 @@
  */
 import { REPO } from "../project/project-identity.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { READY_LABEL, WAS_READY_LABEL } from "../queue/ready-label-audit.ts";
+import { READY_LABEL, DECLINED_FROM_READY_LABEL } from "../queue/ready-label-audit.ts";
 import { runBatch } from "../work-gate/reads/read-memo-and-exit.ts";
 import { CLAIM_RECORD_SCOPE } from "../claims/claim-scope.ts";
 import { CLAIM_LABEL, STARTED_LABEL, CLAIM_RECORD_MARKER, STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
@@ -11,8 +11,12 @@ import { BLOCKED_LABEL, BACKLOG_LABEL, SESSION_PREFIX } from "../project/project
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { rows } from "../plugins/rows.ts";
 import { PluginActivationRefusal } from "../plugins/code-host-slot.ts";
-import type { CodeHostRows } from "../plugins/contracts/code-host-rows.ts";
-import { CLAIM_RECORD_BRANCH, CLAIM_RECORD_WORKTREE, CLAIM_RECORD_NOTHING, ANSWER_LABEL_PREFIX, BRANCH_LABEL_PREFIX, WORKTREE_LABEL_PREFIX, defaultRun, CODE_HOST_COMMAND, claimGh, type IssueClaim, type Tracker } from "./claim-runners-and-vocabulary.ts";
+import type { CodeHostRows } from "../plugins/contracts/code-host-rows.types.ts";
+import { CLAIM_RECORD_BRANCH, CLAIM_RECORD_WORKTREE, CLAIM_RECORD_NOTHING, ANSWER_LABEL_PREFIX, BRANCH_LABEL_PREFIX, WORKTREE_LABEL_PREFIX, defaultRun, CODE_HOST_COMMAND, claimGh } from "./claim-runners-and-vocabulary.ts";
+import type { IssueClaim, Tracker } from "./claim-runners-and-vocabulary.types.ts";
+import type { ClaimedObjects, GhFailure } from "./claim-record-reading.types.ts";
+import type { TrackerDeclaration } from "./index.types.ts";
+import type { AddLabels, AddLabelsInput, ClaimRecordCommentInput, DeclineOptions, DeclineResult, DeclineVerdictInput, LabelEdit, LabelEnsure, LabelsWhere, LabelWrite, LandedAct, MissingRowCause, OnRow, OwnershipStatus, RecordedObjectsInput, ReleaseInputs, ReleaseRecordInput, RowWhere, UnlandedEdit, WasReady } from "./claim-release-and-decline.types.ts";
 import { fetchClaimComments, claimedObjects, ghSaid, claimStatus } from "./claim-record-reading.ts";
 import { removeOrKeepWorktree, removeClaimedWorktree, recordPredecessorGone } from "./claim-worktree-removal.ts";
 import { moveProjectStatus } from "./claim-project-status.ts";
@@ -21,7 +25,7 @@ export { removeOrKeepWorktree, removeClaimedWorktree, recordPredecessorGone, pre
 /**
  * Gives a row back. A row dispatched or claimed and then declined returns to genuinely unclaimed and says so, rather than sitting `in-progress` with nobody obligated to un-label it.
  * It refuses to release a row this session does not hold, and a row with more than one session label, since removing them all could take back the other session's legitimate claim.
- * It restores the label the row carried before the claim, not always `ready`, because a row that was not ready would otherwise become invisible to the Ready queue; `WAS_READY_LABEL` is the only place that fact survives.
+ * It restores the label the row carried before the claim, not always `ready`, because a row that was not ready would otherwise become invisible to the Ready queue; `DECLINED_FROM_READY_LABEL` is the only place that fact survives.
  * A `blockedReason` makes the decline a finding: the row is blocked, not merely ready again, and the reason goes in an issue comment, since a label carries no free text.
  * The worktree is removed first: a dirty one refuses the whole decline, so the claim record cannot disappear while uncommitted work survives untracked. Only the releasing session owns the worktree it removes.
  * A closed row has no lane to go back to, so `isClosed` wins over every other reason to add a label, and labels only come off.
@@ -46,24 +50,13 @@ export { removeOrKeepWorktree, removeClaimedWorktree, recordPredecessorGone, pre
 export function declineRow(issueNumber: number, mySession: string, options: DeclineOptions = {}): DeclineResult {
   const settings = withDeclineDefaults(options);
   if (settings.blockedReason && settings.answer) return { declined: false, reason: "--blocked and --answer are two different releases (a finding vs. a ruling owed); give one" };
-  const repo = settings.tracker?.repo ?? REPO;
-  const before = fetchLabels(issueNumber, { repo });
+  const repository = settings.tracker?.repo ?? REPO;
+  const before = fetchLabels(issueNumber, { repo: repository });
   const status = claimStatus(before.labels);
   const ownershipReason = declineOwnershipReason(status, mySession);
   if (ownershipReason) return { declined: false, reason: ownershipReason };
-  return releaseOwnedRow(issueNumber, { ...settings, mySession, before, status }, repo);
+  return releaseOwnedRow(issueNumber, { ...settings, mySession, before, status }, repository);
 }
-
-type DeclineResult =
-  | { declined: true; restoredReady: boolean; blocked: boolean; closed: boolean; statusMoved: true; }
-  | { declined: true; restoredReady: true; blocked: false; closed: false; statusMoved: false; notOnBoard: boolean; statusReason: string; }
-  | { declined: false; reason: string; };
-
-type DeclineOptions = {
-  run?: typeof defaultRun; moveStatus?: typeof moveProjectStatus; blockedReason?: string;
-  removeWorktree?: typeof removeClaimedWorktree; keepWorktree?: boolean; predecessorGone?: boolean; answer?: string;
-  fetchComments?: typeof fetchClaimComments; recordGone?: typeof recordPredecessorGone; tracker?: Tracker;
-};
 
 function withDeclineDefaults({ run = defaultRun, moveStatus = moveProjectStatus, blockedReason, removeWorktree = removeClaimedWorktree,
   fetchComments = fetchClaimComments, keepWorktree = false, predecessorGone = false, answer, recordGone = recordPredecessorGone, tracker }: DeclineOptions) {
@@ -78,7 +71,7 @@ function withDeclineDefaults({ run = defaultRun, moveStatus = moveProjectStatus,
  * @param mySession the session asking to decline
  * @returns a refusal reason, or `null` to proceed
  */
-export function declineOwnershipReason(status: { claimed: boolean; sessions: string[]; }, mySession: string): string | null {
+export function declineOwnershipReason(status: OwnershipStatus, mySession: string): string | null {
   if (!status.claimed) return "row is not claimed -- nothing to decline";
   if (status.sessions.length > 1) {
     return `row carries multiple session labels (${status.sessions.join(", ")}) -- an unresolved race, `
@@ -93,8 +86,8 @@ export function declineOwnershipReason(status: { claimed: boolean; sessions: str
 
 type OwnedRow = ReturnType<typeof withDeclineDefaults> & Pick<ReleaseInputs, "mySession" | "before" | "status">;
 
-function releaseOwnedRow(issueNumber: number, { fetchComments, ...owned }: OwnedRow, repo: string): DeclineResult {
-  const recorded = claimedObjects({ labels: owned.before.labels, comments: fetchComments(issueNumber, { repo }) });
+function releaseOwnedRow(issueNumber: number, { fetchComments, ...owned }: OwnedRow, repository: string): DeclineResult {
+  const recorded = claimedObjects({ labels: owned.before.labels, comments: fetchComments(issueNumber, { repo: repository }) });
   const landed: string[] = [];
   return withLandedWrites(issueNumber, landed, () => releaseRow(issueNumber, { ...owned, recorded, landed }));
 }
@@ -125,27 +118,17 @@ function releaseOwnedRow(issueNumber: number, { fetchComments, ...owned }: Owned
  */
 export function releaseRow(issueNumber: number, release: ReleaseInputs): DeclineResult {
   const { moveStatus, blockedReason, before, tracker } = release;
-  const repo = tracker?.repo ?? REPO;
+  const repository = tracker?.repo ?? REPO;
   const refusal = removeOrKeepWorktree(release);
   if (refusal !== null) return refusal;
   const isClosed = before.state === "CLOSED";
-  const restoreReady = relabelForDecline(issueNumber, release, { isClosed, repo });
-  recordReleaseOnRow(issueNumber, release, { isClosed, repo });
-  return declineVerdict({ issueNumber, isClosed, restoreReady, blockedReason, moveStatus, tracker });
+  const isRestoreReady = shouldRelabelForDecline(issueNumber, release, { isClosed, repo: repository });
+  recordReleaseOnRow(issueNumber, release, { isClosed, repo: repository });
+  return declineVerdict({ issueNumber, isClosed, restoreReady: isRestoreReady, blockedReason, moveStatus, tracker });
 }
 
-/** What a release is made from: the decline's settings, the reads it made and the writes so far. */
-type ReleaseInputs = {
-  run: typeof defaultRun; moveStatus: typeof moveProjectStatus; blockedReason?: string;
-  removeWorktree: typeof removeClaimedWorktree; keepWorktree: boolean; predecessorGone: boolean; answer?: string; mySession: string;
-  before: IssueClaim; status: ReturnType<typeof claimStatus>; recorded: { branch: string | null; worktree: string | null; nothing?: true; };
-  landed: string[]; recordGone: typeof recordPredecessorGone; tracker?: Tracker;
-};
-
-type OnRow = { isClosed: boolean; repo: string; };
-
-function relabelForDecline(issueNumber: number, { before, blockedReason, answer, status, mySession, landed }: ReleaseInputs, { isClosed, repo }: OnRow): boolean {
-  const wasReady = before.labels.includes(WAS_READY_LABEL);
+function shouldRelabelForDecline(issueNumber: number, { before, blockedReason, answer, status, mySession, landed }: ReleaseInputs, { isClosed, repo }: OnRow): boolean {
+  const wasReady = before.labels.includes(DECLINED_FROM_READY_LABEL);
   const keepsState = before.labels.some((label) => label !== CLAIM_LABEL && STATE_LABELS.includes(label));
   const { restoreReady, addLabels } = declineAddLabels({ isClosed, wasReady, blockedReason, answer, keepsState });
   const removeLabels = declineRemoveLabels(status, mySession, { wasReady });
@@ -164,7 +147,7 @@ function relabelForDecline(issueNumber: number, { before, blockedReason, answer,
  * @param facts.answer the session that owes an answer, when there is one
  * @param facts.keepsState whether the claim kept a state label the decline does not remove
  */
-export function declineAddLabels({ isClosed, wasReady, blockedReason, answer, keepsState = false }: { isClosed: boolean; wasReady: boolean; blockedReason: string | undefined; answer?: string; keepsState?: boolean; }): { restoreReady: boolean; addLabels: string[]; } {
+export function declineAddLabels({ isClosed, wasReady, blockedReason, answer, keepsState = false }: AddLabelsInput): AddLabels {
   if (isClosed) return { restoreReady: false, addLabels: [] };
   if (answer) return { restoreReady: false, addLabels: [`${ANSWER_LABEL_PREFIX}${answer}`, ...(keepsState ? [] : [BACKLOG_LABEL])] };
   const restoreReady = wasReady && !blockedReason;
@@ -182,11 +165,11 @@ export function declineAddLabels({ isClosed, wasReady, blockedReason, answer, ke
  * @param given the decline's inputs
  * @param given.wasReady whether the row was Ready before the claim
  */
-export function declineRemoveLabels(status: { branch: string | null; worktree: string | null; }, mySession: string, { wasReady }: { wasReady: boolean; }): string[] {
+export function declineRemoveLabels(status: ClaimedObjects, mySession: string, { wasReady }: WasReady): string[] {
   return [CLAIM_LABEL, `${SESSION_PREFIX}${mySession}`, STARTED_LABEL,
     ...(status.branch ? [`${BRANCH_LABEL_PREFIX}${status.branch}`] : []),
     ...(status.worktree ? [`${WORKTREE_LABEL_PREFIX}${status.worktree}`] : []),
-    ...(wasReady ? [WAS_READY_LABEL] : [])];
+    ...(wasReady ? [DECLINED_FROM_READY_LABEL] : [])];
 }
 
 /**
@@ -201,16 +184,16 @@ export function declineRemoveLabels(status: { branch: string | null; worktree: s
  * @param given.closed whether the row is closed; a closed row has no lane to be in
  * @param given.repo the tracker's repository, the first's when absent
  */
-export function writeDeclineLabels(issueNumber: number, { removeLabels, addLabels }: { removeLabels: string[]; addLabels: string[]; }, { landed, closed, repo = REPO }: { landed: string[]; closed: boolean; repo?: string; }) {
-  ensureLabelsExist(addLabels, { repo });
-  rows().editRowLabels({ repo, number: issueNumber, remove: removeLabels, add: addLabels, run: claimGh });
-  const after = fetchLabels(issueNumber, { repo }).labels;
+export function writeDeclineLabels(issueNumber: number, { removeLabels, addLabels }: LabelEdit, { landed, closed, repo: repository = REPO }: LabelWrite) {
+  ensureLabelsExist(addLabels, { repo: repository });
+  rows().editRowLabels({ repo: repository, number: issueNumber, remove: removeLabels, add: addLabels, run: claimGh });
+  const after = fetchLabels(issueNumber, { repo: repository }).labels;
   refuseUnlandedEdit(issueNumber, { removeLabels, addLabels, after });
   if (!closed) refuseWrongStateCount(issueNumber, after);
   landed.push(`removed labels ${removeLabels.join(", ")}${addLabels.length > 0 ? `; added ${addLabels.join(", ")}` : ""} (verified by re-read)`);
 }
 
-function refuseUnlandedEdit(issueNumber: number, { removeLabels, addLabels, after }: { removeLabels: string[]; addLabels: string[]; after: string[]; }) {
+function refuseUnlandedEdit(issueNumber: number, { removeLabels, addLabels, after }: UnlandedEdit) {
   const stillThere = removeLabels.filter((label) => after.includes(label));
   const stillMissing = addLabels.filter((label) => !after.includes(label));
   if (stillThere.length === 0 && stillMissing.length === 0) return;
@@ -231,10 +214,12 @@ function refuseWrongStateCount(issueNumber: number, after: string[]) {
 function recordReleaseOnRow(issueNumber: number, { mySession, recorded, blockedReason, landed }: ReleaseInputs, { isClosed, repo }: OnRow) {
   postReleaseRecord(issueNumber, { session: mySession, recorded }, repo);
   if (recorded.branch || recorded.worktree || recorded.nothing) landed.push("posted the release record");
-  if (blockedReason && !isClosed) {
-    rows().postRowComment({ repo, row: issueNumber, body: `Declined by \`${mySession}\` and marked \`blocked\`: ${blockedReason}`, run: claimGh });
-    landed.push("posted the blocked reason");
+  if (!blockedReason || isClosed) {
+    return;
   }
+
+  rows().postRowComment({ repo, row: issueNumber, body: `Declined by \`${mySession}\` and marked \`blocked\`: ${blockedReason}`, run: claimGh });
+  landed.push("posted the blocked reason");
 }
 
 /**
@@ -244,14 +229,11 @@ function recordReleaseOnRow(issueNumber: number, { mySession, recorded, blockedR
  * @param given the release's inputs
  * @param given.session the session releasing the row
  * @param given.recorded the branch, worktree or nothing the claim recorded
- * @param given.recorded.branch the branch the claim recorded, when one was
- * @param given.recorded.worktree the worktree the claim recorded, when one was
- * @param given.recorded.nothing set when the claim named no git object
- * @param repo the tracker's repository, the first's when absent
+ * @param repository the tracker's repository, the first's when absent
  */
-export function postReleaseRecord(issueNumber: number, { session, recorded }: { session: string; recorded: { branch: string | null; worktree: string | null; nothing?: true; }; }, repo: string = REPO) {
+export function postReleaseRecord(issueNumber: number, { session, recorded }: ReleaseRecordInput, repository: string = REPO) {
   if (!recorded.branch && !recorded.worktree && !recorded.nothing) return;
-  rows().postRowComment({ repo, row: issueNumber, body: claimRecordComment({ session, released: true }), run: claimGh });
+  rows().postRowComment({ repo: repository, row: issueNumber, body: claimRecordComment({ session, released: true }), run: claimGh });
 }
 
 /**
@@ -265,9 +247,7 @@ export function postReleaseRecord(issueNumber: number, { session, recorded }: { 
  * @param given.moveStatus moves the row's Status view
  * @param given.tracker the tracker the row lives in
  */
-export function declineVerdict({ issueNumber, isClosed, restoreReady, blockedReason, moveStatus, tracker }: {
-  issueNumber: number; isClosed: boolean; restoreReady: boolean; blockedReason: string | undefined; moveStatus: typeof moveProjectStatus; tracker?: Tracker;
-}): DeclineResult {
+export function declineVerdict({ issueNumber, isClosed, restoreReady, blockedReason, moveStatus, tracker }: DeclineVerdictInput): DeclineResult {
   if (isClosed) return { declined: true, restoredReady: false, blocked: false, closed: true, statusMoved: true };
   if (!restoreReady) return { declined: true, restoredReady: false, blocked: Boolean(blockedReason), closed: false, statusMoved: true };
   const statusResult = moveStatus(issueNumber, "Ready", tracker ? { tracker } : {});
@@ -283,13 +263,13 @@ export function declineVerdict({ issueNumber, isClosed, restoreReady, blockedRea
  * @param landed the writes so far
  * @param act the writes to run
  */
-export function withLandedWrites<T>(issueNumber: number, landed: string[], act: () => T): T {
+export function withLandedWrites<T>(issueNumber: number, landed: string[], act: LandedAct<T>): T {
   try {
     return act();
-  } catch (cause) {
-    if (landed.length === 0) throw cause;
+  } catch (error) {
+    if (landed.length === 0) throw error;
     throw Object.assign(new Error(`row-claim: #${issueNumber} WAS WRITTEN before a later step failed -- `
-      + `landed: ${landed.join("; ")}. The step that failed: ${(cause as Error).message}`, { cause }),
+      + `landed: ${landed.join("; ")}. The step that failed: ${(error as Error).message}`, { cause: error }),
     { landed: [...landed] });
   }
 }
@@ -302,23 +282,22 @@ export function withLandedWrites<T>(issueNumber: number, landed: string[], act: 
  * @param deps the tracker and the project declaration to read it with
  * @param deps.repo the tracker the row lives in, the first one by default
  * @param deps.declaration the project's declaration
- * @param deps.declaration.tracker the trackers the project declares
  *
  * The `in-progress` label is the record: applied to the issue itself and timestamped by GitHub's timeline. The Project Status field is only a view, so it is not read here.
  */
-export function fetchLabels(issueNumber: number, { repo = REPO, declaration }: { repo?: string; declaration?: { tracker: readonly Tracker[]; }; } = {}): IssueClaim {
-  const read = readRow(issueNumber, { repo, declaration });
+export function fetchLabels(issueNumber: number, { repo: repository = REPO, declaration }: LabelsWhere = {}): IssueClaim {
+  const read = readRow(issueNumber, { repo: repository, declaration });
   if ("unreadable" in read) throw new Error(read.unreadable);
   return read.row;
 }
 
-function readRow(issueNumber: number, { repo, declaration }: { repo: string; declaration?: { tracker: readonly Tracker[]; }; }): ReturnType<CodeHostRows["readRestRow"]> {
+function readRow(issueNumber: number, { repo, declaration }: RowWhere): ReturnType<CodeHostRows["readRestRow"]> {
   try {
     return rows().readRestRow({ repo, number: issueNumber, run: claimGh });
-  } catch (cause) {
-    if (cause instanceof PluginActivationRefusal) throw cause;
+  } catch (error) {
+    if (error instanceof PluginActivationRefusal) throw error;
     throw new Error(`row-claim: could not read issue #${issueNumber} from ${repo} -- refusing to guess `
-      + `whether it is claimed${ghSaid(cause)}. ${(cause as Error).message}${missingRowHint(issueNumber, { repo, cause }, declaration)}`, { cause });
+      + `whether it is claimed${ghSaid(error)}. ${(error as Error).message}${missingRowHint(issueNumber, { repo, cause: error }, declaration)}`, { cause: error });
   }
 }
 
@@ -333,8 +312,8 @@ function readRow(issueNumber: number, { repo, declaration }: { repo: string; dec
  * @param declaration.tracker the trackers the project declares
  * @returns "\n…", or "" when the read was not a 404 or no other tracker is declared
  */
-export function missingRowHint(issueNumber: number, { repo, cause }: { repo: string; cause: unknown; }, declaration?: { tracker: readonly Tracker[]; }): string {
-  const stderr = String((cause as { stderr?: unknown })?.stderr ?? "");
+export function missingRowHint(issueNumber: number, { repo, cause }: MissingRowCause, declaration?: TrackerDeclaration): string {
+  const stderr = String((cause as GhFailure)?.stderr ?? "");
   if (!/\bHTTP 404\b/.test(`${stderr}\n${(cause as Error)?.message ?? ""}`)) return "";
   const known = declaration ?? readableHomeDeclaration();
   if (known === undefined) return "";
@@ -352,7 +331,7 @@ export function trackerSpelling(tracker: Tracker): string {
 }
 
 /** The declaration of this checkout, or `undefined` when it cannot be read: the refusal then names nothing, which is the honest answer. */
-export function readableHomeDeclaration(): { tracker: readonly Tracker[]; } | undefined {
+export function readableHomeDeclaration(): TrackerDeclaration | undefined {
   try {
     return homeProjectDeclaration();
   } catch {
@@ -369,9 +348,9 @@ export function readableHomeDeclaration(): { tracker: readonly Tracker[]; } | un
  * @param deps.batch asks the creates together; absent, one by one
  * @param deps.repo the repository the labels are created in
  */
-export function ensureLabelsExist(labels: string[], { batch, repo = REPO }: { batch?: typeof runBatch; repo?: string; } = {}) {
-  if (batch !== undefined && labels.length > 1 && createdTogether(labels.map((label) => rows().ensureLabelArgs(label, repo)), batch)) return;
-  for (const label of labels) rows().ensureLabelIn({ repo, name: label, run: claimGh });
+export function ensureLabelsExist(labels: string[], { batch, repo: repository = REPO }: LabelEnsure = {}) {
+  if (batch !== undefined && labels.length > 1 && isCreatedTogether(labels.map((label) => rows().ensureLabelArgs(label, repository)), batch)) return;
+  for (const label of labels) rows().ensureLabelIn({ repo: repository, name: label, run: claimGh });
 }
 
 /**
@@ -382,24 +361,24 @@ export function ensureLabelsExist(labels: string[], { batch, repo = REPO }: { ba
  * @param batch the batch runner
  * @returns whether every create was answered
  */
-export function createdTogether(argvs: string[][], batch: typeof runBatch): boolean {
+export function isCreatedTogether(argvs: string[][], batch: typeof runBatch): boolean {
   try {
-    return answeredOrNoted(argvs, batch);
+    return isAnsweredOrNoted(argvs, batch);
   } catch (error) {
-    process.stderr.write(`NOTE: the label creates could not be batched, so they run one by one: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(`NOTE: the label creates could not be batched, so they run one by one: ${Error.isError(error) ? error.message : String(error)}\n`);
     return false;
   }
 }
 
-function answeredOrNoted(argvs: string[][], batch: typeof runBatch): boolean {
-  if (everyCreateAnswered(argvs, batch)) return true;
+function isAnsweredOrNoted(argvs: string[][], batch: typeof runBatch): boolean {
+  if (isEveryCreateAnswered(argvs, batch)) return true;
   process.stderr.write("NOTE: a label create was refused in the batch, so the creates run one by one\n");
   return false;
 }
 
-function everyCreateAnswered(argvs: string[][], batch: typeof runBatch): boolean {
-  for (const args of argvs) assertNoLeakInArgv(CODE_HOST_COMMAND, args);
-  const answers = batch(argvs.map((args) => ({ args, repo: undefined })));
+function isEveryCreateAnswered(argvs: string[][], batch: typeof runBatch): boolean {
+  for (const commandArguments of argvs) assertNoLeakInArgv(CODE_HOST_COMMAND, commandArguments);
+  const answers = batch(argvs.map((commandArguments) => ({ args: commandArguments, repo: undefined })));
   return answers.every((answer) => !("failed" in answer));
 }
 
@@ -417,7 +396,7 @@ function everyCreateAnswered(argvs: string[][], batch: typeof runBatch): boolean
  * @param given.scope the scope hash the claim read
  * @param given.released whether the record is a release
  */
-export function claimRecordComment({ session, branch, worktree, nothing, scope, released = false }: { session: string; branch?: string | null; worktree?: string | null; nothing?: string | null; scope?: string | null; released?: boolean; }): string {
+export function claimRecordComment({ session, branch, worktree, nothing, scope, released = false }: ClaimRecordCommentInput): string {
   const what = released ? `released by \`${session}\`` : `claimed by \`${session}\``;
   const objects = released ? [] : recordedObjectLines({ branch, worktree, nothing });
   const lines = [...objects, ...(!released && scope ? [`${CLAIM_RECORD_SCOPE} ${scope}`] : [])];
@@ -428,7 +407,7 @@ export function claimRecordComment({ session, branch, worktree, nothing, scope, 
   ].join("\n");
 }
 
-function recordedObjectLines({ branch, worktree, nothing }: { branch?: string | null; worktree?: string | null; nothing?: string | null; }): string[] {
+function recordedObjectLines({ branch, worktree, nothing }: RecordedObjectsInput): string[] {
   return [
     ...(branch ? [`${CLAIM_RECORD_BRANCH} ${branch}`] : []),
     ...(worktree ? [`${CLAIM_RECORD_WORKTREE} ${worktree}`] : []),

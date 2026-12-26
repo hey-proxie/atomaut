@@ -1,7 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the clock and the restart reads are all injected; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../after-merge/store.ts";
@@ -11,9 +10,11 @@ import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { writersViewOf } from "../read-routes.ts";
 import { ticketChecks } from "../queue-view/board-view.ts";
-import { writerDir } from "../ticket-source/ticket-paths.ts";
+import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import type { WorldOptions } from "./pool-check-runs.types.ts";
+import assert from "node:assert/strict";
 
 const HOUR = 60 * 60_000;
 const LINE = "On the agents host after the release, the doctor shows one version.";
@@ -22,7 +23,7 @@ const EVIDENCE = "run the doctor on the host and quote the version line";
 const settledAll = async (): Promise<void> => { for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
-  id, key: id.split("#")[0], url: `https://linear.app/a11ign/issue/${id.split("#")[0]}`, line: LINE, owner: null, runner: "agent", evidence: EVIDENCE, listedAt: 1_000, state: "open", ...over,
+  id, key: id.split("#", 1)[0], url: `https://linear.app/a11ign/issue/${id.split("#", 1)[0]}`, line: LINE, owner: null, runner: "agent", evidence: EVIDENCE, listedAt: 1_000, state: "open", ...over,
 });
 
 /**
@@ -42,7 +43,7 @@ async function startedRuns(board: ReturnType<typeof world>) {
  * @param options.writer whether the host names a ticket writer
  * @param options.merged the run-log events of each pull request, by check key
  */
-function world(checks: readonly CheckRecord[], { writer = true, merged = {} }: { writer?: boolean; merged?: Record<string, readonly RunEvent[]> } = {}) {
+function world(checks: readonly CheckRecord[], { writer = true, merged = {} }: WorldOptions = {}) {
   const clock = { at: 10 * HOUR };
   const made = poolFixture({ keys: [], max: 3, now: () => clock.at, tickets: writer ? { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } } : {} });
   const path = afterMergeChecksPath(made.settings.stateDir);
@@ -52,15 +53,15 @@ function world(checks: readonly CheckRecord[], { writer = true, merged = {} }: {
   const run = (id: string) => writers().find((one) => one.id === id)!;
   const sweep = async () => { await made.pool.refreshTracker(); await settledAll(); };
   const tick = async () => { await made.pool.tick(); await settledAll(); };
-  const dirOf = (id: string) => writerDir(made.settings, id);
+  const directoryOf = (id: string) => writerDirectory(made.settings, id);
   const answers = async (id: string, outcome: Record<string, unknown>) => {
-    writeFileSync(join(dirOf(id), "outcome.json"), JSON.stringify(outcome));
+    writeFileSync(join(directoryOf(id), "outcome.json"), JSON.stringify(outcome));
     made.status.set(herdrName(`writer-${id}`), "working");
     await tick();
     made.status.set(herdrName(`writer-${id}`), "idle");
     await tick();
   };
-  return { ...made, clock, path, writers, run, sweep, tick, dirOf, answers, checks: () => loadChecks(path).checks };
+  return { ...made, clock, path, writers, run, sweep, tick, directoryOf, answers, checks: () => loadChecks(path).checks };
 }
 
 const MERGED_AT = 10 * HOUR - 2 * HOUR;
@@ -75,15 +76,16 @@ test("A11-302: an agent check whose change is installed is given to a verifier r
   await board.tick();
   const [started] = board.writers();
   assert.equal(started.phase, "running", "the board started the run");
-  const brief = readFileSync(join(board.dirOf(started.id), "brief.md"), "utf8");
+  const brief = readFileSync(join(board.directoryOf(started.id), "brief.md"), "utf8");
   assert.match(brief, /# Verify an After-merge check: A11-310#1/);
   assert.equal(board.herdr.envs.get(started.pane ?? "")?.ATOMAUT_TICKET_HOST, "/work/.agent-org/host.json", "`ticket:card` in this run reads this board's queue (HEY-15)");
   assert.equal(board.herdr.envs.get(started.pane ?? "")?.ATOMAUT_TICKET, undefined, "and the run is still no ticket's");
   assert.ok(brief.includes(`> ${LINE}`), "the line is quoted");
   assert.ok(brief.includes(EVIDENCE), "and the plan's evidence spec");
   assert.match(brief, /A11-310 \(https:\/\/linear\.app\/a11ign\/issue\/A11-310\)/);
-  assert.deepEqual(JSON.parse(readFileSync(join(board.dirOf(started.id), "writer-run"), "utf8")), { mode: "verify", tools: [] }, "it may file no ticket");
-  assert.ok(board.herdr.calls.some((args) => args.includes("--model") && args[args.indexOf("--model") + 1] === "sonnet"), "the agent starts on Sonnet");
+  const startedRun = join(board.directoryOf(started.id), "writer-run");
+  assert.deepEqual(JSON.parse(readFileSync(startedRun, "utf8")), { mode: "verify", tools: [] }, "it may file no ticket");
+  assert.ok(board.herdr.calls.some((commandArguments) => commandArguments.includes("--model") && commandArguments[commandArguments.indexOf("--model") + 1] === "sonnet"), "the agent starts on Sonnet");
   board.clock.at += 2 * HOUR;
   await board.sweep();
   assert.equal(board.writers().length, 2, "once A11-311's change is installed it is given to a run too");
@@ -195,11 +197,12 @@ test("A11-302: the checks left on the session runner are given to one planner pa
   assert.deepEqual([pass.mode, pass.checks], ["migrate", ["A11-294#1", "A11-225#1", "A11-310#1"]], "the session's, and a person's on no item of the list; not the agent's");
   assert.equal(board.checks()["A11-294#1"].migrating?.tries, 1);
   await board.tick();
-  const brief = readFileSync(join(board.dirOf(pass.id), "brief.md"), "utf8");
+  const brief = readFileSync(join(board.directoryOf(pass.id), "brief.md"), "utf8");
   assert.match(brief, /# Migrate 3 After-merge checks/);
   assert.ok(brief.includes("`A11-294#1`") && brief.includes("recorded runner: session, owner: Chairman session"));
   assert.ok(brief.includes("run-log <event kind> [<text>]"), "the sources are in the brief");
-  assert.deepEqual(JSON.parse(readFileSync(join(board.dirOf(pass.id), "writer-run"), "utf8")), { mode: "migrate", tools: [] });
+  const passRun = join(board.directoryOf(pass.id), "writer-run");
+  assert.deepEqual(JSON.parse(readFileSync(passRun, "utf8")), { mode: "migrate", tools: [] });
   await board.answers(pass.id, { kind: "migrated", checks: [
     { id: "A11-294#1", runner: "board", observe: "run-log finished \"lost in a restart\"", pass: "absent", window: "7d", evidence: "the run log of every ticket, quoted if a run was lost" },
     { id: "A11-225#1", runner: "superseded", reason: "the laptop is not in use, so its onboarding is not run" },
@@ -294,7 +297,7 @@ test("A11-302: the board files follow-ups only for the failures it closed itself
     check("A11-5#1", { state: "failed", result: "x", closedBy: "board", closedAt: 5 }),
   ]);
   await board.sweep();
-  assert.deepEqual(board.writers().map((one) => one.request.split("\n")[0]), ["Follow-up to A11-1: its after-merge check failed.", "Follow-up to A11-2: its after-merge check failed."], "two places; the third is a person's");
+  assert.deepEqual(board.writers().map((one) => one.request.split("\n", 1)[0]), ["Follow-up to A11-1: its after-merge check failed.", "Follow-up to A11-2: its after-merge check failed."], "two places; the third is a person's");
   assert.deepEqual(Object.values(board.checks()).filter((one) => one.followUp !== undefined).map(({ id }) => id), ["A11-1#1", "A11-2#1"], "the session's and the person's closes are left to the person, who sees them listed");
 });
 

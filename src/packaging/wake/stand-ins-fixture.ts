@@ -9,6 +9,8 @@ import { deliver as settlingDeliver } from "../../wake/fyi-queue.ts";
 import { handoffId } from "../../wake/seat-reset.ts";
 import { deliverHandoffs as settlingDeliverHandoffs } from "../../wake/session-endings.ts";
 import { startedPanes } from "../started-pane.ts";
+import type { RouteRefusal } from "../index.types.ts";
+import type { BacklogOptions, QueuedOrder, RecordingRunner, RefusalCheck } from "./index.types.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
@@ -21,8 +23,8 @@ export const noSettle = () => {};
 
 export const deliver: typeof settlingDeliver = (orders, targets, seams) => settlingDeliver(orders, targets, { ...seams, sleep: noSettle });
 
-export const deliverHandoffs: typeof settlingDeliverHandoffs = (handoffs, seats, deps) =>
-  settlingDeliverHandoffs(handoffs, seats, { ...deps, sleep: noSettle });
+export const deliverHandoffs: typeof settlingDeliverHandoffs = (handoffs, seats, dependencies) =>
+  settlingDeliverHandoffs(handoffs, seats, { ...dependencies, sleep: noSettle });
 
 /**
  * Builds the agent list `route` reads. `route` picks an engineer by liveness alone: whether a row is yours is `row-claim.ts`'s question, so the pool only picks someone free to go and ask it.
@@ -39,28 +41,28 @@ export const ROSTER = ["worker-capture", "worker-judge", "worker-tooling"];
  */
 export function refusalText(got: unknown): string {
   assert.ok(got && typeof got === "object" && "refusal" in got, `expected a refusal, got ${JSON.stringify(got)}`);
-  return (got as { refusal: string }).refusal;
+  return (got as RouteRefusal).refusal;
 }
 
 /**
  * A `herdr` that records every call and answers `workspace create` with a pane id.
- * @param refuse decides which command lines fail; a failure carries a second line, so a test can tell an excerpt from the whole message
+ * @param shouldRefuse decides which command lines fail; a failure carries a second line, so a test can tell an excerpt from the whole message
  */
-export function recordingHerdr(refuse: (said: string) => boolean = () => false) {
+export function recordingHerdr(shouldRefuse: RefusalCheck = () => false) {
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    return herdrAnswer(pane, refuse, args);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    return herdrAnswer(pane, shouldRefuse, arguments_);
   };
   return { calls, run, said: (verb: string) => calls.map((c) => c.join(" ")).filter((s) => s.includes(verb)) };
 }
 
-function herdrAnswer(pane: ReturnType<typeof startedPanes>, refuse: (said: string) => boolean, args: string[]): string {
-  const answered = pane(args);
+function herdrAnswer(pane: ReturnType<typeof startedPanes>, shouldRefuse: RefusalCheck, arguments_: string[]): string {
+  const answered = pane(arguments_);
   if (answered !== null) return answered;
-  const said = args.join(" ");
-  if (refuse(said)) throw new Error(`herdr: refused\nstack frame nobody needs`);
+  const said = arguments_.join(" ");
+  if (shouldRefuse(said)) throw new Error(`herdr: refused\nstack frame nobody needs`);
   if (said.includes("workspace create")) {
     return JSON.stringify({
       result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } },
@@ -83,7 +85,7 @@ export const HANDOFF = { id: handoffId("reviewer", "Draft #1963"), session: "rev
   prompt: "Draft #1963", queuedAt: 1_000 };
 
 /** A `run` that records every herdr invocation and never refuses. */
-export function recorder(): { run: (a: string[]) => string; calls: string[][] } {
+export function recorder(): RecordingRunner {
   const calls: string[][] = [];
   return { run: (a: string[]) => { calls.push(a); return ""; }, calls };
 }
@@ -96,9 +98,7 @@ export function recorder(): { run: (a: string[]) => string; calls: string[][] } 
  * @param options.now the clock the orders' ages are measured from, in milliseconds
  * @param options.gap minutes between consecutive orders, the newest being one gap old
  */
-export function backlogOf(session: string, count: number, { now, gap = 10 }: { now: number; gap?: number; }): {
-  id: string; session: string; prompt: string; queuedAt: number;
-}[] {
+export function backlogOf(session: string, count: number, { now, gap = 10 }: BacklogOptions): QueuedOrder[] {
   return Array.from({ length: count }, (_, index) => ({
     id: `handoff/${session}/${String(index).padStart(4, "0")}`,
     session,

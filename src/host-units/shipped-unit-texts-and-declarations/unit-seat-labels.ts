@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { ProjectDeclarationRefusal } from "../../project/project-config.ts";
 import { roleBriefPath } from "../../project/project-roles.ts";
-import type { ShippedDeps } from "./unit-declaration-types.ts";
+import type { ShippedDependencies } from "./index.types.ts";
+import type { RosterDocument, RosterEntry, SeatRosterSource } from "./unit-seat-labels.types.ts";
 
 /**
  * The seats an auto-memory wrapper switches: the roster's standing seats, read from the project's roster file, for the `claude` script.
@@ -22,32 +23,33 @@ const SEAT_LABEL = /^[A-Za-z0-9._-]+$/;
  * @param deps.projectRoot the projectRoot
  * @param deps.read the read
  */
-export function autoMemorySeatLabels({ projectRoot, read = readFileSync }: ShippedDeps = {}): string[] | null {
+export function autoMemorySeatLabels({ projectRoot, read = readFileSync }: ShippedDependencies = {}): string[] | null {
   const roster = rosterFileOf(projectRoot);
   if ("labels" in roster) return roster.labels;
   return seatLabelsIn(roster.path, read);
 }
 
-function rosterFileOf(projectRoot: string | undefined): { path: string } | { labels: [] | null } {
+function rosterFileOf(projectRoot: string | undefined): SeatRosterSource {
   try {
     return { path: roleBriefPath("sessions.json", projectRoot).absolute };
-  } catch (cause) {
-    const declaresNone = cause instanceof ProjectDeclarationRefusal && cause.field === "roles" && cause.message.includes("it is missing");
+  } catch (error) {
+    const declaresNone = error instanceof ProjectDeclarationRefusal && error.field === "roles" && error.message.includes("it is missing");
     return { labels: declaresNone ? [] : null };
   }
 }
 
 function seatLabelsIn(path: string, read: typeof readFileSync): string[] | null {
   try {
-    return liveSeatLabels(JSON.parse(String(read(path, "utf8"))));
+    const text = String(read(path, "utf8"));
+    return liveSeatLabels(JSON.parse(text));
   } catch {
     return null;
   }
 }
 
-function liveSeatLabels(roster: { live?: unknown }): string[] | null {
+function liveSeatLabels(roster: RosterDocument): string[] | null {
   if (!Array.isArray(roster.live)) return null;
-  return (roster.live as { name?: unknown, spare?: unknown, family?: unknown }[])
+  return (roster.live as RosterEntry[])
     .filter((entry) => entry.spare !== true && entry.family === undefined)
     .map((entry) => entry.name)
     .filter((name): name is string => typeof name === "string" && SEAT_LABEL.test(name) && name !== SEAT_KEEPING_AUTO_MEMORY);

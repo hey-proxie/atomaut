@@ -25,6 +25,8 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakePull } from "./plugins/fakes/code-host-pulls.ts";
 import { REPO } from "./project/project-identity.ts";
+import type { DirectoryBody, HerdrOptions, Line, OptionalRefusal, PassesOptions, PassSeams, Registry } from "./wake-reviewer-dead.types.ts";
+import type { LabelledAgent } from "./index.types.ts";
 
 const T0 = 1_790_298_923_494;
 const DEAD = "reviewer-2453";
@@ -35,8 +37,6 @@ const COMPLETE = panes("ceo", "orchestrator", "reviewer-2454");
 /** The listing the spawn refusal was written for: it holds no standing pane. */
 const PARTIAL = panes("reviewer-2454");
 
-type Line = Record<string, unknown>;
-type Registry = Record<string, { spawnedAt: number; absentTicks?: number; absentNoted?: string }>;
 
 /**
  * `ticks` passes over `agents`, each fed the last one's registry.
@@ -46,7 +46,7 @@ type Registry = Record<string, { spawnedAt: number; absentTicks?: number; absent
  * @param options.start the registry the first pass starts from
  * @param options.run the herdr command runner, when a test needs one
  */
-function passes({ ticks, agents, start, run }: { ticks: number; agents: { label: string; status: string }[]; start: Registry; run?: (args: string[]) => string; }) {
+function passes({ ticks, agents, start, run }: PassesOptions) {
   const seams = { lines: [] as Line[], warns: [] as string[], run, cleared: [] as string[][] };
   let registry = start;
   for (let tick = 0; tick < ticks; tick++) {
@@ -65,12 +65,12 @@ function passes({ ticks, agents, start, run }: { ticks: number; agents: { label:
  * @param seams.cleared the array each pass's cleared keys are pushed onto
  * @param seams.run the herdr command runner, when a test needs one
  */
-function pass(agents: { label: string; status: string }[], registry: Registry, seams: { lines: Line[]; warns: string[]; cleared: string[][]; run?: (args: string[]) => string }) {
+function pass(agents: LabelledAgent[], registry: Registry, seams: PassSeams) {
   const got = endFinishedReviewers(agents, {
     registry, now: T0, run: seams.run ?? (() => ""), prState: () => "open",
     removeCheckout: () => { throw new Error("an OPEN pull request's checkout must never be removed"); },
     record: () => { throw new Error("no ENDING is recorded for an instance whose pull request is open"); },
-    recordAbsence: (line: object) => { seams.lines.push(line as Line); }, warn: (line: string) => seams.warns.push(line),
+    recordAbsence: (line: object) => { seams.lines.push(line as Line); }, warn: (line: string) => { seams.warns.push(line); },
   });
   seams.cleared.push(got.cleared);
   return got.registry;
@@ -78,7 +78,7 @@ function pass(agents: { label: string; status: string }[], registry: Registry, s
 
 test("#2465 (a) a COMPLETE listing that keeps lacking the instance CLEARS it, and the next start is allowed", () => {
   const before = spawnableReviewer(order, COMPLETE, { [DEAD]: { spawnedAt: T0 } });
-  assert.match(String((before as { refusal?: string }).refusal), /herdr does not list it now/, "the premise: it refuses today");
+  assert.match(String((before as OptionalRefusal).refusal), /herdr does not list it now/, "the premise: it refuses today");
 
   const got = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS, agents: COMPLETE, start: { [DEAD]: { spawnedAt: T0 } } });
 
@@ -143,13 +143,13 @@ test("#2465 observeOpenReviewer: the three verdicts, and a live instance keeps o
   assert.equal(observeOpenReviewer(entry, { listed: false, complete: false }).absentTicks, 2, "held, not reset");
 });
 
-function assertTickClearsOpenReviewer(dir: string): void {
-  const ledger = join(dir, "wake-ledger");
+function assertTickClearsOpenReviewer(directory: string): void {
+  const ledger = join(directory, "wake-ledger");
   const paths = reviewerPathsFrom(ledger);
-  mkdirSync(join(dir, "reviews", DEAD), { recursive: true });
+  mkdirSync(join(directory, "reviews", DEAD), { recursive: true });
   writeFileSync(paths.registry, JSON.stringify({ [DEAD]: { spawnedAt: T0 } }));
   const said: string[] = [];
-  const tick = (labels: string[]) => tearDownReviewers(panes(...labels), ledger, (line) => said.push(line));
+  const tick = (labels: string[]) => tearDownReviewers(panes(...labels), ledger, (line) => { said.push(line); });
 
   for (let i = 0; i < REVIEWER_DEAD_AFTER_TICKS - 1; i++) tick(["ceo", "orchestrator"]);
   assert.deepEqual(Object.keys(readReviewerRegistry(paths.registry)), [DEAD], "one short of N: kept");
@@ -157,7 +157,7 @@ function assertTickClearsOpenReviewer(dir: string): void {
 
   assert.deepEqual(readReviewerRegistry(paths.registry), {}, `cleared on the Nth tick; got ${said.join("")}`);
   assert.match(said.join(""), /CLEARED reviewer-2453/);
-  assert.equal(existsSync(join(dir, "reviews", DEAD)), true, "its checkout is left for `prepareReviewCheckout` to re-point");
+  assert.equal(existsSync(join(directory, "reviews", DEAD)), true, "its checkout is left for `prepareReviewCheckout` to re-point");
   const lines = readFileSync(paths.absences, "utf8").trim().split("\n").map((line) => JSON.parse(line));
   assert.deepEqual(lines.map((line) => line.event), ["absent-seen", "absent-seen", "cleared"]);
   assert.equal(existsSync(paths.endings), false, "and no ENDING was written: the pull request is still open");
@@ -167,21 +167,21 @@ function assertTickClearsOpenReviewer(dir: string): void {
  * Runs `body` in a folder of its own, against a code host that holds PR #2453 open.
  * @param body what runs, given the folder
  */
-function assertWithThePullOpen(body: (dir: string) => void): void {
+function assertWithThePullOpen(body: DirectoryBody): void {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
   fakePull(host.rowsWorld, 2453);
   substituteCodeHost(host);
-  inTempFolder(body);
+  inTemporaryFolder(body);
 }
 
-function inTempFolder(body: (dir: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), "wake-tick-dead-"));
+function inTemporaryFolder(body: DirectoryBody): void {
+  const directory = mkdtempSync(join(tmpdir(), "wake-tick-dead-"));
   try {
-    body(dir);
+    body(directory);
   } finally {
     forgetActivation();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -196,17 +196,17 @@ const LIVE = [...COMPLETE, { label: DEAD, status: "working" }];
 /**
  * A herdr whose `workspace list` shows `agents`, recording every `workspace close` it is asked for.
  * @param agents the panes the workspace list shows
- * @param opts the failure to inject, each optional
- * @param opts.closeFails when set, every close throws
+ * @param options the failure to inject, each optional
+ * @param options.closeFails when set, every close throws
  */
-function herdr(agents: { label: string; status: string }[], opts: { closeFails?: boolean } = {}) {
+function herdr(agents: LabelledAgent[], options: HerdrOptions = {}) {
   const closed: string[] = [];
-  const run = (args: string[]) => {
-    if (args.includes("list")) {
+  const run = (arguments_: string[]) => {
+    if (arguments_.includes("list")) {
       return JSON.stringify({ result: { workspaces: agents.map((a) => ({ label: a.label, workspace_id: `w-${a.label}`, agent_status: a.status })) } });
     }
-    if (opts.closeFails) throw new Error("herdr: close refused");
-    closed.push(String(args.at(-1)));
+    if (options.closeFails) throw new Error("herdr: close refused");
+    closed.push(String(arguments_.at(-1)));
     return "";
   };
   return { run, closed };
@@ -214,7 +214,7 @@ function herdr(agents: { label: string; status: string }[], opts: { closeFails?:
 
 test("#2534 (a) an AGENTLESS instance under an OPEN pr is CLOSED and cleared after N complete listings, and the next start proceeds", () => {
   const before = spawnableReviewer(order, AGENTLESS, { [DEAD]: { spawnedAt: T0 } });
-  assert.match(String((before as { refusal?: string }).refusal), /holds NO agent/, "the premise: the label blocks the spawn today, and says why");
+  assert.match(String((before as OptionalRefusal).refusal), /holds NO agent/, "the premise: the label blocks the spawn today, and says why");
 
   const fakeHerdr = herdr(AGENTLESS);
   const got = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS, agents: AGENTLESS, start: { [DEAD]: { spawnedAt: T0 } }, run: fakeHerdr.run });

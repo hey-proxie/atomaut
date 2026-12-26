@@ -23,8 +23,8 @@ const { extractClosesDeclaration } = await import("./acceptance-commands/accepta
 
 const TRACKER = "a11ign/a11ign";
 const LAYER = "a11ign/agent-org";
-const declared = (body: any) => ({ kind: "closes", numbers: [...body.matchAll(/#(\d+)/g)].map((m) => Number(m[1])),
-  references: [...body.matchAll(/(?:([\w.-]+\/[\w.-]+))?#(\d+)/g)].map((m) => ({ repo: m[1] ?? null, number: Number(m[2]) })) });
+const declared = (body: any) => ({ kind: "closes", numbers: body.matchAll(/#(\d+)/g).map((m: RegExpMatchArray) => Number(m[1])).toArray(),
+  references: body.matchAll(/(?:([\w.-]+\/[\w.-]+))?#(\d+)/g).map((m: RegExpMatchArray) => ({ repo: m[1] ?? null, number: Number(m[2]) })).toArray() });
 
 test("the project's tracker is the repository these cases are written against", () => {
   assert.equal(REPO, TRACKER, "every case below names the tracker by this repository; a different project's declaration would make them about something else");
@@ -41,19 +41,19 @@ test("done-when 1: the pull request template asks for the full form, and a fille
 });
 
 const ROW = "## Region\n\n```\nsrc/x.mjs\n```\n";
-const regionDeps = { git: () => "", rowBody: () => ROW, rootFiles: new Set(), code: [{ key: "", repo: TRACKER }, { key: "agent-org", repo: LAYER }] };
+const regionDependencies = { git: () => "", rowBody: () => ROW, rootFiles: new Set(), code: [{ key: "", repo: TRACKER }, { key: "agent-org", repo: LAYER }] };
 
 test("done-when 1: pr:open refuses the short form in a pull request of another repository, and says what to write", () => {
-  const result = checkRegion("Closes #7", ["--repo", LAYER], (regionDeps as any));
+  const result = checkRegion("Closes #7", ["--repo", LAYER], (regionDependencies as any));
   assert.match(result.refusal ?? "", /REFUSED/);
   assert.match(result.refusal ?? "", /names an issue of a11ign\/agent-org, not a row of a11ign\/a11ign/);
   assert.match(result.refusal ?? "", /Write `Closes a11ign\/a11ign#7`/);
 });
 
 test("done-when 1, POSITIVE CONTROL: the full form passes the same check, and the short form is still the tracker's own", () => {
-  assert.equal(checkRegion("Closes a11ign/a11ign#7", ["--repo", LAYER], (regionDeps as any)).refusal, null);
-  assert.equal(checkRegion("Closes #7", [], (regionDeps as any)).refusal, null, "no --repo: the tracker's own pull request, whose `#7` IS the row");
-  assert.equal(checkRegion("Closes #7", ["--repo", TRACKER], (regionDeps as any)).refusal, null);
+  assert.equal(checkRegion("Closes a11ign/a11ign#7", ["--repo", LAYER], (regionDependencies as any)).refusal, null);
+  assert.equal(checkRegion("Closes #7", [], (regionDependencies as any)).refusal, null, "no --repo: the tracker's own pull request, whose `#7` IS the row");
+  assert.equal(checkRegion("Closes #7", ["--repo", TRACKER], (regionDependencies as any)).refusal, null);
 });
 
 const OK = { ok: true };

@@ -3,6 +3,13 @@ import assert from "node:assert/strict";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { parsePaths, pathsAsRegion } from "./overlap.ts";
 
+/**
+ * The order of two strings by their code units, as the default sort orders them.
+ * @param one the first string
+ * @param other the second string
+ */
+const byText = (one: string, other: string): number => (one < other ? -1 : Number(one > other));
+
 test("A11-82: a plan's ## Paths section lists its repository-prefixed paths, bullets only, in order, each once", () => {
   const plan = [
     "# Plan",
@@ -51,7 +58,7 @@ test("A11-125: a plan with only a Paths section is read by the overlap wait, and
   const paths = ["atomaut:src/ticket-mode/pool/pool.ts", "atomaut:src/ticket-mode/", "atomaut:README.md"];
   assert.deepEqual(parsePaths(PATHS_ONLY), paths);
   assert.equal(pathsAsRegion(PATHS_ONLY), "## Region\n\n```\natomaut:src/ticket-mode/pool/pool.ts\natomaut:src/ticket-mode/\natomaut:README.md\n```\n\n## Plan paths, end of the Region\n", "the Region ends at a heading, so prose after it is not read as part of it");
-  assert.deepEqual([...(declaredRegionFiles(pathsAsRegion(PATHS_ONLY) ?? "", { rootFiles: new Set() }) ?? [])].sort(), [...paths].sort(),
+  assert.deepEqual([...(declaredRegionFiles(pathsAsRegion(PATHS_ONLY) ?? "", { rootFiles: new Set() }) ?? [])].toSorted(byText), [...paths].toSorted(byText),
     "pr:open's Region reader finds the same files the overlap wait holds on");
 });
 
@@ -75,8 +82,9 @@ test("HEY-376: a path with a space inside it is a claim, and is left out of the 
   assert.equal(pathsAsRegion("## Paths\n- `atomaut:src/a file.ts`\n"), null);
 });
 
+const bulletsOf = (...paths: string[]) => parsePaths(["## Paths", ...paths.map((path) => `- \`atomaut:${path}\``)].join("\n"));
+
 test("HEY-376: a backticked command, a list or a note is not a path with a space, and a folder or an arrow name is one", () => {
-  const bulletsOf = (...paths: string[]) => parsePaths(["## Paths", ...paths.map((path) => `- \`atomaut:${path}\``)].join("\n"));
   assert.deepEqual(bulletsOf("update --drift", "run -x a.ts", "src/c.ts, src/d.ts", "src/e.ts (new)", "test the thing"), []);
   assert.deepEqual(bulletsOf("docs/my notes/", "src/x -> y.ts"), ["atomaut:docs/my notes/", "atomaut:src/x -> y.ts"]);
 });

@@ -3,7 +3,8 @@
 /** HEY-294: what a command's memory cap is, when it rises, and what a stopped command is told */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { capArguments, capOf, raiseCap, stoppedWords, type UnitControl } from "./command-cap.ts";
+import { capArguments, capOf, raiseCap, stoppedWords } from "./command-cap.ts";
+import type { UnitControl } from "./index.types.ts";
 
 const GB = 1024 ** 3;
 const SCOPE = "agent-org-run-HEY_1-cmd-1.scope";
@@ -21,10 +22,10 @@ function manager(shown: readonly Record<string, string>[], failing?: string) {
   const pauses: number[] = [];
   const left = [...shown];
   const control: UnitControl = {
-    systemctl: async (args) => {
-      calls.push(args);
-      if (args[0] === failing) throw new Error(`${failing} refused`);
-      if (args[0] !== "show") return "";
+    systemctl: async (commandArguments) => {
+      calls.push(commandArguments);
+      if (commandArguments[0] === failing) throw new Error(`${failing} refused`);
+      if (commandArguments[0] !== "show") return "";
       const unit = left.length > 1 ? left.shift()! : left[0]!;
       return Object.entries(unit).map(([name, value]) => `${name}=${value}\n`).join("");
     },
@@ -63,7 +64,8 @@ test("HEY-294: a kill that was not for memory, or a scope that cannot be read, a
   assert.equal(await stoppedWords(killed.control, { name: "probe", scope: SCOPE, leasedBytes: GB }), null);
   assert.deepEqual(killed.calls.map(([verb]) => verb), ["show"]);
   assert.equal(await stoppedWords(manager([], "show").control, { name: "probe", scope: SCOPE, leasedBytes: GB }), null);
-  assert.equal(await stoppedWords(manager([oom(Number.NaN, 12 * GB)]).control, { name: "probe", scope: SCOPE, leasedBytes: GB }), null);
+  const { control } = manager([oom(NaN, 12 * GB)]);
+  assert.equal(await stoppedWords(control, { name: "probe", scope: SCOPE, leasedBytes: GB }), null);
 });
 
 test("HEY-294: a scope that has not settled is read again, for 2 seconds and no longer", async () => {

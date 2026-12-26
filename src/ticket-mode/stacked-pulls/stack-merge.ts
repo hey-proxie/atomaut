@@ -1,24 +1,9 @@
 // @ts-check
-import type { StackMergeFacts, StackMergeRequest } from "../../plugins/contracts/code-host.ts";
+import type { StackMergeStep, StackMergeStepInput } from "./stack-merge.types.ts";
+import type { StackMergeFacts, StackMergeRequest } from "../../plugins/contracts/code-host.types.ts";
 
 /** How long the board waits for the arm bot before it asks again about the same head: the arm bot's job runs for about a minute, and a refusal it left is read before this runs out. */
 export const STACK_MERGE_ASK_AGAIN_MS = 15 * 60_000;
-
-/** The head the board last asked the arm bot about, and when (the pool's clock). */
-export type StackMergeAsk = Readonly<{ head: string; at: number }>;
-
-export type StackMergeStepInput = Readonly<{
-  url: string;
-  facts: StackMergeFacts;
-  /** Whether the pull request is approved at the head the facts name, with no required check red or running there. */
-  ready: boolean;
-  /** The last time the board asked the arm bot about this pull request, if it did. */
-  asked: StackMergeAsk | undefined;
-  now: number;
-}>;
-
-/** What to do for one pull request: ask the arm bot to merge it, and the note the card shows for it (null: nothing to say). */
-export type StackMergeStep = Readonly<{ ask: boolean; note: string | null }>;
 
 const REFUSAL_NOTE_LEAD = "GitHub refused the stack merge of ";
 const HAND_BACK_NOTE_LEAD = "The board could not hand ";
@@ -48,10 +33,10 @@ const isOpenBottomMember = ({ stacked, settled, base, defaultBranch }: StackMerg
  * @param given.now the board's clock, in milliseconds
  */
 export function stackMergeStep({ url, facts, ready, asked, now }: StackMergeStepInput): StackMergeStep {
-  if (!isOpenBottomMember(facts) || !ready) return NOTHING;
+  if (!ready || !isOpenBottomMember(facts)) return NOTHING;
   if (facts.refusal !== null && facts.refusal.head === facts.head) return { ask: false, note: refusalNote(url, facts.refusal.reason) };
-  const waiting = asked !== undefined && asked.head === facts.head && now - asked.at < STACK_MERGE_ASK_AGAIN_MS;
-  return { ask: !waiting, note: null };
+  const isWaiting = asked !== undefined && asked.head === facts.head && now - asked.at < STACK_MERGE_ASK_AGAIN_MS;
+  return { ask: !isWaiting, note: null };
 }
 
 /**

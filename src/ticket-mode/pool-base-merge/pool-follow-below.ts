@@ -7,16 +7,18 @@
  *
  * It runs from `retargetStacked`, which applies the guards every board write to a run's branch keeps and stays the one writer of a finished run's per-URL notes: this returns the notes and the caller records them.
  */
-import type { PullFeedback, StackMergeFacts } from "../../plugins/contracts/code-host.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
-import type { FoundMember } from "./pool-found-stack.ts";
 import { followHead } from "./pool-restack-close.ts";
 import { log } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { ConflictAt, ConflictOn } from "../queue/queue-conflict-rounds.ts";
-import { numberOf, type ConflictRound } from "../stacked-pulls/stack-restack.ts";
+import { numberOf } from "../stacked-pulls/stack-restack.ts";
+import type { ConflictRound } from "../stacked-pulls/stack-restack.types.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { FollowSweep, Followed, FollowInput, Below, Asked, MemberInput, WithBelow, Ask } from "./pool-follow-below.types.ts";
+import type { ConflictAt } from "../queue/queue-conflict-rounds.types.ts";
+
 
 /** The feedback is read for its state and its head, which no account's own words change, so it names no account as the board's own. */
 const NO_ACCOUNT = "";
@@ -27,74 +29,49 @@ const FOLLOW_NOTE = /^#\d+ (conflicts with #\d+'s branch after it moved|could no
 /** Whether `note`, a per-pull-request note, is one the follow wrote, so the sweep of the bases neither keeps nor clears it. PURE. */
 export const isFollowNote = (note: string): boolean => FOLLOW_NOTE.test(note);
 
-/** What the follow decided for a run: the note of each pull request, those whose branch it moved or found conflicting, and the feedback of the conflict round to start. */
-export type FollowSweep = Readonly<{ notes: Record<string, string>; moved: ReadonlySet<string>; feedback: readonly string[]; conflicts: ConflictOn }>;
-
-/** What the follow decided for one pull request: its note (null clears it), whether its branch moved or conflicts, and the feedback of the conflict round it earns. */
-type Followed = Readonly<{ note: string | null; moved: boolean; feedback: string | null; conflict?: ConflictAt }>;
-
 const NOTHING: Followed = { note: null, moved: false, feedback: null };
-
-export type FollowInput = Readonly<{
-  /** The stacks the sweep found with no record. */
-  members: readonly FoundMember[];
-  /** The pull requests whose base or restack this pass has already decided. */
-  skip: ReadonlySet<string>;
-  factsOf: (url: string) => Promise<StackMergeFacts | null>;
-  /** The restack's rule for what a conflict earns the run. */
-  roundOf: (on: ConflictOn) => ConflictRound;
-  /** Whether the run may still be pushed to, asked after the last read. */
-  mayWrite: () => boolean;
-}>;
-
-/** The member below as it is now: the address of its open pull request and that one's head. */
-type Below = Readonly<{ url: string; head: string }>;
-
-/** The head below a pull request and the pull request's own head when the code host was last asked to update it. */
-type Asked = Readonly<{ below: string; own: string }>;
 
 /** Each {@link Asked} of a pool, by the pull request's address. */
 const ASKED = new WeakMap<PoolContext, Map<string, Asked>>();
 
 /**
- * Brings each of `members` up to date with the branch of the open member below it, once for each head of that branch, for the finished run `entry` of the pool `ctx`. The pull requests in `skip` are left out.
+ * Brings each of `members` up to date with the branch of the open member below it, once for each head of that branch, for the finished run `entry` of the pool `context`. The pull requests in `skip` are left out.
  * `factsOf` reads a pull request's stack, `roundOf` says what a conflict earns the run, and `mayWrite` whether it may still be pushed to. A pull request nothing can be decided for on this pass keeps the note it had.
  */
-export async function followBelow(ctx: PoolContext, entry: Entry, { members, skip, factsOf, roundOf, mayWrite }: FollowInput): Promise<FollowSweep> {
+export async function followBelow(context: PoolContext, entry: Entry, { members, skip, factsOf, roundOf, mayWrite }: FollowInput): Promise<FollowSweep> {
   const followed: (readonly [string, Followed])[] = [];
-  for (const member of members.filter(({ url }) => !skip.has(url))) {
-    followed.push([member.url, await followMember(ctx, entry, { member, factsOf, roundOf, mayWrite })]);
+  const unskipped = members.filter(({ url }) => !skip.has(url));
+  for (const member of unskipped) {
+    followed.push([member.url, await followMember(context, entry, { member, factsOf, roundOf, mayWrite })]);
   }
   return sweepOf(followed);
 }
 
-type MemberInput = Pick<FollowInput, "factsOf" | "roundOf" | "mayWrite"> & Readonly<{ member: FoundMember }>;
-
 /**
- * One `member` of the run `entry`: nothing new is decided when the member, or the member below it, cannot be read, or `ctx` already asked at these heads. Both are read through the code host's shared read, so a sweep with nothing moved costs no read of its own;
+ * One `member` of the run `entry`: nothing new is decided when the member, or the member below it, cannot be read, or `context` already asked at these heads. Both are read through the code host's shared read, so a sweep with nothing moved costs no read of its own;
  * `factsOf`, which does, is read only once there is something to ask. `roundOf` is the restack's rule for a conflict and `mayWrite` the guard on the push.
  */
-async function followMember(ctx: PoolContext, entry: Entry, { member, factsOf, roundOf, mayWrite }: MemberInput): Promise<Followed> {
+async function followMember(context: PoolContext, entry: Entry, { member, factsOf, roundOf, mayWrite }: MemberInput): Promise<Followed> {
   const { url, branch } = member;
-  const own = await ctx.codeHost.readPullFeedback(url, NO_ACCOUNT);
+  const own = await context.codeHost.readPullFeedback(url, NO_ACCOUNT);
   if (own !== null && !isOpenOn(own, branch)) return NOTHING;
-  const below = own === null ? null : await openBelow(ctx, member.candidates);
+  const below = own === null ? null : await openBelow(context, member.candidates);
   if (below === "none") return NOTHING;
   if (own === null || below === null) return keptAsItWas(entry, url);
-  const asked = askedIn(ctx).get(url);
+  const asked = askedIn(context).get(url);
   if (asked?.below === below.head) return asked.own === own.head ? keptAsItWas(entry, url) : NOTHING;
-  return askUnlessSettled(ctx, entry, { member, below, factsOf, roundOf, mayWrite });
+  return askUnlessSettled(context, entry, { member, below, factsOf, roundOf, mayWrite });
 }
 
 /** Whether the pull request read as `own` is open and still merges into `branch`. PURE. */
 const isOpenOn = (own: Pick<PullFeedback, "state" | "base">, branch: string): boolean => own.state === "open" && own.base === branch;
 
-/** Asks for `member` of the run `entry` to be brought up to date with `below`, unless `factsOf` says it is queued to merge, merged or moved off the branch, or `mayWrite` says the run has been taken up since the sweep looked: `ctx` and `roundOf` as for {@link askToFollow}. */
-async function askUnlessSettled(ctx: PoolContext, entry: Entry, { member, below, factsOf, roundOf, mayWrite }: MemberInput & Readonly<{ below: Below }>): Promise<Followed> {
+/** Asks for `member` of the run `entry` to be brought up to date with `below`, unless `factsOf` says it is queued to merge, merged or moved off the branch, or `mayWrite` says the run has been taken up since the sweep looked: `context` and `roundOf` as for {@link askToFollow}. */
+async function askUnlessSettled(context: PoolContext, entry: Entry, { member, below, factsOf, roundOf, mayWrite }: MemberInput & Readonly<WithBelow>): Promise<Followed> {
   const facts = await factsOf(member.url);
   if (facts === null || !mayWrite()) return keptAsItWas(entry, member.url);
   if (facts.base !== member.branch || facts.settled !== null) return NOTHING;
-  return askToFollow(ctx, entry, { member, below, own: facts.head, roundOf });
+  return askToFollow(context, entry, { member, below, own: facts.head, roundOf });
 }
 
 /** The follow's note the run `entry` has for the pull request at `url`, kept, with nothing moved. PURE. */
@@ -103,41 +80,39 @@ function keptAsItWas(entry: Entry, url: string): Followed {
   return note !== undefined && isFollowNote(note) ? { ...NOTHING, note } : NOTHING;
 }
 
-/** The first of `urls` the code host of `ctx` reads as open, "none" when it read every one and none is, or null when it could not read one and saw none open. */
-async function openBelow(ctx: PoolContext, urls: readonly string[]): Promise<Below | "none" | null> {
-  let unread = false;
+/** The first of `urls` the code host of `context` reads as open, "none" when it read every one and none is, or null when it could not read one and saw none open. */
+async function openBelow(context: PoolContext, urls: readonly string[]): Promise<Below | "none" | null> {
+  let isUnread = false;
   for (const url of urls) {
-    const read = await ctx.codeHost.readPullFeedback(url, NO_ACCOUNT);
-    if (read === null) unread = true;
+    const read = await context.codeHost.readPullFeedback(url, NO_ACCOUNT);
+    if (read === null) isUnread = true;
     else if (read.state === "open" && read.head !== null) return { url, head: read.head };
   }
-  return unread ? null : "none";
+  return isUnread ? null : "none";
 }
 
-/** What `ctx` was last asked, by pull request. */
-function askedIn(ctx: PoolContext): Map<string, Asked> {
-  const kept = ASKED.get(ctx) ?? new Map<string, Asked>();
-  ASKED.set(ctx, kept);
+/** What `context` was last asked, by pull request. */
+function askedIn(context: PoolContext): Map<string, Asked> {
+  const kept = ASKED.get(context) ?? new Map<string, Asked>();
+  ASKED.set(context, kept);
   return kept;
 }
 
-type Ask = Readonly<{ member: FoundMember; below: Below; own: string; roundOf: FollowInput["roundOf"] }>;
-
-/** Asks the code host of `ctx` to update the branch of `member`, whose head is `own`, and says what came of it for the run `entry`. A refusal is not remembered against the head of `below`, so the next sweep asks again. `roundOf` is the restack's rule for a conflict. */
-async function askToFollow(ctx: PoolContext, entry: Entry, { member, below, own, roundOf }: Ask): Promise<Followed> {
-  const result = await askUpdate(ctx, member.url, own);
+/** Asks the code host of `context` to update the branch of `member`, whose head is `own`, and says what came of it for the run `entry`. A refusal is not remembered against the head of `below`, so the next sweep asks again. `roundOf` is the restack's rule for a conflict. */
+async function askToFollow(context: PoolContext, entry: Entry, { member, below, own, roundOf }: Ask): Promise<Followed> {
+  const result = await askUpdate(context, member.url, own);
   if (result.kind === "refused") return sayNew(entry, member.url, refusedNote(member.url, below.url, result.reason));
-  askedIn(ctx).set(member.url, { below: below.head, own });
+  askedIn(context).set(member.url, { below: below.head, own });
   if (result.kind === "conflict") return conflicted(entry, { member, below, roundOf });
-  return result.kind === "updated" ? broughtUpToDate(ctx, entry, { member, below, own }) : NOTHING;
+  return result.kind === "updated" ? broughtUpToDate(context, entry, { member, below, own }) : NOTHING;
 }
 
-/** Logs that the branch of `member` took the head of `below`, and moves the head the run `entry` of `ctx` ended at from `own`, as the restack does, so the push is not read as a person's. */
-async function broughtUpToDate(ctx: PoolContext, entry: Entry, { member, below, own }: Omit<Ask, "roundOf">): Promise<Followed> {
+/** Logs that the branch of `member` took the head of `below`, and moves the head the run `entry` of `context` ended at from `own`, as the restack does, so the push is not read as a person's. */
+async function broughtUpToDate(context: PoolContext, entry: Entry, { member, below, own }: Omit<Ask, "roundOf">): Promise<Followed> {
   const { url, branch } = member;
   const key = entry.ticket.key;
   log(`${key}: #${numberOf(url)} brought up to date with #${numberOf(below.url)}'s branch ${branch} at ${shortSha(below.head)}`);
-  await followHead(ctx, key, { url, from: own });
+  await followHead(context, key, { url, from: own });
   return { ...NOTHING, moved: true };
 }
 

@@ -3,8 +3,9 @@
  * Pure: rows, pull requests and the clock in, incidents and ledger events out. The live reads are `org-retro.ts`'s.
  */
 import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import type { FailureEvent } from "./failure-ledger.ts";
+import type { FailureEvent } from "./failure-ledger.types.ts";
 import { ROW_NOT_FINISHABLE } from "../claims/idle-claim-incident.ts";
+import type { LatestMergeInput, MergedRowOpenIncident, MergedRowOpenInput, MergedRowOpenSummary, NamedMerge, NamingPr, OpenRow, ReadPr, RowKey, RowRef } from "./merged-row-open-incident.types.ts";
 
 const MINUTE_MS = 60_000;
 const EPIC_LABEL = "epic";
@@ -16,28 +17,13 @@ const EPIC_LABEL = "epic";
 export const MERGED_ROW_OPEN_MINUTES = 30;
 export const MERGED_ROW_OPEN_MS = MERGED_ROW_OPEN_MINUTES * MINUTE_MS;
 
-/**
- * One open row. `repo` is the tracker repository it lives in, so `#7` in two trackers are two rows. `claimedBranch` is the claim record's `Claimed-branch:` (`null` for a
- * row nobody claimed, or whose record could not be read).
- */
-export type OpenRow = { repo: string, number: number, labels: string[], claimedBranch?: string | null };
-
-/** A pull request, open or merged, in the repository `repo`: a bare `#7` in its body is THAT repository's row 7. `mergedAt` is absent for an open one. */
-export type NamingPr = { repo: string, number: number, body?: string | null, headRefName?: string | null, mergedAt?: string | null };
-
-export type MergedRowOpenIncident = { row: OpenRow, pr: NamingPr, openMinutes: number, ref: string };
-
-export type RowRef = { repo: string | null, number: number };
-
-const keyOf = ({ repo, number }: { repo: string, number: number }): string => `${repo}#${number}`;
+const keyOf = ({ repo, number }: RowKey): string => `${repo}#${number}`;
 
 /** `owner/repo#7` or a bare `#7`: the shapes a `Closes: none` reason can name a row in. */
 const NAMED_IN_REASON = /(?:([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+))?#(\d+)/g;
 
 /** A `Part of <ref>` or `Refs <ref>` line: the form a step writes beside its `Closes: none` to say it advances a row and does not finish it (#1550). */
 const STEP_LINE = /^[ \t]*(?:part of|refs)\b([^\n]*)/gim;
-
-type ReadPr = { pr: NamingPr, keys: Set<string> };
 
 const readPr = (pr: NamingPr): ReadPr => ({ pr, keys: deliverableKeys(pr) });
 
@@ -60,7 +46,7 @@ function deliverableKeys(pr: NamingPr): Set<string> {
 }
 
 export function referencesInReason(reason: string): RowRef[] {
-  return [...reason.matchAll(NAMED_IN_REASON)].map((match) => ({ repo: match[1] ?? null, number: Number(match[2]) }));
+  return reason.matchAll(NAMED_IN_REASON).map((match) => ({ repo: match[1] ?? null, number: Number(match[2]) })).toArray();
 }
 
 /**
@@ -68,7 +54,7 @@ export function referencesInReason(reason: string): RowRef[] {
  * @param body the pull request body
  */
 function stepReferences(body: string): RowRef[] {
-  return [...body.matchAll(STEP_LINE)].flatMap((match) => referencesInReason(match[1]));
+  return body.matchAll(STEP_LINE).flatMap((match) => referencesInReason(match[1])).toArray();
 }
 
 /**
@@ -85,12 +71,11 @@ function stepReferences(body: string): RowRef[] {
  * @param input.openPrs the open pull requests read, none by default
  * @param input.now the clock, in milliseconds
  */
-export function mergedRowOpenIncidents({ rows, mergedPrs, openPrs = [], now }: { rows: OpenRow[], mergedPrs: NamingPr[], openPrs?: NamingPr[], now: number }): MergedRowOpenIncident[] {
+export function mergedRowOpenIncidents({ rows, mergedPrs, openPrs = [], now }: MergedRowOpenInput): MergedRowOpenIncident[] {
   const merged = mergedPrs.map(readPr);
   const open = openPrs.map(readPr);
   return rows.flatMap((row): MergedRowOpenIncident[] => {
-    if (row.labels.includes(EPIC_LABEL)) return [];
-    if (open.some((candidate) => namesRow(candidate, row))) return [];
+    if (row.labels.includes(EPIC_LABEL) || open.some((candidate) => doesNameRow(candidate, row))) return [];
     const landed = latestMerge({ merged, row });
     if (landed === null || now - landed.at <= MERGED_ROW_OPEN_MS) return [];
     return [{ row, pr: landed.pr, openMinutes: Math.floor((now - landed.at) / MINUTE_MS), ref: `${keyOf(row)}@${keyOf(landed.pr)}` }];
@@ -104,7 +89,7 @@ export function mergedRowOpenIncidents({ rows, mergedPrs, openPrs = [], now }: {
  * @param candidate.keys the rows its body names
  * @param row the open row
  */
-function namesRow({ pr, keys }: ReadPr, row: OpenRow): boolean {
+function doesNameRow({ pr, keys }: ReadPr, row: OpenRow): boolean {
   if (keys.has(keyOf(row))) return true;
   return typeof row.claimedBranch === "string" && row.claimedBranch !== "" && pr.headRefName === row.claimedBranch;
 }
@@ -116,15 +101,17 @@ function namesRow({ pr, keys }: ReadPr, row: OpenRow): boolean {
  * @param input.merged the merged pull requests read
  * @param input.row the open row
  */
-function latestMerge({ merged, row }: { merged: ReadPr[], row: OpenRow }): { pr: NamingPr, at: number } | null {
-  const named = merged.filter((candidate) => namesRow(candidate, row))
+function latestMerge({ merged, row }: LatestMergeInput): NamedMerge | null {
+  const named = merged.filter((candidate) => doesNameRow(candidate, row))
     .map(({ pr }) => ({ pr, at: Date.parse(pr.mergedAt ?? "") }))
     .filter(({ at }) => Number.isFinite(at));
   if (named.length === 0) return null;
-  return named.reduce((newest, next) => {
-    const nextWins = next.at > newest.at || (next.at === newest.at && next.pr.number > newest.pr.number);
-    return nextWins ? next : newest;
-  });
+  let newest = named[0];
+  for (const next of named.slice(1)) {
+    const isNextWins = next.at > newest.at || (next.at === newest.at && next.pr.number > newest.pr.number);
+    if (isNextWins) newest = next;
+  }
+  return newest;
 }
 
 /**
@@ -141,7 +128,7 @@ const FIRST_REFS = 3;
  * What the daily pass prints: the count and the first three refs (`null` is a read nobody could make, which says `unknown` and never 0).
  * @param incidents the incidents of one reading, or `null` when none could be read
  */
-export function mergedRowOpenSummary(incidents: MergedRowOpenIncident[] | null | undefined): { count: number, first: string[] } | null {
+export function mergedRowOpenSummary(incidents: MergedRowOpenIncident[] | null | undefined): MergedRowOpenSummary | null {
   if (incidents === null || incidents === undefined) return null;
   return { count: incidents.length, first: incidents.slice(0, FIRST_REFS).map(({ ref }) => ref) };
 }

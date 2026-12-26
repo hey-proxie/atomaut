@@ -12,38 +12,26 @@
  */
 import { firstLine } from "../decisions/decision-route.ts";
 import type { Ticket, TicketComment, TicketSource } from "../ticket-source/source.ts";
-
-/** What the route reads through: the enabled tracker's source. */
-export type TrackerReadDeps = Readonly<{ source: TicketSource }>;
-
-/** A request as the route reads it: its method and its path. */
-export type TrackerReadRequest = Readonly<{ method: string; path: string }>;
-
-/** The comments as the route answers them: every one, oldest first, and whether the tracker gave them all. */
-export type TextComments = Readonly<{ items: readonly TicketComment[]; complete: boolean }>;
-
-/** The answer: the ticket's own fields, and its comments, or null with why when they were not read. */
-export type TicketTextRead = Readonly<{ key: string; title: string; url: string; status: string; description: string; comments: TextComments | null; commentsFailure?: string }>;
-
-type Answer = [number, unknown];
+import type { Answer } from "./index.types.ts";
+import type { TicketTextRead, TrackerReadDependencies, TrackerReadRequest } from "./tracker-read-route.types.ts";
 
 const TEXT_PATH = /^\/api\/tracker\/([A-Za-z0-9_-]+)\/text$/;
 
 /** `comments` oldest first, by the ISO time each was written; comments of one time keep the tracker's order. PURE. */
-const oldestFirst = (comments: readonly TicketComment[]): TicketComment[] => [...comments].sort((first, second) => first.createdAt.localeCompare(second.createdAt));
+const oldestFirst = (comments: readonly TicketComment[]): TicketComment[] => comments.toSorted((first, second) => first.createdAt.localeCompare(second.createdAt));
 
-/** The text route over `deps`, for a request of `method` and `path`: its answer for `GET` of a ticket's text, undefined for any other request. */
-export async function trackerReadRoute(deps: TrackerReadDeps, { method, path }: TrackerReadRequest): Promise<Answer | undefined> {
+/** The text route over `dependencies`, for a request of `method` and `path`: its answer for `GET` of a ticket's text, undefined for any other request. */
+export async function trackerReadRoute(dependencies: TrackerReadDependencies, { method, path }: TrackerReadRequest): Promise<Answer | undefined> {
   const asked = method === "GET" ? TEXT_PATH.exec(path) : null;
-  return asked === null ? undefined : textOf(deps.source, asked[1]);
+  return asked === null ? undefined : textOf(dependencies.source, asked[1]);
 }
 
 /** `key`'s ticket as the tracker behind `source` holds it, with its comments: a 404 when it has no such ticket, and a 503 with its first line when it cannot be read. */
 async function textOf(source: TicketSource, key: string): Promise<Answer> {
   try {
     return await answerOf(source, key, await source.read(key));
-  } catch (err) {
-    return [503, { error: `could not read ${key} from the tracker: ${firstLine(err)}` }];
+  } catch (error) {
+    return [503, { error: `could not read ${key} from the tracker: ${firstLine(error)}` }];
   }
 }
 
@@ -63,7 +51,7 @@ async function readCommentsOf(source: TicketSource, key: string): Promise<Pick<T
   try {
     const { comments, complete } = await source.readComments!(key);
     return { comments: { items: oldestFirst(comments), complete } };
-  } catch (err) {
-    return { comments: null, commentsFailure: firstLine(err) };
+  } catch (error) {
+    return { comments: null, commentsFailure: firstLine(error) };
   }
 }

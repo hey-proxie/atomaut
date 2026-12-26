@@ -1,13 +1,8 @@
 // @ts-check
-import type { ClosedCommit, ClosedWork, CodeHost } from "../contracts/code-host.ts";
-import { MAX_OVERLAPPING, type PullRecord } from "../contracts/code-host-pull-record.ts";
-
-/** What the fake needs of a pull request it holds: the fields a `FakePull` has. */
-type HeldPull = Readonly<{
-  repository: string; number: number; state: "open" | "merged" | "closed"; base: string; head: string; files: readonly string[]; body?: string;
-  closedWork?: Readonly<{ branch?: string; commits: readonly ClosedCommit[]; files: readonly string[]; filesComplete?: boolean }> | null;
-  record?: Partial<PullRecord> | null;
-}>;
+import type { ClosedWork, CodeHost } from "../contracts/code-host.types.ts";
+import { MAX_OVERLAPPING } from "../contracts/code-host-pull-record.ts";
+import type { PullRecord } from "../contracts/code-host-pull-record.types.ts";
+import type { HeldPull } from "./code-host-pull-record.types.ts";
 
 /**
  * The branch the fake names a pull request's head when a test names none.
@@ -74,6 +69,6 @@ function overlappingOf(url: string, pull: HeldPull, pulls: ReadonlyMap<string, H
     .filter(([other, held]) => other !== url && held.repository === pull.repository && held.state === "open")
     .map(([other, held]) => ({ url: other, number: held.number, title: `Pull request ${held.number}`, branch: branchOf(held), sharedFiles: held.files.filter((path) => files.has(path)) }))
     .filter(({ sharedFiles }) => sharedFiles.length > 0)
-    .sort((a, b) => b.number - a.number)
+    .toSorted((a, b) => b.number - a.number)
     .slice(0, MAX_OVERLAPPING);
 }

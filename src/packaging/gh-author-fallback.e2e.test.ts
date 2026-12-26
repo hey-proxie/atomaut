@@ -17,16 +17,15 @@ import { join } from "node:path";
 
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../../plugins/github/author-flag.ts";
 
-
 import { LEAF, MINT_401, LEDGER_NOW, WRAPPER } from "./gh-author-fallback.test.support.ts";
 
-function assertRefused(sandbox: ReturnType<typeof canaryHost>, args: string[]): void {
-  const call = sandbox.run({}, ...args);
-  assert.deepEqual([call.status, call.stdout], [1, ""], `${args.join(" ")} is refused, and nothing was sent`);
+function assertRefused(sandbox: ReturnType<typeof canaryHost>, arguments_: string[]): void {
+  const call = sandbox.run({}, ...arguments_);
+  assert.deepEqual([call.status, call.stdout], [1, ""], `${arguments_.join(" ")} is refused, and nothing was sent`);
   assert.match(call.stderr, /^gh: refused: the workers call is NOT sent as the account/);
 }
 
@@ -43,7 +42,7 @@ function canaryHost() {
  * `run` is the wrapper as a worker reaches it; `canary` writes the canary state the switch is read from.
  */
 function host() {
-  const root = tmpDir("gh-author-fallback-host-");
+  const root = temporaryDirectory("gh-author-fallback-host-");
   const workers = join(root, "workers", "gh");
   mkdirSync(workers, { recursive: true });
   writeFileSync(join(workers, "hosts.yml"), `github.com:\n    user: ${ACCOUNT}\n    oauth_token: not-a-token\n`);
@@ -59,15 +58,15 @@ function host() {
     `printf %s "$MINT_TOKEN"`, ""].join("\n"));
   const canaryPath = join(root, CANARY_STATE_FILE);
   const ledgerPath = join(workers, "gh-calls.tsv");
-  const run = (extra: Record<string, string>, ...args: string[]) => {
-    const env = {
+  const run = (extra: Record<string, string>, ...arguments_: string[]) => {
+    const environment = {
       PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, A11Y_WORKERS_DIR: join(root, "workers"), A11Y_LEADS_DIR: join(root, "leads"),
       A11Y_GH_LEDGER_NOW: LEDGER_NOW, A11Y_GH_READ_CACHE: "off", A11Y_APP_ROLES: "scheduler workers managers", A11Y_APP_TOKEN_DIR: join(root, "tokens"),
       A11Y_APP_NODE: "sh", A11Y_APP_TOKEN_SCRIPT: minter, MINT_TOKEN: "ghs_minted", MINT_FAIL: MINT_401, A11Y_APP_AUTHOR_PAUSE: "0",
       A11Y_GH_CANARY_STATE: canaryPath, A11Y_GH_FLAG_SCRIPT: LEAF, A11Y_GH_NODE: process.execPath,
       GH_CONFIG_DIR: workers, HERDR_WORKSPACE_ID: "w3", A11Y_PR_OPEN: "1", ...extra,
     };
-    const result = spawnSync("sh", [WRAPPER, ...args], { encoding: "utf8", env, input: "" });
+    const result = spawnSync("sh", [WRAPPER, ...arguments_], { encoding: "utf8", env: environment, input: "" });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   };
   const canary = (on: boolean | null) => {
@@ -98,7 +97,7 @@ test("#1666 POSITIVE CONTROL: switch ON and a mint that keeps failing REFUSES `p
 
 test("#1666: switch ON refuses `pr merge` and `pr review` the same way (the review is the approval), and a read still goes out as the account", () => {
   const sandbox = canaryHost();
-  for (const args of [["pr", "merge", "955", "--squash"], ["pr", "review", "955", "--approve"]]) assertRefused(sandbox, args);
+  for (const arguments_ of [["pr", "merge", "955", "--squash"], ["pr", "review", "955", "--approve"]]) assertRefused(sandbox, arguments_);
   const read = sandbox.run({}, "pr", "view", "955");
   assert.equal(read.status, 0, "NOT REFUSED: a read authors nothing");
   assert.equal(read.stdout, `token=none args=pr view 955\n`, "POSITIVE CONTROL: the read went out as the account, as before");

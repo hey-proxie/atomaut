@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 
 import { STATUS } from "../ledger/ledger.ts";
 import { instant, observe } from "./stall.ts";
+import type {
+  BaselineOptions, Condition, KeyedMoment, MetCondition, Milestone, MilestoneNote, MilestoneObservation, MilestoneOptions, MilestoneReading, MilestoneReaders,
+  NumberedCondition, ReadMilestonesOptions, RefusalDetails, When,
+} from "./milestones.types.ts";
 
 export const MILESTONE_KIND = "milestone";
 const KEY_PREFIX = "milestone:";
@@ -26,7 +30,7 @@ export class MilestonesRefusal extends Error {
   entry: string;
   field: string;
 
-  constructor(entry: string, field: string, { reason, source, options = {} }: { reason: string; source: string; options?: { cause?: unknown; } }) {
+  constructor(entry: string, field: string, { reason, source, options = {} }: RefusalDetails) {
     super(`${source}: ${entry}${field === "" ? "" : `: ${field}`}: ${reason}`, options);
     this.name = "MilestonesRefusal";
     this.entry = entry;
@@ -38,9 +42,6 @@ const isObject = (value: unknown): boolean => typeof value === "object" && value
 
 const isPositiveInteger = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 
-export type When = { subject: "row" | "pull"; repo: string | null; number: number } | { subject: "release"; repo: string | null; tag: string };
-export type Milestone = { key: string; what: string; when: When };
-
 /**
  * Read and parse the declaration. An unreadable or unparseable file is a refusal and not "no milestones": the file that says what to tell the chairman
  * being unreadable is not the same fact as its listing nothing.
@@ -50,7 +51,7 @@ export type Milestone = { key: string; what: string; when: When };
  * @param options the reader for the file, all optional
  * @param options.read the function that reads the file, `readFileSync` by default
  */
-export function readMilestonesFile(path: string, { read = readFileSync }: { read?: typeof readFileSync; } = {}): Milestone[] {
+export function readMilestonesFile(path: string, { read = readFileSync }: ReadMilestonesOptions = {}): Milestone[] {
   const text = readDeclarationText(path, read);
   return parseMilestones(parseDeclarationJson(text, path), path);
 }
@@ -58,16 +59,16 @@ export function readMilestonesFile(path: string, { read = readFileSync }: { read
 function readDeclarationText(path: string, read: typeof readFileSync): string {
   try {
     return String(read(path, "utf8"));
-  } catch (cause) {
-    throw new MilestonesRefusal("(file)", "", { reason: "the declaration cannot be read", source: path, options: { cause } });
+  } catch (error) {
+    throw new MilestonesRefusal("(file)", "", { reason: "the declaration cannot be read", source: path, options: { cause: error } });
   }
 }
 
 function parseDeclarationJson(text: string, path: string): unknown {
   try {
     return JSON.parse(text);
-  } catch (cause) {
-    throw new MilestonesRefusal("(file)", "", { reason: "it is not valid JSON", source: path, options: { cause } });
+  } catch (error) {
+    throw new MilestonesRefusal("(file)", "", { reason: "it is not valid JSON", source: path, options: { cause: error } });
   }
 }
 
@@ -147,7 +148,7 @@ function readWhen(when: unknown, entry: string, source: string): When {
  * @param options.entry the entry's name, for a refusal
  * @param options.source the file's path, for a refusal
  */
-function readNumbered({ when, subject, entry, source }: { when: Record<string, unknown>; subject: "row" | "pull"; entry: string; source: string }): When {
+function readNumbered({ when, subject, entry, source }: NumberedCondition): When {
   const { number: field, confirm } = WHEN_SUBJECTS[subject];
   const allowed = new Set([field, confirm, "repo"]);
   const stray = Object.keys(when).find((name) => !name.startsWith("_") && !allowed.has(name));
@@ -155,7 +156,7 @@ function readNumbered({ when, subject, entry, source }: { when: Record<string, u
   const number = when[field];
   if (!isPositiveInteger(number)) throw new MilestonesRefusal(entry, `when.${field}`, { reason: `it must be a positive integer, not ${JSON.stringify(number)}`, source });
   if (when[confirm] !== true) throw new MilestonesRefusal(entry, `when.${confirm}`, { reason: `it must be \`true\` (the condition is that it ${confirm === "closed" ? "is closed" : "is merged"})`, source });
-  return { subject, repo: readRepo(when, entry, source), number };
+  return { subject, repo: readRepository(when, entry, source), number };
 }
 
 /**
@@ -164,7 +165,7 @@ function readNumbered({ when, subject, entry, source }: { when: Record<string, u
  * @param entry the entry's name, for a refusal
  * @param source the file's path, for a refusal
  */
-function readRepo(when: Record<string, unknown>, entry: string, source: string): string | null {
+function readRepository(when: Record<string, unknown>, entry: string, source: string): string | null {
   if (when.repo === undefined) return null;
   if (typeof when.repo !== "string" || !REPO.test(when.repo)) {
     throw new MilestonesRefusal(entry, "when.repo", { reason: `${JSON.stringify(when.repo)} is not an owner/name`, source });
@@ -178,7 +179,7 @@ function readRelease(when: Record<string, unknown>, entry: string, source: strin
   if (typeof when.release !== "string" || when.release.trim() === "") {
     throw new MilestonesRefusal(entry, "when.release", { reason: `it must be a non-empty tag, not ${describe(when.release)}`, source });
   }
-  return { subject: "release", repo: readRepo(when, entry, source), tag: when.release };
+  return { subject: "release", repo: readRepository(when, entry, source), tag: when.release };
 }
 
 /**
@@ -187,25 +188,12 @@ function readRelease(when: Record<string, unknown>, entry: string, source: strin
  * @param history the ledger's lines from earlier runs
  */
 export function seenMilestoneKeys(history: Record<string, any>[]): Set<string> {
-  const told = (line: Record<string, any>) => line.status === STATUS.sent || line.status === STATUS.digested;
+  const isTold = (line: Record<string, any>) => line.status === STATUS.sent || line.status === STATUS.digested;
   return new Set(history
     .filter((line) => typeof line.key === "string" && line.direction !== "in"
-      && (line.key === BASELINE_KEY || (line.key.startsWith(KEY_PREFIX) && (line.kind === "source-note" || told(line)))))
+      && (line.key === BASELINE_KEY || (line.key.startsWith(KEY_PREFIX) && (line.kind === "source-note" || isTold(line)))))
     .map((line) => line.key));
 }
-
-/**
- * The REST reads of `issues/<n>`, `pulls/<n>` and `releases`, each as GitHub returns them.
- * The module is a leaf and injected, as stall.ts is, so it reads GitHub only through these three readers.
- */
-export type MilestoneReaders = {
-  readIssue: (query: { repo: string; number: number }) => Promise<Record<string, any>> | Record<string, any>;
-  readPull: (query: { repo: string; number: number }) => Promise<Record<string, any>> | Record<string, any>;
-  readReleases: (query: { repo: string }) => Promise<unknown> | unknown;
-};
-type Condition = { met: false } | { met: true; at: number; link: string | null };
-
-type Note = { reason: string; key: string };
 
 /**
  * One event per declared moment that has come true and has not been seen, in the order the file lists them. A moment whose condition cannot be read
@@ -218,13 +206,13 @@ type Note = { reason: string; key: string };
  * @param options.defaultRepo the tracker's `owner/name`, for a condition with no repo
  * @param options.log where a read's failure is written
  */
-export async function observeMilestones({ milestones, readers, seen, defaultRepo, log = () => {} }: { milestones: readonly Milestone[]; readers: MilestoneReaders; seen: Set<string>; defaultRepo: string; log?: (line: string) => void; }): Promise<{ events: Record<string, unknown>[]; notes: Note[]; cannotAsk: { source: string; reason: string; }[]; }> {
+export async function observeMilestones({ milestones, readers, seen, defaultRepo, log = () => {} }: MilestoneOptions): Promise<MilestoneObservation> {
   const parts = await Promise.all(milestones.map((milestone) => observe(milestoneKey(milestone.key), async () => [{ milestone, condition: await readCondition(milestone.when, defaultRepo, readers) }], log)));
-  const readings = parts.flatMap((part) => part.events as unknown as { milestone: Milestone; condition: Condition }[]);
+  const readings = parts.flatMap((part) => part.events as unknown as MilestoneReading[]);
   const cannotAsk = parts.flatMap((part) => part.cannotAsk);
   const unseen = readings.filter(({ milestone, condition }) => condition.met && !seen.has(milestoneKey(milestone.key)));
   if (!seen.has(BASELINE_KEY)) return { events: [], notes: baselineNotes(unseen.map(({ milestone }) => milestone), { complete: cannotAsk.length === 0 }), cannotAsk };
-  const events = unseen.map(({ milestone, condition }) => eventOf(milestone, condition as Extract<Condition, { met: true }>));
+  const events = unseen.map(({ milestone, condition }) => eventOf(milestone, condition as MetCondition));
   return { events, notes: [], cannotAsk };
 }
 
@@ -239,25 +227,25 @@ export function milestoneKey(key: string): string {
  * @param options whether the read was complete
  * @param options.complete true when no condition was left unread
  */
-function baselineNotes(recorded: { key: string; }[], { complete }: { complete: boolean; }): Note[] {
+function baselineNotes(recorded: KeyedMoment[], { complete }: BaselineOptions): MilestoneNote[] {
   const existing = recorded.map(({ key }) => ({ key: milestoneKey(key), reason: "was already true when the milestones source was first enabled: recorded as seen, not told" }));
   if (!complete) return existing;
   const count = existing.length === 1 ? "1 moment" : `${existing.length} moments`;
   return [...existing, { key: BASELINE_KEY, reason: `first complete read of the declared milestones: ${count} already true, recorded as seen and none told` }];
 }
 
-function eventOf(milestone: Milestone, condition: Extract<Condition, { met: true; }>): Record<string, unknown> {
+function eventOf(milestone: Milestone, condition: MetCondition): Record<string, unknown> {
   return {
     key: milestoneKey(milestone.key), kind: MILESTONE_KIND, severity: "info", firstSeenAt: condition.at,
     text: milestone.what, links: condition.link === null ? [] : [condition.link], resolved: false,
   };
 }
 
-async function readCondition(when: When, defaultRepo: string, readers: MilestoneReaders): Promise<Condition> {
-  const repo = when.repo ?? defaultRepo;
-  if (when.subject === "release") return releaseCondition(await readers.readReleases({ repo }), when.tag);
-  if (when.subject === "pull") return pullCondition(await readers.readPull({ repo, number: when.number }));
-  return rowCondition(await readers.readIssue({ repo, number: when.number }));
+async function readCondition(when: When, defaultRepository: string, readers: MilestoneReaders): Promise<Condition> {
+  const repository = when.repo ?? defaultRepository;
+  if (when.subject === "release") return releaseCondition(await readers.readReleases({ repo: repository }), when.tag);
+  if (when.subject === "pull") return pullCondition(await readers.readPull({ repo: repository, number: when.number }));
+  return rowCondition(await readers.readIssue({ repo: repository, number: when.number }));
 }
 
 function rowCondition(issue: Record<string, any>): Condition {

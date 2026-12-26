@@ -11,25 +11,26 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { spareWorktrees } from "../wake/ci-class-and-spares.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
 import { PRIMARY_CHECKOUT } from "../wake/fyi-queue.ts";
 import { STUB_STARTED_PANE } from "./started-pane.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
+import type { TemporaryDirectoryBody } from "./index.types.ts";
 
 /**
  * Runs `body` in a new temporary folder, which is removed after it, even when `body` throws.
  * @param prefix the start of the folder's name
  * @param body what runs in the folder
- * @param body.dir the folder's path
+ * @param body.directory the folder's path
  */
-function inTempDir(prefix: string, body: (dir: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+function inTemporaryDirectory(prefix: string, body: TemporaryDirectoryBody): void {
+  const directory = mkdtempSync(join(tmpdir(), prefix));
   try {
-    body(dir);
+    body(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -50,47 +51,53 @@ const ROW_ORDER = {
   prompt: "Ready row #2131 is unclaimed. Claim it with `--session=<you>`.",
 };
 test("#2323 THE WAKE ENTRY: a spawn is REGISTERED, so the teardown can tell a first turn from a finished one", () => {
-  inTempDir("wake-spawn-reg-", (dir) => {
-    const ledger = join(dir, "wake-ledger");
-    mkdirSync(join(dir, "repos", basename(PRIMARY_CHECKOUT)), { recursive: true });
-    const herdrLog = join(dir, "herdr-calls");
-    writeFileSync(join(dir, "herdr"), "#!/bin/sh\necho \"$*\" >> " + herdrLog + "\ncase \"$*\" in\n  *'workspace list') printf '%s' '{\"result\":{\"workspaces\":[]}}' ;;\n"
+  inTemporaryDirectory("wake-spawn-reg-", (directory) => {
+    const ledger = join(directory, "wake-ledger");
+    mkdirSync(join(directory, "repos", basename(PRIMARY_CHECKOUT)), { recursive: true });
+    const herdrLog = join(directory, "herdr-calls");
+    writeFileSync(join(directory, "herdr"), "#!/bin/sh\necho \"$*\" >> " + herdrLog + "\ncase \"$*\" in\n  *'workspace list') printf '%s' '{\"result\":{\"workspaces\":[]}}' ;;\n"
       + "  *'workspace create'*) printf '%s' '{\"result\":{\"root_pane\":{\"pane_id\":\"wB:p1\"},\"workspace\":{\"workspace_id\":\"wB\"}}}' ;;\n"
       + STUB_STARTED_PANE
       + "  *) : ;;\nesac\n");
-    chmodSync(join(dir, "herdr"), STUB_MODE);
-    writeFileSync(join(dir, "gh"), "#!/bin/sh\nprintf '%s' '[]'\n");
-    chmodSync(join(dir, "gh"), STUB_MODE);
-    const fetchedIn = join(dir, "git-fetch-cwd");
-    writeFileSync(join(dir, "git"), "#!/bin/sh\ncase \"$1\" in\n  fetch) pwd >> " + fetchedIn + " ;;\n  worktree) mkdir -p \"$4\" ;;\n  *) : ;;\nesac\n");
-    writeFileSync(join(dir, "node"), "#!/bin/sh\nmkdir -p ../wt-2131\necho 'STARTED -- #2131 fixture'\n");
-    chmodSync(join(dir, "git"), STUB_MODE);
-    chmodSync(join(dir, "node"), STUB_MODE);
+    chmodSync(join(directory, "herdr"), STUB_MODE);
+    writeFileSync(join(directory, "gh"), "#!/bin/sh\nprintf '%s' '[]'\n");
+    chmodSync(join(directory, "gh"), STUB_MODE);
+    const fetchedIn = join(directory, "git-fetch-cwd");
+    writeFileSync(join(directory, "git"), "#!/bin/sh\ncase \"$1\" in\n  fetch) pwd >> " + fetchedIn + " ;;\n  worktree) mkdir -p \"$4\" ;;\n  *) : ;;\nesac\n");
+    writeFileSync(join(directory, "node"), "#!/bin/sh\nmkdir -p ../wt-2131\necho 'STARTED -- #2131 fixture'\n");
+    chmodSync(join(directory, "git"), STUB_MODE);
+    chmodSync(join(directory, "node"), STUB_MODE);
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`, "--roster=worker-4",
-      `--worktrees-dir=${join(dir, "repos")}`], {
+      `--worktrees-dir=${join(directory, "repos")}`], {
       input: `${JSON.stringify(ROW_ORDER)}\n`, encoding: "utf8",
-      env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0", GH_CONFIG_DIR: "" } });
+      env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0", GH_CONFIG_DIR: "" } });
     assert.match(ran.stdout, /WOKE worker-4 <- engineers\/ready-row-unclaimed\/2131 \(STARTED sonnet\/high\)/, ran.stderr);
-    assert.equal(readFileSync(fetchedIn, "utf8").trim(), join(dir, "repos", basename(PRIMARY_CHECKOUT)));
-    assert.match(readFileSync(herdrLog, "utf8"), new RegExp(`workspace create .*--cwd ${join(dir, "repos", "wt-2131")}( |$)`, "m"));
+    assert.equal(readFileSync(fetchedIn, "utf8").trim(), join(directory, "repos", basename(PRIMARY_CHECKOUT)));
+    assert.match(readFileSync(herdrLog, "utf8"), new RegExp(`workspace create .*--cwd ${join(directory, "repos", "wt-2131")}( |$)`, "m"));
     const registry = JSON.parse(readFileSync(sparePathsFrom(ledger).registry, "utf8"));
     assert.deepEqual(Object.keys(registry), ["worker-4"]);
     assert.deepEqual(registry["worker-4"].rows, []);
   });
 });
 
+/**
+ * Runs git with the sandboxed environment in `cwd`, and returns what it produced.
+ * @param cwd the folder git runs in
+ * @param arguments_ the arguments git is given
+ */
+const git = (cwd: string, ...arguments_: string[]) => spawnSync("git", arguments_, { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
+
 test("#2323: spareWorktrees reads the tree the ROLE made for the ROW from git -- stamped, named, merged and clean", () => {
-  inTempDir("wake-trees-", (dir) => {
-    const git = (cwd: string, ...args: string[]) => spawnSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() });
-    const repo = join(dir, "repo");
-    git(dir, "init", "-q", repo);
-    writeFileSync(join(repo, ".gitignore"), ".a11y-owner\n");
-    git(repo, "add", ".");
-    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "one");
-    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+  inTemporaryDirectory("wake-trees-", (directory) => {
+    const repository = join(directory, "repo");
+    git(directory, "init", "-q", repository);
+    writeFileSync(join(repository, ".gitignore"), ".a11y-owner\n");
+    git(repository, "add", ".");
+    git(repository, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "one");
+    git(repository, "update-ref", "refs/remotes/origin/main", "HEAD");
     const make = (row: number, owner: string) => {
-      const path = join(dir, `wt-${row}`);
-      git(repo, "worktree", "add", "-q", "-b", `agent/thing-${row}`, path);
+      const path = join(directory, `wt-${row}`);
+      git(repository, "worktree", "add", "-q", "-b", `agent/thing-${row}`, path);
       writeFileSync(join(path, ".a11y-owner"), `${owner}\n`);
       return path;
     };
@@ -98,17 +105,17 @@ test("#2323: spareWorktrees reads the tree the ROLE made for the ROW from git --
     make(7002, "worker-5");
     make(7003, "worker-4");
 
-    const found = spareWorktrees({ role: "worker-4", rows: [7001], repoRoot: repo });
+    const found = spareWorktrees({ role: "worker-4", rows: [7001], repoRoot: repository });
     assert.deepEqual(found.map((t) => [t.path.replace(/^\/private/, ""), t.clean, t.merge]),
       [[mine.replace(/^\/private/, ""), true, "merged"]], "only this role's tree for this row, and never the primary");
 
     writeFileSync(join(mine, "scratch.txt"), "uncommitted\n");
-    assert.equal(spareWorktrees({ role: "worker-4", rows: [7001], repoRoot: repo })[0].clean, false);
+    assert.equal(spareWorktrees({ role: "worker-4", rows: [7001], repoRoot: repository })[0].clean, false);
     git(mine, "add", "scratch.txt");
     git(mine, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "ahead");
-    assert.equal(spareWorktrees({ role: "worker-4", rows: [7001], repoRoot: repo })[0].merge, "not-merged",
+    assert.equal(spareWorktrees({ role: "worker-4", rows: [7001], repoRoot: repository })[0].merge, "not-merged",
       "a commit origin/main lacks is work left behind, not a clean cycle");
-    assert.deepEqual(spareWorktrees({ role: "worker-4", rows: [9999], repoRoot: repo }), [],
+    assert.deepEqual(spareWorktrees({ role: "worker-4", rows: [9999], repoRoot: repository }), [],
       "no row of this instance's names a tree: nothing was left");
   });
 });

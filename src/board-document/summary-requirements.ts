@@ -6,6 +6,8 @@ import path from "node:path";
 import { ROOT } from "../board/board-data.ts";
 import { editionDay } from "../board/board-discussion.ts";
 import { statedWritingTime } from "../board/board-summary-check.ts";
+import type { EditionSummary } from "./index.types.ts";
+import type { SummaryWordCount } from "./summary-requirements.types.ts";
 
 const SUMMARY_WORDS = 120;
 /** The most a summary may be old at the render. The 07:25 write and the 08:00 render deliver the board's thirty minutes, and this is the backstop that catches a stale paragraph reaching them, so it is wider. */
@@ -46,12 +48,14 @@ function refuseMissingSummary(today: string): never {
  * @param summary the edition's summary, or null when there is none
  * @param today the edition's day
  */
-function requireWithinWordCap(summary: { words: number; } | null, today: string) {
-  if (summary && summary.words > SUMMARY_WORDS) {
-    console.error(`REFUSING to render: the summary for ${today} is ${summary.words} words, over the `
-      + `${SUMMARY_WORDS}-word cap. Cut it; that cap is what makes it a summary.`);
-    process.exit(5);
+function requireWithinWordCap(summary: SummaryWordCount | null, today: string) {
+  if (!(summary && summary.words > SUMMARY_WORDS)) {
+    return;
   }
+
+  console.error(`REFUSING to render: the summary for ${today} is ${summary.words} words, over the `
+    + `${SUMMARY_WORDS}-word cap. Cut it; that cap is what makes it a summary.`);
+  process.exit(5);
 }
 
 /**
@@ -73,7 +77,7 @@ function requireWithinWordCap(summary: { words: number; } | null, today: string)
  * @param today the edition's day
  * @param now the moment of the render
  */
-export function requireSummaryIsFresh(summary: { text: string; } | null | undefined, today: string, now: Date = new Date()) {
+export function requireSummaryIsFresh(summary: EditionSummary | null | undefined, today: string, now: Date = new Date()) {
   if (!summary) return;
   const londonNow = londonClockAt(now);
   const stated = statedWritingTime(summary.text, now);

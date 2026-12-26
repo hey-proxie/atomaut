@@ -3,16 +3,16 @@
  * No other kind has such a policy: an ask or an incident is never dropped.
  * @module
  */
-import type { MessagingEvent } from "./watch/event.ts";
-import { STATUS, type KeyRecord } from "./ledger/ledger.ts";
+import { STATUS } from "./ledger/ledger.ts";
+import type { Abandonment, GiveUpDecision, GiveUpEffects, GiveUpPlan } from "./give-up.types.ts";
+import type { MessagingEvent } from "./watch/event.types.ts";
+import type { KeyRecord } from "./ledger/ledger.types.ts";
 
 const HOUR_MS = 3_600_000;
 
 export const RELEASE_GIVE_UP = Object.freeze({ failedTries: 20, afterMs: 24 * HOUR_MS });
 
 export type GiveUp = typeof RELEASE_GIVE_UP;
-export type GiveUpPlan = { action: "give-up"; tries: number; error: string | null; };
-type Abandonment = GiveUpPlan | { action: "none"; why: "abandoned"; };
 
 /**
  * What to do about a message not yet delivered that its kind gives up: nothing once it was given up, give it up when it has failed or waited too long, and
@@ -41,7 +41,7 @@ function planIfSpent({ failedTries, firstUnsentAt, lastError }: KeyRecord, polic
  * @param plan.tries the sends that failed
  * @param plan.error the last failure, or null when it was only deferred
  */
-export function giveUp({ record }: { record: (fields: Record<string, unknown>) => unknown; }, { key }: MessagingEvent, { tries, error }: GiveUpPlan): { key: string; action: string; } {
+export function giveUp({ record }: GiveUpEffects, { key }: MessagingEvent, { tries, error }: GiveUpPlan): GiveUpDecision {
   record({ key, status: STATUS.givenUp, kind: "given-up", tries, error });
   return { key, action: `given up after ${tries} failed tries${error === null ? "" : ` (${error})`}` };
 }

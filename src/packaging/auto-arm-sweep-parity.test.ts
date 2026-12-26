@@ -8,8 +8,9 @@ import assert from "node:assert/strict";
 
 import { sweepDecision } from "../pulls/auto-arm-sweep.ts";
 import { PARITY, parityOwner } from "../review/review-attribution.ts";
+import type { SweepPullFacts } from "./auto-arm-sweep-parity.types.ts";
 
-const pr = (over: Partial<{ labels: string[]; checkRunCount: number }> = {}) =>
+const pr = (over: Partial<SweepPullFacts> = {}) =>
   ({ labels: [], checkRunCount: 9, ...over });
 
 const PR_2079 = 2079;

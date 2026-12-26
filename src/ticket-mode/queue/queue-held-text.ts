@@ -1,5 +1,6 @@
 // @ts-check
 import { replace, type Queue } from "./queue-entries-and-outcomes.ts";
+import type { TicketTextRead } from "./queue-held-text.types.ts";
 
 /**
  * Record the `description` of `read` as the text of ticket `key` in the copy its run holds on `queue`, with when the tracker last changed the ticket. A key not on the queue, or a description the run already holds, changes
@@ -9,7 +10,7 @@ import { replace, type Queue } from "./queue-entries-and-outcomes.ts";
  * @param key the ticket's key
  * @param read the ticket as the tracker answered: its description and when it last changed
  */
-export function ticketTextRead(queue: Queue, key: string, read: Readonly<{ description: string; updatedAt?: string | null }>): Queue {
+export function ticketTextRead(queue: Queue, key: string, read: TicketTextRead): Queue {
   const { description, updatedAt } = read;
   return replace(queue, key, (entry) => {
     if (entry.ticket.description === description || isOlder(updatedAt, entry.ticket.updatedAt)) return entry;

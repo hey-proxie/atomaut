@@ -6,11 +6,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { endLeftBrowsers } from "./end-left-browsers.ts";
-import { endLeftProcesses, type ProcInfo, type ProcessSeams } from "./end-left-processes.ts";
+import type { ProcInfo, ProcessSeams } from "./end-left-processes.types.ts";
+import { endLeftProcesses } from "./end-left-processes.ts";
+import type { BrowserBoardSetup } from "./end-left-browsers.types.ts";
 import { fakeHost } from "./scope-fixture.ts";
-import type { ScopeSeams } from "./scope.ts";
+import type { ScopeSeams } from "./scope.types.ts";
 
 const ROOT = "/w";
 const TMP_BASE = "/t/runs";
@@ -25,7 +27,7 @@ const proc = (pid: number, cwd: string | null, over: Partial<ProcInfo> = {}): Pr
 const inTree = (): ProcInfo[] => [proc(200, `${ROOT}/HEY-1/atomaut`), proc(201, "/", { ppid: 200, orphan: false })];
 
 /** Assert that a Chrome working nowhere of the board's, with `cmdline`, is stopped and said to be of HEY-2. */
-async function assertStoppedByDataDir(cmdline: string): Promise<void> {
+async function assertStoppedByDataDirectory(cmdline: string): Promise<void> {
   const made = board({ procs: [proc(300, "/", { group: CHROME })], cmdlines: { 300: cmdline } });
   const lines = await logged(async () => void (await afterPasses(made)));
   assert.deepEqual(made.stopped, [CHROME]);
@@ -38,16 +40,14 @@ async function afterPasses(made: ReturnType<typeof board>, passes = 2): Promise<
   return made.stopped;
 }
 
-type Setup = Readonly<{ procs: ProcInfo[]; cmdlines?: Record<number, string>; listFails?: boolean; panesFail?: boolean }>;
-
 /** A board over a made-up host of `procs` and their `cmdlines`, whose processes cannot be listed when `listFails` and whose panes cannot be read when `panesFail`, and the scopes it was asked to stop. */
-function board({ procs, cmdlines = {}, listFails = false, panesFail = false }: Setup) {
+function board({ procs, cmdlines = {}, listFails = false, panesFail = false }: BrowserBoardSetup) {
   const host = fakeHost({});
   const stopped: string[] = [];
   const scopes: ScopeSeams = {
     ...host.seams,
     scopes: async () => [],
-    busctl: async (args) => void (args.includes("StopUnit") && stopped.push(args.at(-2)!)),
+    busctl: async (commandArguments) => void (commandArguments.includes("StopUnit") && stopped.push(commandArguments.at(-2)!)),
     read: (path) => {
       const text = cmdlines[Number(/^\/proc\/(\d+)\/cmdline$/.exec(path)?.[1])];
       if (text === undefined) throw new Error("ENOENT");
@@ -68,8 +68,8 @@ function board({ procs, cmdlines = {}, listFails = false, panesFail = false }: S
     if (panesFail) throw new Error("herdr is not answering");
     return JSON.stringify({ result: { panes: [] } });
   };
-  const ctx = { deps: { runScopes: scopes, strayProcesses: seams }, runTmpBase: TMP_BASE, settings: { stateDir: "/nonexistent-state", worktreeRoot: ROOT, herdrSession: "s" }, herdrCall, store: { get: () => ({ entries: [] }) } } as unknown as PoolContext;
-  return { ctx, stopped, procs };
+  const context = { deps: { runScopes: scopes, strayProcesses: seams }, runTmpBase: TMP_BASE, settings: { stateDir: "/nonexistent-state", worktreeRoot: ROOT, herdrSession: "s" }, herdrCall, store: { get: () => ({ entries: [] }) } } as unknown as PoolContext;
+  return { ctx: context, stopped, procs };
 }
 
 test("HEY-294: an orphan browser scope working in a worktree is stopped on the second pass, and the log names the run and how many processes it held", async () => {
@@ -81,7 +81,7 @@ test("HEY-294: an orphan browser scope working in a worktree is stopped on the s
 });
 
 test("HEY-294: a browser known only by its --user-data-dir under the runs' TMPDIRs is stopped, whether its command line is NUL- or space-separated", async () => {
-  for (const separator of ["\0", " "]) await assertStoppedByDataDir(["chrome", `--user-data-dir=${TMP_BASE}/run-t-HEY-2/profile`, "--headless"].join(separator));
+  for (const separator of ["\0", " "]) await assertStoppedByDataDirectory(["chrome", `--user-data-dir=${TMP_BASE}/run-t-HEY-2/profile`, "--headless"].join(separator));
 });
 
 test("HEY-294: a scope with a living parent, a person's browser and a scope that is no browser's are spared", async () => {

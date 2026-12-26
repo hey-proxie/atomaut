@@ -5,15 +5,14 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
-import type { TickRecordState } from "../work-tick-health/tick-record-state.ts";
+import type { TickRecordState } from "../work-tick-health/tick-record-state.types.ts";
 import { readTickRecordState } from "../work-tick-health/tick-record-state.ts";
-
-import type { CostLine, TickRecord } from "../work-tick-health/tick-reading.ts";
+import type { TickRecord } from "../work-tick-health/tick-reading.types.ts";
 import { MS_PER_SECOND, TICK_KILLED, TICK_OVERRAN, TICK_SLOW_SECONDS, clock, isSlowTick, parseCostLines, seconds, tickRecordOf } from "../work-tick-health/tick-reading.ts";
-export { TICK_KILLED, TICK_OVERRAN, TICK_RECORD_WINDOW_MS, TICK_SLOW_SECONDS, isSlowTick, overranWakesOf, parseCostLines, percentile, tickHealthLine, tickHealthOf, tickRecordOf, tickWallIsHigh } from "../work-tick-health/tick-reading.ts";
-export type { CostLine, SlowTick, TickRecord, OverranWakes, TickHealth } from "../work-tick-health/tick-reading.ts";
-export type { TickRecordState } from "../work-tick-health/tick-record-state.ts";
+import type { TickOrder, Marker, RecordOutcome, WakeDelivery, KilledTickWhere, TickRecordWhere, SaveRecordOptions, StateOrSayOptions, WriteRecordOptions, RefuseRecordOptions, WriteOrRefuseOptions, RecordOwedOptions, RecordSlowTickOptions, Refusal, TickRecordTarget, KeptStandingRow, StandingRowCreate, StandingRow, StandingRowOptions, LivenessSources, MarkerFields, PhasedMarker, TextSink, TickStart } from "./work-tick-health.types.ts";
+export { TICK_KILLED, TICK_OVERRAN, TICK_RECORD_WINDOW_MS, TICK_SLOW_SECONDS, isSlowTick, overranWakesOf, parseCostLines, percentile, tickHealthLine, tickHealthOf, tickRecordOf, isTickWallHigh } from "../work-tick-health/tick-reading.ts";
 export { readTickRecordState, tickRecordUnwrittenLine } from "../work-tick-health/tick-record-state.ts";
+
 
 /** The marker beside the ledger and the cost file, so one directory holds the tick's runtime state. */
 export const TICK_MARKER_FILE = "tick-running.json";
@@ -39,15 +38,12 @@ export function tickRecordPath(ledgerPath: string): string {
 /**
  * The threshold in force: the constant, unless `A11Y_TICK_SLOW_SECONDS` names another positive number. The override is the TEST'S seam -- a test cannot
  * wait three minutes -- and nothing in `host/` sets it.
- * @param [env] @returns the number
+ * @param [environment] @returns the number
  */
-export function slowThresholdSeconds(env: NodeJS.ProcessEnv = process.env): number {
-  const named = Number(env.A11Y_TICK_SLOW_SECONDS);
+export function slowThresholdSeconds(environment: NodeJS.ProcessEnv = process.env): number {
+  const named = Number(environment.A11Y_TICK_SLOW_SECONDS);
   return Number.isFinite(named) && named > 0 ? named : TICK_SLOW_SECONDS;
 }
-
-export type TickOrder = { session: string, cause: string, subject: string, discriminator: string, prompt: string, causeKey: string };
-export type Marker = { at: number, pid: number | null, unreadable: boolean, phase: string | null, phaseAt: number | null };
 
 /**
  * The tick's phase boundaries, written into its start marker (agent-org#1542): each call replaces the marker with the same start and the phase begun
@@ -60,28 +56,28 @@ export type Marker = { at: number, pid: number | null, unreadable: boolean, phas
  * @param say where a refusal is written, stderr by default
  * @returns the function that records a phase
  */
-export function phaseMarker(path: string, start: { at: number; pid: number; }, say: (text: string) => void = (text) => process.stderr.write(text)) {
+export function phaseMarker(path: string, start: TickStart, say: TextSink = (text) => process.stderr.write(text)) {
   const sayOnce = sayFirstOnly(say);
   return (phase: string) => {
     try {
       writeStartMarker(path, { ...start, phase, phaseAt: Date.now() });
-    } catch (err) {
-      sayOnce(phaseRefusalText(path, err));
+    } catch (error) {
+      sayOnce(phaseRefusalText(path, error));
     }
   };
 }
 
-function sayFirstOnly(say: (text: string) => void): (text: string) => void {
-  let said = false;
+function sayFirstOnly(say: TextSink): TextSink {
+  let isSaid = false;
   return (text) => {
-    if (said) return;
-    said = true;
+    if (isSaid) return;
+    isSaid = true;
     say(text);
   };
 }
 
-function phaseRefusalText(path: string, err: unknown): string {
-  return `TICK PHASE NOT RECORDED at ${path}: ${String((err as Error)?.message ?? err).split("\n")[0]}. A killed tick will not say which phase it was in.\n`;
+function phaseRefusalText(path: string, error: unknown): string {
+  return `TICK PHASE NOT RECORDED at ${path}: ${String((error as Error)?.message ?? error).split("\n", 1)[0]}. A killed tick will not say which phase it was in.\n`;
 }
 
 /**
@@ -93,7 +89,7 @@ function phaseRefusalText(path: string, err: unknown): string {
  * @param marker.phase the phase the tick is in, when it has named one
  * @param marker.phaseAt when that phase began, in epoch milliseconds
  */
-export function writeStartMarker(path: string, marker: { at: number; pid: number; phase?: string; phaseAt?: number; }) {
+export function writeStartMarker(path: string, marker: PhasedMarker) {
   writeJsonWhole(path, marker);
 }
 
@@ -144,7 +140,7 @@ function markerTextOf(path: string): string | null {
 function markerOfText(text: string): Marker | null {
   try {
     const { at, pid, phase, phaseAt } = JSON.parse(text);
-    return Number.isFinite(at) && Number.isInteger(pid) ? namedMarkerOf({ at, pid, phase, phaseAt }) : null;
+    return Number.isFinite(at) && Number.isSafeInteger(pid) ? namedMarkerOf({ at, pid, phase, phaseAt }) : null;
   } catch {
     // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // Falls through to the same answer a parseable file with the wrong fields gets: a marker whose author is unknown.
@@ -152,9 +148,9 @@ function markerOfText(text: string): Marker | null {
   }
 }
 
-function namedMarkerOf({ at, pid, phase, phaseAt }: { at: number; pid: number; phase: unknown; phaseAt: unknown }): Marker {
-  const named = typeof phase === "string" && typeof phaseAt === "number" && Number.isFinite(phaseAt);
-  return { at, pid, unreadable: false, phase: named ? phase : null, phaseAt: named ? phaseAt : null };
+function namedMarkerOf({ at, pid, phase, phaseAt }: MarkerFields): Marker {
+  const isNamed = typeof phase === "string" && typeof phaseAt === "number" && Number.isFinite(phaseAt);
+  return { at, pid, unreadable: false, phase: isNamed ? phase : null, phaseAt: isNamed ? phaseAt : null };
 }
 
 /**
@@ -167,7 +163,7 @@ function namedMarkerOf({ at, pid, phase, phaseAt }: { at: number; pid: number; p
  * @param sources.alive whether a pid is still running
  * @returns the marker, or null when there is none
  */
-export function readKilledTick(path: string, { alive = processAlive }: { alive?: (pid: number) => boolean; } = {}): Marker | null {
+export function readKilledTick(path: string, { alive = isProcessAlive }: LivenessSources = {}): Marker | null {
   const marker = readMarker(path);
   if (marker === null) return null;
   return marker.pid !== null && alive(marker.pid) ? null : marker;
@@ -178,7 +174,7 @@ export function readKilledTick(path: string, { alive = processAlive }: { alive?:
  * @param pid the process id
  * @returns whether it holds
  */
-function processAlive(pid: number): boolean {
+function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
@@ -219,7 +215,7 @@ export function tickRecordRowBody(): string {
  * @param given.create creates the standing row in a repository and returns its number
  */
 export function standingRowFor({ declarationText, state, statePath, create }:
-  { declarationText: string; state: TickRecordState; statePath: string; create: (repo: string) => number }): { repo: string; issue: number } | { refusal: string } {
+  StandingRowOptions): StandingRow | Refusal {
   const target = tickRecordTargetFrom(declarationText, state.row);
   if ("refusal" in target) return target;
   if (target.issue !== null) return { repo: target.repo, issue: target.issue };
@@ -229,7 +225,7 @@ export function standingRowFor({ declarationText, state, statePath, create }:
   return { repo: target.repo, issue };
 }
 
-function createdStandingRow({ repo, create }: { repo: string; create: (repo: string) => number }): number | { refusal: string } {
+function createdStandingRow({ repo, create }: StandingRowCreate): number | Refusal {
   try {
     return create(repo);
   } catch (error) {
@@ -237,11 +233,11 @@ function createdStandingRow({ repo, create }: { repo: string; create: (repo: str
   }
 }
 
-function keepStandingRow({ statePath, state, issue, repo }: { statePath: string; state: TickRecordState; issue: number; repo: string }): void {
+function keepStandingRow({ statePath, state, issue, repo }: KeptStandingRow): void {
   try {
     writeTickRecordState(statePath, { ...state, row: issue });
   } catch (error) {
-    process.stderr.write(`TICK RECORD ROW #${issue} CREATED IN ${repo} BUT NOT KEPT at ${statePath}: ${String((error as Error).message).split("\n")[0]}. Declare units.${TICK_RECORD_ISSUE_KEY}: ${issue} in the project declaration, or the next tick creates another.\n`);
+    process.stderr.write(`TICK RECORD ROW #${issue} CREATED IN ${repo} BUT NOT KEPT at ${statePath}: ${String((error as Error).message).split("\n", 1)[0]}. Declare units.${TICK_RECORD_ISSUE_KEY}: ${issue} in the project declaration, or the next tick creates another.\n`);
   }
 }
 
@@ -253,14 +249,14 @@ function keepStandingRow({ statePath, state, issue, repo }: { statePath: string;
  * @param created the row this tool created before, or null
  * @returns the target, or a refusal
  */
-export function tickRecordTargetFrom(text: string, created: number | null = null): { repo: string; issue: number | null } | { refusal: string } {
+export function tickRecordTargetFrom(text: string, created: number | null = null): TickRecordTarget | Refusal {
   const parsed = declarationOf(text);
   if (parsed === undefined) return { refusal: "the project declaration is not valid JSON" };
-  const repo = Array.isArray(parsed?.tracker) ? parsed.tracker[0]?.repo : undefined;
-  if (typeof repo !== "string" || repo === "") return { refusal: "the project declaration names no tracker repository" };
+  const repository = Array.isArray(parsed?.tracker) ? parsed.tracker[0]?.repo : undefined;
+  if (typeof repository !== "string" || repository === "") return { refusal: "the project declaration names no tracker repository" };
   const issue = parsed?.units?.[TICK_RECORD_ISSUE_KEY];
-  if (issue !== undefined && !(Number.isInteger(issue) && issue > 0)) return { refusal: `the project declaration's units.${TICK_RECORD_ISSUE_KEY} is not a positive integer` };
-  return { repo, issue: issue ?? created };
+  if (issue !== undefined && !(Number.isSafeInteger(issue) && issue > 0)) return { refusal: `the project declaration's units.${TICK_RECORD_ISSUE_KEY} is not a positive integer` };
+  return { repo: repository, issue: issue ?? created };
 }
 
 /**
@@ -274,11 +270,6 @@ function declarationOf(text: string) {
     return undefined;
   }
 }
-
-/** The standing comment, as the tick reaches it: injected, because this file names no `gh` (`gh-call-ratchet.test.ts`). `find` and `post` answer the comment's id, or `null` when unread. */
-export type RecordIo = { find: () => number | null; post: (body: string) => number | null; edit: (id: number, body: string) => void };
-
-export type RecordOutcome = "not-due" | "written" | "unwritten";
 
 /**
  * THE SLOW TICK'S RECORD, AND THE RETRY OF ONE THAT FAILED. Due when this tick is slow, or when an earlier write is still unwritten (so a refused write is retried by
@@ -301,19 +292,19 @@ export type RecordOutcome = "not-due" | "written" | "unwritten";
  * @param given.say where a line is written, stderr by default
  */
 export function recordSlowTick({ line, costText, now, thresholdSeconds = TICK_SLOW_SECONDS, costPath, statePath, io, say = (text) => process.stderr.write(text) }:
-  { line: CostLine | null; costText: string; now: number; thresholdSeconds?: number; costPath: string; statePath: string; io: RecordIo | { refusal: string } | (() => RecordIo | { refusal: string }); say?: (text: string) => void }): RecordOutcome {
+  RecordSlowTickOptions): RecordOutcome {
   const state = readTickRecordState(statePath, now);
   const owed = (line !== null && isSlowTick(line, thresholdSeconds)) || state.unwritten !== null;
   return owed ? recordOwed({ state, line, costText, now, thresholdSeconds, costPath, statePath, io, say }) : "not-due";
 }
 
-function recordOwed({ state, line, costText, now, thresholdSeconds, costPath, statePath, io, say }: { state: TickRecordState; line: CostLine | null; costText: string; now: number; thresholdSeconds: number; costPath: string; statePath: string; io: RecordIo | { refusal: string } | (() => RecordIo | { refusal: string }); say: (text: string) => void }): RecordOutcome {
+function recordOwed({ state, line, costText, now, thresholdSeconds, costPath, statePath, io, say }: RecordOwedOptions): RecordOutcome {
   const target = typeof io === "function" ? io() : io;
   if ("refusal" in target) return refuseRecord({ statePath, now, state, why: target.refusal, forgetId: false, say });
   return writeOrRefuse({ target, state, line, costText, now, thresholdSeconds, costPath, statePath, say });
 }
 
-function writeOrRefuse({ target, state, line, costText, now, thresholdSeconds, costPath, statePath, say }: { target: RecordIo; state: TickRecordState; line: CostLine | null; costText: string; now: number; thresholdSeconds: number; costPath: string; statePath: string; say: (text: string) => void }): RecordOutcome {
+function writeOrRefuse({ target, state, line, costText, now, thresholdSeconds, costPath, statePath, say }: WriteOrRefuseOptions): RecordOutcome {
   try {
     const body = renderTickRecord(tickRecordOf(parseCostLines(costText), { now, thresholdSeconds, current: line }), { now, thresholdSeconds, costPath });
     return writeRecord({ target, body, cachedId: state.commentId, statePath, now, say });
@@ -322,14 +313,14 @@ function writeOrRefuse({ target, state, line, costText, now, thresholdSeconds, c
   }
 }
 
-function refuseRecord({ statePath, now, state, why, forgetId, say }: { statePath: string; now: number; state: TickRecordState; why: string; forgetId: boolean; say: (text: string) => void }): RecordOutcome {
+function refuseRecord({ statePath, now, state, why, forgetId, say }: RefuseRecordOptions): RecordOutcome {
   const next: TickRecordState = { commentId: forgetId ? null : state.commentId, row: readTickRecordState(statePath, now).row, unwritten: { since: state.unwritten?.since ?? now, why } };
   writeStateOrSay({ statePath, state: next, say, after: "." });
   say(`TICK RECORD NOT WRITTEN (${why}); the next tick retries it and org-health says so. No session is woken for a slow tick.\n`);
   return "unwritten";
 }
 
-function writeRecord({ target, body, cachedId, statePath, now, say }: { target: RecordIo; body: string; cachedId: number | null; statePath: string; now: number; say: (text: string) => void }): RecordOutcome {
+function writeRecord({ target, body, cachedId, statePath, now, say }: WriteRecordOptions): RecordOutcome {
   const id = saveRecordComment({ target, body, cachedId });
   writeStateOrSay({ statePath, state: { commentId: id, row: readTickRecordState(statePath, now).row, unwritten: null }, say, after: ". The record itself is written." });
   return "written";
@@ -343,11 +334,11 @@ function writeRecord({ target, body, cachedId, statePath, now, say }: { target: 
  * @param given.say where a line is written
  * @param given.after the words that follow the reason on the line
  */
-function writeStateOrSay({ statePath, state, say, after }: { statePath: string; state: TickRecordState; say: (text: string) => void; after: string }): void {
+function writeStateOrSay({ statePath, state, say, after }: StateOrSayOptions): void {
   try {
     writeTickRecordState(statePath, state);
   } catch (error) {
-    say(`TICK RECORD STATE NOT WRITTEN at ${statePath}: ${String((error as Error).message).split("\n")[0]}${after}\n`);
+    say(`TICK RECORD STATE NOT WRITTEN at ${statePath}: ${String((error as Error).message).split("\n", 1)[0]}${after}\n`);
   }
 }
 
@@ -360,7 +351,7 @@ export function writeTickRecordState(path: string, state: TickRecordState) {
   writeJsonWhole(path, state);
 }
 
-function saveRecordComment({ target, body, cachedId }: { target: RecordIo; body: string; cachedId: number | null }): number | null {
+function saveRecordComment({ target, body, cachedId }: SaveRecordOptions): number | null {
   let id = cachedId ?? target.find();
   if (id === null) id = target.post(body);
   else target.edit(id, body);
@@ -373,7 +364,7 @@ function saveRecordComment({ target, body, cachedId }: { target: RecordIo; body:
  * @returns the first line
  */
 function refusalLine(error: unknown): string {
-  return String((error as any)?.stderr ?? "").trim().split("\n")[0] || String((error as Error)?.message ?? error).split("\n")[0];
+  return String((error as any)?.stderr ?? "").trim().split("\n", 1)[0] || String((error as Error)?.message ?? error).split("\n", 1)[0];
 }
 
 /**
@@ -386,7 +377,7 @@ function refusalLine(error: unknown): string {
  * @param where.costPath the cost file's path
  * @returns the text
  */
-export function renderTickRecord(record: TickRecord, { now, thresholdSeconds = TICK_SLOW_SECONDS, costPath }: { now: number; thresholdSeconds?: number; costPath: string; }): string {
+export function renderTickRecord(record: TickRecord, { now, thresholdSeconds = TICK_SLOW_SECONDS, costPath }: TickRecordWhere): string {
   return [
     TICK_RECORD_MARKER,
     `**Tick record** (agent-org#1208), updated ${clock(now)}. One comment, edited in place by the tick; a slow tick wakes no session, and a KILLED tick still does (\`tick-overran\`).`,
@@ -426,7 +417,7 @@ const secs = (ms: number | null) => (ms === null ? "n/a" : seconds(ms));
  * @param where.costPath the cost file's path
  * @returns the orders for wake
  */
-export function killedTickOrders(marker: Marker | null, { foundAt, costPath }: { foundAt: number; costPath: string; }): TickOrder[] {
+export function killedTickOrders(marker: Marker | null, { foundAt, costPath }: KilledTickWhere): TickOrder[] {
   if (marker === null) return [];
   const startedAt = Math.round(marker.at);
   return [{
@@ -439,13 +430,13 @@ export function killedTickOrders(marker: Marker | null, { foundAt, costPath }: {
   }];
 }
 
-function killedPhaseText(marker: Marker, { foundAt, costPath }: { foundAt: number; costPath: string; }): string {
-  return marker.phase !== null && marker.phaseAt !== null
-    ? `It was in phase "${marker.phase}" for at most ${elapsed(foundAt - marker.phaseAt)} when it was killed (the last phase it began at ${clock(marker.phaseAt)}). `
+function killedPhaseText(marker: Marker, { foundAt, costPath }: KilledTickWhere): string {
+  return marker.phase === null || marker.phaseAt === null
+    ? "No phase was recorded, so the marker cannot say where it was killed. A killed tick writes no cost line, so look at the ones before it: "
+      + `\`tail -n 5 ${costPath}\` (phases, then the slowest and hottest command lines), and at the unit's own journal for what it said last.`
+    : `It was in phase "${marker.phase}" for at most ${elapsed(foundAt - marker.phaseAt)} when it was killed (the last phase it began at ${clock(marker.phaseAt)}). `
       + "Read the unit's own journal from that time first: it says what the phase was waiting on. Then the cost lines before it, "
-      + `\`tail -n 5 ${costPath}\` (phases, then the slowest and hottest command lines).`
-    : "No phase was recorded, so the marker cannot say where it was killed. A killed tick writes no cost line, so look at the ones before it: "
-      + `\`tail -n 5 ${costPath}\` (phases, then the slowest and hottest command lines), and at the unit's own journal for what it said last.`;
+      + `\`tail -n 5 ${costPath}\` (phases, then the slowest and hottest command lines).`;
 }
 
 /**
@@ -460,7 +451,7 @@ function killedPhaseText(marker: Marker, { foundAt, costPath }: { foundAt: numbe
  * @param given.spawn runs the command, `spawnSync` by default
  * @param given.say where a line is written, stderr by default
  */
-export function deliverTickOrders(orders: TickOrder[], { node, args, spawn = spawnSync, say = (text) => process.stderr.write(text) }: { node: string; args: string[]; spawn?: typeof spawnSync; say?: (text: string) => void; }): boolean {
+export function isTickOrderDelivered(orders: TickOrder[], { node, args, spawn = spawnSync, say = (text) => process.stderr.write(text) }: WakeDelivery): boolean {
   if (orders.length === 0) return false;
   const kinds = orders.map((order) => order.subject).join(", ");
   const ran = spawn(node, args, { encoding: "utf8", input: orders.map((order) => `${JSON.stringify(order)}\n`).join("") });

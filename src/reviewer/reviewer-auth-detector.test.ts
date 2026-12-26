@@ -29,20 +29,26 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../failures/cause-declaration.ts";
 import { CODEX_AUTH_FAILURE_TEXT, CODEX_LOGGED_OUT_SCREEN, REVIEWER_SILENCE_MS, REVIEWER_REFRESH_LEDGER_FILE, authFailureShownIn, readLastRefresh, readReviewerRegistry, reviewerAuthFailures, reviewerAuthOrders, reviewerAuthTick, refreshLedgerLines, herdrPaneReader, sessionsOwingVerdict } from "../work-gate/causes/org-health-reviewer-auth.ts";
 import { REVIEWER_REGISTRY_FILE } from "../work-gate/vocabulary.ts";
 import { profileFor } from "../worker-profile.ts";
 import { testEach } from "../lib/test-each.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { STUB_MODE, fullDiskIn } from "../host/disk-headroom.test.support.ts";
+import type { GateRun, GateRunCache, LedgerLine, WithDirectory } from "./reviewer-auth-detector.types.ts";
 
 const T0 = Date.UTC(2026, 8, 24, 12, 0, 0);
 const MIN = 60_000;
 const GATE_ENTRY = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
 const noPane = () => null;
-/** One ledger line, as the tests read it back. */
-interface Line { type: string; session?: string; lastRefresh?: string; live?: number; firstRecorded?: boolean }
+/** A pane that shows the credential refused: codex's own access-token text. */
+const sick = () => "Your access token could not be refreshed. Please log out and sign in again.";
+/** A `herdr` that is not running: every call fails. */
+const herdrNotRunning = () => { throw new Error("herdr is not running"); };
+/** A `herdr` that answers every call with an empty object. */
+const herdrSilent = () => "{}";
 const OWES = (n: number) => ({ session: `reviewer-${n}`, cause: "draft-awaiting-verdict" });
 
 /**
@@ -52,18 +58,18 @@ const OWES = (n: number) => ({ session: `reviewer-${n}`, cause: "draft-awaiting-
 const authFile = (lastRefresh: string) => JSON.stringify({ auth_mode: "chatgpt", OPENAI_API_KEY: null,
   tokens: { access_token: "SECRET-DO-NOT-READ", refresh_token: "SECRET-DO-NOT-READ" }, last_refresh: lastRefresh });
 
-function withDir<T>(body: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "reviewer-auth-"));
+function withDirectory<T>(body: WithDirectory<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "reviewer-auth-"));
   try {
-    return body(dir);
+    return body(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
 test("#2401: `last_refresh` is read from the credential file's real shape -- and only that field", () => {
-  withDir((dir) => {
-    const path = join(dir, "auth.json");
+  withDirectory((directory) => {
+    const path = join(directory, "auth.json");
     writeFileSync(path, authFile("2026-09-23T18:47:26.390642137Z"));
     assert.equal(readLastRefresh(path), Date.parse("2026-09-23T18:47:26.390Z"), "the nanosecond spelling parses");
     const seen: string[] = [];
@@ -74,15 +80,15 @@ test("#2401: `last_refresh` is read from the credential file's real shape -- and
 });
 
 test("#2401: an unreadable or unstamped credential is `null` -- 'could not ask' -- and never a time", () => {
-  withDir((dir) => {
-    assert.equal(readLastRefresh(join(dir, "missing.json")), null);
-    writeFileSync(join(dir, "garbage.json"), "not json");
-    assert.equal(readLastRefresh(join(dir, "garbage.json")), null);
-    writeFileSync(join(dir, "nostamp.json"), JSON.stringify({ tokens: {} }));
-    assert.equal(readLastRefresh(join(dir, "nostamp.json")), null);
-    assert.deepEqual(readReviewerRegistry(join(dir, "missing")), {}, "no registry means nothing was started");
-    writeFileSync(join(dir, "reg"), "{");
-    assert.deepEqual(readReviewerRegistry(join(dir, "reg")), {});
+  withDirectory((directory) => {
+    assert.equal(readLastRefresh(join(directory, "missing.json")), null);
+    writeFileSync(join(directory, "garbage.json"), "not json");
+    assert.equal(readLastRefresh(join(directory, "garbage.json")), null);
+    writeFileSync(join(directory, "nostamp.json"), JSON.stringify({ tokens: {} }));
+    assert.equal(readLastRefresh(join(directory, "nostamp.json")), null);
+    assert.deepEqual(readReviewerRegistry(join(directory, "missing")), {}, "no registry means nothing was started");
+    writeFileSync(join(directory, "reg"), "{");
+    assert.deepEqual(readReviewerRegistry(join(directory, "reg")), {});
   });
 });
 
@@ -115,8 +121,8 @@ test("#2555 (a): the fixture can fail: an invented phrase is absent from the sta
 function installedCodexBinary(): string | null {
   const root = join(userInfo().homedir, ".codex/packages/standalone/releases");
   if (!existsSync(root)) return null;
-  const releases = readdirSync(root).sort();
-  const bin = releases.length > 0 ? join(root, releases[releases.length - 1], "bin/codex") : "";
+  const releases = readdirSync(root).toSorted(compareCodeUnits);
+  const bin = releases.length > 0 ? join(root, releases.at(-1) ?? "", "bin/codex") : "";
   return existsSync(bin) ? bin : null;
 }
 
@@ -142,15 +148,16 @@ test("#2401 (b) CONTROLS: each condition removed, in turn, makes the failure go 
   assert.deepEqual(reviewerAuthFailures(facts({ lastRefresh: T0 - MIN }) as never), []);
   assert.deepEqual(reviewerAuthFailures(facts({ lastRefresh: T0 }) as never), [], "a refresh AT the start is not after it");
   assert.deepEqual(reviewerAuthFailures(facts({ lastRefresh: null }) as never), []);
-  assert.deepEqual(reviewerAuthFailures(facts({ owing: new Set() }) as never), []);
+  const noneOwing = new Set<string>();
+  assert.deepEqual(reviewerAuthFailures(facts({ owing: noneOwing }) as never), []);
   assert.deepEqual(reviewerAuthFailures(facts({ now: T0 + 5 * MIN + REVIEWER_SILENCE_MS - 1 }) as never), []);
   assert.deepEqual(reviewerAuthFailures(facts({ now: T0 + 5 * MIN + REVIEWER_SILENCE_MS }) as never), [],
     "exactly at the bound is not past it");
 });
 
 test("#2401 (a)+(b): the pane signal needs no bound and no refresh -- and both signals are named on the instance that showed them", () => {
-  const sick = () => "Your access token could not be refreshed. Please log out and sign in again.";
-  assert.deepEqual(reviewerAuthFailures(facts({ paneText: sick, lastRefresh: null, owing: new Set(), now: T0 }) as never),
+  const noneOwing = new Set<string>();
+  assert.deepEqual(reviewerAuthFailures(facts({ paneText: sick, lastRefresh: null, owing: noneOwing, now: T0 }) as never),
     [{ session: "reviewer-2398", signals: ["pane"] }]);
   assert.deepEqual(reviewerAuthFailures(facts({ paneText: sick }) as never),
     [{ session: "reviewer-2398", signals: ["pane", "refresh-silence"] }]);
@@ -164,18 +171,18 @@ test("#2401: which reviewers OWE a verdict is read from this tick's orders -- re
   const owing = sessionsOwingVerdict([OWES(1), { session: "reviewer-2", cause: "draft-awaiting-verdict" },
     { session: "reviewer-3", cause: "verdict-comment-unreviewed" }, { session: "reviewer-4", cause: "pr-checks-failing" },
     { session: "worker-5", cause: "draft-awaiting-verdict" }, { session: "ceo", cause: "chairman-blocked" }]);
-  assert.deepEqual([...owing].sort(), ["reviewer-1", "reviewer-3"],
+  assert.deepEqual([...owing].toSorted(compareCodeUnits), ["reviewer-1", "reviewer-3"],
     "`reviewer-2` is the retired standing pane, and a non-verdict cause owes no verdict");
 });
 
 test("#2401 (Acceptance 3): a reviewer whose `last_refresh` moved while it produced no verdict yields the incident "
   + "order to `ceo`; a healthy reviewer yields none", () => {
-  withDir((dir) => {
-    writeFileSync(join(dir, REVIEWER_REGISTRY_FILE), JSON.stringify(FRESH));
-    writeFileSync(join(dir, "auth.json"), authFile(new Date(T0 + 5 * MIN).toISOString()));
+  withDirectory((directory) => {
+    writeFileSync(join(directory, REVIEWER_REGISTRY_FILE), JSON.stringify(FRESH));
+    writeFileSync(join(directory, "auth.json"), authFile(new Date(T0 + 5 * MIN).toISOString()));
     const late = T0 + 5 * MIN + REVIEWER_SILENCE_MS + MIN;
-    const run = () => { throw new Error("herdr is not running"); };
-    const failed = reviewerAuthTick({ orders: [OWES(2398)], dir, authFile: join(dir, "auth.json"), now: late, run, log: () => {} });
+    const run = herdrNotRunning;
+    const failed = reviewerAuthTick({ orders: [OWES(2398)], dir: directory, authFile: join(directory, "auth.json"), now: late, run, log: () => {} });
     assert.equal(failed.length, 1);
     assert.equal(failed[0].session, "ceo");
     assert.equal(failed[0].cause, "reviewer-auth-failed");
@@ -183,10 +190,10 @@ test("#2401 (Acceptance 3): a reviewer whose `last_refresh` moved while it produ
     assert.match(failed[0].prompt, /RE-LOGIN OF THE REVIEWER'S CODEX ACCOUNT/, "the remedy is named -- it is the chairman's");
     assert.ok(CAUSES.includes(failed[0].cause), "a declared cause, so `wake` can route it");
 
-    const healthy = reviewerAuthTick({ orders: [], dir, authFile: join(dir, "auth.json"), now: late, run, log: () => {} });
+    const healthy = reviewerAuthTick({ orders: [], dir: directory, authFile: join(directory, "auth.json"), now: late, run, log: () => {} });
     assert.deepEqual(healthy, [], "a reviewer that owes nothing is healthy whatever the credential did");
-    writeFileSync(join(dir, "auth.json"), authFile(new Date(T0 - MIN).toISOString()));
-    assert.deepEqual(reviewerAuthTick({ orders: [OWES(2398)], dir, authFile: join(dir, "auth.json"), now: late, run,
+    writeFileSync(join(directory, "auth.json"), authFile(new Date(T0 - MIN).toISOString()));
+    assert.deepEqual(reviewerAuthTick({ orders: [OWES(2398)], dir: directory, authFile: join(directory, "auth.json"), now: late, run,
       log: () => {} }), []);
   });
 });
@@ -215,11 +222,11 @@ test("#2401: EVERY `last_refresh` change is a ledger line with the live-instance
     "the same refresh is recorded once, however many ticks read it");
   const failing = refreshLedgerLines({ ledger, lastRefresh: T0, live,
     failures: [{ session: "reviewer-2399", signals: ["refresh-silence"] }], now: T0 + 40 * MIN });
-  assert.deepEqual((failing as Line[]).map((line) => [line.type, line.session, line.lastRefresh]),
+  assert.deepEqual((failing as LedgerLine[]).map((line) => [line.type, line.session, line.lastRefresh]),
     [["failure", "reviewer-2399", new Date(T0).toISOString()]], "the failure names the refresh it followed");
   const next = refreshLedgerLines({ ledger: [...first, ...failing] as never, lastRefresh: T0 + 3_600_000, live: live.slice(0, 1),
     failures: [], now: T0 + 3_600_000 });
-  assert.deepEqual((next as Line[]).map((line) => [line.type, line.live, line.firstRecorded]), [["refresh", 1, false]]);
+  assert.deepEqual((next as LedgerLine[]).map((line) => [line.type, line.live, line.firstRecorded]), [["refresh", 1, false]]);
   assert.deepEqual(refreshLedgerLines({ ledger: [], lastRefresh: null, live, failures: [], now: T0 }), [],
     "an unreadable credential records nothing rather than a refresh at no time");
   assert.deepEqual(refreshLedgerLines({ ledger: [...first, ...failing] as never, lastRefresh: T0, live,
@@ -227,18 +234,18 @@ test("#2401: EVERY `last_refresh` change is a ledger line with the live-instance
 });
 
 test("#2401: the tick appends the ledger file -- one `refresh` line per change, then one `failure` line -- and a broken append still returns the order", () => {
-  withDir((dir) => {
-    writeFileSync(join(dir, REVIEWER_REGISTRY_FILE), JSON.stringify(FRESH));
-    const auth = join(dir, "auth.json");
+  withDirectory((directory) => {
+    writeFileSync(join(directory, REVIEWER_REGISTRY_FILE), JSON.stringify(FRESH));
+    const auth = join(directory, "auth.json");
     writeFileSync(auth, authFile(new Date(T0 + 5 * MIN).toISOString()));
-    const run = () => "{}";
+    const run = herdrSilent;
     const early = T0 + 6 * MIN;
-    reviewerAuthTick({ orders: [OWES(2398)], dir, authFile: auth, now: early, run, log: () => {} });
-    reviewerAuthTick({ orders: [OWES(2398)], dir, authFile: auth, now: early + MIN, run, log: () => {} });
+    reviewerAuthTick({ orders: [OWES(2398)], dir: directory, authFile: auth, now: early, run, log: () => {} });
+    reviewerAuthTick({ orders: [OWES(2398)], dir: directory, authFile: auth, now: early + MIN, run, log: () => {} });
     const late = T0 + 5 * MIN + REVIEWER_SILENCE_MS + MIN;
-    reviewerAuthTick({ orders: [OWES(2398)], dir, authFile: auth, now: late, run, log: () => {} });
-    reviewerAuthTick({ orders: [OWES(2398)], dir, authFile: auth, now: late + MIN, run, log: () => {} });
-    const lines = readFileSync(join(dir, REVIEWER_REFRESH_LEDGER_FILE), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    reviewerAuthTick({ orders: [OWES(2398)], dir: directory, authFile: auth, now: late, run, log: () => {} });
+    reviewerAuthTick({ orders: [OWES(2398)], dir: directory, authFile: auth, now: late + MIN, run, log: () => {} });
+    const lines = readFileSync(join(directory, REVIEWER_REFRESH_LEDGER_FILE), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     assert.deepEqual(lines.map((line) => [line.type, line.live ?? line.session]), [["refresh", 1], ["failure", "reviewer-2398"]]);
     assert.ok(!JSON.stringify(lines).includes("SECRET"), "no token reaches the ledger");
 
@@ -246,14 +253,14 @@ test("#2401: the tick appends the ledger file -- one `refresh` line per change, 
 });
 
 test("#2401: a ledger that cannot be appended is SAID and the order is still returned -- a detector must not stop the gate", () => {
-  withDir((dir) => {
-    writeFileSync(join(dir, REVIEWER_REGISTRY_FILE), JSON.stringify(FRESH));
-    const auth = join(dir, "auth.json");
+  withDirectory((directory) => {
+    writeFileSync(join(directory, REVIEWER_REGISTRY_FILE), JSON.stringify(FRESH));
+    const auth = join(directory, "auth.json");
     writeFileSync(auth, authFile(new Date(T0 + 5 * MIN).toISOString()));
-    mkdirSync(join(dir, REVIEWER_REFRESH_LEDGER_FILE));
+    mkdirSync(join(directory, REVIEWER_REFRESH_LEDGER_FILE));
     const said: string[] = [];
-    const orders = reviewerAuthTick({ orders: [OWES(2398)], dir, authFile: auth,
-      now: T0 + 5 * MIN + REVIEWER_SILENCE_MS + MIN, run: () => "{}", log: (line) => said.push(line) });
+    const orders = reviewerAuthTick({ orders: [OWES(2398)], dir: directory, authFile: auth,
+      now: T0 + 5 * MIN + REVIEWER_SILENCE_MS + MIN, run: () => "{}", log: (line) => { said.push(line); } });
     assert.equal(orders.length, 1, "the incident still reaches `ceo`");
     assert.match(said.join(""), /could not append .*reviewer-refreshes/);
   });
@@ -261,9 +268,9 @@ test("#2401: a ledger that cannot be appended is SAID and the order is still ret
 
 test("#2401: the pane reader asks herdr for the workspace, then its pane, then the pane's recent output -- and says `null` for anything herdr won't", () => {
   const calls: string[] = [];
-  const run = (args: string[]) => {
-    calls.push(args.join(" "));
-    const said = args.join(" ");
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_.join(" "));
+    const said = arguments_.join(" ");
     if (said.endsWith("workspace list")) return JSON.stringify({ result: { workspaces: [{ label: "reviewer-2398", workspace_id: "wR" }] } });
     if (said.includes("pane list --workspace wR")) return JSON.stringify({ result: { panes: [{ pane_id: "wR:p1" }] } });
     if (said.includes("pane read wR:p1")) return "Your access token could not be refreshed.";
@@ -275,15 +282,14 @@ test("#2401: the pane reader asks herdr for the workspace, then its pane, then t
   assert.equal(herdrPaneReader(() => { throw new Error("down"); })("reviewer-2398"), null, "herdr down is not an empty pane");
 });
 
-type GateRun = { ran: ReturnType<typeof spawnSync>; orders: any[]; ledger: string; herdrAsked: string };
-
-let gateRan: GateRun | undefined;
+/** The cache of the one gate run the tests share. */
+const gateCache: GateRunCache = {};
 
 /**
  * ONE RUN OF THE REAL GATE for both tests below: a reviewer's pull request, a credential and a registry that say the instance is failing, and a disk with no free inodes.
  * A run of the gate starts over a hundred programs, so it is made once.
  */
-const gateRun = (): GateRun => (gateRan ??= gateInFreshHome());
+const gateRun = (): GateRun => (gateCache.run ??= gateInFreshHome());
 
 function gateInFreshHome(): GateRun {
   const home = mkdtempSync(join(tmpdir(), "reviewer-gate-"));
@@ -300,7 +306,7 @@ function gateIn(home: string): GateRun {
   stubsIn(bin);
   stateIn(home);
   const ran = spawnSync(process.execPath, ["--require", fullDiskIn(bin), GATE_ENTRY], { encoding: "utf8",
-    env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${bin}:${process.env.PATH ?? ""}` } });
+    env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${bin}:${process.env.PATH ?? ""}` } });
   const orders = String(ran.stdout).split("\n").filter(Boolean).map((line) => JSON.parse(line));
   const ledger = readFileSync(join(home, ".cache/atomaut", REVIEWER_REFRESH_LEDGER_FILE), "utf8");
   const calls = join(bin, "herdr-calls");

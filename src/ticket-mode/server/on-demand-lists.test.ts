@@ -17,6 +17,25 @@ const onDemand = (over: Partial<TicketSource> = {}): TicketSource => ({
   scoped: async (scope, after) => ({ tickets: [ticket(`${scope}-${after ?? "first"}`)], next: after === null ? "c1" : null }), ...over,
 });
 
+/**
+ * The status of a list read with a query string, from the board the scope or project is asked of.
+ * @param served the board to ask
+ * @param path the route to ask
+ * @param query the query string of the ask
+ */
+async function statusOfList(served: ReturnType<typeof board>, path: string, query: string): Promise<number> {
+  return statusOf(served.api("GET", path, { body: {}, query: new URLSearchParams(query) }));
+}
+
+/**
+ * The status of an answer a board gives a request.
+ * @param answer the answer the board gives, as the board returns it
+ */
+async function statusOf(answer: Promise<[number, unknown]>): Promise<number> {
+  const [status] = await answer;
+  return status;
+}
+
 test("on demand: the config says the scopes are read one at a time, only where the list is the key's own and the source can read them", async () => {
   const [, own] = await board({ port: 4747, ticketSettings: {}, extra: {}, tracker: onDemand() }).api("GET", "/api/config", { body: {} }) as [number, any];
   assert.equal(own.scopes, true);
@@ -47,13 +66,14 @@ async function twoPages(served: ReturnType<typeof board>, list: string): Promise
 }
 
 test("on demand: /api/tickets?assignee= answers a page of that scope with the next cursor, and the tickets join those the parents are read for", async () => {
-  assert.deepEqual(await twoPages(board({ port: 4747, ticketSettings: {}, extra: {}, tracker: onDemand() }), "assignee=ana"), [200, ["ana-first"], "c1", ["ana-c1"], null]);
+  const served = board({ port: 4747, ticketSettings: {}, extra: {}, tracker: onDemand() });
+  assert.deepEqual(await twoPages(served, "assignee=ana"), [200, ["ana-first"], "c1", ["ana-c1"], null]);
 });
 
 test("on demand: an instance that lists everything at once answers neither /api/people nor a scope, and /api/tickets without a scope is the list as before", async () => {
   const served = board({ port: 4747, ticketSettings: { pick: { team: "A11" } }, extra: {}, tracker: onDemand() });
-  assert.equal((await served.api("GET", "/api/people", { body: {} }))[0], 404);
-  assert.equal((await served.api("GET", "/api/tickets", { body: {}, query: new URLSearchParams("assignee=ana") }))[0], 404);
+  assert.equal(await statusOf(served.api("GET", "/api/people", { body: {} })), 404);
+  assert.equal(await statusOfList(served, "/api/tickets", "assignee=ana"), 404);
   const [, list] = await served.api("GET", "/api/tickets", { body: {} }) as [number, any[]];
   assert.deepEqual(list.map((t) => t.key), ["NBF-1"]);
 });
@@ -81,8 +101,8 @@ test("A11-378: a source that reads a project at a time is offered no whole-works
   const served = board({ port: 4747, ticketSettings: {}, extra: {}, tracker: byProject() });
   const [, config] = await served.api("GET", "/api/config", { body: {} }) as [number, any];
   assert.deepEqual([config.projects, config.search, config.scopes], [true, true, false]);
-  assert.equal((await served.api("GET", "/api/people", { body: {} }))[0], 404);
-  assert.equal((await served.api("GET", "/api/tickets", { body: {}, query: new URLSearchParams("assignee=anyone") }))[0], 404);
+  assert.equal(await statusOf(served.api("GET", "/api/people", { body: {} })), 404);
+  assert.equal(await statusOfList(served, "/api/tickets", "assignee=anyone"), 404);
   const [, team] = await board({ port: 4747, ticketSettings: { pick: { team: "A11" } }, extra: {}, tracker: byProject() }).api("GET", "/api/config", { body: {} }) as [number, any];
   assert.equal(team.projects, false, "a team's list holds every ticket of it already");
 });
@@ -92,8 +112,8 @@ test("A11-378: /api/projects lists the tracker's projects, and /api/tickets?proj
   assert.deepEqual(await served.api("GET", "/api/projects", { body: {} }), [200, [{ id: "p-web", name: "web" }]]);
   assert.deepEqual(await twoPages(served, "project=web"), [200, ["web-first"], "c1", ["web-c1"], null]);
   const older = board({ port: 4747, ticketSettings: {}, extra: {}, tracker: onDemand() });
-  assert.equal((await older.api("GET", "/api/projects", { body: {} }))[0], 404);
-  assert.equal((await older.api("GET", "/api/tickets", { body: {}, query: new URLSearchParams("project=web") }))[0], 404);
+  assert.equal(await statusOf(older.api("GET", "/api/projects", { body: {} })), 404);
+  assert.equal(await statusOfList(older, "/api/tickets", "project=web"), 404);
 });
 
 test("A11-378: /api/search answers the tracker's matches, and a match can be queued as a listed ticket can", async () => {
@@ -102,14 +122,15 @@ test("A11-378: /api/search answers the tracker's matches, and a match can be que
   assert.deepEqual([status, found.map((t) => t.key)], [200, ["found-VE-9"]]);
   const [queued] = await served.api("POST", "/api/queue", { body: { keys: ["found-VE-9"], model: "opus", effort: "high" } }) as [number, any];
   assert.equal(queued, 200);
-  assert.equal((await board({ port: 4747, ticketSettings: {}, extra: {}, tracker: onDemand() }).api("GET", "/api/search", { body: {}, query: new URLSearchParams("q=x") }))[0], 404, "a tracker that cannot search is not asked");
+  const blind = board({ port: 4747, ticketSettings: {}, extra: {}, tracker: onDemand() });
+  assert.equal(await statusOfList(blind, "/api/search", "q=x"), 404, "a tracker that cannot search is not asked");
 });
 
 test("A11-476: /api/search with closed=1 asks the tracker for closed tickets too, and without it for open ones only", async () => {
   const asked: unknown[] = [];
   const served = board({ port: 4747, ticketSettings: {}, extra: {}, tracker: byProject({ search: async (text, options) => { asked.push(options); return [ticket(`found-${text}`)]; } }) });
-  assert.equal((await served.api("GET", "/api/search", { body: {}, query: new URLSearchParams("q=x&closed=1") }))[0], 200);
-  assert.equal((await served.api("GET", "/api/search", { body: {}, query: new URLSearchParams("q=x") }))[0], 200);
+  assert.equal(await statusOfList(served, "/api/search", "q=x&closed=1"), 200);
+  assert.equal(await statusOfList(served, "/api/search", "q=x"), 200);
   assert.deepEqual(asked, [{ closed: true }, {}]);
 });
 
@@ -118,7 +139,7 @@ test("A11-476: the board serves the tracker write routes through its tracker sou
   const served = board({ port: 4747, ticketSettings: {}, extra: {}, tracker });
   assert.deepEqual(await served.api("POST", "/api/tracker/NBF-1/comment", { body: { body: "Checked.", confirm: true } }), [200, { key: "NBF-1" }]);
   assert.deepEqual(tracker.comments, [{ key: "NBF-1", text: "Checked." }]);
-  assert.equal((await served.api("POST", "/api/tracker/NBF-1/comment", { body: { body: "Again." } }))[0], 400);
+  assert.equal(await statusOf(served.api("POST", "/api/tracker/NBF-1/comment", { body: { body: "Again." } })), 400);
   assert.equal(tracker.comments.length, 1);
 });
 

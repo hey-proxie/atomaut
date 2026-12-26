@@ -1,5 +1,7 @@
+import type { SshPage } from "./runs-states.types.ts";
 import { render } from "@testing-library/react";
-import { PERSONAL, queueingConfig, standFetch, type InstanceAnswers } from "../../test/fixtures.ts";
+import { PERSONAL, queueingConfig, standFetch } from "../../test/fixtures.ts";
+import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import { boardRuns, completed, queueWith, queuedRun, runsStand, working } from "../../test/runs/runs-stand.ts";
 import { fireEvent, headings, keysShown, pageOn, posts, rail, rowOf, screen, textOf, waitFor, within } from "./runs-harness.tsx";
 import { RunsApp } from "./RunsApp.tsx";
@@ -8,7 +10,7 @@ const MINUTE = 60_000;
 
 describe("the loading state", () => {
   it("is the board's list skeleton and rail skeleton, with the h1 and the count's skeleton already drawn", async () => {
-    await pageOn({ ...runsStand(), holdInstance: true }, { ready: false });
+    await pageOn({ stand: { ...runsStand(), holdInstance: true }, ready: false });
     const skeleton = await screen.findByRole("status", { name: "Loading runs" });
     expect(skeleton.getAttribute("aria-busy")).toBe("true");
     expect(skeleton.querySelectorAll(".skeleton-runs-row")).toHaveLength(6);
@@ -28,7 +30,7 @@ describe("wait cycles (A11-272)", () => {
   ];
 
   it("draws one banner for the cycle, naming it, and the cards say Waiting and name the cycle", async () => {
-    await pageOn(runsStand({ runs: cycle() }));
+    await pageOn({ stand: runsStand({ runs: cycle() }) });
     await screen.findByText("held");
     const banners = [...document.querySelectorAll(".status-banner")].map(textOf);
     expect(banners).toEqual(["Wait cycle A11-229 → A11-231 → A11-229: A11-229 is held behind A11-231's files; A11-231's worker waits on A11-229."]);
@@ -39,7 +41,7 @@ describe("wait cycles (A11-272)", () => {
   });
 
   it("draws no banner when no ticket waits on another", async () => {
-    await pageOn(runsStand({ runs: [working({ key: "A11-1", title: "at work", startedAgo: MINUTE }), queuedRun("A11-2", "q", { queuedAgo: MINUTE })] }));
+    await pageOn({ stand: runsStand({ runs: [working({ key: "A11-1", title: "at work", startedAgo: MINUTE }), queuedRun("A11-2", "q", { queuedAgo: MINUTE })] }) });
     await screen.findByText("at work");
     expect(document.querySelector(".status-banner")).toBeNull();
   });
@@ -50,20 +52,22 @@ describe("long waits (A11-298)", () => {
   const HOURS = 60 * MINUTE;
 
   it("draws one banner for a queued run that has waited more than two hours on the same ticket, naming what it waits on and whether that ticket can move", async () => {
-    await pageOn(runsStand({ runs: [
+    const runs = [
       working({ key: "A11-232", title: "holds", startedAgo: 5 * HOURS, paths: FILES }),
       queuedRun("A11-229", "waits", { queuedAgo: 5 * HOURS, paths: FILES, waitSince: { on: "A11-232", since: Date.now() - 31 * HOURS - 20 * MINUTE } }),
-    ] }));
+    ];
+    await pageOn({ stand: runsStand({ runs }) });
     await screen.findByText("waits");
     const banners = [...document.querySelectorAll(".status-banner")].map(textOf);
     expect(banners).toEqual(["A11-229 has waited 31 h 20 min on A11-232's files: A11-232 is In progress, so it can move by itself."]);
   });
 
   it("draws none for a wait of under two hours", async () => {
-    await pageOn(runsStand({ runs: [
+    const runs = [
       working({ key: "A11-232", title: "holds", startedAgo: HOURS, paths: FILES }),
       queuedRun("A11-229", "waits", { queuedAgo: HOURS, paths: FILES, waitSince: { on: "A11-232", since: Date.now() - HOURS } }),
-    ] }));
+    ];
+    await pageOn({ stand: runsStand({ runs }) });
     await screen.findByText("waits");
     expect(document.querySelector(".status-banner")).toBeNull();
   });
@@ -71,7 +75,7 @@ describe("long waits (A11-298)", () => {
 
 describe("the empty state", () => {
   it("is No runs yet with Go to Tickets, 0 total, 0 of N busy, and no rail", async () => {
-    await pageOn(runsStand({ runs: [], max: 6 }));
+    await pageOn({ stand: runsStand({ runs: [], max: 6 }) });
     expect(await screen.findByText("No runs yet")).toBeTruthy();
     expect(screen.getByText("Queue tickets from the Tickets page and each one shows up here as it runs.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Go to Tickets" }).getAttribute("href")).toBe("/tickets");
@@ -84,9 +88,9 @@ describe("the empty state", () => {
 
 describe("the paused state", () => {
   it("says Workers paused and Nothing queued will start, draws the list and the rail, and Start workers posts /api/paused", async () => {
-    let paused = true;
-    const instance: InstanceAnswers = { config: queueingConfig(), get queue() { return queueWith(boardRuns(), { paused }); }, post: () => { paused = false; return queueWith(boardRuns(), { paused }); } };
-    const { fetchWith } = await pageOn({ connections: [PERSONAL], instances: { personal: instance } });
+    let isPaused = true;
+    const instance: InstanceAnswers = { config: queueingConfig(), get queue() { return queueWith(boardRuns(), { paused: isPaused }); }, post: () => { isPaused = false; return queueWith(boardRuns(), { paused: isPaused }); } };
+    const { fetchWith } = await pageOn({ stand: { connections: [PERSONAL], instances: { personal: instance } } });
     expect(await screen.findByText("Workers paused")).toBeTruthy();
     expect(screen.getByText("Nothing queued will start.")).toBeTruthy();
     expect(rail().getByRole("button", { name: /^All runs/ })).toBeTruthy();
@@ -104,7 +108,7 @@ describe("the paused state", () => {
   });
 
   it("shows a refused pause in the failure banner", async () => {
-    await pageOn(runsStand({ post: () => ({ status: 409, error: "the pool is busy right now" }) }));
+    await pageOn({ stand: runsStand({ post: () => ({ status: 409, error: "the pool is busy right now" }) }) });
     fireEvent.click(await screen.findByRole("button", { name: "Pause" }));
     expect(textOf(await screen.findByRole("alert"))).toContain("the pool is busy right now");
   });
@@ -112,14 +116,14 @@ describe("the paused state", () => {
 
 describe("the error state", () => {
   it("is the banner with the server's sentence, Retry reading the queue again, and Dismiss hiding it until the next failure", async () => {
-    let failing = true;
-    const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith(boardRuns()), get queueFails() { return failing ? { status: 500, error: "the queue file is unreadable" } : undefined; } };
+    let isFailing = true;
+    const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith(boardRuns()), get queueFails() { return isFailing ? { status: 500, error: "the queue file is unreadable" } : undefined; } };
     const fetchWith = standFetch({ connections: [PERSONAL], instances: { personal: instance } });
     render(<RunsApp fetchWith={fetchWith} />);
     const alert = await screen.findByRole("alert");
     expect(textOf(alert)).toContain("the queue file is unreadable");
     expect(keysShown()).toEqual([]);
-    failing = false;
+    isFailing = false;
     const reads = fetchWith.paths.filter((path) => path === "/c/personal/api/queue").length;
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(fetchWith.paths.filter((path) => path === "/c/personal/api/queue").length).toBe(reads + 1));
@@ -135,18 +139,18 @@ describe("the error state", () => {
   });
 
   it("keeps the last good list beneath a refused action's banner", async () => {
-    await pageOn(runsStand({ post: () => ({ status: 409, error: "A11-179 cannot be dismissed" }) }));
+    await pageOn({ stand: runsStand({ post: () => ({ status: 409, error: "A11-179 cannot be dismissed" }) }) });
     fireEvent.click(within(document.getElementById("run-A11-179") as HTMLElement).getByRole("button", { name: "Dismiss from list" }));
     expect(textOf(await screen.findByRole("alert"))).toContain("A11-179 cannot be dismissed");
     expect(keysShown()).toHaveLength(50);
   });
 
   it("says an SSH instance cannot be reached in the shared frame, with the last list beneath it", async () => {
-    let down = false;
-    const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith(boardRuns()), get queueFails() { return down ? { status: 502, error: "cannot reach personal: ssh: timed out" } : undefined; }, post: () => queueWith(boardRuns()) };
+    let isDown = false;
+    const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith(boardRuns()), get queueFails() { return isDown ? { status: 502, error: "cannot reach personal: ssh: timed out" } : undefined; }, post: () => queueWith(boardRuns()) };
     render(<RunsApp fetchWith={standFetch({ connections: [PERSONAL], instances: { personal: instance } })} />);
     await waitFor(() => expect(keysShown()).toHaveLength(50));
-    down = true;
+    isDown = true;
     const first = document.getElementById("run-A11-179") as HTMLElement;
     fireEvent.click(within(first).getByRole("button", { name: "Dismiss from list" }));
     expect(await screen.findByText("Can't reach personal over SSH.", {}, { timeout: 10_000 })).toBeTruthy();
@@ -157,7 +161,7 @@ describe("the error state", () => {
 describe("the page while an SSH instance cannot be reached or an answer fails", () => {
   const DOWN = { status: 502, error: "cannot reach personal: ssh: timed out" };
 
-  function sshPage(): { down: boolean } {
+  function sshPage(): SshPage {
     const link = { down: false };
     const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith(boardRuns()), get queueFails() { return link.down ? DOWN : undefined; }, post: () => queueWith(boardRuns()) };
     render(<RunsApp fetchWith={standFetch({ connections: [PERSONAL], instances: { personal: instance } })} />);
@@ -190,8 +194,8 @@ describe("the page while an SSH instance cannot be reached or an answer fails", 
   }, 30_000);
 
   it("is No runs yet, not the filter's line, when the last known queue holds no run", async () => {
-    let down = false;
-    const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith([]), get queueFails() { return down ? { status: 500, error: "the queue file is unreadable" } : undefined; }, post: () => { down = true; return queueWith([]); } };
+    let isDown = false;
+    const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith([]), get queueFails() { return isDown ? { status: 500, error: "the queue file is unreadable" } : undefined; }, post: () => { isDown = true; return queueWith([]); } };
     render(<RunsApp fetchWith={standFetch({ connections: [PERSONAL], instances: { personal: instance } })} />);
     fireEvent.click(await screen.findByRole("button", { name: "Pause" }));
     expect(textOf(await screen.findByRole("alert"))).toContain("the queue file is unreadable");
@@ -205,6 +209,17 @@ describe("the page while an SSH instance cannot be reached or an answer fails", 
     expect(document.querySelector(".page-header .sk")).toBeNull();
   });
 });
+
+async function expectRailInSidebar(stand: ReturnType<typeof runsStand>): Promise<void> {
+  document.body.innerHTML = "";
+  await pageOn({ stand });
+  const nav = screen.getByRole("navigation", { name: "Run status" });
+  const sidebar = screen.getByRole("complementary", { name: "Atomaut" });
+  expect(sidebar.contains(nav)).toBe(true);
+  const order = [...sidebar.querySelectorAll("nav, a")].filter((element) => element.closest(".topbar-brand, .tabs") === null).map((element) => element.getAttribute("aria-label") ?? element.textContent);
+  expect(order.indexOf("Run status")).toBeGreaterThan(order.indexOf("Main"));
+  expect(order.indexOf("Run status")).toBeLessThan(order.indexOf("Settings"));
+}
 
 describe("a filter", () => {
   it("shows No runs in this status right now for a status no run has, with no footer", async () => {
@@ -236,19 +251,9 @@ describe("a filter", () => {
   });
 
   it("puts the rail in the sidebar, between Runs and Settings, whether workers are paused or not", async () => {
-    for (const stand of [false, true].map((paused) => runsStand({ paused }))) await expectRailInSidebar(stand);
+    for (const paused of [false, true]) await expectRailInSidebar(runsStand({ paused }));
   });
 
-  async function expectRailInSidebar(stand: ReturnType<typeof runsStand>): Promise<void> {
-    document.body.innerHTML = "";
-    await pageOn(stand);
-    const nav = screen.getByRole("navigation", { name: "Run status" });
-    const sidebar = screen.getByRole("complementary", { name: "Atomaut" });
-    expect(sidebar.contains(nav)).toBe(true);
-    const order = [...sidebar.querySelectorAll("nav, a")].filter((element) => element.closest(".topbar-brand, .tabs") === null).map((element) => element.getAttribute("aria-label") ?? element.textContent);
-    expect(order.indexOf("Run status")).toBeGreaterThan(order.indexOf("Main"));
-    expect(order.indexOf("Run status")).toBeLessThan(order.indexOf("Settings"));
-  }
 
   it("draws every status in the rail, a status with no runs dimmed", async () => {
     await pageOn();
@@ -281,7 +286,7 @@ describe("the list", () => {
   });
 
   it("has no footer when every run is shown at once", async () => {
-    await pageOn(runsStand({ runs: boardRuns().slice(0, 9) }));
+    await pageOn({ stand: runsStand({ runs: boardRuns().slice(0, 9) }) });
     expect(keysShown()).toHaveLength(9);
     expect(document.querySelector(".runs-footer")).toBeNull();
   });
@@ -298,11 +303,11 @@ describe("the list", () => {
     const planningRow = document.getElementById("run-A11-184") as HTMLElement;
     expect(within(planningRow).getByRole("img", { name: "Planning" })).toBeTruthy();
     expect(textOf(planningRow.querySelector(".run-meta"))).toContain("plan on opus/high, then sonnet/high");
-    expect(within(document.getElementById("run-A11-127") as HTMLElement).getAllByRole("link", { name: /^#\d+/ }).map((link) => link.textContent?.split(" ")[0])).toEqual(["#149", "#5718"]);
+    expect(within(document.getElementById("run-A11-127") as HTMLElement).getAllByRole("link", { name: /^#\d+/ }).map((link) => link.textContent?.split(" ", 1)[0])).toEqual(["#149", "#5718"]);
   });
 
   it("links a row's key and title to Run detail, encoded", async () => {
-    await pageOn(runsStand({ runs: [working({ key: "A11-1", title: "One", startedAgo: MINUTE }), completed({ key: "A11 2", title: "Two", startedAgo: 3 * MINUTE })] }));
+    await pageOn({ stand: runsStand({ runs: [working({ key: "A11-1", title: "One", startedAgo: MINUTE }), completed({ key: "A11 2", title: "Two", startedAgo: 3 * MINUTE })] }) });
     expect(document.querySelector("#run-A11-1 .run-title")?.getAttribute("href")).toBe("/runs/A11-1");
     expect(document.querySelector("[id='run-A11 2'] .run-title")?.getAttribute("href")).toBe("/runs/A11%202");
   });
@@ -316,8 +321,9 @@ describe("the list", () => {
 
   it("serves a run's own address with Run detail, not the list", async () => {
     history.replaceState(null, "", "/runs/A11-184");
-    await pageOn(runsStand(), { ready: false });
-    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("herdr's claude and codex integrations are installed by onboard and kept current, and herdr's plugins are auto-updated");
+    await pageOn({ stand: runsStand(), ready: false });
+    const heading = await screen.findByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe("herdr's claude and codex integrations are installed by onboard and kept current, and herdr's plugins are auto-updated");
     expect(textOf(screen.getByRole("navigation", { name: "Breadcrumb" }))).toBe("Runs/A11-184");
     expect(screen.queryByRole("navigation", { name: "Run status" })).toBeNull();
     expect(document.title).toBe("Atomaut: Run detail");

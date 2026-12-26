@@ -6,9 +6,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ItemRef, PortEvent } from "../../../src/ticket-port/port.ts";
+import type { ItemRef, PortEvent } from "../../../src/ticket-port/port.types.ts";
 import { rowsHelpers } from "../../../src/plugins/rows-helpers.ts";
 import { type GithubAdapterOptions, githubTicketAdapter as adapterOver, labelOfFlag as flagLabel, OPEN_ITEMS_QUERY } from "./adapter.ts";
+import type { Calls, NamedRefusal, StubAnswer } from "./adapter.types.ts";
 
 const HELPERS = rowsHelpers();
 const githubTicketAdapter = (options: GithubAdapterOptions) => adapterOver(options, HELPERS);
@@ -18,38 +19,43 @@ const ROW: ItemRef = { tracker: "github", scope: SCOPE, id: 484 };
 /** The board a node says it is an item of, by number: the project's own, never a copy of it. */
 const BOARD = HELPERS.board.number;
 
-type Calls = string[][];
+const node = (number: number, projects: number[]) => ({ number, title: `row ${number}`, createdAt: "2026-09-26T08:00:00Z", projectItems: { totalCount: projects.length, nodes: projects.map((n) => ({ project: { number: n } })) } });
+
+const page = (body: unknown) => () => JSON.stringify(body);
+
+const readChairmanItem = (login: string, logins: string[]) => githubTicketAdapter({ scope: SCOPE, chairmanLogins: logins,
+  run: () => JSON.stringify(issue({ labels: ["priority:chairman"], timeline: labeled(login) })) }).readItem(ROW)!;
+
+const labeled = (login: string) => [{ __typename: "LabeledEvent", createdAt: "2026-10-09T11:00:00Z", actor: { login }, label: { name: "priority:chairman" } }];
 
 /** A `gh` stub that answers each call from `answers` by the first matching predicate, and records every argv. */
-function stub(answers: { when: (args: string[]) => boolean; reply: string | Error }[]) {
+function stub(answers: StubAnswer[]) {
   const calls: Calls = [];
-  const run = (args: string[]) => {
-    calls.push(args);
-    const answer = answers.find((a) => a.when(args));
-    if (answer === undefined) throw new Error(`the stub was asked something it has no answer for: ${args.slice(0, 3).join(" ")}`);
-    if (answer.reply instanceof Error) throw answer.reply;
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    const answer = answers.find((a) => a.when(arguments_));
+    if (answer === undefined) throw new Error(`the stub was asked something it has no answer for: ${arguments_.slice(0, 3).join(" ")}`);
+    if (Error.isError(answer.reply)) throw answer.reply;
     return answer.reply;
   };
   return { run, calls };
 }
 
-const isItemRead = (args: string[]) => args[0] === "api" && args[1] === "graphql" && args.some((a) => a.startsWith("number="));
+const isItemRead = (arguments_: string[]) => arguments_[0] === "api" && arguments_[1] === "graphql" && arguments_.some((a) => a.startsWith("number="));
 
 /**
  * One issue as the item query returns it. `status` is the Status on the board named by `board`.
  * @param options the issue's fields, each with a default
  * @param options.labels the names of its labels
  * @param options.status its Status on the board, or null when it has none
- * @param options.board the number of the board the Status is on
- * @param options.state whether it is open or closed
  * @param options.timeline its timeline events
  * @param options.body its body text
  */
-function issue({ labels = ["ready"], status = "Ready", board = BOARD, state = "OPEN", timeline = [] as unknown[], body = "A row." } = {}) {
+function issue({ labels = ["ready"], status = "Ready", timeline = [] as unknown[], body = "A row." } = {}) {
   return { data: { repository: { issue: {
-    number: 484, title: "A ticket port exists", body, state, createdAt: "2026-10-09T10:00:00Z", author: { login: "a11ign-ai-leads" },
+    number: 484, title: "A ticket port exists", body, state: "OPEN", createdAt: "2026-10-09T10:00:00Z", author: { login: "a11ign-ai-leads" },
     labels: { nodes: labels.map((name) => ({ name })) },
-    projectItems: { nodes: [{ project: { number: board }, fieldValueByName: status === null ? null : { name: status } }] },
+    projectItems: { nodes: [{ project: { number: BOARD }, fieldValueByName: status === null ? null : { name: status } }] },
     parent: { number: 4505, repository: { nameWithOwner: "a11ign/a11ign" } },
     subIssues: { nodes: [] },
     blockedBy: { nodes: [{ number: 4510, state: "CLOSED", repository: { nameWithOwner: "a11ign/a11ign" } }, { number: 9, state: "OPEN", repository: { nameWithOwner: SCOPE } }] },
@@ -66,7 +72,7 @@ test("#484 adapter: readItem asks ONE graphql call for the issue and returns the
   assert.deepEqual(calls[0].slice(0, 2), ["api", "graphql"]);
   assert.ok(calls[0].includes("owner=a11ign") && calls[0].includes("name=agent-org") && calls[0].includes("number=484"), `aimed at the row: ${calls[0].join(" ")}`);
   assert.equal(item.state, "in-progress");
-  assert.deepEqual([...item.flags].sort(), ["answer-owed:ceo", "lane:any", "out-of-release"], "labels become flags; a label that is not one is not carried");
+  assert.deepEqual([...item.flags].toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["answer-owed:ceo", "lane:any", "out-of-release"], "labels become flags; a label that is not one is not carried");
   assert.deepEqual(item.relations.blockedBy.map((r) => `${r.scope}#${r.id}`), [`${SCOPE}#9`], "a CLOSED blocker is not a blocker");
   assert.deepEqual(item.relations.parent, { tracker: "github", scope: "a11ign/a11ign", id: 4505 });
   assert.deepEqual(item.relations.linkedChanges, [{ host: "github", id: `${SCOPE}#700` }]);
@@ -141,19 +147,16 @@ test("#484 adapter: a changeState whose read failed throws and writes nothing", 
 });
 
 test("#484 adapter: `chairman-priority` is a property of WHO added the label, decided in the adapter (ADR 0046 decision 2)", () => {
-  const labeled = (login: string) => [{ __typename: "LabeledEvent", createdAt: "2026-10-09T11:00:00Z", actor: { login }, label: { name: "priority:chairman" } }];
-  const read = (login: string, logins: string[]) => githubTicketAdapter({ scope: SCOPE, chairmanLogins: logins,
-    run: () => JSON.stringify(issue({ labels: ["priority:chairman"], timeline: labeled(login) })) }).readItem(ROW)!;
-  assert.deepEqual(read("DanBeckDev", ["DanBeckDev"]).flags, ["chairman-priority"]);
-  assert.deepEqual(read("a11ign-ai-leads", ["DanBeckDev"]).flags, [], "added by someone else: not the chairman's");
-  assert.deepEqual(read("DanBeckDev", []).flags, [], "no configured chairman, no chairman rows");
+  assert.deepEqual(readChairmanItem("DanBeckDev", ["DanBeckDev"]).flags, ["chairman-priority"]);
+  assert.deepEqual(readChairmanItem("a11ign-ai-leads", ["DanBeckDev"]).flags, [], "added by someone else: not the chairman's");
+  assert.deepEqual(readChairmanItem("DanBeckDev", []).flags, [], "no configured chairman, no chairman rows");
   assert.equal(labelOfFlag("chairman-priority"), "priority:chairman", "and the write side spells it the same");
 });
 
 test("#484 adapter: subscribe delivers a published hint to a matching handler only, and cancels", () => {
   const adapter = githubTicketAdapter({ scope: SCOPE, run: () => "" });
   const seen: string[] = [];
-  const cancel = adapter.subscribe({ kinds: ["state-changed"], ref: ROW }, (e: PortEvent) => seen.push(e.kind));
+  const cancel = adapter.subscribe({ kinds: ["state-changed"], ref: ROW }, (received: PortEvent) => { seen.push(received.kind); });
   const event = (kind: PortEvent["kind"], id = 484): PortEvent => ({ kind, ref: { ...ROW, id }, at: "2026-10-10T00:00:00Z", actor: null });
   adapter.publish(event("state-changed"));
   adapter.publish(event("flag-added"));
@@ -167,8 +170,8 @@ test("#484 adapter: subscribe delivers a published hint to a matching handler on
 /** A blocker in ANOTHER repository from the row: a native edge may cross repositories. */
 const BLOCKER: ItemRef = { tracker: "github", scope: "a11ign/a11ign", id: 7 };
 const EDGE_ANSWERS = (id: string, post: string | Error) => [
-  { when: (args: string[]) => args.includes("--jq"), reply: id },
-  { when: (args: string[]) => args.includes("--method"), reply: post },
+  { when: (arguments_: string[]) => arguments_.includes("--jq"), reply: id },
+  { when: (arguments_: string[]) => arguments_.includes("--method"), reply: post },
 ];
 
 test("#921 POSITIVE CONTROL: addBlocker reads the blocker's database id in ITS repository, then POSTs the edge on the item's, and writes nothing else", () => {
@@ -181,9 +184,9 @@ test("#921 POSITIVE CONTROL: addBlocker reads the blocker's database id in ITS r
 });
 
 test("#921 NEGATIVE CONTROL: addBlocker throws, and POSTs no edge, when the blocker cannot be read or its id is not a number (twin: a readable id is written)", () => {
-  const refused = stub([{ when: (args: string[]) => args.includes("--jq"), reply: new Error("HTTP 404") }]);
+  const refused = stub([{ when: (arguments_: string[]) => arguments_.includes("--jq"), reply: new Error("HTTP 404") }]);
   assert.throws(() => githubTicketAdapter({ run: refused.run, scope: SCOPE }).addBlocker(ROW, BLOCKER), /HTTP 404/);
-  assert.ok(!refused.calls.some((args) => args.includes("--method")), "no edge is POSTed without the id");
+  assert.ok(refused.calls.every((arguments_) => !arguments_.includes("--method")), "no edge is POSTed without the id");
   const blank = stub(EDGE_ANSWERS("\n", ""));
   assert.throws(() => githubTicketAdapter({ run: blank.run, scope: SCOPE }).addBlocker(ROW, BLOCKER), /database id of a11ign\/a11ign#7, so no edge was written/);
   assert.equal(blank.calls.length, 1, "nothing is POSTED after an id that is not a number");
@@ -205,15 +208,14 @@ test("#921 NEGATIVE CONTROL: addBlocker refuses an item that is not GitHub's, by
 });
 
 test("#484 adapter: readOpenItems is ONE call for fewer than a page of rows, with the adapter's query, and the budget the answer named reaches the caller", () => {
-  const node = (number: number, projects: number[]) => ({ number, title: `row ${number}`, createdAt: "2026-09-26T08:00:00Z", projectItems: { totalCount: projects.length, nodes: projects.map((n) => ({ project: { number: n } })) } });
   const calls: string[][] = [];
-  const run = (args: string[]) => {
-    calls.push(args);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
     return JSON.stringify({ data: { rateLimit: { limit: 5000, remaining: 4000, resetAt: "2026-10-10T13:00:00Z" }, viewer: { login: "a11ign-ai-leads" },
       repository: { issues: { nodes: [node(1, [BOARD]), node(2, [])], pageInfo: { hasNextPage: false, endCursor: null } } } } });
   };
   const budgets: unknown[] = [];
-  const items = githubTicketAdapter({ run, scope: SCOPE }).readOpenItems({ onBudget: (budget) => budgets.push(budget) });
+  const items = githubTicketAdapter({ run, scope: SCOPE }).readOpenItems({ onBudget: (budget) => { budgets.push(budget); } });
   assert.deepEqual(items?.map(({ ref, onBoard }) => [ref.id, onBoard]), [[1, true], [2, false]]);
   assert.equal(calls.length, 1, "one call for fewer than a page of rows");
   assert.ok(calls[0].includes(`query=${OPEN_ITEMS_QUERY}`), "the query is the adapter's");
@@ -221,11 +223,10 @@ test("#484 adapter: readOpenItems is ONE call for fewer than a page of rows, wit
 });
 
 test("#484 adapter: readOpenItems is `null` for a refused read, an answer with errors, a malformed page and a list still paging at the cap", () => {
-  const page = (body: unknown) => () => JSON.stringify(body);
   const nodes = [{ number: 1, title: "row 1", createdAt: "2026-09-26T08:00:00Z", projectItems: { totalCount: 0, nodes: [] } }];
   const rateLimit = { limit: 5000, remaining: 4000, resetAt: "2026-10-10T13:00:00Z" };
   const budgets: unknown[] = [];
-  const refusals: [string, (args: string[]) => string][] = [
+  const refusals: NamedRefusal[] = [
     ["a refused call", () => { throw new Error("HTTP 403"); }],
     ["errors beside data", page({ errors: [{ message: "x" }], data: { rateLimit, repository: { issues: { nodes, pageInfo: { hasNextPage: false } } } } })],
     ["a page with no node list", page({ data: { rateLimit, repository: { issues: {} } } })],
@@ -234,7 +235,7 @@ test("#484 adapter: readOpenItems is `null` for a refused read, an answer with e
   ];
   for (const [name, run] of refusals) {
     const adapter = githubTicketAdapter({ run, scope: SCOPE });
-    assert.equal(adapter.readOpenItems({ onBudget: (b) => budgets.push(b) }), null, `${name} is "could not ask", never an empty board`);
+    assert.equal(adapter.readOpenItems({ onBudget: (b) => { budgets.push(b); } }), null, `${name} is "could not ask", never an empty board`);
   }
   assert.equal(budgets.length, 1, "only the capped list had answered a first page, so only it told the tick a budget");
   const clean = githubTicketAdapter({ run: page({ data: { rateLimit, repository: { issues: { nodes: [], pageInfo: { hasNextPage: false } } } } }), scope: SCOPE });

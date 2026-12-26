@@ -9,13 +9,16 @@ import { main } from "./state-path-command.ts";
 const USAGE_EXIT = 2;
 
 test("HEY-267: state:path refuses anything but one relative entry", async () => {
-  for (const args of [[], ["lab-jobs", "events"], [""], ["/etc/passwd"], ["../lab-jobs"], ["lab-jobs/../.."], ["--help"], ["-x"], ["lab-jobs", "--json"]]) await assertUsage(args);
+  for (const arguments_ of [[], ["lab-jobs", "events"], [""], ["/etc/passwd"], ["../lab-jobs"], ["lab-jobs/../.."], ["--help"], ["-x"], ["lab-jobs", "--json"]]) await assertUsage(arguments_);
 });
 
-/** `args` is refused with the usage and no path. */
-async function assertUsage(args: string[]) {
-  const run = await inProcess(() => main(args));
-  assert.deepEqual([run.status, run.stdout], [USAGE_EXIT, ""], `${JSON.stringify(args)}: ${run.stderr}`);
+/**
+ * `args` is refused with the usage and no path.
+ * @param arguments_ the arguments the run is given
+ */
+async function assertUsage(arguments_: string[]) {
+  const run = await inProcess(() => main(arguments_));
+  assert.deepEqual([run.status, run.stdout], [USAGE_EXIT, ""], `${JSON.stringify(arguments_)}: ${run.stderr}`);
   assert.match(run.stderr, /usage: atomaut state:path <entry>/);
 }
 

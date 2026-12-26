@@ -4,10 +4,9 @@
  * A check this host cannot run is a routing problem, not a failure.
  */
 import type { CheckRecord, ChecksFile } from "./checks.ts";
+import type { CheckRunner, ParkRequest } from "./capability.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
-/** A runner a check may be routed to, and the capabilities it has. */
-export type CheckRunner = Readonly<{ name: string; has: readonly string[] }>;
 
 /**
  * Who can run what a verifier run said it lacked: a machine (the one with the chairman's Mac, say), or this host's own verifier once the tool gives it a way (HEY-412: `ticket:plant-failure`). A capability no runner has is
@@ -36,7 +35,7 @@ const CAPABILITY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  */
 export function capabilityOf(text: unknown): string | null {
   if (typeof text !== "string") return null;
-  const name = text.trim().toLowerCase().replace(/[\s_]+/g, "-");
+  const name = text.trim().toLowerCase().replaceAll(/[\s_]+/g, "-");
   return name.length <= CAPABILITY_CHARS && CAPABILITY.test(name) ? name : null;
 }
 
@@ -64,7 +63,7 @@ const requestFor = (file: ChecksFile, capability: string): string | null | undef
  * @param park.why what the verifier run said it lacked
  * @param park.runners the runners to search for the capability
  */
-export function parkCheck(file: ChecksFile, id: string, park: { capability: string; why: string; runners?: readonly CheckRunner[] }): ChecksFile {
+export function parkCheck(file: ChecksFile, id: string, park: ParkRequest): ChecksFile {
   const { capability, why, runners = CHECK_RUNNERS } = park;
   const check = file.checks[id];
   if (check === undefined || check.state !== "open") return file;
@@ -81,9 +80,10 @@ export function parkCheck(file: ChecksFile, id: string, park: { capability: stri
  */
 export function missingCapabilities(file: ChecksFile, runners: readonly CheckRunner[] = CHECK_RUNNERS): Map<string, CheckRecord[]> {
   const missing = new Map<string, CheckRecord[]>();
-  for (const check of Object.values(file.checks).sort((a, b) => a.listedAt - b.listedAt)) {
+  const byListing = Object.values(file.checks).toSorted((a, b) => a.listedAt - b.listedAt);
+  for (const check of byListing) {
     const capability = check.needs?.capability;
-    if (capability !== undefined && needsATicket(check, runners)) missing.set(capability, [...(missing.get(capability) ?? []), check]);
+    if (capability !== undefined && isTicketNeeded(check, runners)) missing.set(capability, [...(missing.get(capability) ?? []), check]);
   }
   return missing;
 }
@@ -93,7 +93,7 @@ export function missingCapabilities(file: ChecksFile, runners: readonly CheckRun
  * @param check the check record to test
  * @param runners the runners to search for its capability
  */
-function needsATicket(check: CheckRecord, runners: readonly CheckRunner[]): boolean {
+function isTicketNeeded(check: CheckRecord, runners: readonly CheckRunner[]): boolean {
   const needs = check.needs;
   return check.state === "open" && needs !== undefined && needs.request === undefined && runnerWith(needs.capability, runners) === null;
 }
@@ -118,11 +118,11 @@ export function recordCapabilityRequest(file: ChecksFile, capability: string, re
 export function routeParked(file: ChecksFile, runners: readonly CheckRunner[] = CHECK_RUNNERS): ChecksFile {
   const changed = Object.values(file.checks).flatMap((check) => {
     const needs = check.needs;
-    if (check.state !== "open" || needs === undefined) return [];
+    if (needs === undefined || check.state !== "open") return [];
     const routedTo = runnerWith(needs.capability, runners);
     if (routedTo === (needs.routedTo ?? null)) return [];
     const rest = withoutKeys(needs, "routedTo");
-    return [{ ...check, needs: routedTo === null ? rest : { ...rest, routedTo } }];
+    return { ...check, needs: routedTo === null ? rest : { ...rest, routedTo } };
   });
   return changed.length === 0 ? file : { checks: { ...file.checks, ...Object.fromEntries(changed.map((check) => [check.id, check])) } };
 }

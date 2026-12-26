@@ -1,7 +1,6 @@
 /** How what a pull request's paperwork is missing reads (HEY-375). PURE, and apart from the check itself so the board loads no parser to say it. */
 
-/** The most a miss is worded with: what it is, and the line or block to add. */
-export type MissWords = Readonly<{ what: string; add: string }>;
+import type { MissWords } from "./list.types.ts";
 
 const indented = (text: string): string => text.split("\n").map((line) => `     ${line}`).join("\n");
 

@@ -7,12 +7,14 @@ import { join } from "node:path";
 import { loadedCodeHost, forgetActivation, substituteCodeHost } from "./active.ts";
 import { loadCodeHostSync } from "./activate-host-sync.ts";
 import { createFakeCodeHost } from "./fakes/code-host.ts";
-import { fakePluginDeps } from "./fakes/deps.ts";
+import { fakePluginDependencies } from "./fakes/dependencies.ts";
 import { defaultCatalog, pluginNamed } from "./registry.ts";
 import { rows } from "./rows.ts";
 import { SRC } from "./rows.test.support.ts";
 
-const DEPS = () => fakePluginDeps();
+import type { DeferredCall } from "./conformance/suite.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+const DEPS = () => fakePluginDependencies();
 
 /** A code host that serves ticket mode only: the fake, with no `rows`. */
 const noRows = () => ({ ...createFakeCodeHost(), rows: undefined });
@@ -21,7 +23,7 @@ const hostText = (providers: Record<string, unknown>): string => JSON.stringify(
 
 test("the GitHub plugin's module graph can be required, because it has no top-level `await`, and its rows are the ones a delegate calls", () => {
   const module = createRequire(import.meta.url)(join(SRC, "..", "plugins", "github", "index.ts"));
-  assert.deepEqual(Object.keys(module).sort(), ["create", "doctorChecks", "keep", "onboardSteps"], "a graph with a top-level await is refused by require, and the load below would throw");
+  assert.deepEqual(Object.keys(module).toSorted(compareCodeUnits), ["create", "doctorChecks", "keep", "onboardSteps"], "a graph with a top-level await is refused by require, and the load below would throw");
   const host = loadCodeHostSync(null, { env: {}, depsFor: DEPS });
   assert.equal(host.rows?.tracker, "github", "no host file names the default, which is the bundled GitHub plugin, built with its rows");
   assert.equal(typeof host.rows?.readRowsByLabel, "function");
@@ -57,7 +59,7 @@ test("row mode uses the substituted code host, then the activated one, then the 
  * Runs `check` with nothing activated or substituted, and forgets again what it left.
  * @param check the code to run in between
  */
-function fromNoneActivated(check: () => void): void {
+function fromNoneActivated(check: DeferredCall): void {
   try {
     forgetActivation();
     check();

@@ -3,22 +3,17 @@
  * `needs_attention`'s queue-held item (HEY-297): slots are free, runs are queued and none of them can start. On 2026-12-22 a host stood idle with 8 runs queued and 2 of 3 slots free, and nothing said so: the board's "starts nothing
  * it could" item counts only runs that are startable. The item names the file that holds the most queued runs, or, when no run waits on a file, the ticket that blocks the most. PURE.
  */
-import { overlapWait, repoPath } from "../../ticket-mode/board-view/overlap-hold.ts";
-import { fileWaits, reservedBy, type FileWait } from "../../ticket-mode/board-view/overlap-reserve.ts";
+import { overlapWait, repositoryPath } from "../../ticket-mode/board-view/overlap-hold.ts";
+import { fileWaits, reservedBy } from "../../ticket-mode/board-view/overlap-reserve.ts";
 import { runActions, waitsOn } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
-import type { HealthRead, QueueRead } from "../board-reads.ts";
-import type { AttentionItem } from "../needs-attention.ts";
+import type { HealthRead, QueueRead } from "../board-reads.types.ts";
+import type { AttentionItem } from "../needs-attention.types.ts";
+import type { Held, Cause } from "./queue-held.types.ts";
 
 /** How long the board stands idle on held work before it is listed: the ticket's 10 minutes. */
 export const QUEUE_HELD_MINUTES = 10;
 const MINUTE_MS = 60_000;
-
-/** A queued run and what it waits on by file. */
-type Held = Readonly<{ entry: ViewEntry; waits: readonly FileWait[] }>;
-
-/** What the line says of what holds the most runs, and the call that acts on it. */
-type Cause = Readonly<{ words: string; act: string }>;
 
 /** `count` of the noun `one`, such as "2 slots". PURE. */
 const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
@@ -35,7 +30,7 @@ export function queueHeldItems(queue: Pick<QueueRead, "entries" | "paused">, hea
   if (!figures || !isLongHeld(heldMs) || queue.paused === true) return [];
   const queued = queue.entries.filter(({ phase }) => phase === "queued");
   const { freeSlots } = figures.runs;
-  if (queued.length === 0 || freeSlots === 0) return [];
+  if (freeSlots === 0 || queued.length === 0) return [];
   const cause = fileCause(queued, queue.entries) ?? blockerCause(queued, queue.entries);
   const lead = `${counted(freeSlots, "slot")} ${freeSlots === 1 ? "is" : "are"} free and none of ${counted(queued.length, "queued run")} can start, for ${Math.round(heldMs / MINUTE_MS)} min`;
   return [{ kind: "queue-held", key: null, since: figures.at - heldMs, reason: cause.words === "" ? lead : `${lead}: ${cause.words}`, act: cause.act }];
@@ -46,21 +41,37 @@ const isLongHeld = (heldMs: number | null | undefined): heldMs is number => type
 
 /** The file most of the `queued` runs wait on, with who has it and what to do; null when no run waits on a file. `entries` is the queue. PURE. */
 function fileCause(queued: readonly ViewEntry[], entries: readonly ViewEntry[]): Cause | null {
-  const byPath = new Map<string, Held[]>();
-  for (const entry of queued) {
-    const run = { entry, waits: fileWaits(entry, entries) };
-    for (const path of new Set(run.waits.map((wait) => wait.path))) byPath.set(path, [...(byPath.get(path) ?? []), run]);
-  }
-  const top = largest(byPath);
+  const top = largest(runsByPath(queued, entries));
   if (top === null) return null;
   const [path, runs] = top;
   const holder = holderOf(path, runs, entries);
-  return { words: `${repoPath(path)[1]} holds ${runs.length} of them (${holder} has it)`, act: startAct(runs.map(({ entry }) => entry), entries, holder) };
+  return { words: `${repositoryPath(path)[1]} holds ${runs.length} of them (${holder} has it)`, act: startAct(runs.map(({ entry }) => entry), entries, holder) };
+}
+/**
+ * The distinct files a queued run waits on.
+ * @param run the queued run
+ * PURE.
+ */
+const pathsOf = (run: Held): Set<string> => new Set(run.waits.map((wait) => wait.path));
+
+/**
+ * The queued runs under each file they wait on.
+ * @param queued the runs that are queued
+ * @param entries the queue
+ * PURE.
+ */
+function runsByPath(queued: readonly ViewEntry[], entries: readonly ViewEntry[]): Map<string, Held[]> {
+  const byPath = new Map<string, Held[]>();
+  for (const entry of queued) {
+    const run = { entry, waits: fileWaits(entry, entries) };
+    for (const path of pathsOf(run)) byPath.set(path, [...(byPath.get(path) ?? []), run]);
+  }
+  return byPath;
 }
 
 /** The name with the most members in `groups`, the first by name of a tie, with its members, or null when there is no group. PURE. */
 function largest<T>(groups: ReadonlyMap<string, readonly T[]>): readonly [string, readonly T[]] | null {
-  return [...groups].sort(([a, first], [b, second]) => second.length - first.length || a.localeCompare(b))[0] ?? null;
+  return [...groups].toSorted(([a, first], [b, second]) => second.length - first.length || a.localeCompare(b))[0] ?? null;
 }
 
 /** Who has the file `path` that `runs` wait on: a holder that is not queued itself, since a queued one only has it reserved, else the first named. `entries` is the queue. PURE. */
@@ -72,7 +83,7 @@ function holderOf(path: string, runs: readonly Held[], entries: readonly ViewEnt
 
 /** Start anyway for the oldest of `runs`, held by the run `holder`, that it can start; else the wait for the ticket that blocks the oldest, or for `holder`. `entries` is the queue. PURE. */
 function startAct(runs: readonly ViewEntry[], entries: readonly ViewEntry[], holder: string): string {
-  const oldest = [...runs].sort((a, b) => (a.queuedAt ?? 0) - (b.queuedAt ?? 0));
+  const oldest = runs.toSorted((a, b) => (a.queuedAt ?? 0) - (b.queuedAt ?? 0));
   const startable = oldest.find((entry) => runActions(entry, undefined, entries).includes("start-anyway"));
   if (startable !== undefined) return `start_anyway(key: "${startable.ticket.key}", reason: "<why it may run beside ${holder}>", confirm: true)`;
   const blocker = oldest.flatMap((entry) => waitsOn(entry, entries))[0]?.key ?? holder;

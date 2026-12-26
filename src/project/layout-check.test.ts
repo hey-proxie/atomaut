@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { checkLayoutTree } from "@hey-proxie/toolchain/layout-check";
 import { checkLayout, isSettingsOnlyWorkspace, main } from "./layout-check.ts";
 
-const manifest = (name: string, extra: Record<string, unknown> = {}): string => JSON.stringify({ name, version: "1.0.0", ...extra });
+const manifest = (name: string): string => JSON.stringify({ name, version: "1.0.0" });
 const tree = (workspace: string | null, members: Record<string, string> = {}): Record<string, string> => ({
   "package.json": manifest("agent-org"),
   "README.md": "",
@@ -18,12 +18,12 @@ const SETTINGS = "minimumReleaseAgeExclude:\n  - '@hey-proxie/*'\n";
 
 test("a workspace file that lists only the root passes, in block, flow, quoted and ./ forms", () => {
   for (const packages of ["packages:\n  - '.'\n", "packages: ['.']\n", 'packages:\n  - "."\n', "packages:\n  - ./\n"]) {
-    assert.equal(passesAsSettings(tree(`${packages}${SETTINGS}`)), true, packages);
+    assert.equal(doesPassAsSettings(tree(`${packages}${SETTINGS}`)), true, packages);
   }
 });
 
 /** Whether `files` count as settings only and pass the layout check. */
-const passesAsSettings = (files: Record<string, string>): boolean => isSettingsOnlyWorkspace(files) && checkLayout(files).ok;
+const doesPassAsSettings = (files: Record<string, string>): boolean => isSettingsOnlyWorkspace(files) && checkLayout(files).ok;
 
 test("the toolchain's own check fails that same file, so the wrapper is what makes it pass", () => {
   const files = tree(`packages:\n  - '.'\n${SETTINGS}`);
@@ -56,6 +56,7 @@ test("a tree with no workspace file is left to the toolchain", () => {
 
 test("this repository passes, and an unreadable folder exits 2", () => {
   const said: string[] = [];
-  assert.equal(main(fileURLToPath(new URL("../../", import.meta.url)), (line) => said.push(line)), 0, said.join("\n"));
-  assert.equal(main("/nonexistent-hey-208-folder", (line) => said.push(line)), 2);
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  assert.equal(main(root, (line) => { said.push(line); }), 0, said.join("\n"));
+  assert.equal(main("/nonexistent-hey-208-folder", (line) => { said.push(line); }), 2);
 });

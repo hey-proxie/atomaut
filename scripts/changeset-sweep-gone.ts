@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import type { AcceptanceRead, PathCheck } from "./changeset-sweep-gone.types.ts";
 
 const SWEEPABLE = /^\.changeset\/[^/]+\.md$/;
 const FOLDER_README = ".changeset/README.md";
@@ -15,11 +16,11 @@ const USAGE = "usage: node scripts/changeset-sweep-gone.ts --file=<the sweep's a
  * A problem is: no `--file`, a file that cannot be read, a `## Swept` list that is empty or missing, a path that is not `.changeset/<name>.md` (`.changeset/README.md` is the folder's own and is
  * never swept), and a listed path that still exists. The path rule is the sweep workflow's own (`.github/workflows/changeset-sweep.yml`), checked a second time here so a list edited by hand
  * cannot name anything else.
- * @param args the command line arguments after the script's name
+ * @param arguments_ the command line arguments after the script's name
  * @returns the exit code
  */
-export function main(args: string[]): number {
-  const file = args.find((arg) => arg.startsWith("--file="))?.slice("--file=".length);
+export function main(arguments_: string[]): number {
+  const file = arguments_.find((argument) => argument.startsWith("--file="))?.slice("--file=".length);
   if (!file) return fail(USAGE);
   const read = readAcceptance(file);
   if ("failure" in read) return fail(read.failure);
@@ -43,7 +44,7 @@ function fail(message: string): number {
  * @param file the acceptance file to read
  * @returns its text, or the sentence saying why it could not be read
  */
-function readAcceptance(file: string): { text: string } | { failure: string } {
+function readAcceptance(file: string): AcceptanceRead {
   try {
     return { text: readFileSync(file, "utf8") };
   } catch (error) {
@@ -71,15 +72,17 @@ export function sweptPaths(text: string): string[] {
 
 /**
  * @param paths the paths the acceptance file lists
- * @param exists whether a path is present in the tree
+ * @param isPresent whether a path is present in the tree
  * @returns one sentence for each thing wrong with the list; none when it is a non-empty list of changesets that are all gone
  */
-export function sweepProblems(paths: readonly string[], exists: (path: string) => boolean): string[] {
+export function sweepProblems(paths: readonly string[], isPresent: PathCheck): string[] {
   if (paths.length === 0) return [`the acceptance file lists no path under "${SWEPT_HEADING}", so it proves nothing`];
-  return paths.flatMap((path) => {
-    if (!SWEEPABLE.test(path) || path === FOLDER_README) return [`'${path}' is not a changeset (.changeset/<name>.md): a sweep deletes nothing else`];
-    return exists(path) ? [`'${path}' still exists`] : [];
-  });
+  const problems: string[] = [];
+  for (const path of paths) {
+    if (path === FOLDER_README || !SWEEPABLE.test(path)) problems.push(`'${path}' is not a changeset (.changeset/<name>.md): a sweep deletes nothing else`);
+    else if (isPresent(path)) problems.push(`'${path}' still exists`);
+  }
+  return problems;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(main(process.argv.slice(2)));

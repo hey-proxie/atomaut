@@ -14,14 +14,16 @@ import { join } from "node:path";
 import { updatePrimary } from "../update-primary.ts";
 import { UPDATE_PRIMARY_VERBS } from "./update-primary-argv.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-import { buildablePrimary, inTempDir } from "./update-primary-fixture.ts";
+import { buildablePrimary, inTemporaryDirectory } from "./update-primary-fixture.ts";
+import type { GitRunner } from "../update-primary.types.ts";
+import type { ChangedQuestion, NpmAnswer } from "./update-primary.test.types.ts";
 
 test("#749 updatePrimary BUILDS after the fast-forward -- the source moves and dist must follow", () => {
   const calls: string[][] = [];
-  inTempDir("a11y-primary-build-", (root) => {
+  inTemporaryDirectory("a11y-primary-build-", (root) => {
     buildablePrimary(root);
     const built: string[] = [];
-    updatePrimary(root, { run: (args) => { calls.push(args); return "abc123\n"; }, runAt: (cwd) => built.push(cwd) });
+    updatePrimary(root, { run: (arguments_) => { calls.push(arguments_); return "abc123\n"; }, runAt: (cwd) => { built.push(cwd); } });
     assert.deepEqual(built, [root], "the build runs, once, in the primary");
     const order = calls.map((c) => c[0]);
     assert.deepEqual(order, [...UPDATE_PRIMARY_VERBS],
@@ -30,48 +32,47 @@ test("#749 updatePrimary BUILDS after the fast-forward -- the source moves and d
 });
 
 test("#749 a FAILED build throws, naming what it means, and does NOT roll the checkout back", () => {
-  inTempDir("a11y-primary-buildfail-", (root) => {
+  inTemporaryDirectory("a11y-primary-buildfail-", (root) => {
     buildablePrimary(root);
     const calls: string[][] = [];
     assert.throws(
-      () => updatePrimary(root, { run: (args) => { calls.push(args); return "abc123\n"; }, runAt: () => { throw Object.assign(new Error("boom"), { status: 2 }); } }),
+      () => updatePrimary(root, { run: (arguments_) => { calls.push(arguments_); return "abc123\n"; }, runAt: () => { throw Object.assign(new Error("boom"), { status: 2 }); } }),
       /worktree resolves THIS checkout's dist/,
       "the message must say what a stale dist DOES, not merely that a build failed");
     assert.ok(calls.some((c) => c[0] === "checkout"),
       "the fast-forward already happened and is correct; a failed build must not revert a checkout "
       + "somebody else may already be reading");
-    assert.ok(!calls.some((c) => c[0] === "reset" || c[0] === "revert"));
+    assert.ok(calls.every((c) => !(c[0] === "reset" || c[0] === "revert")));
   });
 });
 
 test("#749 MUTATION TARGET: without the build call the source moves and dist does not, silently", () => {
   const calls: string[][] = [];
-  inTempDir("a11y-primary-mutation-", (root) => {
+  inTemporaryDirectory("a11y-primary-mutation-", (root) => {
     buildablePrimary(root);
     const built: string[] = [];
-    updatePrimary(root, { run: (args) => { calls.push(args); return "abc123\n"; }, runAt: (cwd) => built.push(cwd) });
+    updatePrimary(root, { run: (arguments_) => { calls.push(arguments_); return "abc123\n"; }, runAt: (cwd) => { built.push(cwd); } });
     assert.notDeepEqual(built, [], "if this passes with an empty list, the build is no longer wired");
   });
 });
-
 
 /**
  * Drives `updatePrimary` with a scripted `run`, recording every argv.
  * The local `main` is one ref that every worktree resolves, and the primary is detached at `origin/main`, so nothing else keeps it current: a range against bare `main` answers about a commit that may be days old.
  * @param reply the answer to each git argv, given its arguments
  */
-function driveUpdate(reply: (args: string[]) => string) {
+function driveUpdate(reply: GitRunner) {
   const calls: string[][] = [];
-  inTempDir("a11y-primary-main-", (root) => {
+  inTemporaryDirectory("a11y-primary-main-", (root) => {
     buildablePrimary(root);
-    updatePrimary(root, { run: (args) => { calls.push(args); return reply(args); }, runAt: () => {} });
+    updatePrimary(root, { run: (arguments_) => { calls.push(arguments_); return reply(arguments_); }, runAt: () => {} });
   });
   return calls;
 }
 
 test("the local `main` branch is fast-forwarded to the same sha the primary moved to", () => {
-  const calls = driveUpdate((args) =>
-    args[0] === "rev-parse" && args[1] === "refs/heads/main" ? "old111\n" : "new222\n");
+  const calls = driveUpdate((arguments_) =>
+    arguments_[0] === "rev-parse" && arguments_[1] === "refs/heads/main" ? "old111\n" : "new222\n");
   const update = calls.find((c) => c[0] === "update-ref");
   assert.deepEqual(update, ["update-ref", "refs/heads/main", "new222", "old111"],
     "and it passes the EXPECTED OLD VALUE, so the write refuses rather than races if another session "
@@ -80,17 +81,17 @@ test("the local `main` branch is fast-forwarded to the same sha the primary move
 
 test("MUTATION: a DIVERGED local `main` is left alone -- it is somebody's unpushed work, and this "
   + "command destroys nothing", () => {
-  const calls = driveUpdate((args) => {
-    if (args[0] === "merge-base") throw new Error("not an ancestor");
-    return args[1] === "refs/heads/main" ? "old111\n" : "new222\n";
+  const calls = driveUpdate((arguments_) => {
+    if (arguments_[0] === "merge-base") throw new Error("not an ancestor");
+    return arguments_[1] === "refs/heads/main" ? "old111\n" : "new222\n";
   });
   assert.equal(calls.some((c) => c[0] === "update-ref"), false,
     "`git branch -f` would move it without complaint, which is the one thing this must not do");
 });
 
 test("CONTROL: no local `main` at all is not an error, and does not create one", () => {
-  const calls = driveUpdate((args) => {
-    if (args[0] === "rev-parse" && args[1] === "refs/heads/main") throw new Error("unknown revision");
+  const calls = driveUpdate((arguments_) => {
+    if (arguments_[0] === "rev-parse" && arguments_[1] === "refs/heads/main") throw new Error("unknown revision");
     return "new222\n";
   });
   assert.equal(calls.some((c) => c[0] === "update-ref"), false);
@@ -108,17 +109,14 @@ test("neither argv assertion carries its own copy of the list -- the fact is sta
 });
 
 function assertArgvIsShared(name: string) {
-  const src = readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
-  assert.match(src, /UPDATE_PRIMARY_(ARGV|VERBS)/,
+  const source = readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
+  assert.match(source, /UPDATE_PRIMARY_(ARGV|VERBS)/,
     `${name} must assert THROUGH the shared list`);
-  assert.doesNotMatch(src.replace(/^\s*\/\/.*$/gm, ""),
+  assert.doesNotMatch(source.replaceAll(/^\s*\/\/.*$/gm, ""),
     /\["checkout", "--detach", "origin\/main", "--quiet"\]/,
     `${name} carries its own copy of the argv list -- that is the fact stated twice, and the copy `
     + "that survives is the one nobody is looking at");
 }
-
-
-type Asked = { range: string[]; pathspec: string[] };
 
 /**
  * Drives `updatePrimary` across a MOVED head: HEAD reads `old111` before the checkout and `new222` after,
@@ -130,23 +128,23 @@ type Asked = { range: string[]; pathspec: string[] };
  * @param changedAnswer the paths the changed-files helper reports for the move
  * @param npm the answer to each npm argv, which may throw
  */
-function driveMove(changedAnswer: string[], npm: (args: string[]) => void = () => {}) {
+function driveMove(changedAnswer: string[], npm: NpmAnswer = () => {}) {
   const git: string[][] = [];
-  const asked: Asked[] = [];
+  const asked: ChangedQuestion[] = [];
   const npmCalls: string[][] = [];
   let headReads = 0;
   let thrown: unknown;
-  inTempDir("a11y-primary-lockfile-", (root) => {
+  const run = (arguments_: string[]) => {
+    git.push(arguments_);
+    if (arguments_[0] === "rev-parse" && arguments_[1] === "HEAD") return headReads++ === 0 ? "old111\n" : "new222\n";
+    return arguments_[0] === "rev-parse" ? "new222\n" : "";
+  };
+  const changed = (range: string[], pathspec: string[]) => { asked.push({ range, pathspec }); return changedAnswer; };
+  inTemporaryDirectory("a11y-primary-lockfile-", (root) => {
     buildablePrimary(root);
-    const run = (args: string[]) => {
-      git.push(args);
-      if (args[0] === "rev-parse" && args[1] === "HEAD") return headReads++ === 0 ? "old111\n" : "new222\n";
-      return args[0] === "rev-parse" ? "new222\n" : "";
-    };
-    const changed = (range: string[], pathspec: string[]) => { asked.push({ range, pathspec }); return changedAnswer; };
     const attempt = () => {
       try {
-        updatePrimary(root, { run: run, runAt: (_cwd, args) => { npmCalls.push(args); npm(args); }, changed: changed });
+        updatePrimary(root, { run: run, runAt: (_cwd, arguments_) => { npmCalls.push(arguments_); npm(arguments_); }, changed: changed });
       } catch (error) {
         thrown = error;
       }
@@ -186,10 +184,10 @@ test("#1384 the install is NEVER npm ci -- it would delete node_modules from und
 
 test("#1384 a HEAD that did not move asks no lockfile question at all", () => {
   const npmCalls: string[][] = [];
-  const asked: Asked[] = [];
-  inTempDir("a11y-primary-unmoved-", (root) => {
+  const asked: ChangedQuestion[] = [];
+  inTemporaryDirectory("a11y-primary-unmoved-", (root) => {
     buildablePrimary(root);
-    updatePrimary(root, { run: () => "same333\n", runAt: (_cwd, args) => npmCalls.push(args), changed: (range, pathspec) => { asked.push({ range, pathspec }); return ["pnpm-lock.yaml"]; } });
+    updatePrimary(root, { run: () => "same333\n", runAt: (_cwd, arguments_) => { npmCalls.push(arguments_); }, changed: (range, pathspec) => { asked.push({ range, pathspec }); return ["pnpm-lock.yaml"]; } });
   });
   assert.deepEqual(asked, [], "a range from a commit to itself is empty by construction, so it is not asked");
   assert.deepEqual(npmCalls, [["pnpm", "run", "build"]]);
@@ -201,10 +199,10 @@ test("#1384 the lockfile is matched BY NAME: a nested pnpm-lock.yaml in the answ
 });
 
 test("#1384 a FAILED install throws naming the stale node_modules, skips the build, and rolls nothing back", () => {
-  const { git, npmCalls, thrown } = driveMove(["pnpm-lock.yaml"], (args) => {
-    if (args[1] === "install") throw Object.assign(new Error("boom"), { status: 7 });
+  const { git, npmCalls, thrown } = driveMove(["pnpm-lock.yaml"], (arguments_) => {
+    if (arguments_[1] === "install") throw Object.assign(new Error("boom"), { status: 7 });
   });
-  assert.ok(thrown instanceof Error, "reported, never swallowed");
+  assert.ok(Error.isError(thrown), "reported, never swallowed");
   assert.match(thrown.message, /stale node_modules/, "the message says what a failed install DOES to every worktree");
   assert.match(thrown.message, /exit 7/);
   assert.match(thrown.message, /will NOT retry/, "a re-run finds HEAD at the target and asks nothing, so it must say so");
@@ -218,10 +216,10 @@ test("#1384 a FAILED install throws naming the stale node_modules, skips the bui
 
 test("#2781 done-when 3: the `-` on ExecStartPre may stay ONLY while the gate reads the primary and has a cause for it", () => {
   const unit = readFileSync(fileURLToPath(new URL("../../host/work-tick.service.in", import.meta.url)), "utf8");
-  const silent = /^ExecStartPre=-.*primary:update/m.test(unit);
+  const isSilent = /^ExecStartPre=-.*primary:update/m.test(unit);
   const gate = workGateSource();
   assert.ok(/^ExecStartPre=.*primary:update/m.test(unit), "control: the unit still runs the update, so this test is asking about something");
-  if (silent) {
+  if (isSilent) {
     assertStaleIsReported(unit, gate);
   }
 });
@@ -233,10 +231,10 @@ function assertStaleIsReported(unit: string, gate: string) {
 }
 
 test("HEY-224 a checkout whose package.json declares no build script is moved and not built", () => {
-  inTempDir("a11y-primary-nobuild-", (root) => {
+  inTemporaryDirectory("a11y-primary-nobuild-", (root) => {
     mkdirSync(join(root, ".git"));
     const built: string[][] = [];
-    const move = () => updatePrimary(root, { run: () => "abc123\n", runAt: (_cwd, argv) => built.push(argv), changed: () => [] });
+    const move = () => updatePrimary(root, { run: () => "abc123\n", runAt: (_cwd, argv) => { built.push(argv); }, changed: () => [] });
     assert.equal(move(), "abc123", "the move itself succeeds with no package.json");
     writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { test: "true" } }));
     move();

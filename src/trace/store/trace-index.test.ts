@@ -6,29 +6,42 @@ import { appendFileSync, closeSync, openSync, readFileSync, writeFileSync, write
 import { join } from "node:path";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { appendToStore, compactStore, openStore, readStore, rewriteStore } from "../store.ts";
 import type { TraceEvent } from "./event-types.ts";
-import { indexPathOf, openIndexDb } from "./index-db.ts";
+import { indexPathOf, openIndexDatabase } from "./index-database.ts";
 import { keepAsked } from "./index-queries.ts";
 import { duplicateIds, eventOfLine } from "./store-reading.ts";
-import { openTraceIndex, type TraceIndex } from "./trace-index.ts";
+import type { AskedCount, BlankedLineCase, OpenedIndexWork } from "./trace-index.types.ts";
+import { openTraceIndex } from "./trace-index.ts";
 
 const event = (id: string, extra: Record<string, unknown> = {}) => ({ id, kind: "turn", source: "transcript", at: 1, session: "s", row: null, ...extra }) as unknown as TraceEvent;
 const lineOf = (one: TraceEvent) => `${JSON.stringify(one)}\n`;
 const linesOf = (path: string) => readFileSync(path, "utf8").split("\n").filter((line) => line !== "");
-const idsOf = (path: string) => readStore(path).map((one) => one.id).sort();
+const idsOf = (path: string) => readStore(path).map((one) => one.id).toSorted(byText);
+
+/**
+ * The order `Array#sort()` gives: by the text of each item, compared code unit by code unit.
+ * @param left the first item
+ * @param right the second item
+ */
+function byText(left: unknown, right: unknown): number {
+  const [leftText, rightText] = [String(left), String(right)];
+  if (leftText === rightText) return 0;
+  return leftText < rightText ? -1 : 1;
+}
 
 /** The state a run killed at `stage` of correcting `b` leaves: the intent committed, then perhaps the append, then perhaps the blanking. */
 function killedAt(stage: "intent" | "append" | "blanking") {
   const { path, index } = storeWith(event("a"), event("b"), event("c"));
   index.close();
   const offset = lineOf(event("a")).length;
-  const db = openIndexDb(path);
-  db.db.prepare("INSERT INTO corrections (id, offset, length) VALUES (?, ?, ?)").run("b", offset, lineOf(event("b")).length - 1);
-  db.db.close();
+  const database = openIndexDatabase(path);
+  database.db.prepare("INSERT INTO corrections (id, offset, length) VALUES (?, ?, ?)").run("b", offset, lineOf(event("b")).length - 1);
+  database.db.close();
   if (stage !== "intent") appendFileSync(path, lineOf(event("b", { row: 2 })));
-  if (stage === "blanking") writeAt(path, offset, "\n".repeat(lineOf(event("b")).length - 1));
+  const blank = "\n".repeat(lineOf(event("b")).length - 1);
+  if (stage === "blanking") writeAt(path, offset, blank);
   return path;
 }
 
@@ -42,18 +55,14 @@ function writeAt(path: string, offset: number, text: string): void {
 }
 
 function storeWith(...events: TraceEvent[]) {
-  const path = join(tmpDir("trace-index-"), "events.ndjson");
+  const path = join(temporaryDirectory("trace-index-"), "events.ndjson");
   writeFileSync(path, events.map(lineOf).join(""));
   return { path, index: openTraceIndex(path) };
 }
 
-function opened<T>(path: string, work: (index: TraceIndex) => T): T {
-  const index = openTraceIndex(path);
-  try {
-    return work(index);
-  } finally {
-    index.close();
-  }
+function opened<T>(path: string, work: OpenedIndexWork<T>): T {
+  using index = openTraceIndex(path);
+  return work(index);
 }
 
 test("HEY-403: a new id is appended, an identical copy adds nothing, and a correction leaves one line per id without rewriting the file", () => {
@@ -63,7 +72,8 @@ test("HEY-403: a new id is appended, an identical copy adds nothing, and a corre
   assert.deepEqual(index.upsert([event("a", { row: 9 })]), { added: 0, superseded: 1, skipped: 0 });
   const after = readFileSync(path, "utf8");
   assert.equal(after.length, before.length + lineOf(event("c")).length + lineOf(event("a", { row: 9 })).length, "nothing moved: the old line is newlines of its own length");
-  assert.equal(after.slice(0, lineOf(event("a")).length), "\n".repeat(lineOf(event("a")).length));
+  const aLength = lineOf(event("a")).length;
+  assert.equal(after.slice(0, aLength), "\n".repeat(aLength));
   assert.deepEqual(linesOf(path), [event("b"), event("c"), event("a", { row: 9 })].map((one) => JSON.stringify(one)));
   assert.equal(duplicateIds(path).extra, 0);
   assert.equal(index.duplicates().extra, 0);
@@ -75,7 +85,7 @@ test("HEY-403: the duplicates the index reports are `duplicateIds`'s, planted be
   const found = index.duplicates();
   const full = duplicateIds(path);
   assert.equal(full.extra, 4, "positive control: the file does hold them");
-  assert.deepEqual([[...found.ids].sort(), found.extra], [[...full.ids].sort(), full.extra]);
+  assert.deepEqual([[...found.ids].toSorted(byText), found.extra], [[...full.ids].toSorted(byText), full.extra]);
   index.upsert([event("c", { row: 3 })]);
   assert.deepEqual([index.duplicates().extra, duplicateIds(path).extra], [4, 4], "a correction replaces the last copy only, so the others are still reported");
 });
@@ -124,9 +134,9 @@ test("HEY-403: an older release writing the store (append, correction, rewrite) 
 test("HEY-403: an index of another version, one for a longer file, and a file that is no database are each built again", () => {
   const { path, index } = storeWith(event("a"), event("b"));
   index.close();
-  const db = openIndexDb(path);
-  db.db.exec("PRAGMA user_version = 99");
-  db.db.close();
+  const database = openIndexDatabase(path);
+  database.db.exec("PRAGMA user_version = 99");
+  database.db.close();
   opened(path, (again) => assert.match(again.rebuilt() ?? "", /version 99/));
   writeFileSync(path, lineOf(event("a")));
   opened(path, (again) => {
@@ -151,9 +161,9 @@ test("HEY-403: the same kill when the half blanked line is the last one indexed"
   const { path, index } = storeWith(event("a"), event("b"));
   index.close();
   const offset = lineOf(event("a")).length;
-  const db = openIndexDb(path);
-  db.db.prepare("INSERT INTO corrections (id, offset, length) VALUES (?, ?, ?)").run("b", offset, lineOf(event("b")).length - 1);
-  db.db.close();
+  const database = openIndexDatabase(path);
+  database.db.prepare("INSERT INTO corrections (id, offset, length) VALUES (?, ?, ?)").run("b", offset, lineOf(event("b")).length - 1);
+  database.db.close();
   appendFileSync(path, lineOf(event("b", { row: 2 })));
   writeAt(path, offset, "\n".repeat(5));
   opened(path, (again) => assert.equal(again.duplicates().extra, 0));
@@ -181,9 +191,10 @@ test("HEY-403: a reader skips a line that was blanked after it read the start of
   }
 });
 
-function assertSkipsOnlyBlanked(path: string, { fd, half }: { fd: number; half: Buffer; }): void {
+function assertSkipsOnlyBlanked(path: string, { fd, half }: BlankedLineCase): void {
   assert.throws(() => eventOfLine(half, { fd, offset: 0 }), SyntaxError);
-  writeAt(path, 0, "\n".repeat(lineOf(event("a")).length));
+  const blank = "\n".repeat(lineOf(event("a")).length);
+  writeAt(path, 0, blank);
   assert.equal(eventOfLine(half, { fd, offset: 0 }), null);
 }
 
@@ -197,7 +208,7 @@ test("HEY-403: `compact-store` reclaims the bytes corrections blanked", () => {
 
 test("HEY-403: what each wake was ruled on is forgotten when another release reads the index", () => {
   const { path, index } = storeWith(event("a"));
-  const asked = () => index.locked((view) => view.statement("SELECT COUNT(*) AS held FROM asked").get() as { held: number }).held;
+  const asked = () => index.locked((view) => view.statement("SELECT COUNT(*) AS held FROM asked").get() as AskedCount).held;
   index.locked((view) => keepAsked(view, "w", "evidence"));
   assert.equal(asked(), 1);
   index.locked((view) => view.statement("UPDATE meta SET value = '0.0.0' WHERE key = 'release'").run());
@@ -206,7 +217,7 @@ test("HEY-403: what each wake was ruled on is forgotten when another release rea
 });
 
 test("HEY-403: an index another process has locked while making it is waited for", async () => {
-  const path = join(tmpDir("trace-index-locked-"), "events.ndjson");
+  const path = join(temporaryDirectory("trace-index-locked-"), "events.ndjson");
   writeFileSync(path, lineOf(event("a")));
   const holder = new Worker(`const { DatabaseSync } = require("node:sqlite"); const { parentPort, workerData } = require("node:worker_threads");
     const db = new DatabaseSync(workerData); db.exec("BEGIN EXCLUSIVE; CREATE TABLE t (x)"); parentPort.postMessage("held"); setTimeout(() => db.exec("COMMIT"), 300);`, { eval: true, workerData: indexPathOf(path) });

@@ -24,6 +24,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { FakeDiscussion } from "../plugins/fakes/code-host-board.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
+import type { EditionDiscussion } from "./board-discussion.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -32,7 +33,6 @@ const TOOL_SRC = fileURLToPath(new URL("..", import.meta.url));
 const DAY = "2026-09-14";
 const BODY = "# Board report — 2026-09-14\n\nThe edition's Markdown, carried verbatim.";
 
-type Node = { id: string, title: string, url: string };
 const CATEGORIES = [
   { id: "DIC_general", slug: "general" },
   { id: "DIC_board", slug: EDITION_CATEGORY_SLUG },
@@ -42,7 +42,7 @@ const CATEGORIES = [
  * The fake code host holding the repository's Discussions: its `categories` and the `editions` already in the edition category (newest first). `refuse` names an operation of the code host that is refused (`discussionCategoriesOf`
  * or `discussionEditionsOf`: a GraphQL error exits non-zero as well as a refused request). `ops()` is the operations the carrier asked for, in order; `world` the Discussions the code host holds after.
  */
-function fakeGh({ categories = CATEGORIES, editions = [] as Node[], refuse = "" } = {}) {
+function fakeGh({ categories = CATEGORIES, editions = [] as EditionDiscussion[], refuse = "" } = {}) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
   const held = { repositoryId: "R_repo", categories, editions: editions.map((edition): FakeDiscussion => ({ ...edition, body: "the body it had" })) };
@@ -50,13 +50,13 @@ function fakeGh({ categories = CATEGORIES, editions = [] as Node[], refuse = "" 
   if (refuse !== "") host.rowsWorld.failures.set(refuse, new Error("Command failed: gh api graphql (exit 1)"));
   const watched = watchedRows(host);
   substituteCodeHost(watched.host);
-  const discussionOps = ["discussionCategoriesOf", "discussionEditionsOf", "createDiscussion", "updateDiscussion"];
+  const discussionOps = new Set(["discussionCategoriesOf", "discussionEditionsOf", "createDiscussion", "updateDiscussion"]);
   const requests = (op: string) => watched.calls.filter((call) => call.op === op).map((call) => call.request);
-  return { held, ops: () => watched.calls.map((call) => call.op).filter((op) => discussionOps.includes(op)), requests };
+  return { held, ops: () => watched.calls.map((call) => call.op).filter((op) => discussionOps.has(op)), requests };
 }
 
-const today = (id: string): Node => ({ id, title: editionTitle(DAY), url: `https://example.invalid/discussions/${id}` });
-const yesterday: Node = { id: "D_old", title: editionTitle("2026-09-13"), url: "https://example.invalid/discussions/old" };
+const today = (id: string): EditionDiscussion => ({ id, title: editionTitle(DAY), url: `https://example.invalid/discussions/${id}` });
+const yesterday: EditionDiscussion ={ id: "D_old", title: editionTitle("2026-09-13"), url: "https://example.invalid/discussions/old" };
 
 test("the category resolves by SLUG, and an absent one REFUSES rather than falling back to General", () => {
   assert.equal(categoryIdFor(CATEGORIES), "DIC_board");
@@ -80,7 +80,7 @@ test("no edition for the date: ONE createDiscussion, in board-editions, titled b
   const { repositoryId, categoryId, title, body } = gh.requests("createDiscussion")[0];
   assert.deepEqual({ repositoryId, categoryId, title, body }, { repositoryId: "R_repo", categoryId: "DIC_board", title: "Board report — 2026-09-14", body: BODY });
   assert.equal(result.action, "created");
-  assert.deepEqual(gh.held.editions.map((e) => [e.title, e.body, e.categoryId]), [["Board report — 2026-09-14", BODY, "DIC_board"], [yesterday.title, "the body it had", undefined]], "the world holds the new edition beside yesterday's, which is untouched");
+  assert.deepEqual(gh.held.editions.map((edition) => [edition.title, edition.body, edition.categoryId]), [["Board report — 2026-09-14", BODY, "DIC_board"], [yesterday.title, "the body it had", undefined]], "the world holds the new edition beside yesterday's, which is untouched");
   assert.equal(result.url, gh.held.editions[0].url, "the url is the new Discussion's");
 });
 
@@ -92,7 +92,7 @@ test("an edition exists for the date: it is UPDATED in place and nothing is crea
   const { discussionId, body } = gh.requests("updateDiscussion")[0];
   assert.deepEqual({ discussionId, body }, { discussionId: "D_today", body: BODY });
   assert.deepEqual(result, { url: "https://example.invalid/discussions/D_today", action: "updated" });
-  assert.deepEqual(gh.held.editions.map((e) => [e.id, e.body]), [["D_today", BODY], ["D_old", "the body it had"]], "today's body is replaced and yesterday's is not touched");
+  assert.deepEqual(gh.held.editions.map((edition) => [edition.id, edition.body]), [["D_today", BODY], ["D_old", "the body it had"]], "today's body is replaced and yesterday's is not touched");
 });
 
 test("two Discussions titled by one date refuse, and neither is touched", () => {
@@ -102,7 +102,7 @@ test("two Discussions titled by one date refuse, and neither is touched", () => 
   const gh = fakeGh({ editions: [today("D_a"), today("D_b")] });
   assert.throws(() => publishEdition({ day: DAY, body: BODY }), /2 Discussions are titled/);
   assert.deepEqual(gh.ops(), ["discussionCategoriesOf", "discussionEditionsOf"]);
-  assert.deepEqual(gh.held.editions.map((e) => e.body), ["the body it had", "the body it had"], "neither is touched");
+  assert.deepEqual(gh.held.editions.map((edition) => edition.body), ["the body it had", "the body it had"], "neither is touched");
 });
 
 test("a REFUSED edition read propagates -- it never reads as 'no edition yet' and creates a second one", () => {
@@ -113,7 +113,7 @@ test("a REFUSED edition read propagates -- it never reads as 'no edition yet' an
 
 test("todaysEditionExists: a lookup that cannot be asked answers YES, and says why", () => {
   const warnings: string[] = [];
-  const warn = (line: string) => warnings.push(line);
+  const warn = (line: string) => { warnings.push(line); };
 
   fakeGh({ refuse: "discussionCategoriesOf" });
   assert.equal(todaysEditionExists({ day: DAY, warn }), true);

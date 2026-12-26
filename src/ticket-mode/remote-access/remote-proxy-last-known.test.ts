@@ -3,15 +3,23 @@
  */
 
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import type { Connection } from "./connections.ts";
-import { createLastKnown, lastKnownDir } from "./last-known.ts";
-import { passedOn, proxy, type Forward } from "./remote-proxy.ts";
+import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
+import { proxy, isPassedOn } from "./remote-proxy.ts";
 import { CANNOT_REACH_INSTANCE, PERSONAL, TERMINAL, fixed, flaky, overSsh } from "./remote-proxy-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Connection } from "./connections.types.ts";
+import type { Forward, ErrorAnswer, LastKnownAnswer } from "./remote-proxy.types.ts";
+import type { KeptConfigAnswer } from "./remote-proxy-last-known.types.ts";
+import assert from "node:assert/strict";
+
+/** A forward that answers as a refused key. */
+const refusing: Forward = async () => ({ status: 401, body: "{}" });
+
+/** A forward that answers with what is not JSON. */
+const garbling: Forward = async () => ({ status: 200, body: "<html>" });
 
 test("A11-195: an SSH connection's good read is kept, and each of the three ways it cannot be reached answers its sentence with that read and when it was read", async () => {
-  const store = createLastKnown(lastKnownDir(tmpDir("proxy-last-known-")), { now: () => Date.parse("2026-10-24T10:00:00.000Z") });
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")), { now: () => Date.parse("2026-10-24T10:00:00.000Z") });
   const tickets = [{ key: "A11-1", title: "one" }];
   const up = fixed(overSsh("/s"));
   const instance = flaky(tickets);
@@ -20,17 +28,16 @@ test("A11-195: an SSH connection's good read is kept, and each of the three ways
   const kept = { value: tickets, readAt: "2026-10-24T10:00:00.000Z" };
   instance.state.down = true;
   assert.deepEqual(await proxy(up.remotes, "personal", { request, forward: instance.forward, lastKnown: store }), [502, { error: CANNOT_REACH_INSTANCE, lastKnown: kept }], "the instance does not answer");
-  const refused: Forward = async () => ({ status: 401, body: "{}" });
-  const [, keyRefused] = await proxy(up.remotes, "personal", { request, forward: refused, lastKnown: store });
-  assert.match((keyRefused as { error: string }).error, /^cannot reach personal over SSH: its instance refused the key/);
-  assert.deepEqual((keyRefused as { lastKnown: unknown }).lastKnown, kept, "the key is refused");
+  const [, keyRefused] = await proxy(up.remotes, "personal", { request, forward: refusing, lastKnown: store });
+  assert.match((keyRefused as ErrorAnswer).error, /^cannot reach personal over SSH: its instance refused the key/);
+  assert.deepEqual((keyRefused as LastKnownAnswer).lastKnown, kept, "the key is refused");
   const down = fixed("agents: Permission denied (publickey).");
   assert.deepEqual(await proxy(down.remotes, "personal", { request, forward: instance.forward, lastKnown: store }),
     [502, { error: "cannot reach personal over SSH: agents: Permission denied (publickey).", lastKnown: kept }], "the tunnel does not open");
 });
 
 test("A11-195: a path nothing was read from has no last known, and a read with a query is never kept", async () => {
-  const store = createLastKnown(lastKnownDir(tmpDir("proxy-last-known-")));
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")));
   const up = fixed(overSsh("/s"));
   const instance = flaky([]);
   await proxy(up.remotes, "personal", { request: { method: "GET", path: "/api/tickets", body: null }, forward: instance.forward, lastKnown: store });
@@ -42,7 +49,7 @@ test("A11-195: a path nothing was read from has no last known, and a read with a
 });
 
 test("A11-282: an SSH connection's health is passed on but never kept, since it changes on every read and is polled", async () => {
-  const store = createLastKnown(lastKnownDir(tmpDir("proxy-last-known-")));
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")));
   const up = fixed(overSsh("/s"));
   const instance = flaky({ loop: { board: { p99Ms: 4 } } });
   const request = { method: "GET", path: "/api/health", body: null };
@@ -52,10 +59,10 @@ test("A11-282: an SSH connection's health is passed on but never kept, since it 
 });
 
 test("A11-270: one run's full read is passed on as a GET only, and never kept as last known, so a path for each run does not push the pages' own out", async () => {
-  assert.equal(passedOn("GET", "/api/queue/A11-270"), true);
-  assert.equal(passedOn("POST", "/api/queue/A11-270"), false, "the path alone is no write");
-  for (const path of ["/api/queue/", "/api/queue/A11-270/", "/api/queue/A11-270/extra", "/api/queue/../config"]) assert.equal(passedOn("GET", path), false, path);
-  const store = createLastKnown(lastKnownDir(tmpDir("proxy-last-known-")));
+  assert.equal(isPassedOn("GET", "/api/queue/A11-270"), true);
+  assert.equal(isPassedOn("POST", "/api/queue/A11-270"), false, "the path alone is no write");
+  for (const path of ["/api/queue/", "/api/queue/A11-270/", "/api/queue/A11-270/extra", "/api/queue/../config"]) assert.equal(isPassedOn("GET", path), false, path);
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")));
   const up = fixed(overSsh("/s"));
   const instance = flaky({ entry: { ticket: { key: "A11-270" } }, runLog: [] });
   const run = { method: "GET", path: "/api/queue/A11-270", body: null };
@@ -65,12 +72,13 @@ test("A11-270: one run's full read is passed on as a GET only, and never kept as
 });
 
 test("A11-195: a local or https connection, a POST, a refusal and a body that is not JSON are neither kept nor recalled", async () => {
-  const store = createLastKnown(lastKnownDir(tmpDir("proxy-last-known-")));
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")));
   const read = { method: "GET", path: "/api/tickets", body: null };
   const assertNoLastKnown = async (connection: Connection) => {
     const here = fixed(overSsh("/s"), connection);
     const instance = flaky([{ key: "A11-1" }]);
-    assert.equal((await proxy(here.remotes, "personal", { request: read, forward: instance.forward, lastKnown: store }))[0], 200);
+    const [answered] = await proxy(here.remotes, "personal", { request: read, forward: instance.forward, lastKnown: store });
+    assert.equal(answered, 200);
     instance.state.down = true;
     const [status, answer] = await proxy(here.remotes, "personal", { request: read, forward: instance.forward, lastKnown: store });
     assert.equal(status, 502);
@@ -82,8 +90,7 @@ test("A11-195: a local or https connection, a POST, a refusal and a body that is
   await proxy(up.remotes, "personal", { request: { method: "POST", path: "/api/paused", body: "{}" }, forward: posted.forward, lastKnown: store });
   const refusing = flaky({ error: "no" }, 500);
   await proxy(up.remotes, "personal", { request: read, forward: refusing.forward, lastKnown: store });
-  const garbled: Forward = async () => ({ status: 200, body: "<html>" });
-  assert.deepEqual(await proxy(up.remotes, "personal", { request: read, forward: garbled, lastKnown: store }), [502, { error: "personal's instance answered with something that is not JSON" }]);
+  assert.deepEqual(await proxy(up.remotes, "personal", { request: read, forward: garbling, lastKnown: store }), [502, { error: "personal's instance answered with something that is not JSON" }]);
   posted.state.down = true;
   assert.deepEqual(await proxy(up.remotes, "personal", { request: read, forward: posted.forward, lastKnown: store }), [502, { error: CANNOT_REACH_INSTANCE }], "nothing was kept from any of them");
   assert.deepEqual(await proxy(up.remotes, "personal", { request: { method: "POST", path: "/api/paused", body: "{}" }, forward: posted.forward, lastKnown: store }), [502, { error: CANNOT_REACH_INSTANCE }], "a POST is never answered with a read");
@@ -99,18 +106,18 @@ test("A11-195: without a store the answers are as they were", async () => {
 });
 
 test("A11-195: the configuration is kept as the page was given it, with the terminal address through the tunnel", async () => {
-  const store = createLastKnown(lastKnownDir(tmpDir("proxy-last-known-")));
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")));
   const up = fixed(overSsh("/s", 50002));
   const instance = flaky({ terminal: TERMINAL, max: 2 });
   const request = { method: "GET", path: "/api/config", body: null };
   await proxy(up.remotes, "personal", { request, forward: instance.forward, lastKnown: store });
   instance.state.down = true;
   const [, down] = await proxy(up.remotes, "personal", { request, forward: instance.forward, lastKnown: store });
-  assert.equal((down as { lastKnown: { value: { terminal: string } } }).lastKnown.value.terminal, "http://127.0.0.1:50002/?ws={workspace}&pane={pane}&view=terminal");
+  assert.equal((down as KeptConfigAnswer).lastKnown.value.terminal, "http://127.0.0.1:50002/?ws={workspace}&pane={pane}&view=terminal");
 });
 
 test("A11-195: a connection pointed at another ssh target is not answered with the old target's last read", async () => {
-  const store = createLastKnown(lastKnownDir(tmpDir("proxy-last-known-")));
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")));
   const instance = flaky([{ key: "A11-1" }]);
   const request = { method: "GET", path: "/api/tickets", body: null };
   await proxy(fixed(overSsh("/s")).remotes, "personal", { request, forward: instance.forward, lastKnown: store });

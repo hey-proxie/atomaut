@@ -5,27 +5,31 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loopRows } from "../../install/doctor/doctor-loop.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createLoopRecorder, loopMinutesPath } from "../instance-health/loop-minutes.ts";
 import { trackerReads } from "../read-routes/tracker-reads.ts";
 import type { People, TicketSource } from "../ticket-source/source.ts";
 import { createCallLedger } from "./call-outcomes.ts";
 import { createOutsideClient } from "./outside-client.ts";
-import { timedApartFromTracker, type Timing } from "./tracker-wait.ts";
+import { timedApartFromTracker } from "./tracker-wait.ts";
+import type { TimerRun, Timing } from "./tracker-wait.types.ts";
+import type { CallAnswer, DrivenTimer, LinearWork, PeopleAnswer } from "./tracker-wait.test.types.ts";
+
+const noAnswer: PeopleAnswer = () => {};
 
 const AT = Date.UTC(2026, 11, 25, 11, 22);
 
 /** A clock and its timers, moved by hand. `pass` moves it with the loop free, so each timer fires on time; `hold` moves it with the loop held, so a timer fires once, late. */
 function drivenClock() {
   let at = 0;
-  const timers = new Set<{ run: () => void; ms: number; due: number }>();
+  const timers = new Set<DrivenTimer>();
   const fireDue = () => {
     for (const timer of timers) if (timer.due <= at) { timer.due = at + timer.ms; timer.run(); }
   };
   return {
     seams: {
       now: () => at,
-      every: (run: () => void, ms: number) => {
+      schedule: (run: TimerRun, ms: number) => {
         const timer = { run, ms, due: at + ms };
         timers.add(timer);
         return () => { timers.delete(timer); };
@@ -38,11 +42,11 @@ function drivenClock() {
 }
 
 /** A Linear call through a client of its own, whose one attempt is `answer`. */
-const linearCall = <T>(answer: () => Promise<T>): Promise<T> => createOutsideClient({ ledger: createCallLedger() }).call("linear", answer, { once: true });
+const linearCall = <T>(answer: LinearWork<T>): Promise<T> => createOutsideClient({ ledger: createCallLedger() }).call("linear", answer, { once: true });
 
 /** The doctor's "page reads" row over a minute record that holds one `/api/search` timed as `timing`: it took `ms`, `ownMs` of them the board's. */
 async function rowFor({ ms, ownMs }: Timing) {
-  const path = loopMinutesPath(tmpDir("tracker-wait-"));
+  const path = loopMinutesPath(temporaryDirectory("tracker-wait-"));
   const recorder = createLoopRecorder({ path, live: () => 1 });
   recorder.read("/api/search", ms, ownMs);
   await recorder.minute({ at: AT, p99Ms: 1 });
@@ -96,11 +100,11 @@ test("the small delays of a free loop are no hold, however many there are", asyn
 test("calls side by side are waited on once, and a hold in a later stretch is the board's own time", async () => {
   const clock = drivenClock();
   const sideBySide = async () => {
-    const answers: (() => void)[] = [];
+    const answers: CallAnswer[] = [];
     const calls = [1, 2].map(() => linearCall(() => new Promise<void>((answer) => { answers.push(answer); })));
     await new Promise((done) => { setImmediate(done); });
     clock.pass(500);
-    answers.forEach((answer) => answer());
+    for (const answer of answers) answer();
     await Promise.all(calls);
   };
   const timing = await timedApartFromTracker(async () => {
@@ -122,7 +126,7 @@ test("a call that fails still ends its stretch, and the board's time after it is
 
 test("work that throws, or ends with a call still out, leaves no timer running", async () => {
   const clock = drivenClock();
-  const answers: (() => void)[] = [];
+  const answers: CallAnswer[] = [];
   const calls: Promise<void>[] = [];
   const leftOut = () => {
     calls.push(linearCall(() => new Promise<void>((answer) => { answers.push(answer); })));
@@ -131,7 +135,7 @@ test("work that throws, or ends with a call still out, leaves no timer running",
   await assert.rejects(timedApartFromTracker(async () => { await leftOut(); throw new Error("the route failed"); }, clock.seams), /the route failed/);
   await timedApartFromTracker(leftOut, clock.seams);
   assert.equal(clock.running(), 0);
-  answers.forEach((answer) => answer());
+  for (const answer of answers) answer();
   await Promise.all(calls);
 });
 
@@ -144,8 +148,12 @@ test("a call to GitHub is the board's own time", async () => {
 
 test("a second reading of who holds the tickets, joined to the first's call, is not blamed for Linear's time", async () => {
   const clock = drivenClock();
-  let answer: (people: People) => void = () => {};
-  const source = { people: () => linearCall(() => new Promise<People>((done) => { answer = done; })) } as unknown as TicketSource;
+  let answer: PeopleAnswer = noAnswer;
+  const source = { people: () => linearCall(() => {
+    const { promise, resolve } = Promise.withResolvers<People>();
+    answer = resolve;
+    return promise;
+  }) } as unknown as TicketSource;
   const reads = trackerReads(source, { pick: "assigned" });
   const first = reads.whoHolds();
   const second = timedApartFromTracker(() => reads.whoHolds(), clock.seams);

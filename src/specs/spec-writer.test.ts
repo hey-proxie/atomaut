@@ -9,8 +9,9 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  SPEC_WRITER_PROMPT_PATH, specWriterFlagOf, readSpecWriterPrompt, proveTestsFail, writeSpec, type SpecDraft,
+  SPEC_WRITER_PROMPT_PATH, isSpecWriterFlagOn, readSpecWriterPrompt, proveTestsFail, writeSpec,
 } from "./spec-writer.ts";
+import type { HarnessOptions, PromotedSpec, PromptRefusal, ProofFailing, ProofRefused, SpecDraft } from "./spec-writer.types.ts";
 
 const RED = { exitCode: 1, output: "not ok 1 - a refused claim names the row\n  AssertionError: expected a reason, got null" };
 const GREEN = { exitCode: 0, output: "ok 1 - a refused claim names the row" };
@@ -25,13 +26,13 @@ const EXAMPLE = (n: number) => `### Example ${n}\n\nspec: ...\n`;
 const promptText = (examples: number) => `# Spec writer\n\nWrite the spec.\n\n## Examples\n\n${Array.from({ length: examples }, (_, i) => EXAMPLE(i + 1)).join("\n")}`;
 
 const made: string[] = [];
-after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
 
 test("`rows.specWriter` is on only when exactly true; absent, false, a string and unreadable text are all off", () => {
-  assert.equal(specWriterFlagOf(JSON.stringify({ schema: 1, rows: { specWriter: true } })), true);
+  assert.equal(isSpecWriterFlagOn(JSON.stringify({ schema: 1, rows: { specWriter: true } })), true);
   for (const text of [JSON.stringify({ schema: 1 }), JSON.stringify({ rows: {} }), JSON.stringify({ rows: { specWriter: false } }),
     JSON.stringify({ rows: { specWriter: "true" } }), JSON.stringify({ rows: null }), "not json", ""]) {
-    assert.equal(specWriterFlagOf(text), false, text);
+    assert.equal(isSpecWriterFlagOn(text), false, text);
   }
 });
 
@@ -45,24 +46,27 @@ test("DONE-WHEN 1c: the prompt is the file's text, read from the declared path, 
 test("DONE-WHEN 1c: no prompt file is a refusal that names the path, never a built-in prompt", () => {
   const read = readSpecWriterPrompt(checkoutWith(null));
   assert.equal(read.ok, false);
-  assert.match((read as { reason: string }).reason, /\.agent-org\/roles\/spec-writer\.md/);
+  assert.match((read as PromptRefusal).reason, /\.agent-org\/roles\/spec-writer\.md/);
 });
 
 test("the prompt carries three to five examples: two and six are refused, three and five are read", () => {
   for (const exampleCount of [2, 6]) assertExampleCountRefused(exampleCount);
-  for (const n of [3, 5]) assert.equal(readSpecWriterPrompt(checkoutWith(promptText(n))).ok, true, `${n} examples`);
+  for (const examples of [3, 5]) {
+    const read = readSpecWriterPrompt(checkoutWith(promptText(examples)));
+    assert.equal(read.ok, true, `${examples} examples`);
+  }
 });
 
 function assertExampleCountRefused(exampleCount: number) {
   const read = readSpecWriterPrompt(checkoutWith(promptText(exampleCount)));
   assert.equal(read.ok, false, `${exampleCount} examples`);
-  assert.match((read as { reason: string }).reason, /3.5 examples/);
+  assert.match((read as PromptRefusal).reason, /3.5 examples/);
 }
 
 test("DONE-WHEN 1a: tests that PASS on main are refused as `no behaviour change specified`", () => {
   const verdict = proveTestsFail(GREEN);
   assert.equal(verdict.status, "refused");
-  assert.match((verdict as { reason: string }).reason, /no behaviour change specified/);
+  assert.match((verdict as ProofRefused).reason, /no behaviour change specified/);
 });
 
 test("DONE-WHEN 1b: tests that FAIL on main are proved, and their output is what `errors:` will carry", () => {
@@ -79,12 +83,12 @@ test("a run that could not be read (killed, no exit code, no output) is CANNOT_A
 test("a very long failing output is cut to a bounded `errors:` and says so", () => {
   const verdict = proveTestsFail({ exitCode: 1, output: "x".repeat(20000) });
   assert.equal(verdict.status, "failing");
-  const errors = (verdict as { errors: string }).errors;
+  const errors = (verdict as ProofFailing).errors;
   assert.ok(errors.length < 6000, "bounded");
   assert.match(errors, /truncated/);
 });
 
-function harness(over: { flag?: boolean; reading?: { exitCode: number | null; output: string }; prompt?: string | null } = {}) {
+function harness(over: HarnessOptions = {}) {
   const calls: string[] = [];
   const root = checkoutWith(over.prompt === undefined ? promptText(3) : over.prompt);
   return {
@@ -97,7 +101,7 @@ function harness(over: { flag?: boolean; reading?: { exitCode: number | null; ou
       generate: (prompt: string, intent: string) => { calls.push(`generate:${prompt === promptText(3)}:${intent.length > 0}`); return DRAFT; },
       runOnMain: (command: string) => { calls.push(`run:${command}`); return over.reading ?? RED; },
       commitTests: (files: string[]) => { calls.push(`commit:${files.join(",")}`); },
-      promote: (spec: { errors: string; }) => { calls.push(`promote:${spec.errors.length > 0}`); },
+      promote: (spec: PromotedSpec) => { calls.push(`promote:${spec.errors.length > 0}`); },
       refuse: (reason: string) => { calls.push(`refuse:${reason}`); },
     }),
   };
@@ -130,13 +134,15 @@ test("DONE-WHEN 1a: passing tests are never committed or promoted; the row is re
 
 test("flag off: nothing is generated, run, committed or promoted -- product-manager writes specs by hand", async () => {
   const writer = harness({ flag: false });
-  assert.equal((await writer.run()).status, "skipped");
+  const result = await writer.run();
+  assert.equal(result.status, "skipped");
   assert.deepEqual(writer.calls, []);
 });
 
 test("no prompt file: the model is never called and the row is refused", async () => {
   const writer = harness({ prompt: null });
-  assert.equal((await writer.run()).status, "refused");
+  const result = await writer.run();
+  assert.equal(result.status, "refused");
   assert.equal(writer.calls.some((c) => c.startsWith("generate:")), false);
 });
 

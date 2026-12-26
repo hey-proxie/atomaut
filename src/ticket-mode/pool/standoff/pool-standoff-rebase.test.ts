@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { STALE_BLOCK_MINUTES, isStaleBlockNote } from "../../board-view/stale-block.ts";
 import { herdrName } from "../pool-herdr.ts";
 import { VERDICT_RETRY_MS } from "../../pool-reviewers/pool-reviewers.ts";
@@ -13,16 +13,14 @@ import { clock, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith 
 import { logOf } from "../../queue/run-log.ts";
 import { readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
-
-type Word = Parameters<typeof refusedFile>[0];
-type Options = NonNullable<Parameters<typeof standoffRun>[0]>;
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import type { RebaseRunOptions, RefusalWord } from "./pool-standoff-rebase.types.ts";
 
 const REPLY = "Rebased onto main; the finding is answered in the description.";
 const DESCRIPTION = "Fix the toast.\n\n## Done-when\n\n- the toast reads right\n";
 const CHANGED = `${DESCRIPTION}\n## Decisions (the chairman, 2026-10-26)\n\n* The 200 KB limit is dropped.\n`;
 
-async function assertNotRecorded(word: Word, state: string): Promise<void> {
+async function assertNotRecorded(word: RefusalWord, state: string): Promise<void> {
   const run = await rebased();
   run.pull.reviews = run.pull.reviews.map((review) => ({ ...review, state }));
   await run.refuse(word);
@@ -34,7 +32,7 @@ async function assertNotRecorded(word: Word, state: string): Promise<void> {
 }
 
 /** A block at `h1`, on a run made as `over` says, then a rebase with the same patch to `h2`, whose first reviewer has been started and, with `reply`, answered by the worker. */
-async function rebased(over: Options = {}, reply: string | null = REPLY) {
+async function rebased(over: RebaseRunOptions = {}, reply: string | null = REPLY) {
   const run = await standoffRun(over);
   const { pull, pool, reviewer, url } = run;
   const ref = { pr: url, head: "h2" };
@@ -43,8 +41,8 @@ async function rebased(over: Options = {}, reply: string | null = REPLY) {
   assert.equal(reviewer.started.length, 2, "the new head gets a reviewer");
   if (reply !== null) run.reply(reply);
   Object.assign(reviewer, { repostVerdict: async (_ref: unknown, file: string) => { reviewer.reposted.push({ ref, file }); return { refusal: "a second review at an equal patch", final: true }; } });
-  const refuse = async (word: Word = "not convinced") => {
-    const file = join(tmpDir("rebase-verdict-"), "refused-verdict.md");
+  const refuse = async (word: RefusalWord = "not convinced") => {
+    const file = join(temporaryDirectory("rebase-verdict-"), "refused-verdict.md");
     writeFileSync(file, refusedFile(word).replace("`h1`", "`h2`"));
     utimesSync(file, new Date(clock.ms), new Date(clock.ms));
     reviewer.wrote(ref, file);
@@ -111,7 +109,7 @@ test("HEY-250: no reviewer is started for the head again, no verdict is reposted
 
 test("HEY-250: a retry an older board saved for the head is dropped and starts nothing", async () => {
   const run = await rebased();
-  const file = join(tmpDir("rebase-verdict-"), "refused-verdict.md");
+  const file = join(temporaryDirectory("rebase-verdict-"), "refused-verdict.md");
   writeFileSync(file, refusedFile("not convinced"));
   run.reviewer.wrote(run.ref, file);
   const pool = run.restartWith((kept) => kept.reposts.set(run.key, { attempts: 3, reason: "a second review at an equal patch", retryAt: clock.ms }));
@@ -148,16 +146,16 @@ test("HEY-250: a reply that disputes a decision sends the stand-off to the decid
 test("HEY-250: after an amended decision one re-review starts at the new head, briefed with the change, and a second refusal is recorded once more", async () => {
   const plan = "# Plan\n\n## Key decisions\n\n- The bundle stays under 200 KB.\n";
   const run = await rebased({ tickets: PLANNER, tracker: trackerWith(DESCRIPTION), plan }, "Plan cannot be met: the plan's 200 KB limit.");
-  const dir = ticketDir(run.fixture.settings, "NBF-1");
+  const directory = ticketDirectory(run.fixture.settings, "NBF-1");
   await run.refuse();
   await run.pool.watchFeedback();
   clock.ms += MINUTE;
   await run.pool.tick();
   await settled();
   clock.ms = Date.now() + MINUTE;
-  writeFileSync(join(dir, STANDOFF_DECISION_FILE), JSON.stringify({ decision: "amended", reason: "The limit cannot be met." }));
-  writeFileSync(join(dir, "plan", "NBF-1-0001-plan-first.md"), "# Plan\n\n## Key decisions\n\n- The bundle stays under 400 KB.\n\n## Decisions made without a person\n\n- Technical: 400 KB. Reason: the entry point is 300 KB.\n");
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
+  writeFileSync(join(directory, STANDOFF_DECISION_FILE), JSON.stringify({ decision: "amended", reason: "The limit cannot be met." }));
+  writeFileSync(join(directory, "plan", "NBF-1-0001-plan-first.md"), "# Plan\n\n## Key decisions\n\n- The bundle stays under 400 KB.\n\n## Decisions made without a person\n\n- Technical: 400 KB. Reason: the entry point is 300 KB.\n");
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
   run.fixture.status.set(herdrName("NBF-1"), "idle");
   await run.pool.tick();
   await settled();

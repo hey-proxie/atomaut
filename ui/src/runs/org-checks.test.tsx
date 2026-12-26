@@ -1,3 +1,4 @@
+import type { OrgStand } from "./org-checks.types.ts";
 import { render, screen, waitFor } from "@testing-library/react";
 import { standFetch } from "../../test/fixtures.ts";
 import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
@@ -13,7 +14,7 @@ beforeEach(() => {
 const MINUTE = 60_000;
 const run = { ...completed({ key: "A11-70", title: "A merged run", startedAgo: 40 * MINUTE }), afterMerge: [{ line: "The chairman chooses the name.", owner: null }] };
 
-const standOf = (org?: { open: number; stale: number }, unreadable?: string) =>
+const standOf = (org?: OrgStand, unreadable?: string) =>
   ({ connections: [PERSONAL], instances: { personal: { config: queueingConfig(), queue: { ...queueWith([run], { org }), ...(unreadable === undefined ? {} : { afterMergeChecks: undefined, afterMergeUnreadable: unreadable }) } as never } } });
 
 const poolBar = async (): Promise<HTMLElement> => {
@@ -55,7 +56,8 @@ describe("an After-merge checks file the board cannot read", () => {
     const note = await orgNote();
     expect(note.textContent).toBe("Org checks: cannot be read");
     expect(note.getAttribute("title")).toBe("the After-merge checks cannot be read, so none is listed: Unexpected token");
-    expect((await screen.findByRole("alert")).textContent).toBe("the After-merge checks cannot be read, so none is listed: Unexpected token");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("the After-merge checks cannot be read, so none is listed: Unexpected token");
     expect(screen.queryByText(/Org checks open over/)).toBeNull();
   });
 });

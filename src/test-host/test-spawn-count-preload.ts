@@ -8,21 +8,19 @@
 import childProcess from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
+import type { SpawningPrototype, Start, State, Told } from "./test-spawn-count-preload.types.ts";
 
 /** `1` asks for the count; the globalSetup replaces it with the run root it counts, so that no run started from inside this one counts again. */
 export const SPAWN_LIMIT_ENV = "ATOMAUT_SPAWN_LIMIT";
 
-/** The directory of the counts of the run at `runRoot`: beside it and not in it, where `private-tmp.ts` would report it as a test's leak. */
-export const countsDir = (runRoot: string): string => `${runRoot}.spawns`;
+/** The directory of the counts of the run at `runRoot`: beside it and not in it, where `private-temporary.ts` would report it as a test's leak. */
+export const countsDirectory = (runRoot: string): string => `${runRoot}.spawns`;
 
 /** On `globalThis`, since this file is loaded twice under two URLs (required by a test's setup, and preloaded): one patch, and the newest file to count into. */
 const STATE = Symbol.for("atomaut.test-spawn-count");
 /** Enough words to name a `git` subcommand behind its `-c` settings, and short enough that a line is one atomic append. */
 const WORDS_KEPT = 16;
 const WORD_CHARS = 120;
-
-type State = { into: string };
-type Start = (this: unknown, ...args: any[]) => unknown;
 
 const cut = (word: unknown): string => String(word).slice(0, WORD_CHARS);
 
@@ -31,9 +29,10 @@ const cut = (word: unknown): string => String(word).slice(0, WORD_CHARS);
  * @param path the file each line is appended to
  */
 export function countSpawnsInto(path: string): void {
-  const marked = globalThis as unknown as { [STATE]?: State };
-  if (marked[STATE]) {
-    marked[STATE].into = path;
+  const marked = globalThis as unknown as Record<typeof STATE, State | undefined>;
+  const existing = marked[STATE];
+  if (existing) {
+    existing.into = path;
     return;
   }
   const state: State = (marked[STATE] = { into: path });
@@ -50,10 +49,10 @@ function countSynchronous(state: State): void {
 }
 
 /** `original`, recorded first by what `told` reads from its arguments. */
-function counting(original: Start, told: (args: any[]) => void): Start {
-  const counted: Start = function (this: unknown, ...args) {
-    told(args);
-    return original.apply(this, args);
+function counting(original: Start, told: Told): Start {
+  const counted: Start = function (this: unknown, ...callArguments) {
+    told(callArguments);
+    return original.apply(this, callArguments);
   };
   return Object.defineProperties(counted, { name: { value: original.name }, length: { value: original.length } });
 }
@@ -70,7 +69,7 @@ function record(state: State, file: unknown, argv: unknown): void {
 
 /** Counts the asynchronous starts into `state`'s file; `options.args` begins with `argv0`, which is the program again. */
 function countAsynchronous(state: State): void {
-  const prototype = childProcess.ChildProcess.prototype as unknown as { spawn: Start };
+  const prototype = childProcess.ChildProcess.prototype as unknown as SpawningPrototype;
   prototype.spawn = counting(prototype.spawn, ([options]) => record(state, options?.file, options?.args?.slice(1)));
 }
 

@@ -1,15 +1,23 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { HERE, PERSONAL, standFetch, ticket, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
+import { HERE, PERSONAL, standFetch, ticket } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import type { TicketView } from "../api/types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 import { answers, BACKLOG, bar, keysShown, rowOf, textOf, tick } from "./tickets-harness.tsx";
 import { TicketsPage } from "./TicketsPage.tsx";
+import type { PageOnOptions } from "./tickets-unreachable.types.ts";
 
 const REFUSAL = "cannot reach personal over SSH: agents: Permission denied (publickey).";
 const KEPT_AT = "2026-10-24T10:00:00.000Z";
 
 /** The window gains focus: the polls read at once, as they do when a person returns to the page. */
+/**
+ * A failed read that still keeps the value it last had, when there is one.
+ * @param value the value the read last had, or undefined for none
+ */
+const gone = (value: unknown) => ({ status: 502, error: REFUSAL, ...(value === undefined ? {} : { lastKnown: { value, readAt: KEPT_AT } }) });
+const expectEachDisabled = (controls: readonly Element[]) => { for (const control of controls) expect((control as HTMLInputElement).disabled).toBe(true); };
 const refocus = () => act(async () => { globalThis.dispatchEvent(new Event("focus")); });
 const readsOf = (fetchWith: ReturnType<typeof standFetch>, path: string) => fetchWith.paths.filter((read) => read === path).length;
 
@@ -27,11 +35,11 @@ async function pageGoingDown() {
 /**
  * Renders the Tickets page on the stand, and waits until it is drawn unless `drawn` is false: a restarting instance keeps the skeleton, under its quiet line, until it answers.
  * @param stand the instances the page reads
- * @param connection the connection the page is opened on
- * @param options the wait for the page to be drawn
+ * @param options the connection the page is opened on, and the wait for the page to be drawn
+ * @param options.connection the connection the page is opened on
  * @param options.drawn whether to wait until the skeleton is gone
  */
-async function pageOn(stand: Stand, connection = "personal", { drawn = true }: Readonly<{ drawn?: boolean }> = {}) {
+async function pageOn(stand: Stand, { connection = "personal", drawn = true }: PageOnOptions = {}) {
   history.replaceState(null, "", `/tickets?connection=${connection}`);
   const fetchWith = standFetch(stand);
   const view = render(<ShellProvider fetchWith={fetchWith}><ShellFrame page="tickets"><TicketsPage /></ShellFrame></ShellProvider>);
@@ -84,8 +92,8 @@ describe("an SSH connection that becomes unreachable", () => {
     await refocus();
     await screen.findByText("Can't reach personal over SSH.");
     expect((within(bar()).getByRole("button", { name: "Queue 1 ticket" }) as HTMLButtonElement).disabled).toBe(true);
-    for (const box of screen.getAllByRole("checkbox")) expect((box as HTMLInputElement).disabled).toBe(true);
-    for (const name of ["Grill", "Queue its children"]) for (const button of screen.getAllByRole("button", { name })) expect((button as HTMLButtonElement).disabled).toBe(true);
+    expectEachDisabled(screen.getAllByRole("checkbox"));
+    for (const name of ["Grill", "Queue its children"]) expectEachDisabled(screen.getAllByRole("button", { name }));
     const newTicket = screen.getByRole("button", { name: "New ticket" }) as HTMLButtonElement;
     expect(newTicket.disabled).toBe(true);
     expect(newTicket.title).toBe("Paused until personal is reachable");
@@ -142,7 +150,6 @@ describe("Check now and Switch to this machine", () => {
 });
 
 describe("a page opened while the connection is already unreachable", () => {
-  const gone = (value: unknown) => ({ status: 502, error: REFUSAL, ...(value === undefined ? {} : { lastKnown: { value, readAt: KEPT_AT } }) });
 
   it("shows the last known tickets the proxy kept, with the Last known pill", async () => {
     const instance: InstanceAnswers = { configFail: gone(answers().config), ticketsFail: gone(BACKLOG), queueFails: gone({ entries: [], max: 1, paused: false }) };
@@ -164,7 +171,7 @@ describe("a page opened while the connection is already unreachable", () => {
 
   it("returns to live data once the connection answers again", async () => {
     const link = { down: true };
-    const live = answers([...BACKLOG, ticket({ key: "A11-9", title: "Live" })]);
+    const live = answers({ tickets: [...BACKLOG, ticket({ key: "A11-9", title: "Live" })] });
     const instance: InstanceAnswers = {
       config: live.config, tickets: live.tickets, queue: live.queue, writer: live.writer,
       get configFail() { return link.down ? gone(answers().config) : undefined; },
@@ -184,7 +191,7 @@ describe("a page opened while the connection is already unreachable", () => {
 describe("a failure that is not an unreachable SSH connection", () => {
   it("is the error banner with Retry for a local connection, and never the Last known pill, Check now or the unreachable alert", async () => {
     const instance: InstanceAnswers = { ...answers(), ticketsFail: { status: 500, error: "tracker refused" }, queueFails: { status: 500, error: "tracker refused" } };
-    await pageOn({ connections: [HERE], instances: { here: instance } }, "here");
+    await pageOn({ connections: [HERE], instances: { here: instance } }, { connection: "here" });
     const alert = await screen.findByRole("alert");
     expect(textOf(alert)).toContain("tracker refused");
     expect(within(alert).getByRole("button", { name: "Retry" })).toBeTruthy();
@@ -195,7 +202,7 @@ describe("a failure that is not an unreachable SSH connection", () => {
 
   it("is not unreachable for a local connection whose reads say they cannot reach it, as the proxy words a restart", async () => {
     const instance: InstanceAnswers = { ...answers(), queueFails: { status: 502, error: REFUSAL }, ticketsFail: { status: 502, error: REFUSAL } };
-    const { fetchWith } = await pageOn({ connections: [HERE], instances: { here: instance } }, "here", { drawn: false });
+    const { fetchWith } = await pageOn({ connections: [HERE], instances: { here: instance } }, { connection: "here", drawn: false });
     await waitFor(() => expect(readsOf(fetchWith, "/c/here/api/queue")).toBeGreaterThan(0));
     await refocus();
     expect(screen.queryByText("Last known")).toBeNull();

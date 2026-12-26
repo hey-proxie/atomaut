@@ -7,9 +7,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DECLARATION_IN_SETTINGS } from "../../lib/settings-root.ts";
-
-/** A project of the host file: its id (or the checkout's path when it has none), its checkout, and the `beforeTick` it declares, or `null`. */
-export type ProjectCheckout = Readonly<{ id: string; checkout: string; beforeTick: string | null }>;
+import type { DeclarationContents, FileReader, HostFileContents, HostProjectEntry, ProjectCheckout } from "./projects.types.ts";
 
 /**
  * Each project of the host file at `hostPath`, with the `beforeTick` of the declaration in its settings root.
@@ -17,15 +15,24 @@ export type ProjectCheckout = Readonly<{ id: string; checkout: string; beforeTic
  * @param read reads a file as text; the real one when absent
  * @returns the projects, none when the host file cannot be read
  */
-export function projectsOfHost(hostPath: string, read: (path: string) => string = (path) => readFileSync(path, "utf8")): readonly ProjectCheckout[] {
-  const { projects } = JSON.parse(read(hostPath)) as { projects?: unknown };
+export function projectsOfHost(hostPath: string, read: FileReader = (path) => readFileSync(path, "utf8")): readonly ProjectCheckout[] {
+  const { projects } = JSON.parse(read(hostPath)) as HostFileContents;
   if (!Array.isArray(projects)) return [];
-  return projects.flatMap((entry: { id?: unknown; checkout?: unknown; settings?: unknown } | null) => {
-    const checkout = entry?.checkout;
-    if (typeof checkout !== "string" || checkout === "") return [];
-    const settings = typeof entry?.settings === "string" ? entry.settings : checkout;
-    return [{ id: typeof entry?.id === "string" ? entry.id : checkout, checkout, beforeTick: beforeTickIn(settings, read) }];
-  });
+  return (projects as (HostProjectEntry | null)[])
+    .map((entry) => projectOf(entry, read))
+    .filter((project): project is ProjectCheckout => project !== null);
+}
+
+/**
+ * The project one entry of the host file names, or `null` when it names no checkout.
+ * @param entry the entry, as written
+ * @param read reads a file as text
+ */
+function projectOf(entry: HostProjectEntry | null, read: FileReader): ProjectCheckout | null {
+  const checkout = entry?.checkout;
+  if (typeof checkout !== "string" || checkout === "") return null;
+  const settings = typeof entry?.settings === "string" ? entry.settings : checkout;
+  return { id: typeof entry?.id === "string" ? entry.id : checkout, checkout, beforeTick: beforeTickIn(settings, read) };
 }
 
 /**
@@ -33,9 +40,9 @@ export function projectsOfHost(hostPath: string, read: (path: string) => string 
  * @param settings the project's settings root
  * @param read reads a file as text
  */
-function beforeTickIn(settings: string, read: (path: string) => string): string | null {
+function beforeTickIn(settings: string, read: FileReader): string | null {
   try {
-    const { beforeTick } = JSON.parse(read(join(settings, DECLARATION_IN_SETTINGS))) as { beforeTick?: unknown };
+    const { beforeTick } = JSON.parse(read(join(settings, DECLARATION_IN_SETTINGS))) as DeclarationContents;
     return typeof beforeTick === "string" && beforeTick.trim() !== "" ? beforeTick.trim() : null;
   } catch {
     return null;

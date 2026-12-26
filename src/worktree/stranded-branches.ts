@@ -6,11 +6,18 @@ import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { REPO } from "../project/project-identity.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
 import { BLOCKED_LABEL } from "../project/project-vocabulary.ts";
+import type { CommandRun } from "./carry-branch.types.ts";
+import type {
+  AgeLimit, AheadCountRecord, AuditReport, ClosingPR, ClosingRun, CloseCall, CloseCheckoutCall, DecidedPR,
+  DecisionReport, DecisionSet, ExitCodedError, GhDependencies, HeadPageRequest, HeadRefs, HeadWalk, KeepReasonInput, MaybeExitCodedError,
+  LineSink, ListingDependencies, MainDependencies, OpenPRDecisionInput, PRDecision, PullRequestDecisionInput, PullRequestsSweepOptions,
+  PushedAndPRs, RunDependencies, StrandedCandidate, StrandedDependencies, SweepCommandDependencies, SweepFailure, SweepOptions, SweepOutcome,
+} from "./stranded-branches.types.ts";
 
 /**
  * The exit codes. Candidates are reported rather than blocked, as in this repo's other audits.
@@ -21,21 +28,21 @@ import { BLOCKED_LABEL } from "../project/project-vocabulary.ts";
  */
 export const EXIT = { OK: 0, CANDIDATES: 1, CANNOT_ASK: 2, LANDED_THEN_FAILED: 3 };
 
-const defaultRun: (cmd: string, args: string[]) => string = (cmd, args): string => {
-  assertNoLeakInArgv(cmd, args);
-  return execFileSync(cmd, args,
-    { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+const defaultRun: CommandRun = (command, arguments_): string => {
+  assertNoLeakInArgv(command, arguments_);
+  return execFileSync(command, arguments_,
+    { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
 };
 /** What `execFileSync` let a program print before it cut it off (1 MiB), which this tool's `gh` has always been held to. */
 const EXEC_FILE_BUFFER = 1024 * 1024;
 
 /**
- * The code host's program, run as this tool always ran `gh`: the git variables of a hook taken off (`sandboxGitEnv`), what it says on stderr kept to the failure, and the leak guard in the runner, so every call is covered.
+ * The code host's program, run as this tool always ran `gh`: the git variables of a hook taken off (`sandboxGitEnvironment`), what it says on stderr kept to the failure, and the leak guard in the runner, so every call is covered.
  */
-const codeHostRun = (): RowsRun => rows().runnerWith({ withoutGitEnv: true, echo: false, maxBuffer: EXEC_FILE_BUFFER, guard: (args) => assertNoLeakInArgv(rows().command, [...args]) });
+const codeHostRun = (): RowsRun => rows().runnerWith({ withoutGitEnv: true, echo: false, maxBuffer: EXEC_FILE_BUFFER, guard: (arguments_) => assertNoLeakInArgv(rows().command, [...arguments_]) });
 
-const writeOut = (line: string) => { process.stdout.write(line); };
-const writeErr = (line: string) => { process.stderr.write(line); };
+const writeOut: LineSink = (line) => { process.stdout.write(line); };
+const writeError: LineSink = (line) => { process.stderr.write(line); };
 
 /**
  * The OPEN-PR listing's cap, and a refusal boundary rather than a page size. `gh pr list` returns newest-first and exits 0 whether it is every PR or only the first of more, so arriving at the cap is CANNOT-ASK, never a setting to raise.
@@ -59,20 +66,20 @@ export const MAX_PR_PAGES = 100;
  * @param deps.out where normal output goes
  * @param deps.err where error output goes
  */
-export function main(argv: string[] = process.argv.slice(2), { run = defaultRun, gh, out = writeOut, err = writeErr }: { run?: typeof defaultRun; gh?: RowsRun; out?: (line: string) => void; err?: (line: string) => void; } = {}): number {
+export function main(argv: string[], { run = defaultRun, gh, out = writeOut, err: error = writeError }: MainDependencies = {}): number {
   refuseUnknownFlags(["--dry-run", "--close", "--max-age-hours="],
     { entry: import.meta.url, argv, command: "node packages/agent-org/src/worktree/stranded-branches.ts" });
-  if (argv.includes("--dry-run") || argv.includes("--close")) return sweepCommand(argv, { gh, err });
-  const listed = listPushedAndPRs({ run, gh, err });
+  if (argv.includes("--dry-run") || argv.includes("--close")) return sweepCommand(argv, { gh, err: error });
+  const listed = listPushedAndPRs({ run, gh, err: error });
   if (listed === undefined) return EXIT.CANNOT_ASK;
   out(prListingLine(listed.prs));
   const noPR = branchesWithNoPR(listed.pushed, listed.prs.refs);
-  const candidates = strandedOf(noPR, { run, err });
+  const candidates = strandedOf(noPR, { run, err: error });
   if (candidates === undefined) return EXIT.CANNOT_ASK;
-  return reportAudit({ candidates, pushedCount: listed.pushed.length, out, err });
+  return reportAudit({ candidates, pushedCount: listed.pushed.length, out, err: error });
 }
 
-function listPushedAndPRs({ run, gh, err }: { run: typeof defaultRun; gh?: RowsRun; err: (line: string) => void; }): { pushed: string[]; prs: { refs: Set<string>; calls: number; prs: number; } } | undefined {
+function listPushedAndPRs({ run, gh, err }: ListingDependencies): PushedAndPRs | undefined {
   try {
     return { pushed: fetchPushedBranches({ run }), prs: fetchAllPRHeadRefs({ gh }) };
   } catch (error) {
@@ -81,21 +88,21 @@ function listPushedAndPRs({ run, gh, err }: { run: typeof defaultRun; gh?: RowsR
   }
 }
 
-function prListingLine(prs: { refs: Set<string>; calls: number; prs: number; }): string {
+function prListingLine(prs: HeadRefs): string {
   return `PR listing: ${prs.prs} PR(s), ${prs.refs.size} distinct head ref(s), `
     + `over ${prs.calls} REST call(s) `
     + `(core, ${PR_PAGE_SIZE}/page; \`gh pr list\` spent GraphQL and capped at ${PR_LIST_LIMIT})\n`;
 }
 
-function strandedOf(noPR: string[], { run, err }: { run: typeof defaultRun; err: (line: string) => void; }): { branch: string; aheadCount: number; }[] | undefined {
+function strandedOf(noPR: string[], { run, err }: StrandedDependencies): StrandedCandidate[] | undefined {
   const aheadCounts = new Map<string, number>();
   for (const branch of noPR) {
-    if (!recordAheadCount({ counts: aheadCounts, branch, run, err })) return undefined;
+    if (!didRecordAheadCount({ counts: aheadCounts, branch, run, err })) return undefined;
   }
   return strandedCandidates(noPR, aheadCounts);
 }
 
-function recordAheadCount({ counts, branch, run, err }: { counts: Map<string, number>; branch: string; run: typeof defaultRun; err: (line: string) => void; }): boolean {
+function didRecordAheadCount({ counts, branch, run, err }: AheadCountRecord): boolean {
   try {
     counts.set(branch, aheadCount(branch, { run }));
     return true;
@@ -105,7 +112,7 @@ function recordAheadCount({ counts, branch, run, err }: { counts: Map<string, nu
   }
 }
 
-function reportAudit({ candidates, pushedCount, out, err }: { candidates: { branch: string; aheadCount: number; }[]; pushedCount: number; out: (line: string) => void; err: (line: string) => void; }): number {
+function reportAudit({ candidates, pushedCount, out, err }: AuditReport): number {
   if (candidates.length === 0) {
     out(`OK  ${pushedCount} pushed branch(es) examined, none are stranded-branch `
       + `candidates (no PR of any state, and commits main does not have)\n`);
@@ -125,16 +132,16 @@ function reportAudit({ candidates, pushedCount, out, err }: { candidates: { bran
  * @param deps.gh the code host's runner; the real one when absent
  * @param deps.err where error output goes
  */
-function sweepCommand(argv: string[], { gh, err }: { gh?: RowsRun; err: (line: string) => void; }): number {
+function sweepCommand(argv: string[], { gh, err }: SweepCommandDependencies): number {
   const hours = flagValue(argv, "max-age-hours");
   const outcome = sweepOutcome({ close: argv.includes("--close"), maxAgeHours: hours ? Number(hours) : 4, gh });
   if (outcome === undefined) return EXIT.OK;
-  const { exitCode, message } = (outcome.error as Error & { exitCode?: number });
+  const { exitCode, message } = (outcome.error as MaybeExitCodedError);
   err(`${exitCode === undefined ? `COULD NOT SWEEP: ${message}` : message}\n`);
   return exitCode ?? EXIT.CANNOT_ASK;
 }
 
-function sweepOutcome(options: { close: boolean; maxAgeHours: number; gh?: RowsRun; }): { error: unknown; } | undefined {
+function sweepOutcome(options: SweepOptions): SweepOutcome | undefined {
   try {
     sweepPullRequests(options);
     return undefined;
@@ -151,10 +158,7 @@ function sweepOutcome(options: { close: boolean; maxAgeHours: number; gh?: RowsR
  * @param options.close true to close the PRs decided on, false to only report them
  * @param options.gh the code host's runner; the real one when absent
  */
-export function sweepPullRequests({ now = new Date(), maxAgeHours = 4, close = false, gh }: {
-    now?: Date; maxAgeHours?: number; close?: boolean;
-    gh?: RowsRun;
-} = {}) {
+export function sweepPullRequests({ now = new Date(), maxAgeHours = 4, close = false, gh }: PullRequestsSweepOptions = {}) {
   const run = gh ?? codeHostRun();
   const { decided, closing } = decideOpenPRs({ run, now, maxAgeHours });
   reportDecisions({ decided, closing, maxAgeHours, close });
@@ -163,15 +167,13 @@ export function sweepPullRequests({ now = new Date(), maxAgeHours = 4, close = f
   return closing;
 }
 
-type DecidedPR = { pr: ReturnType<typeof prForDecision>; decision: ReturnType<typeof decideForPR> };
-
-function decideOpenPRs({ run, now, maxAgeHours }: { run: RowsRun; now: Date; maxAgeHours: number; }): { decided: DecidedPR[]; closing: DecidedPR[]; } {
+function decideOpenPRs({ run, now, maxAgeHours }: OpenPRDecisionInput): DecisionSet {
   const prs = fetchOpenPRs({ gh: run }).map((pr) => prForDecision(pr, now));
   const decided = prs.map((pr) => ({ pr, decision: decideForPR(pr, { maxAgeHours }) }));
   return { decided, closing: decided.filter((d) => d.decision.action === "close") };
 }
 
-function reportDecisions({ decided, closing, maxAgeHours, close }: { decided: DecidedPR[]; closing: DecidedPR[]; maxAgeHours: number; close: boolean; }): void {
+function reportDecisions({ decided, closing, maxAgeHours, close }: DecisionReport): void {
   process.stdout.write(`lifetime sweep: ${decided.length} open PR(s) examined against a ${maxAgeHours}h line; `
     + `${closing.length} past it.\n`);
   for (const { pr, decision } of decided) {
@@ -180,19 +182,19 @@ function reportDecisions({ decided, closing, maxAgeHours, close }: { decided: De
   }
 }
 
-function closeDecided({ closing, run }: { closing: DecidedPR[]; run: RowsRun; }): void {
+function closeDecided({ closing, run }: ClosingRun): void {
   const closed: number[] = [];
   for (const { pr, decision } of closing) closeOne({ pr, decision, run, closed });
 }
 
-function closeOne({ pr, decision, run, closed }: DecidedPR & { run: RowsRun; closed: number[]; }): void {
+function closeOne({ pr, decision, run, closed }: DecidedPR & CloseCall): void {
   commentOnPR({ pr, decision, run, closed });
   closeCheckoutPR({ number: pr.number, run, closed });
   closed.push(pr.number);
   process.stdout.write(`  closed #${pr.number}, branch ${pr.headRefName} KEPT\n`);
 }
 
-function commentOnPR({ pr, decision, run, closed }: DecidedPR & { run: RowsRun; closed: number[]; }): void {
+function commentOnPR({ pr, decision, run, closed }: DecidedPR & CloseCall): void {
   try {
     rows().commentOnCheckoutPull({ number: pr.number, body: staleClosureComment(pr, decision.why), run });
   } catch (error) {
@@ -200,7 +202,7 @@ function commentOnPR({ pr, decision, run, closed }: DecidedPR & { run: RowsRun; 
   }
 }
 
-function closeCheckoutPR({ number, run, closed }: { number: number; run: RowsRun; closed: number[]; }): void {
+function closeCheckoutPR({ number, run, closed }: CloseCheckoutCall): void {
   try {
     rows().closeCheckoutPull({ number, run });
   } catch (error) {
@@ -216,8 +218,8 @@ function closeCheckoutPR({ number, run, closed }: { number: number; run: RowsRun
  * @param options.commented true when its closure comment had already landed
  * @param options.error the thrown value
  */
-function sweepFailure({ closed, number, commented, error }: { closed: number[]; number: number; commented: boolean; error: unknown; }): Error & { exitCode: number; } {
-  const cause = error instanceof Error ? error.message.split("\n")[0] : String(error);
+function sweepFailure({ closed, number, commented, error }: SweepFailure): ExitCodedError {
+  const cause = Error.isError(error) ? error.message.split("\n", 1)[0] : String(error);
   if (!commented && closed.length === 0) return failedBeforeAnyWrite(number, cause, error);
   const done = closed.length > 0 ? closed.map((n) => `#${n}`).join(", ") : "none";
   const remedy = commented ? commentedRemedy(number) : uncommentedRemedy(number);
@@ -226,7 +228,7 @@ function sweepFailure({ closed, number, commented, error }: { closed: number[]; 
   { exitCode: EXIT.LANDED_THEN_FAILED });
 }
 
-function failedBeforeAnyWrite(number: number, cause: string, error: unknown): Error & { exitCode: number; } {
+function failedBeforeAnyWrite(number: number, cause: string, error: unknown): ExitCodedError {
   return Object.assign(new Error(`COULD NOT SWEEP: \`gh pr comment ${number}\` failed before any PR was `
     + `commented on or closed -- nothing was changed.\n  ${cause}`, { cause: error }), { exitCode: EXIT.CANNOT_ASK });
 }
@@ -263,7 +265,7 @@ export function prForDecision(pr: any, now: Date) {
  * @param options the sweep's options
  * @param options.gh the code host's runner; the real one when absent
  */
-export function fetchOpenPRs({ gh }: { gh?: RowsRun; } = {}) {
+export function fetchOpenPRs({ gh }: GhDependencies = {}) {
   const parsed = rows().openPullsForSweep({ limit: PR_LIST_LIMIT, run: gh ?? codeHostRun() });
   if (parsed.length === PR_LIST_LIMIT) {
     throw new Error(`stranded-branches: gh returned exactly ${PR_LIST_LIMIT} OPEN PRs, the configured `
@@ -281,7 +283,7 @@ export function fetchOpenPRs({ gh }: { gh?: RowsRun; } = {}) {
  * @param pr.headRefName the branch the PR was opened from, which the closure keeps
  * @param why the reason the sweep gave for closing
  */
-export function staleClosureComment(pr: { number: number; headRefName: string; }, why: string) {
+export function staleClosureComment(pr: ClosingPR, why: string) {
   return `Closed as STALE by the lifetime sweep, not rejected — ${why}.\n\n`
     + `**The branch \`${pr.headRefName}\` is kept.** Nothing is lost: rebuild from today's \`main\` and open `
     + "a fresh PR. That is what happened to #172, whose branch was kept and whose content was re-derived "
@@ -303,10 +305,7 @@ export function staleClosureComment(pr: { number: number; headRefName: string; }
  * @param options the sweep's options
  * @param options.maxAgeHours the age in hours past which a PR is closed
  */
-export function decideForPR(pr: {
-        number: number; ageHours: number; isDraft?: boolean; labels?: string[];
-        checksGreen?: boolean; behind?: number;
-    }, { maxAgeHours }: { maxAgeHours: number; }): { action: "close"; why: string; } | { action: "keep"; why: string; } {
+export function decideForPR(pr: PullRequestDecisionInput, { maxAgeHours }: AgeLimit): PRDecision {
   const age = `${Math.floor(pr.ageHours)}h${String(Math.round((pr.ageHours % 1) * 60)).padStart(2, "0")}m`;
   if (pr.ageHours < maxAgeHours) return { action: "keep", why: `${age} old, under the ${maxAgeHours}h line` };
   const kept = keepReasonOf(pr);
@@ -315,7 +314,7 @@ export function decideForPR(pr: {
     why: `${age} old, past the ${maxAgeHours}h line, and not waiting on anything` };
 }
 
-function keepReasonOf(pr: { isDraft?: boolean; labels?: string[]; checksGreen?: boolean; behind?: number; }): string | undefined {
+function keepReasonOf(pr: KeepReasonInput): string | undefined {
   if (pr.isDraft) return "a draft is not offered for merge, so its age says nothing";
   if ((pr.labels ?? []).includes(BLOCKED_LABEL)) return `labelled \`${BLOCKED_LABEL}\` -- a person refused this, and a clock does not overrule it`;
   if (pr.checksGreen === true && (pr.behind ?? 0) > 0) {
@@ -330,7 +329,7 @@ function keepReasonOf(pr: { isDraft?: boolean; labels?: string[]; checksGreen?: 
  * @param noPRBranches the pushed branches that never had a PR
  * @param aheadCounts how many commits each branch carries that main lacks
  */
-export function strandedCandidates(noPRBranches: string[], aheadCounts: Map<string, number>): { branch: string; aheadCount: number; }[] {
+export function strandedCandidates(noPRBranches: string[], aheadCounts: Map<string, number>): StrandedCandidate[] {
   return noPRBranches
     .map((branch) => ({ branch, aheadCount: aheadCounts.get(branch) ?? 0 }))
     .filter((c) => c.aheadCount > 0);
@@ -342,12 +341,12 @@ export function strandedCandidates(noPRBranches: string[], aheadCounts: Map<stri
  * @param deps the injected git runner; the real one when absent
  * @param deps.run the function that runs git
  */
-export function aheadCount(branch: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): number {
+export function aheadCount(branch: string, { run = defaultRun }: RunDependencies = {}): number {
   try {
     return Number(run("git", ["rev-list", "--count", `origin/main..origin/${branch}`]).trim());
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`stranded-branches: could not compute how far ${branch} is ahead of main -- `
-      + `refusing to guess. ${(cause as Error).message}`, { cause });
+      + `refusing to guess. ${(error as Error).message}`, { cause: error });
   }
 }
 
@@ -365,7 +364,7 @@ export function branchesWithNoPR(pushed: string[], prHeadRefs: Set<string>): str
  * @param deps the code host's runner; the real one when absent
  * @param deps.gh the code host's runner; the real one when absent
  */
-export function fetchAllPRHeadRefs({ gh }: { gh?: RowsRun; } = {}): { refs: Set<string>; calls: number; prs: number; } {
+export function fetchAllPRHeadRefs({ gh }: GhDependencies = {}): HeadRefs {
   let walk: HeadWalk = { refs: new Set<string>(), calls: 0, prs: 0, last: false };
   for (let page = 1; page <= MAX_PR_PAGES; page += 1) {
     walk = readNextHeadPage(walk, { gh, page });
@@ -377,10 +376,8 @@ export function fetchAllPRHeadRefs({ gh }: { gh?: RowsRun; } = {}): { refs: Set<
     + "is not advancing.");
 }
 
-type HeadWalk = { refs: Set<string>; calls: number; prs: number; last: boolean; };
-
-function readNextHeadPage(walk: HeadWalk, { gh, page }: { gh?: RowsRun; page: number; }): HeadWalk {
-  const heads = fetchPRHeadRefPage({ gh, page });
+function readNextHeadPage(walk: HeadWalk, request: HeadPageRequest): HeadWalk {
+  const heads = fetchPRHeadRefPage(request);
   for (const ref of heads) walk.refs.add(ref);
   return { refs: walk.refs, calls: walk.calls + 1, prs: walk.prs + heads.length, last: heads.length < PR_PAGE_SIZE };
 }
@@ -391,18 +388,18 @@ function readNextHeadPage(walk: HeadWalk, { gh, page }: { gh?: RowsRun; page: nu
  * @param options.gh the code host's runner; the real one when absent
  * @param options.page the 1-based page to read
  */
-function fetchPRHeadRefPage({ gh, page }: { gh?: RowsRun; page: number; }): string[] {
+function fetchPRHeadRefPage({ gh, page }: HeadPageRequest): string[] {
   const read = pullHeadRefsPage({ gh, page });
   if ("unreadable" in read) throw new Error(`stranded-branches: ${read.unreadable}`);
   return read.refs;
 }
 
-function pullHeadRefsPage({ gh, page }: { gh?: RowsRun; page: number; }) {
+function pullHeadRefsPage({ gh, page }: HeadPageRequest) {
   try {
     return rows().pullHeadRefsPageOf({ repo: REPO, page, pageSize: PR_PAGE_SIZE, run: gh ?? codeHostRun() });
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`stranded-branches: could not list PRs from ${REPO} (page ${page}) -- refusing to `
-      + `guess. ${(cause as Error).message}`, { cause });
+      + `guess. ${(error as Error).message}`, { cause: error });
   }
 }
 
@@ -411,21 +408,21 @@ function pullHeadRefsPage({ gh, page }: { gh?: RowsRun; page: number; }) {
  * @param deps the injected git runner; the real one when absent
  * @param deps.run the function that runs git
  */
-export function fetchPushedBranches({ run = defaultRun }: { run?: typeof defaultRun; } = {}): string[] {
+export function fetchPushedBranches({ run = defaultRun }: RunDependencies = {}): string[] {
   const raw = readPushedRefs(run);
   return raw.split("\n").map((line) => line.trim()).filter(Boolean).map((r) => r.replace(/^origin\//, ""));
 }
 
-function readPushedRefs(run: typeof defaultRun): string {
+function readPushedRefs(run: CommandRun): string {
   try {
     return run("git", ["for-each-ref", "--format=%(refname:short)",
       "refs/remotes/origin/agent", "refs/remotes/origin/lead"]);
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`stranded-branches: could not list pushed branches -- refusing to guess. `
-      + `${(cause as Error).message}`, { cause });
+      + `${(error as Error).message}`, { cause: error });
   }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  process.exitCode = main();
+  process.exitCode = main(process.argv.slice(2));
 }

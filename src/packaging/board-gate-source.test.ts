@@ -18,8 +18,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from "../board/board-gates.ts";
+import type { GateRecord, VerdictLine } from "./board-gate-source.types.ts";
 
-type Gate = { command: string; at: string; output: string; reportedBy?: string };
 const GATES = join(HOME_CHECKOUT, "docs/board/reported/gates");
 /**
  * The records are the project's committed history, and the fixture project carries none, so every test here is skipped there.
@@ -27,7 +27,7 @@ const GATES = join(HOME_CHECKOUT, "docs/board/reported/gates");
  */
 const HAVE_RECORDS = existsSync(join(GATES, "npm-run-lab-job-e-job-release-gate-e-ref-8efe61c413bab57a3b0-97866055.json"));
 const test = HAVE_RECORDS ? nodeTest : nodeTest.skip;
-const record = (name: string): Gate => HAVE_RECORDS ? JSON.parse(readFileSync(join(GATES, name), "utf8")) : ({} as Gate);
+const record = (name: string): GateRecord => HAVE_RECORDS ? JSON.parse(readFileSync(join(GATES, name), "utf8")) : ({} as GateRecord);
 
 const FAIL_0907 = record("npm-run-lab-job-e-job-rules-real-pages-e-ref-main-b43b4151.json");
 const RELEASE_GATE_0914 = record("npm-run-lab-job-e-job-release-gate-e-ref-8efe61c413bab57a3b0-97866055.json");
@@ -45,7 +45,7 @@ test("#1539 FIXTURE: the records are the ones 9d1d3114 committed, and say what t
   assert.equal(worstVerdict(FAIL_0907.output)?.verdict, "FAIL");
   assert.match(RELEASE_GATE_0914.command, /-e job=release-gate -e ref=8efe61c413ba/);
   assert.equal(RELEASE_GATE_0914.at, "2026-09-14T04:42:23Z");
-  assert.deepEqual(gateVerdicts(RELEASE_GATE_0914.output).map((v: { line: string }) => STAGE_PASS.test(v.line)), [true],
+  assert.deepEqual(gateVerdicts(RELEASE_GATE_0914.output).map((v: VerdictLine) => STAGE_PASS.test(v.line)), [true],
     "the release-gate record carries exactly one verdict line, the stage's PASS 86 of 86");
   assert.equal(RULES_0914.at, "2026-09-14T07:56:07Z");
   assert.match(worstVerdict(RULES_0914.output)?.line ?? "", STAGE_PASS);
@@ -78,18 +78,18 @@ test("#1539 NEGATIVES: promote, capture-only and rules-real-pages-update never t
 
 test("#2896: a release-gate record written by `pnpm run` -- the banner with the working directory after it -- still takes the slot", () => {
   const banner = "> a11ign-monorepo@0.0.0 rules:real-pages";
-  const pnpm: Gate = { ...RELEASE_GATE_0914, at: LATER,
-    output: RELEASE_GATE_0914.output.replace(banner, `${banner} /home/agent/repos/a11y-witness\n> tsx packages/lab/scripts/check-real-page-findings.ts`) };
+  const pnpm: GateRecord = { ...RELEASE_GATE_0914, at: LATER,
+    output: RELEASE_GATE_0914.output.replace(banner, () => `${banner} /home/agent/repos/a11y-witness\n> tsx packages/lab/scripts/check-real-page-findings.ts`) };
   assert.ok(pnpm.output.includes(`${banner} /home/agent/repos/a11y-witness`), "the variant really carries pnpm's banner");
   assert.equal(isConformanceGate(pnpm), true, "one pnpm banner naming rules:real-pages is the stage");
-  const another: Gate = { ...pnpm, output: pnpm.output.replace(banner, "> a11ign-monorepo@0.0.0 lint /home/agent/repos/a11y-witness") };
+  const another: GateRecord = { ...pnpm, output: pnpm.output.replace(banner, "> a11ign-monorepo@0.0.0 lint /home/agent/repos/a11y-witness") };
   assert.equal(isConformanceGate(another), false, "THE CONTROL: the same shape naming another script is not, so the tail did not make every banner match");
 });
 
 test("#1539 NEGATIVES: a release-gate record that is not exactly one rules:real-pages stage with a verdict is excluded", () => {
   const banner = "> a11ign-monorepo@0.0.0 rules:real-pages";
   assert.ok(RELEASE_GATE_0914.output.includes(banner), "the variants below change this banner, so it must be there");
-  const variants: Record<string, Gate> = {
+  const variants: Record<string, GateRecord> = {
     "no verdict line": { ...RELEASE_GATE_0914, at: LATER,
       output: RELEASE_GATE_0914.output.split("\n").filter((line) => !STAGE_PASS.test(line.trim())).join("\n") },
     "another stage's banner": { ...RELEASE_GATE_0914, at: LATER,

@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { REPO, CLAIM_FILES, SKIP_FIXTURE, readProjectFile, citedMeasurementRecords } from "./claim-fixture.ts";
+import type { ClaimParagraph } from "./index.types.ts";
 
 /**
  * A duration promise carries no digit, so the numeral scan cannot see it, and it is read by paragraph because these files hard-wrap.
@@ -74,7 +75,7 @@ const NOT_A_DURATION_CLAIM: Record<string, string> = {
 function assertDurationClaimSourced(file: string): void {
   const discovered = durationClaimParagraphsOutsideBlocks(file);
   const offenders = discovered
-    .filter(({ text }) => !Object.keys(NOT_A_DURATION_CLAIM).some((key) => text.includes(key)))
+    .filter(({ text }) => Object.keys(NOT_A_DURATION_CLAIM).every((key) => !text.includes(key)))
     .filter(({ text }) => !UNDER_REMEASUREMENT.test(text))
     .filter(({ text }) => !citesMeasurementRecord(file, text))
     .map(({ line, text }) => `  ${file}:${line}  ${text.slice(0, 120)}`);
@@ -101,38 +102,38 @@ function citesMeasurementRecord(file: string, text: string, read = readProjectFi
  * Paragraphs (outside every claim block) that promise a duration, keyed by the line their text starts on.
  * @param file the project file to read, relative to the repository root
  */
-function durationClaimParagraphsOutsideBlocks(file: string): { line: number; text: string }[] {
+function durationClaimParagraphsOutsideBlocks(file: string): ClaimParagraph[] {
   return durationClaimParagraphsIn(readFileSync(path.join(REPO, file), "utf8"));
 }
 
 /**
  * The pure half of `durationClaimParagraphsOutsideBlocks`, so the paragraph logic is testable on synthetic text.
  * A paragraph straddling the claim block is never outside it, and a markdown list has no blank line between items, so each list item starts its own paragraph.
- * @param src the whole text of one project file
+ * @param source the whole text of one project file
  */
-function durationClaimParagraphsIn(src: string): { line: number; text: string }[] {
-  const lines = src.split("\n");
-  const found: { line: number; text: string }[] = [];
-  let inClaimBlock = false;
+function durationClaimParagraphsIn(source: string): ClaimParagraph[] {
+  const lines = source.split("\n");
+  const found: ClaimParagraph[] = [];
+  let isInClaimBlock = false;
   let para: string[] = [];
   let paraStartLine = 1;
-  let paraTouchedBlock = false;
+  let isParaTouchedBlock = false;
   const flush = () => {
-    if (para.length > 0 && !paraTouchedBlock) {
+    if (!isParaTouchedBlock && para.length > 0) {
       const text = para.join(" ");
       if (DURATION_PROMISE.test(text) && DURATION_UNIT.test(text)) {
         found.push({ line: paraStartLine, text });
       }
     }
     para = [];
-    paraTouchedBlock = false;
+    isParaTouchedBlock = false;
   };
   const LIST_ITEM = /^(?:[-*]|\d+\.)\s/;
-  lines.forEach((rawLine, index) => {
+  const takeLine = (rawLine: string, index: number) => {
     const line = rawLine.trim();
-    if (line.includes("CLAIM:BEGIN")) inClaimBlock = true;
-    if (inClaimBlock) paraTouchedBlock = true;
-    if (line.includes("CLAIM:END")) inClaimBlock = false;
+    if (line.includes("CLAIM:BEGIN")) isInClaimBlock = true;
+    if (isInClaimBlock) isParaTouchedBlock = true;
+    if (line.includes("CLAIM:END")) isInClaimBlock = false;
     if (line === "") {
       flush();
       return;
@@ -140,7 +141,8 @@ function durationClaimParagraphsIn(src: string): { line: number; text: string }[
     if (LIST_ITEM.test(line)) flush();
     if (para.length === 0) paraStartLine = index + 1;
     para.push(line);
-  });
+  };
+  for (const [index, rawLine] of lines.entries()) takeLine(rawLine, index);
   flush();
   return found;
 }
@@ -149,8 +151,9 @@ test("every time/duration promise outside the claim block is sourced, disclosed,
   for (const file of CLAIM_FILES) assertDurationClaimSourced(file);
 });
 
+const read = (relative: string) => (relative === "docs/cost.md" ? "Measured 2026-09-24 at protocol 21.\n" : undefined);
+
 test("PROOF: a dated duration promise is sourced only by a record that exists, and an undated one is not", () => {
-  const read = (rel: string) => (rel === "docs/cost.md" ? "Measured 2026-09-24 at protocol 21.\n" : undefined);
   const dated = "A capture takes 105 s. Measured 2026-09-24 and not refreshed since ([cost](./docs/cost.md)).";
   assert.equal(citesMeasurementRecord("README.md", dated, read), true);
   assert.equal(citesMeasurementRecord("README.md", dated.replace("2026-09-24", "recently"), read), false,

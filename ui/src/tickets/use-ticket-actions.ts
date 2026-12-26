@@ -3,26 +3,8 @@ import { batchChoice } from "../../../src/ticket-mode/board-view/pull-status-and
 import type { TicketView } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { lookAtWriterRun, openTerminalWhenReady } from "./terminal.ts";
-import { planPatternOf, type QueueOptions } from "./tickets-model.ts";
-import type { QueueNow } from "./use-queue-now.ts";
-import type { BatchState, Selection } from "./use-queue-state.ts";
-
-/** What the page's buttons do, and what they last said. */
-export type TicketActions = Readonly<{
-  /** A request is out: Queue waits for its answer before it can be pressed again. */
-  busy: boolean;
-  /** The server's sentence for the last action it refused, or null. */
-  refusal: string | null;
-  clearRefusal: () => void;
-  /** What the last Queue its children said, or null. */
-  notice: string | null;
-  queueSelected: () => void;
-  queueChildren: (ticket: TicketView) => void;
-  grill: (ticket: TicketView) => void;
-}>;
-
-/** What the actions read and change: the selection, the next batch, what its options come to, and how the page learns of the queue an answer gives. */
-export type ActionInputs = Readonly<{ selection: Selection; batch: BatchState; options: QueueOptions; learn: QueueNow["learn"] }>;
+import { planPatternOf } from "./tickets-model.ts";
+import type { ActionContext, ActionInputs, TicketActions } from "./use-ticket-actions.types.ts";
 
 /**
  * Queue, Queue its children and Grill, as `ui.html` does them. A refused action is the server's sentence, shown in the page's banner; an accepted one refreshes the queue poll, so
@@ -36,64 +18,52 @@ export type ActionInputs = Readonly<{ selection: Selection; batch: BatchState; o
  */
 export function useTicketActions({ selection, batch, options, learn }: ActionInputs): TicketActions {
   const { client, config, connection, queue } = useShell();
-  const [busy, setBusy] = useState(false);
+  const [isBusy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const ctx: ActionContext = { client, config, connection, queue, selection, batch, options, learn, setBusy, setRefusal, setNotice };
-  return { busy, refusal, clearRefusal: () => setRefusal(null), notice, queueSelected: () => void queueSelectedTickets(ctx), queueChildren: (ticket) => void queueChildTickets(ctx, ticket), grill: (ticket) => void grillTicketRun(ctx, ticket) };
+  const context: ActionContext = { client, config, connection, queue, selection, batch, options, learn, setBusy, setRefusal, setNotice };
+  return { busy: isBusy, refusal, clearRefusal: () => setRefusal(null), notice, queueSelected: () => void queueSelectedTickets(context), queueChildren: (ticket) => void queueChildTickets(context, ticket), grill: (ticket) => void grillTicketRun(context, ticket) };
 }
 
-type Shell = ReturnType<typeof useShell>;
-
-type ActionContext = ActionInputs & Readonly<{
-  client: Shell["client"];
-  config: Shell["config"];
-  connection: Shell["connection"];
-  queue: Shell["queue"];
-  setBusy: (busy: boolean) => void;
-  setRefusal: (refusal: string | null) => void;
-  setNotice: (notice: string | null) => void;
-}>;
-
-async function queueSelectedTickets(ctx: ActionContext): Promise<void> {
-  const sent = ctx.batch.override;
-  const sentPlan = ctx.batch.planFirst;
-  ctx.setBusy(true);
-  const answer = await ctx.client.enqueue([...ctx.selection.selected], ctx.options.batch);
-  ctx.setBusy(false);
-  if (!answer.ok) return ctx.setRefusal(answer.refusal);
-  ctx.setRefusal(null);
-  resetBatchAfterQueue(ctx, sent, sentPlan);
-  ctx.learn(answer.data);
-  ctx.queue.refresh();
+async function queueSelectedTickets(context: ActionContext): Promise<void> {
+  const sent = context.batch.override;
+  const sentPlan = context.batch.planFirst;
+  context.setBusy(true);
+  const answer = await context.client.enqueue([...context.selection.selected], context.options.batch);
+  context.setBusy(false);
+  if (!answer.ok) return context.setRefusal(answer.refusal);
+  context.setRefusal(null);
+  resetBatchAfterQueue(context, sent, sentPlan);
+  context.learn(answer.data);
+  context.queue.refresh();
 }
 
-function resetBatchAfterQueue(ctx: ActionContext, sent: ActionContext["batch"]["override"], sentPlan: ActionContext["batch"]["planFirst"]): void {
-  ctx.selection.clear();
-  ctx.batch.setOverride((before) => (before === sent ? {} : before));
-  ctx.batch.setPlanFirst((before) => (before === sentPlan ? true : before));
+function resetBatchAfterQueue(context: ActionContext, sent: ActionContext["batch"]["override"], sentPlan: ActionContext["batch"]["planFirst"]): void {
+  context.selection.clear();
+  context.batch.setOverride((before) => (before === sent ? {} : before));
+  context.batch.setPlanFirst((before) => (before === sentPlan ? true : before));
 }
 
-async function queueChildTickets(ctx: ActionContext, ticket: TicketView): Promise<void> {
-  if (ctx.config === null) return;
-  const { model, effort } = batchChoice(ctx.config.choice, ctx.batch.override);
-  const plan = ctx.config.planner === true && planPatternOf(ctx.config) !== null && ctx.batch.planFirst;
-  const answer = await ctx.client.enqueueChildren(ticket.key, { model, effort, plan });
-  if (!answer.ok) return ctx.setRefusal(answer.refusal);
-  ctx.setRefusal(null);
-  ctx.setNotice(childrenSentence(ticket.key, answer.data.keys, answer.data.note));
-  ctx.learn(answer.data.queue);
-  ctx.queue.refresh();
+async function queueChildTickets(context: ActionContext, ticket: TicketView): Promise<void> {
+  if (context.config === null) return;
+  const { model, effort } = batchChoice(context.config.choice, context.batch.override);
+  const plan = context.config.planner === true && planPatternOf(context.config) !== null && context.batch.planFirst;
+  const answer = await context.client.enqueueChildren(ticket.key, { model, effort, plan });
+  if (!answer.ok) return context.setRefusal(answer.refusal);
+  context.setRefusal(null);
+  context.setNotice(childrenSentence(ticket.key, answer.data.keys, answer.data.note));
+  context.learn(answer.data.queue);
+  context.queue.refresh();
 }
 
-async function grillTicketRun(ctx: ActionContext, ticket: TicketView): Promise<void> {
+async function grillTicketRun(context: ActionContext, ticket: TicketView): Promise<void> {
   const tab = window.open("", "_blank");
-  const answer = await ctx.client.grillTicket(ticket.key);
+  const answer = await context.client.grillTicket(ticket.key);
   const run = answer.ok ? answer.data.runs.at(-1) : undefined;
-  ctx.setRefusal(answer.ok ? null : answer.refusal);
+  context.setRefusal(answer.ok ? null : answer.refusal);
   if (tab === null) return;
   if (run === undefined) tab.close();
-  else openTerminalWhenReady(tab, ctx.connection, lookAtWriterRun(ctx.client, ctx.config?.terminal ?? null, run.id));
+  else openTerminalWhenReady(tab, context.connection, lookAtWriterRun(context.client, context.config?.terminal ?? null, run.id));
 }
 
 /**

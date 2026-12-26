@@ -9,6 +9,7 @@ import { builtInCheckoutOf } from "./project/built-in-checkout.ts";
 import { parseProjectDeclaration } from "./project/project-config.ts";
 import { standInRootListing } from "./region-paths/root-file-reading.ts";
 import { standInTrackedListing } from "./specs/region-paths.ts";
+import type { JudgedOptions } from "./acceptance-keyed-checkout.types.ts";
 
 const CD_KEYED = `cd ${KEYED} && node --import tsx --test src/x.test.ts`;
 const CHECKOUT = "/home/agent/checkout";
@@ -55,7 +56,7 @@ test("the primary-checkout refusal is unchanged when a built-in clone is also de
  * @param options the host options
  * @param options.declared whether the host names a clone for the org tracker
  */
-function judged({ declared = true }: { declared?: boolean } = {}): Record<string, string | null> {
+function judged({ declared = true }: JudgedOptions = {}): Record<string, string | null> {
   const host = parseHostConfig(JSON.stringify({
     schema: 1, home: "/home/agent", binDir: "/home/agent/.local/bin", primary: "proj",
     projects: [{ id: "proj", checkout: CHECKOUT }], gh: { workers: "/home/agent/workers", leads: "/home/agent/leads", leadsHeader: [], leadsWorkspaces: [] },

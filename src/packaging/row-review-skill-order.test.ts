@@ -15,6 +15,7 @@ import { FLAG_REGISTRY } from "../flags/machinery-flag.ts";
 import { emptyCanaryState } from "../org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "../org-health.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
+import type { KeyedOrder, ReviewerOrder, RowReviewSkillReading } from "./row-review-skill-order.types.ts";
 
 const NOW = Date.parse("2026-10-13T10:20:00Z");
 const HEAD = "1268face1268face1268face1268face1268face";
@@ -22,13 +23,28 @@ const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", start
 const RELATIVE = ".agent-org/roles/reviewer.md";
 /** #1311: the author is a declared identity, so the order is the INSIDE one these tests were written against. */
 const DECLARED = { exact: ["worker-1"], pattern: [] };
-const awaiting = (number: number, repoKey?: string) => ({
+const awaiting = (number: number, repositoryKey?: string) => ({
   number, headRefOid: HEAD, isDraft: false, isCrossRepository: false, statusCheckRollup: GREEN, updatedAt: "2026-10-13T09:50:00Z", mergeable: "MERGEABLE",
   mergeStateStatus: "CLEAN", headRefName: `agent/some-slug-${number}`, comments: [], closingIssuesReferences: [],
-  author: { login: "worker-1" }, reviewDecision: null, labels: [], reviews: [], ...(repoKey === undefined ? {} : { repoKey, repo: `a11ign/${repoKey}` }),
+  author: { login: "worker-1" }, reviewDecision: null, labels: [], reviews: [], ...(repositoryKey === undefined ? {} : { repoKey: repositoryKey, repo: `a11ign/${repositoryKey}` }),
 });
+/**
+ * The reviewer prompt `decide` gives the pull request, for the flag reading it is given.
+ * @param reading the flag reading the order is decided with
+ */
+const reviewerPrompt = (reading: RowReviewSkillReading): string => {
+  const orders = decide({ prs: [awaiting(1268)], readyRows: [], nowMs: NOW, recheck: false, rowReviewSkill: reading.rowReviewSkill, identities: DECLARED } as never) as ReviewerOrder[];
+  return promptOf(orders);
+};
+
+/**
+ * The part of a prompt before its verdict sentence, which the two flag readings share.
+ * @param p the whole prompt
+ */
+const stem = (p: string): string => p.slice(0, p.indexOf("Review it "));
+
 const promptOf = (orders: unknown[]): string => {
-  const asked = (orders as { cause: string; prompt: string; }[]).filter((o) => o.cause === "draft-awaiting-verdict");
+  const asked = (orders as ReviewerOrder[]).filter((o) => o.cause === "draft-awaiting-verdict");
   assert.equal(asked.length, 1, "the pull request earns one reviewer order");
   return asked[0].prompt;
 };
@@ -48,18 +64,19 @@ test("flag ON: the order names `row-review` and sends the verdict to the role fi
 });
 
 test("flag ON differs from OFF in that last sentence only: the same state, the same head and the same key", () => {
-  const [off] = perPullRequestOrders([awaiting(1268)] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED } }) as { prompt: string; causeKey: string; discriminator: string; }[];
+  const [off] = perPullRequestOrders([awaiting(1268)] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED } }) as KeyedOrder[];
   const [on] = perPullRequestOrders([awaiting(1268)] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED, rowReviewSkill: true } }) as typeof off[];
   assert.equal(on.causeKey, off.causeKey);
   assert.equal(on.discriminator, off.discriminator);
-  const stem = (p: string) => p.slice(0, p.indexOf("Review it "));
   assert.equal(stem(on.prompt), stem(off.prompt));
 });
 
 test("a keyed repository's reviewer is sent to the role file under the project root either way", () => {
   const keyed = join(HOME_CHECKOUT, RELATIVE);
-  assert.ok(promptOf(perPullRequestOrders([awaiting(1139, "agent-org")] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED, rowReviewSkill: true } })).endsWith(`then post the verdict per ${keyed}.`));
-  assert.ok(promptOf(perPullRequestOrders([awaiting(1139, "agent-org")] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED } })).endsWith(`Review it per ${keyed} and post the verdict as it says.`));
+  const skillOn = promptOf(perPullRequestOrders([awaiting(1139, "agent-org")] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED, rowReviewSkill: true } }));
+  const skillOff = promptOf(perPullRequestOrders([awaiting(1139, "agent-org")] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED } }));
+  assert.ok(skillOn.endsWith(`then post the verdict per ${keyed}.`));
+  assert.ok(skillOff.endsWith(`Review it per ${keyed} and post the verdict as it says.`));
 });
 
 test("the flag is `review.rowReviewSkill`, a flag `machinery:flag` can switch", () => {
@@ -77,10 +94,6 @@ test("rowReviewSkillFlagOn: a caller's reading wins; otherwise the canary state'
 });
 
 test("`decide` carries the reading into the order: the flag on in `decide` is the skill named in the reviewer's order", () => {
-  const reviewerPrompt = ({ rowReviewSkill }: { rowReviewSkill: boolean }) => {
-    const orders = decide({ prs: [awaiting(1268)], readyRows: [], nowMs: NOW, recheck: false, rowReviewSkill, identities: DECLARED } as never) as { cause: string; prompt: string; }[];
-    return promptOf(orders);
-  };
   assert.match(reviewerPrompt({ rowReviewSkill: true }), /`row-review` skill/);
   assert.doesNotMatch(reviewerPrompt({ rowReviewSkill: false }), /row-review/);
 });

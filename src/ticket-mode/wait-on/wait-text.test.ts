@@ -3,10 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pendingText, roundedEta, waitText } from "./wait-text.ts";
-import type { Reading } from "./wait-types.ts";
+import type { Reading } from "./index.types.ts";
 
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 9, 25, 8, 0);
+const unreadable = (wait: Reading["wait"], why: string): Reading => ({ wait, status: "unreadable", why });
+const failed = (stateType: string): Reading => ({ wait: { kind: "ticket", key: "A11-243", until: "done" }, status: "failed", stateType });
+const ask = (result: string | null): Reading => ({ wait: { kind: "session", ask: "run `atomaut update` on the Mac" }, status: result === null ? "pending" : "finished", result });
 const job = (id: string, over: Record<string, unknown> = {}, status: "pending" | "finished" | "failed" = "pending"): Reading => ({
   wait: { kind: "fleetJob", id }, status, job: { state: "running", reason: null, results: null, progress: { done: 4, total: 6 }, estimatedFinish: NOW + 20 * MIN, ...over },
 });
@@ -16,7 +19,6 @@ test("A11-236: a fleet job reads as the ticket shows it: pages done of total and
 });
 
 test("HEY-187: a fleet job the board cannot start the client for says which setting to change, and other unreadable items do not", () => {
-  const unreadable = (wait: Reading["wait"], why: string): Reading => ({ wait, status: "unreadable", why });
   assert.equal(waitText([unreadable({ kind: "fleetJob", id: "1" }, "fleet job status 1 failed: spawn fleet ENOENT")], NOW), "Waiting on fleet job 1 (could not read it: fleet job status 1 failed: spawn fleet ENOENT: set tickets.fleetCommand to the job service's client)");
   assert.equal(waitText([unreadable({ kind: "fleetJob", id: "1" }, "fleet job status 1 did not answer in 30 s")], NOW), "Waiting on fleet job 1 (could not read it: fleet job status 1 did not answer in 30 s)");
   assert.equal(waitText([unreadable({ kind: "fleetJob", id: "1" }, "ENOENT: no such file or directory, open package.json")], NOW), "Waiting on fleet job 1 (could not read it: ENOENT: no such file or directory, open package.json)", "an error of the client that did start is not a spawn failure");
@@ -52,7 +54,6 @@ test("A11-245: several items are joined with a semicolon, each in its own words"
 });
 
 test("A11-497: a ticket wait that failed says whether the ticket was canceled or marked a duplicate", () => {
-  const failed = (stateType: string): Reading => ({ wait: { kind: "ticket", key: "A11-243", until: "done" }, status: "failed", stateType });
   assert.equal(waitText([failed("canceled"), failed("duplicate")], NOW), "Waiting on ticket A11-243 (canceled); ticket A11-243 (marked a duplicate)");
 });
 
@@ -65,7 +66,6 @@ test("A11-245: a run that has declared a wait and not been read yet names what i
 });
 
 test("A11-275: the card says an ask for the person's session is asked and unanswered, then answered", () => {
-  const ask = (result: string | null): Reading => ({ wait: { kind: "session", ask: "run `atomaut update` on the Mac" }, status: result === null ? "pending" : "finished", result });
   assert.equal(waitText([ask(null)], NOW), "Waiting on the person's session: run `atomaut update` on the Mac (asked, no answer yet)");
   assert.equal(waitText([ask("installed 0.312.0")], NOW), "Waiting on the person's session: run `atomaut update` on the Mac (answered)");
   assert.equal(pendingText([{ kind: "session", ask: "a".repeat(100) }]), `Waiting on the person's session: ${"a".repeat(80)}...`);

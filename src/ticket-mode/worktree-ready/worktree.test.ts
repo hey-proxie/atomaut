@@ -7,22 +7,23 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { addWorktree, excludeFromGit, parseDefaultBranch, reuseWorktree, worktreePath, type Git } from "./worktree.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Git } from "./index.types.ts";
+import { addWorktree, excludeFromGit, parseDefaultBranch, reuseWorktree, worktreePath } from "./worktree.ts";
 
 const memory = memoryClaimGit();
 /**
  * The in-memory git, synchronous for the test's own setup.
  * @param cwd the repository or folder git runs in
- * @param args the git arguments
+ * @param arguments_ the git arguments
  */
-const gitSync = (cwd: string, ...args: string[]) => memory.git(cwd, ...args);
+const gitSync = (cwd: string, ...arguments_: string[]) => memory.git(cwd, ...arguments_);
 /**
  * The same, as the module's asynchronous seam.
  * @param cwd the repository or folder git runs in
- * @param args the git arguments
+ * @param arguments_ the git arguments
  */
-const git: Git = async (cwd, args) => memory.git(cwd, ...args);
+const git: Git = async (cwd, arguments_) => memory.git(cwd, ...arguments_);
 /**
  * A commit of nothing.
  * @param cwd the folder the commit is made in
@@ -123,7 +124,7 @@ test("a generated file is excluded once through the clone's shared exclude, and 
   const exclude = readFileSync(join(clone, ".git", "info", "exclude"), "utf8");
   assert.equal(exclude.split("\n").filter((line) => line === generated).length, 1);
   const appended: string[] = [];
-  await excludeFromGit(path, generated, { git, append: (_p, line) => appended.push(line) });
+  await excludeFromGit(path, generated, { git, append: (_p, line) => { appended.push(line); } });
   assert.deepEqual(appended, [], "already ignored, so nothing is appended");
 });
 
@@ -135,7 +136,8 @@ test("a worktree stacked on another ticket's work is made from that branch, fres
   assert.equal(made.base, "nbf-1-fit");
   assert.equal(gitSync(path, "rev-parse", "--abbrev-ref", "HEAD").trim(), "nbf-2-zoom");
   assert.equal(gitSync(path, "log", "-1", "--format=%s").trim(), "on nbf-1-fit", "the clone had never fetched that branch");
-  assert.equal((await reuseWorktree({ repo: "repo-a", clone, path, branch: "nbf-2-zoom" }, git)).path, path);
+  const reused = await reuseWorktree({ repo: "repo-a", clone, path, branch: "nbf-2-zoom" }, git);
+  assert.equal(reused.path, path);
 });
 
 /** A ticket's tree on `nbf-6-fix` with one commit of its own, ready to be taken away. */
@@ -149,7 +151,7 @@ async function treeWithWork() {
 
 /** A remote whose default is `develop` (with a stale `main` beside it), and a clone of it made while its HEAD was still `main`. */
 function remoteAndClone() {
-  const scratch = realpathSync(tmpDir("ticket-worktree-"));
+  const scratch = realpathSync(temporaryDirectory("ticket-worktree-"));
   const clone = join(scratch, "clone");
   memory.clone(clone, {});
   const remote = memory.remote(clone);
@@ -163,7 +165,7 @@ test("a path a cut-short run left is refused before git is asked anything", asyn
   const path = worktreePath(root, "NBF-7", "repo-a");
   mkdirSync(path, { recursive: true });
   const asked: string[][] = [];
-  const counting: Git = async (cwd, args) => (asked.push(args), git(cwd, args));
+  const counting: Git = async (cwd, arguments_) => (asked.push(arguments_), git(cwd, arguments_));
   await assert.rejects(addWorktree({ repo: "repo-a", clone, path, branch: "nbf-7-fix" }, counting), /already exists; a run that was cut short left it/);
   assert.deepEqual(asked, []);
 });
@@ -184,7 +186,7 @@ test("a line the exclude file already holds is not added again", async () => {
   const { clone, root } = remoteAndClone();
   const path = worktreePath(root, "NBF-9", "repo-a");
   await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-9-fix" }, git);
-  const blind: Git = async (cwd, args) => (args[0] === "check-ignore" ? Promise.reject(new Error("not ignored")) : git(cwd, args));
+  const blind: Git = async (cwd, arguments_) => (arguments_[0] === "check-ignore" ? Promise.reject(new Error("not ignored")) : git(cwd, arguments_));
   await excludeFromGit(path, ".generated", { git: blind });
   await excludeFromGit(path, ".generated", { git: blind });
   assert.equal(readFileSync(join(clone, ".git", "info", "exclude"), "utf8"), ".generated\n");

@@ -13,6 +13,8 @@ import { defaultGh, guardedGh } from "../exit-and-limits.ts";
 import { rowRefOfOrder, type ToolchainGate } from "../pull-request-spawn-orders.ts";
 import { rowComments } from "../merge-queue-wait.ts";
 import { attempt } from "../../lib/attempt.ts";
+import type { ClaimRefusalOptions } from "./spawn-claimability-and-refusals.types.ts";
+import type { ToolchainCommentInput, ToolchainRefusalInput, WorktreeToolchainOptions } from "./toolchain-and-rebuild-checks.types.ts";
 /** The key in `decisions.json` that turns the rebuild check ON. Absent, or any value but `true`, is OFF: a claimed tree is handed over as it is, as before. */
 export const REBUILD_CHECK_SWITCH = "worktree.rebuildCheck";
 
@@ -22,7 +24,7 @@ export const REBUILD_CHECK_SWITCH = "worktree.rebuildCheck";
  *
  * @param path the decision switches file, `decisionSwitchesPath(HOME_SETTINGS)` by default
  */
-export function rebuildCheckOn(path: string = decisionSwitchesPath(HOME_SETTINGS)): boolean {
+export function isRebuildCheckOn(path: string = decisionSwitchesPath(HOME_SETTINGS)): boolean {
   const switches: Record<string, unknown> = readSwitches(path, { diagnostic: printDiagnostic, state: processState, read: readFileSync });
   return switches[REBUILD_CHECK_SWITCH] === true;
 }
@@ -37,9 +39,8 @@ export function rebuildCheckOn(path: string = decisionSwitchesPath(HOME_SETTINGS
  * @param options.exists whether a path exists, following links
  * @param options.install what the claim reported doing to the tree
  */
-export function worktreeToolchainReason(tree: string, { exists = existsSync, install = "no install ran" }: { exists?: (path: string) => boolean; install?: string } = {}): string | null {
-  if (!exists(join(tree, "package.json"))) return null;
-  if (exists(join(tree, "node_modules", "typescript", "package.json"))) return null;
+export function worktreeToolchainReason(tree: string, { exists = existsSync, install = "no install ran" }: WorktreeToolchainOptions = {}): string | null {
+  if (!exists(join(tree, "package.json")) || exists(join(tree, "node_modules", "typescript", "package.json"))) return null;
   return `\`typescript\` does not resolve from ${join(tree, "node_modules")}: the worktree's node_modules is absent, or a link that resolves nothing; the claim's install: ${install}`;
 }
 
@@ -52,12 +53,11 @@ export function worktreeToolchainReason(tree: string, { exists = existsSync, ins
  * @param options.post the writer of a comment on the row, `guardedGh` by default
  * @param options.warn where a warning line goes
  */
-export function sayToolchainRefusal({ run = defaultGh, post = guardedGh, warn = (line) => { process.stderr.write(`${line}\n`); } }: {
-  run?: (args: string[]) => string; post?: (args: string[]) => string; warn?: (line: string) => void; } = {}): ToolchainGate["refused"] {
+export function sayToolchainRefusal({ run = defaultGh, post = guardedGh, warn = (line) => { process.stderr.write(`${line}\n`); } }: ClaimRefusalOptions = {}): ToolchainGate["refused"] {
   return (order, reason) => sayRefusal({ order, reason, run, post, warn });
 }
 
-function sayRefusal({ order, reason, run, post, warn }: { order: Parameters<ToolchainGate["refused"]>[0]; reason: Parameters<ToolchainGate["refused"]>[1]; run: (args: string[]) => string; post: (args: string[]) => string; warn: (line: string) => void; }): void {
+function sayRefusal({ order, reason, run, post, warn }: ToolchainRefusalInput): void {
   const ref = rowRefOfOrder(order);
   if (ref === null || ref.key !== "") return;
   const marker = `<!-- worktree-not-ready:${ref.number}:${createHash("sha256").update(reason).digest("hex").slice(0, 8)} -->`;
@@ -65,7 +65,7 @@ function sayRefusal({ order, reason, run, post, warn }: { order: Parameters<Tool
   if (!written.ok) warn(`wake: could not write #${ref.number}'s worktree refusal on the row (${firstLine(written.error)}) -- the journal line stands and the next tick tries again.`);
 }
 
-function commentRefusal({ number, marker, reason, run, post }: { number: number; marker: string; reason: string; run: (args: string[]) => string; post: (args: string[]) => string; }): void {
+function commentRefusal({ number, marker, reason, run, post }: ToolchainCommentInput): void {
   if (rowComments(number, marker, run).some((c) => c.marked)) return;
   rows().commentOnRow({ number, run: post, body: `${marker}\n**This \`ready\` row was NOT started this tick: its worktree is not ready for a worker.** ${reason}\n\n`
     + "The wake checks the worktree before it starts a worker in it, and offers the row again every tick; a worker starts on the first tick the check passes. "

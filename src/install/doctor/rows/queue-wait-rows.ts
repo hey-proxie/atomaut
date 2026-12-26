@@ -3,30 +3,38 @@
  * REPORT THE RUNS THAT WAIT.
  */
 
-import type { DoctorDeps } from "../doctor-deps.ts";
-import { type Check, warned } from "./check-row.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
+import { warned } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
 import { waitDayRows } from "../doctor-wait-days.ts";
 import { spanRows } from "../doctor-spans.ts";
-import { longWaitSentence, type LongWait } from "../../../ticket-mode/board-view/long-waits.ts";
+import { longWaitSentence } from "../../../ticket-mode/board-view/long-waits.ts";
+import type { LongWait } from "../../../ticket-mode/board-view/long-waits.types.ts";
 
-/** The rows for the wait days `deps` configures, dated by `deps`'s `now`: none when it configures none. */
-export function waitDayRowsOf(deps: DoctorDeps): Check[] {
-  return deps.waitDays === undefined ? [] : waitDayRows(deps.waitDays(), deps.now());
+/**
+ * The rows for the wait days `dependencies` configures, dated by its `now`: none when it configures none.
+ * @param dependencies what the doctor reads from the machine, including the wait days and the clock
+ */
+export function waitDayRowsOf(dependencies: DoctorDependencies): Check[] {
+  return dependencies.waitDays === undefined ? [] : waitDayRows(dependencies.waitDays(), dependencies.now());
 }
 
-/** The rows for the spans `deps` configures, dated by `deps`'s `now`: none when it configures none. */
-export function spanRowsOf(deps: DoctorDeps): Check[] {
-  return deps.spans === undefined ? [] : spanRows(deps.spans(), deps.now());
+/**
+ * The rows for the spans `dependencies` configures, dated by its `now`: none when it configures none.
+ * @param dependencies what the doctor reads from the machine, including the spans and the clock
+ */
+export function spanRowsOf(dependencies: DoctorDependencies): Check[] {
+  return dependencies.spans === undefined ? [] : spanRows(dependencies.spans(), dependencies.now());
 }
 
 /**
  * A queued run that has waited more than two hours on the same ticket: one warning row each, saying what it waits on and whether that ticket can move by itself. A wait is not a failure, so the row is `ok`, and
  * the fix is what ends the wait. Nothing when no run has waited that long, or the queue cannot be read.
- * @param deps what the doctor reads from the machine, including the long waits and the clock
+ * @param dependencies what the doctor reads from the machine, including the long waits and the clock
  */
-export function longWaitChecks(deps: DoctorDeps): Check[] {
-  const now = deps.now();
-  return (deps.longWaits() ?? []).map((wait) => warned(`long wait ${wait.key}`, longWaitSentence(wait, now), longWaitFix(wait)));
+export function longWaitChecks(dependencies: DoctorDependencies): Check[] {
+  const now = dependencies.now();
+  return (dependencies.longWaits() ?? []).map((wait) => warned(`long wait ${wait.key}`, longWaitSentence(wait, now), longWaitFix(wait)));
 }
 
 /**

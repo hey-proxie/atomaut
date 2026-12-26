@@ -4,22 +4,16 @@
  * TWO CLOCKS FEED IT. The jobserver looks at the host every five seconds: each look reads the counters and answers what the board causes. The board thread's loop monitor ends a minute: the minute takes its longest delay, and the bytes from
  * the counters as last read. Everything is in memory, so a restarted board starts with no minute.
  */
-import type { LoopReading } from "../instance-health/loop-delay.ts";
-import type { SetAside } from "../host-pressure/state.ts";
-import { type BoardShare, causedBy, type OwnResource, ShareWindow } from "./share.ts";
-import { type Usage, type UsageSeams, readUsage } from "./usage.ts";
+import type { SetAside } from "../host-pressure/state.types.ts";
+import { causedBy, ShareWindow } from "./share.ts";
+import type { BoardShare, OwnResource } from "./share.types.ts";
+import { readUsage } from "./usage.ts";
+import type { BoardLoadView, LoadMinute, OwnStall } from "./board-load.types.ts";
+import type { Usage, UsageSeams } from "./usage.types.ts";
+import type { LoopReading } from "../instance-health/loop-delay.types.ts";
 
 /** How many whole minutes are kept: those the limits are judged over (`signals.ts`). */
 export const KEPT_MINUTES = 5;
-
-/** A stall of the host the board was the main cause of, at the last look that saw it. */
-export type OwnStall = Readonly<{ at: number; on: OwnResource; share: number }>;
-
-/** One whole minute: when it ended, the bytes the board's threads wrote (null where they cannot be read), and the longest its loop was held, in ms. */
-export type LoadMinute = Readonly<{ endedAt: number; writtenBytes: number | null; blockMs: number }>;
-
-/** The board's load: the last whole minutes, newest last, its share of the host's disk and CPU over the last half minute, and the last stall of each kind that it caused. */
-export type BoardLoadView = Readonly<{ minutes: readonly LoadMinute[]; share: BoardShare | null; ownStalls: readonly OwnStall[] }>;
 
 export class BoardLoad {
   readonly #seams: UsageSeams;
@@ -50,7 +44,8 @@ export class BoardLoad {
    * @param at when the host was looked at
    */
   noteSetAside(setAside: readonly SetAside[], at: number): void {
-    for (const on of setAside.filter((each) => each !== "load")) this.#ownStalls.set(on, { at, on, share: (on === "io" ? this.#share?.disk?.ofWrites : this.#share?.cpu) ?? 0 });
+    const stalls = setAside.filter((each) => each !== "load");
+    for (const on of stalls) this.#ownStalls.set(on, { at, on, share: (on === "io" ? this.#share?.disk?.ofWrites : this.#share?.cpu) ?? 0 });
   }
 
   /**
@@ -72,6 +67,6 @@ export class BoardLoad {
   }
 
   view(): BoardLoadView {
-    return { minutes: this.#minutes, share: this.#share, ownStalls: [...this.#ownStalls.values()] };
+    return { minutes: this.#minutes, share: this.#share, ownStalls: this.#ownStalls.values().toArray() };
   }
 }

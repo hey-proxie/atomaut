@@ -10,22 +10,20 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { acquireLock, EXIT, main, stateDirectory } from "./listen.ts";
+import type { Result, Site } from "./listen-exit-codes.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "listen-launchd-exit-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextDir = 0;
+const directories = { next: 0 };
 
 const github = { readRow: async () => { throw new Error("no row is read"); } } as never;
 const noNetwork = (async () => { throw new Error("a refusal reaches no network"); }) as unknown as typeof fetch;
 
-type Site = Readonly<{ home: string; root: string }>;
-type Result = Readonly<{ code: number; said: string }>;
-
 /** A project root and home with messaging on, and the two secret files `listen` reads. */
 function installation(): Site {
-  nextDir += 1;
-  const home = join(scratch, `home-${nextDir}`);
-  const root = join(scratch, `root-${nextDir}`);
+  directories.next += 1;
+  const home = join(scratch, `home-${directories.next}`);
+  const root = join(scratch, `root-${directories.next}`);
   const secrets = join(home, ".config", "agent-org");
   mkdirSync(secrets, { recursive: true, mode: 0o700 });
   mkdirSync(join(root, ".agent-org"), { recursive: true });
@@ -36,15 +34,20 @@ function installation(): Site {
   return { home, root };
 }
 
-/** `main` at `site` in `env`, whose `GH_CONFIG_DIR` declares the GitHub account (a run with none writes as nobody, so it has no GitHub of its own); `argv` are its flags. A run that is not refused has nothing to end it but the two seconds this gives it. */
-async function runAt(site: Site, env: Record<string, string | undefined>, argv: string[] = []): Promise<Result> {
+/**
+ * `main` at `site` in `environment`, whose `GH_CONFIG_DIR` declares the GitHub account (a run with none writes as nobody, so it has no GitHub of its own); `argv` are its flags. A run that is not refused has nothing to end it but the two seconds this gives it.
+ * @param site the project root and home the run is at
+ * @param environment the environment variables the run is given
+ * @param argv the command-line flags of the run
+ */
+async function runAt(site: Site, environment: Record<string, string | undefined>, argv: string[] = []): Promise<Result> {
   const said: string[] = [];
   const sleep = () => new Promise<void>((resolve) => { setTimeout(resolve, 5); });
-  const code = await main({ ...site, env, argv, github: env.GH_CONFIG_DIR === undefined ? undefined : github, fetch: noNetwork, sleep, signal: AbortSignal.timeout(2000), err: (line) => said.push(line) });
+  const code = await main({ ...site, env: environment, argv, github: environment.GH_CONFIG_DIR === undefined ? undefined : github, fetch: noNetwork, sleep, signal: AbortSignal.timeout(2000), err: (line) => { said.push(line); } });
   return { code, said: said.join("\n") };
 }
 
-const withAccount = (env: Record<string, string>) => ({ GH_CONFIG_DIR: "/nowhere", ...env });
+const withAccount = (environment: Record<string, string>) => ({ GH_CONFIG_DIR: "/nowhere", ...environment });
 
 function assertRefused(refused: Result, reason: RegExp): void {
   assert.equal(refused.code, EXIT.refused, refused.said);

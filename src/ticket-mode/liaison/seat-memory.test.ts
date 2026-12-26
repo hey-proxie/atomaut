@@ -7,23 +7,23 @@ import { continueFlags, conversationsOf, keepStyleNote, STYLE_NOTE_FILE, styleSk
 
 const made: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "seat-memory-"));
-  made.push(dir);
-  return dir;
+  const directory = mkdtempSync(join(tmpdir(), "seat-memory-"));
+  made.push(directory);
+  return directory;
 };
-afterAll(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+afterAll(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }) });
 
 test("a seat whose folder has a conversation is started with --continue, and a first start without one is not", () => {
   const config = fresh();
   const folder = "/Users/x/.local/state/atomaut/liaison";
-  const env = { CLAUDE_CONFIG_DIR: config };
-  assert.equal(conversationsOf(folder, env), join(config, "projects", "-Users-x--local-state-atomaut-liaison"));
-  assert.deepEqual(continueFlags(folder, env), []);
-  mkdirSync(conversationsOf(folder, env), { recursive: true });
-  writeFileSync(join(conversationsOf(folder, env), "notes.txt"), "");
-  assert.deepEqual(continueFlags(folder, env), [], "only a conversation file counts");
-  writeFileSync(join(conversationsOf(folder, env), "a1b2.jsonl"), "{}\n");
-  assert.deepEqual(continueFlags(folder, env), ["--continue"]);
+  const environment = { CLAUDE_CONFIG_DIR: config };
+  assert.equal(conversationsOf(folder, environment), join(config, "projects", "-Users-x--local-state-atomaut-liaison"));
+  assert.deepEqual(continueFlags(folder, environment), []);
+  mkdirSync(conversationsOf(folder, environment), { recursive: true });
+  writeFileSync(join(conversationsOf(folder, environment), "notes.txt"), "");
+  assert.deepEqual(continueFlags(folder, environment), [], "only a conversation file counts");
+  writeFileSync(join(conversationsOf(folder, environment), "a1b2.jsonl"), "{}\n");
+  assert.deepEqual(continueFlags(folder, environment), ["--continue"]);
 });
 
 test("tickets.liaison.styleSkill writes a style note into the seat's folder that names the skill for spoken and chat replies, and removing it removes the note", () => {

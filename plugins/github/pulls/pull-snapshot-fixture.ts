@@ -1,20 +1,8 @@
-import type { PullNode, PullSnapshots, RepoFlow, RepoSnapshot } from "./pull-snapshot.ts";
+import type { PullNode, PullSnapshots, RepositoryFlow, RepositorySnapshot } from "./pull-snapshot.types.ts";
+import type { FixtureOptions, FixtureSnapshots, HeldPulls, ReaderParts, SnapshotOf, SnapshotReads } from "./pull-snapshot-fixture.types.ts";
 
 /** A repository that is not private, so it has no merge flow. */
-export const PUBLIC_REPOSITORY: RepoFlow = { private: false, mergeBot: false };
-
-/** What a fixture was asked, in order. */
-export type SnapshotReads = { pulls: [string, number][]; invalidated: string[]; heads: string[]; files: string[] };
-
-export type FixtureOptions = Readonly<{
-  flow?: RepoFlow;
-  /** The pages of changed files after a cursor: by cursor, or asked of a function. */
-  files?: Readonly<Record<string, unknown>> | ((cursor: string) => unknown);
-  /** Whether a head holds the merge bot (`headHoldsMergeBot`), by `<number>@<head>`. */
-  headBots?: Readonly<Record<string, boolean>>;
-  /** Whether the open list is cut short. */
-  complete?: boolean;
-}>;
+export const PUBLIC_REPOSITORY: RepositoryFlow = { private: false, mergeBot: false };
 
 /**
  * Snapshots that hold the one pull request `pull`, as number 806 of `netboxlabs/nbl-ui-netbox` unless `pull` names its own `number`.
@@ -22,7 +10,7 @@ export type FixtureOptions = Readonly<{
  * @param options the fixture's options
  * @param repository the repository the pull request is in, as owner/name
  */
-export function snapshotsHolding(pull: PullNode, options: FixtureOptions = {}, repository = "netboxlabs/nbl-ui-netbox"): PullSnapshots & Readonly<{ reads: SnapshotReads }> {
+export function snapshotsHolding(pull: PullNode, options: FixtureOptions = {}, repository = "netboxlabs/nbl-ui-netbox"): FixtureSnapshots {
   return snapshotsOf({ [repository]: [{ number: 806, ...pull }] }, options);
 }
 
@@ -32,14 +20,12 @@ export function snapshotsHolding(pull: PullNode, options: FixtureOptions = {}, r
  * @param pulls the pull requests each repository holds, keyed by owner/name
  * @param options the fixture's options
  */
-export function snapshotsOf(pulls: Readonly<Record<string, readonly PullNode[]>>, options: FixtureOptions = {}): PullSnapshots & Readonly<{ reads: SnapshotReads }> {
+export function snapshotsOf(pulls: Readonly<Record<string, readonly PullNode[]>>, options: FixtureOptions = {}): FixtureSnapshots {
   const flow = options.flow ?? PUBLIC_REPOSITORY;
   const reads: SnapshotReads = { pulls: [], invalidated: [], heads: [], files: [] };
-  const snapshot = (repository: string): RepoSnapshot | null => snapshotIn({ held: pulls[repository], repository, complete: options.complete ?? true, flow });
+  const snapshot: SnapshotOf = (repository) => snapshotIn({ held: pulls[repository], repository, complete: options.complete ?? true, flow });
   return { reads, ...readersOf({ reads, snapshot, flow, options }) };
 }
-
-type ReaderParts = Readonly<{ reads: SnapshotReads; snapshot: (repository: string) => RepoSnapshot | null; flow: RepoFlow; options: FixtureOptions }>;
 
 function readersOf({ reads, snapshot, flow, options }: ReaderParts): PullSnapshots {
   return {
@@ -51,11 +37,11 @@ function readersOf({ reads, snapshot, flow, options }: ReaderParts): PullSnapsho
   };
 }
 
-function snapshotIn({ held, repository, complete, flow }: { held: readonly PullNode[] | undefined; repository: string; complete: boolean; flow: RepoFlow }): RepoSnapshot | null {
+function snapshotIn({ held, repository, complete, flow }: HeldPulls): RepositorySnapshot | null {
   return held === undefined ? null : { repository, at: 0, complete, flow, pulls: new Map(held.map((node) => [node.number as number, node])) };
 }
 
-function pullReader(reads: SnapshotReads, snapshot: (repository: string) => RepoSnapshot | null, flow: RepoFlow): PullSnapshots["pull"] {
+function pullReader(reads: SnapshotReads, snapshot: SnapshotOf, flow: RepositoryFlow): PullSnapshots["pull"] {
   return async (repository, number) => {
     reads.pulls.push([repository, number]);
     const node = snapshot(repository)?.pulls.get(number);

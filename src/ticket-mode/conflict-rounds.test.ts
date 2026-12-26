@@ -1,10 +1,11 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- A11-374: a conflict round answers no review, so it is not one of the board's own rounds
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { conflictFields, conflictRoundFeedback, conflictRoundLeft } from "./queue/queue-conflict-rounds.ts";
+import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "./queue/queue-conflict-rounds.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { MAX_FEEDBACK_ROUNDS, conflictRound, feedbackRound, roundsLeft } from "./queue/queue-transitions.ts";
+import { MAX_FEEDBACK_ROUNDS, conflictRound, feedbackRound, hasRoundsLeft } from "./queue/queue-transitions.ts";
+import type { ReasonedEntry } from "./conflict-rounds.types.ts";
+import assert from "node:assert/strict";
 
 const URL_A = "https://github.com/a11ign/agent-org/pull/21";
 const URL_B = "https://github.com/a11ign/agent-org/pull/22";
@@ -29,7 +30,7 @@ const parked = (over: Record<string, unknown> = {}): Entry => run("A11-1", {
   phase: "finished", finishedAt: 5, outcome: { kind: "needs-human", reason: "which colour?" }, review: [PULL], pullStates: { [URL_A]: "open" }, ...over });
 
 const queueOf = (...entries: Entry[]): Queue => ({ entries, max: 4, paused: false }) as unknown as Queue;
-const at = (queue: Queue, key = "A11-1"): Entry => queue.entries.find((entry) => entry.ticket.key === key)!;
+const at = (queue: Queue): Entry => queue.entries.find((entry) => entry.ticket.key === "A11-1")!;
 const on = (base: string | null, url = URL_A) => ({ [url]: { base } });
 
 test("A11-374: a conflict round does not use up the cap: a run at its 3 rounds still gets one, and its rounds are as they were", () => {
@@ -40,7 +41,7 @@ test("A11-374: a conflict round does not use up the cap: a run at its 3 rounds s
   const asked = feedbackRound(queueOf(watched(spent)), "A11-1", { feedback: "A conflict.", now: 9, heads: undefined, options: { conflictOnly: on("base-1") } });
   assert.equal(at(asked).phase, "queued", "feedbackRound with a conflict alone queues the round");
   assert.deepEqual([at(asked).rounds, at(asked).freeRounds, at(asked).handedBack], [MAX_FEEDBACK_ROUNDS, 2, undefined], "and hands nothing back");
-  assert.equal(roundsLeft(at(asked)), false, "the cap is where it was");
+  assert.equal(hasRoundsLeft(at(asked)), false, "the cap is where it was");
 });
 
 test("A11-374: any other round at the cap goes where the cap sends it, to the deciding agent (A11-495): a round that answers a review counts", () => {
@@ -59,16 +60,16 @@ test("A11-374: a conflict at the base the last conflict round was started at cou
   assert.equal(at(stuck).phase, "finished", "and at the cap no round is queued");
   const capped = feedbackRound(queueOf({ ...watched({ rounds: MAX_FEEDBACK_ROUNDS, conflictBase: { [URL_A]: "base-1" } }) }), "A11-1", { feedback: "A conflict.", now: 12, heads: undefined, options: { conflictOnly: on("base-1") } });
   assert.deepEqual([at(capped).handedBack, at(capped).capRound?.latest], [undefined, "A conflict."], "a watched run goes to the cap round's deciding agent there (A11-495)");
-  assert.equal(conflictRoundLeft(at(first), on("base-2")), true, "a base that moved earns one");
+  assert.equal(isConflictRoundLeft(at(first), on("base-2")), true, "a base that moved earns one");
   const atCap = { ...at(first), rounds: MAX_FEEDBACK_ROUNDS } as Entry;
-  assert.equal(conflictRoundLeft(atCap, on("base-2")), true, "even at the cap");
-  assert.equal(conflictRoundLeft(atCap, on(null)), false, "but a conflict whose base is not known counts as every conflict round did, and the cap stops it");
-  assert.equal(conflictRoundLeft({ ...atCap, rounds: 0 } as Entry, on(null)), true, "while it has rounds left");
+  assert.equal(isConflictRoundLeft(atCap, on("base-2")), true, "even at the cap");
+  assert.equal(isConflictRoundLeft(atCap, on(null)), false, "but a conflict whose base is not known counts as every conflict round did, and the cap stops it");
+  assert.equal(isConflictRoundLeft({ ...atCap, rounds: 0 } as Entry, on(null)), true, "while it has rounds left");
 });
 
 function assertRoundNamed(queue: Queue, round: number): void {
-  assert.match(at(queue).feedback ?? "", new RegExp(`^Conflict ${round} on #21:\\nConflict\\.$`), `round ${round}`);
-  assert.equal((queue.runLog?.["A11-1"]?.at(-1) as { reason?: string }).reason, `Conflict ${round} on #21:`, "the run log's reason keeps the prefix");
+  assert.match(at(queue).feedback ?? "", new RegExp(String.raw`^Conflict ${round} on #21:\nConflict\.$`), `round ${round}`);
+  assert.equal((queue.runLog?.["A11-1"]?.at(-1) as ReasonedEntry).reason, `Conflict ${round} on #21:`, "the run log's reason keeps the prefix");
 }
 
 test("A11-374: every conflict round's reason starts with its number on the pull request, and counts are per pull request", () => {

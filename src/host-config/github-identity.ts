@@ -4,15 +4,11 @@
  */
 import { codeHostSetting } from "./code-host-reading.ts";
 import { HostConfigRefusal, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
+import type { AppRoleLookup, GithubDeclaration, IgnoredAppFieldLookup, RoleIdentity, RoleKeyLookup } from "./github-identity.types.ts";
+import type { FieldLookup } from "./declaration-fields.types.ts";
 
 export const GITHUB_ROLES = Object.freeze(["scheduler", "workers", "managers", "reviewer"] as const);
 export type GithubRole = typeof GITHUB_ROLES[number];
-/** What mints a token: the app, the file its private key is in (a path, never the key) and, when it has several, the installation to use. `slug` is the app's URL name: the login its writes carry is `<slug>[bot]`. */
-export type AppIdentity = { appId: string, keyPath: string, installationId?: string, slug?: string };
-
-/** How a role authenticates (#4900). `user-accounts` is today's behaviour and the default; `github-apps` names the app (`AppIdentity`). */
-export type RoleIdentity = { mode: "user-accounts" } | ({ mode: "github-apps" } & AppIdentity);
-export type GithubDeclaration = { identity: Readonly<Record<GithubRole, Readonly<RoleIdentity>>> };
 
 export const USER_ACCOUNTS: Readonly<RoleIdentity> = Object.freeze({ mode: "user-accounts" });
 /** An app id or installation id as GitHub writes it: digits (an App ID, an installation ID) or the `Iv1.…` client id. */
@@ -45,7 +41,7 @@ export function readGithub(host: Record<string, unknown>, source: string): Reado
   return Object.freeze({ identity: Object.freeze(roles) });
 }
 
-function readGithubRoleKey({ key, identity, at, source }: { key: string; identity: Record<string, unknown>; at: string; source: string; }): Readonly<RoleIdentity> {
+function readGithubRoleKey({ key, identity, at, source }: RoleKeyLookup): Readonly<RoleIdentity> {
   if (!(GITHUB_ROLES as readonly string[]).includes(key)) {
     throw new HostConfigRefusal(`${at}.${key}`, `it is not a role; the roles are ${GITHUB_ROLES.join(", ")}`, { source });
   }
@@ -79,7 +75,7 @@ function readRoleIdentity(role: Record<string, unknown>, at: string, source: str
  * @param field.source the file the value came from
  * @returns the app identity of the role
  */
-function readAppRole({ role, mode, at, source }: { role: Record<string, unknown>; mode: "github-apps"; at: string; source: string; }): Readonly<RoleIdentity> {
+function readAppRole({ role, mode, at, source }: AppRoleLookup): Readonly<RoleIdentity> {
   const keyPath = requiredPath({ from: role, name: "keyPath", at, source });
   const installationId = Object.hasOwn(role, "installationId") ? githubId({ from: role, name: "installationId", at, source }) : undefined;
   const slug = Object.hasOwn(role, "slug") ? appSlug(role, at, source) : undefined;
@@ -87,7 +83,7 @@ function readAppRole({ role, mode, at, source }: { role: Record<string, unknown>
     ...(slug === undefined ? {} : { slug }) });
 }
 
-function noteIgnoredAppField({ name, role, at, source }: { name: string; role: Record<string, unknown>; at: string; source: string; }): void {
+function noteIgnoredAppField({ name, role, at, source }: IgnoredAppFieldLookup): void {
   if (Object.hasOwn(role, name)) throw new HostConfigRefusal(`${at}${name}`, "it names an app, and `mode` is `user-accounts`, so it would be ignored", { source });
 }
 
@@ -107,9 +103,9 @@ function appSlug(from: Record<string, unknown>, at: string, source: string): str
  * @param field.at the path to the object, for refusals
  * @param field.source the file the value came from
  */
-function githubId({ from, name, at, source }: { from: Record<string, unknown>; name: string; at: string; source: string; }): string {
+function githubId({ from, name, at, source }: FieldLookup): string {
   const value = from[name];
-  const text = typeof value === "number" && Number.isInteger(value) && value > 0 ? String(value) : value;
+  const text = typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? String(value) : value;
   if (typeof text !== "string" || !GITHUB_ID.test(text)) {
     const why = Object.hasOwn(from, name) ? `it must be the id GitHub issued (digits, or an \`Iv1.\` client id), not ${JSON.stringify(value)}` : "it is missing";
     throw new HostConfigRefusal(`${at}${name}`, why, { source });

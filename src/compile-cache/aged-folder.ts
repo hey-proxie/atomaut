@@ -7,7 +7,8 @@ import { type Stats } from "node:fs";
 import { basename, join } from "node:path";
 import { statOrNull } from "./cache-root.ts";
 import { oneEntry } from "./figures.ts";
-import { eachEntry, noteDirectory, removeEntry, type Entry, type Pass, type SweepOptions } from "./pass.ts";
+import { eachEntry, noteDirectory, didRemoveEntry } from "./pass.ts";
+import type { Entry, Pass, SweepOptions } from "./pass.types.ts";
 
 /** An entry neither written nor read for this long goes. */
 export const ENTRY_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -27,7 +28,7 @@ function takeEntry(pass: Pass, folder: string, entry: Entry): void {
   if (info === null) return;
   pass.options.pace.looked();
   const fate = fateOf(pass.options, info);
-  const outcome = fate === "go" ? (removeEntry(pass, folder, path) ? "removed" : "left") : fate;
+  const outcome = fate === "go" ? (didRemoveEntry(pass, folder, path) ? "removed" : "left") : fate;
   pass.tally.add(outcome, oneEntry(info));
 }
 

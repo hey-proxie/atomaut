@@ -1,13 +1,13 @@
 // @ts-check
 
 import type { ServiceState } from "../../service.ts";
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
-import type { DoctorDeps } from "../doctor-deps.ts";
-import type { HealthFigures } from "../../../ticket-mode/instance-health/health-figures.ts";
-import { type Check, ok, warned, withRepair, failed } from "./check-row.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
+import { ok, warned, withRepair, failed } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
 import { flakesPath } from "../../../ticket-mode/pull-reading/flakes.ts";
-import { type RepairSeams, guardedRepair } from "../doctor-repair.ts";
-import { healthFlags, CALL_FAILURES_WARN_PER_100, type HealthFlag } from "../../../ticket-mode/instance-health/health-flags.ts";
+import { guardedRepair } from "../doctor-repair.ts";
+import type { RepairSeams } from "../doctor-repair.types.ts";
+import { healthFlags, CALL_FAILURES_WARN_PER_100 } from "../../../ticket-mode/instance-health/health-flags.ts";
 import { loopMinutesPath } from "../../../ticket-mode/instance-health/loop-minutes.ts";
 import { loopRows } from "../doctor-loop.ts";
 import { textOrNull } from "./host-file-rows.ts";
@@ -16,22 +16,31 @@ import { hostHistoryRows } from "../doctor-host-history.ts";
 import { pageDrawsPath } from "../../../ticket-mode/page-reports/page-draws-file.ts";
 import { drawRows } from "../doctor-draws.ts";
 import { reliabilityRows } from "../../../ticket-mode/reliability/rows.ts";
+import type { HealthFigures } from "../../../ticket-mode/instance-health/health-figures.types.ts";
+import type { HealthFlag } from "../../../ticket-mode/instance-health/health-flags.types.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 
-/** The board's health rows' and the reliability rows' figures `instanceState` and `settings` name, read with `deps` (A11-363, A11-366): asked once, of a running instance only, else null. */
-export async function boardFiguresWhenRunning(instanceState: ServiceState, settings: TicketSettings | null, deps: DoctorDeps): Promise<HealthFigures | null> {
-  return instanceState === "running" ? await deps.boardFigures(settings?.port ?? 4747) : null;
+/**
+ * The board's health rows' and the reliability rows' figures `instanceState` and `settings` name, read with `dependencies` (A11-363, A11-366): asked once, of a running instance only, else null.
+ *
+ * @param instanceState the state of the board's service
+ * @param settings the board's settings, or null where there is no host file
+ * @param dependencies the doctor's dependencies, whose board figures are read
+ */
+export async function boardFiguresWhenRunning(instanceState: ServiceState, settings: TicketSettings | null, dependencies: DoctorDependencies): Promise<HealthFigures | null> {
+  return instanceState === "running" ? await dependencies.boardFigures(settings?.port ?? 4747) : null;
 }
 
 /**
  * The `flaky tests` row (A11-300): green while no test has flaked three times in seven days, and otherwise a WARNING (not a failure: the install works) that names each test with how many times it flaked and the fix. The chairman's
  * session files a ticket for each from this list; a worker never does. An unreadable flake log FAILS the row: it is not "nothing flaked". Null where there is no host file to name the board's state.
  * @param settings the board's settings, or null where there is no host file
- * @param deps the reader of the flake log, and the repairs it can offer
+ * @param dependencies the reader of the flake log, and the repairs it can offer
  */
-export function flakyTestsCheck(settings: TicketSettings | null, deps: DoctorDeps): Check | null {
+export function flakyTestsCheck(settings: TicketSettings | null, dependencies: DoctorDependencies): Check | null {
   if (settings === null) return null;
-  const { limit, days, tests, unreadable } = deps.flakes(settings.stateDir);
-  if (unreadable !== undefined) return unreadableFlakesCheck(flakesPath(settings.stateDir), unreadable, deps.repairs);
+  const { limit, days, tests, unreadable } = dependencies.flakes(settings.stateDir);
+  if (unreadable !== undefined) return unreadableFlakesCheck(flakesPath(settings.stateDir), unreadable, dependencies.repairs);
   if (tests.length === 0) return ok("flaky tests", `no test has flaked ${limit} times in ${days} days`);
   const detail = tests.map(({ test, count, check }) => `${test} (${check}) flaked ${count} times`).join("; ");
   return warned("flaky tests", detail, `a test that flakes ${limit} times in ${days} days needs a fix: the chairman's session files a ticket for each one listed (${flakesPath(settings.stateDir)} holds the runs)`);
@@ -53,34 +62,48 @@ function unreadableFlakesCheck(path: string, unreadable: string, repairs: Repair
  * serves no figures (a version from before them): the instance's own rows say it does not answer.
  * @param settings the board's settings, or null where there is none
  * @param figures the health figures of a running instance, or null when it serves none
- * @param deps the reader of the watchdog's record
+ * @param dependencies the reader of the watchdog's record
  */
-export function boardHealthChecks(settings: TicketSettings | null, figures: HealthFigures | null, deps: DoctorDeps): Check[] {
-  const watchdog = settings === null ? null : deps.watchdog(settings.stateDir);
+export function boardHealthChecks(settings: TicketSettings | null, figures: HealthFigures | null, dependencies: DoctorDependencies): Check[] {
+  const watchdog = settings === null ? null : dependencies.watchdog(settings.stateDir);
   if (figures === null && watchdog === null) return [];
   const flags = healthFlags(figures, watchdog);
   if (flags.length === 0) return [ok("board health", figures === null ? "the watchdog has restarted nothing" : `loop p99 ${figures.loop.lastMinute.p99Ms} ms over the last minute and ${figures.loop.lastHour.p99Ms} ms over the last hour, and no call failure rate over ${CALL_FAILURES_WARN_PER_100}%`)];
   return flags.map((flag) => warned(`board ${flag.figure}`, flag.text, HEALTH_FIXES[flag.figure]));
 }
 
-/** The last hour of the instance's event loop and page reads (HEY-28), from the minutes it keeps in the state directory `settings` names, read through `deps`, so with no key and after a restart. */
-export function loopChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[] {
+/**
+ * The last hour of the instance's event loop and page reads (HEY-28), from the minutes it keeps in the state directory `settings` names, read through `dependencies`, so with no key and after a restart.
+ *
+ * @param settings the board's settings, or null where there is no host file
+ * @param dependencies the doctor's dependencies, whose clock and file reads are used
+ */
+export function loopChecks(settings: TicketSettings | null, dependencies: DoctorDependencies): Check[] {
   if (settings === null) return [];
   const path = loopMinutesPath(settings.stateDir);
-  return loopRows(textOrNull(deps, path), deps.now(), path);
+  return loopRows(textOrNull(dependencies, path), dependencies.now(), path);
 }
 
-/** What `host:check` said after each update of the last 7 days (HEY-37), from the history the update keeps, read through `deps`. */
-export function hostHistoryChecks(deps: DoctorDeps): Check[] {
-  const path = hostCheckHistoryPath(deps.env, deps.home);
-  return hostHistoryRows(textOrNull(deps, path), deps.now(), path);
+/**
+ * What `host:check` said after each update of the last 7 days (HEY-37), from the history the update keeps, read through `dependencies`.
+ *
+ * @param dependencies the doctor's dependencies, whose clock and file reads are used
+ */
+export function hostHistoryChecks(dependencies: DoctorDependencies): Check[] {
+  const path = hostCheckHistoryPath(dependencies.env, dependencies.home);
+  return hostHistoryRows(textOrNull(dependencies, path), dependencies.now(), path);
 }
 
-/** The last hour of the draw times the pages reported (HEY-30), from the file `ticket:ui` keeps them in under the state directory `settings` names, read through `deps` as the loop rows are. */
-export function drawChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[] {
+/**
+ * The last hour of the draw times the pages reported (HEY-30), from the file `ticket:ui` keeps them in under the state directory `settings` names, read through `dependencies` as the loop rows are.
+ *
+ * @param settings the board's settings, or null where there is no host file
+ * @param dependencies the doctor's dependencies, whose clock and file reads are used
+ */
+export function drawChecks(settings: TicketSettings | null, dependencies: DoctorDependencies): Check[] {
   if (settings === null) return [];
   const path = pageDrawsPath(settings.stateDir);
-  return drawRows(textOrNull(deps, path), deps.now(), path);
+  return drawRows(textOrNull(dependencies, path), dependencies.now(), path);
 }
 
 /** What a person does about each figure `healthFlags` flags, said on its WARN row. */
@@ -96,10 +119,10 @@ const HEALTH_FIXES: Readonly<Record<HealthFlag["figure"], string>> = {
  * board health rows read, asked once of a running instance.
  * @param settings the board's settings, or null where there is none
  * @param figures the health figures, or null when the instance serves none
- * @param deps the reader of the board's reliability watches
+ * @param dependencies the reader of the board's reliability watches
  */
-export function reliabilityChecks(settings: TicketSettings | null, figures: HealthFigures | null, deps: DoctorDeps): Check[] {
-  const watches = settings === null ? null : deps.reliabilityWatches(settings.stateDir);
+export function reliabilityChecks(settings: TicketSettings | null, figures: HealthFigures | null, dependencies: DoctorDependencies): Check[] {
+  const watches = settings === null ? null : dependencies.reliabilityWatches(settings.stateDir);
   if (watches === null) return [];
   return reliabilityRows(watches, figures).map((row) => (row.warning ? warned(row.name, row.detail, row.fix ?? "") : ok(row.name, row.detail)));
 }

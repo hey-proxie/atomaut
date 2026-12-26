@@ -1,25 +1,7 @@
-import type { ReactNode } from "react";
-import type { PollView } from "../api/use-poll.ts";
 import { ErrorState } from "./ErrorState.tsx";
 import { ReconnectingNote } from "./ReconnectingNote.tsx";
 import { UnreachableFrame } from "./UnreachableFrame.tsx";
-
-/** What `Lifecycle` needs of the polling hook's result: its state, the last good data, the last refusal, and how to read again. */
-export type LifecycleView<T> = PollView<T> & Readonly<{ refresh: () => void }>;
-
-export type LifecycleProps<T> = Readonly<{
-  view: LifecycleView<T>;
-  /** The page's loading layout. */
-  skeleton: ReactNode;
-  /** The page's empty panel, drawn when the read came back with nothing. */
-  empty: ReactNode;
-  /** What the unreachable frame names: the SSH connection the read is for. */
-  connection: string;
-  /** Present for the pages whose boards have a Dismiss on the error banner. */
-  onDismiss?: () => void;
-  /** The page, drawn from the data. After a failure it is the last good data, beneath the banner; before any success there is none and it is not drawn. */
-  children: (data: T) => ReactNode;
-}>;
+import type { ErrorPageArguments, LifecycleProps, ReconnectingPageArguments, UnreachablePageArguments } from "./Lifecycle.types.ts";
 
 /**
  * One page's lifecycle, driven by the polling hook's state: `loading` is the skeleton, `empty` the empty panel, `ready` the page, `error` the error banner with Retry above the
@@ -45,7 +27,7 @@ export function Lifecycle<T>({ view, skeleton, empty, connection, onDismiss, chi
   }
 }
 
-function errorPage<T>({ view, onDismiss, lastGood }: { view: LifecycleView<T>; onDismiss?: () => void; lastGood: () => ReactNode }) {
+function errorPage<T>({ view, onDismiss, lastGood }: ErrorPageArguments<T>) {
   return (
     <>
       <ErrorState refusal={view.refusal ?? ""} onRetry={view.refresh} {...(onDismiss === undefined ? {} : { onDismiss })} />
@@ -54,7 +36,7 @@ function errorPage<T>({ view, onDismiss, lastGood }: { view: LifecycleView<T>; o
   );
 }
 
-function reconnectingPage<T>({ view, skeleton, lastGood }: { view: LifecycleView<T>; skeleton: ReactNode; lastGood: () => ReactNode }) {
+function reconnectingPage<T>({ view, skeleton, lastGood }: ReconnectingPageArguments<T>) {
   return (
     <>
       <ReconnectingNote refusal={view.refusal} />
@@ -63,7 +45,7 @@ function reconnectingPage<T>({ view, skeleton, lastGood }: { view: LifecycleView
   );
 }
 
-function unreachablePage<T>({ view, connection, lastGood }: { view: LifecycleView<T>; connection: string; lastGood: () => ReactNode }) {
+function unreachablePage<T>({ view, connection, lastGood }: UnreachablePageArguments<T>) {
   return (
     <UnreachableFrame name={connection} refusal={view.refusal ?? ""}>
       {lastGood()}

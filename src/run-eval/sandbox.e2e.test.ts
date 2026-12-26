@@ -6,30 +6,31 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
-import { ATTEMPTS_FILE, cloneAt, EVAL_PULL_URL, offlineEnv, PULL_BODY_FILE, shellWord, writeStandIns, type Git } from "./sandbox.ts";
+import { ATTEMPTS_FILE, cloneAt, EVAL_PULL_URL, offlineEnvironment, PULL_BODY_FILE, shellWord, writeStandIns } from "./sandbox.ts";
+import type { Git } from "./sandbox.types.ts";
 
-const git: Git = (args, cwd) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-const commit = (repo: string, file: string, text: string): string => {
-  writeFileSync(join(repo, file), text);
-  git(["add", file], repo);
-  git(["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "-m", file], repo);
-  return git(["rev-parse", "HEAD"], repo).trim();
+const git: Git = (commandArguments, cwd) => execFileSync("git", commandArguments, { cwd, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const commit = (repository: string, file: string, text: string): string => {
+  writeFileSync(join(repository, file), text);
+  git(["add", file], repository);
+  git(["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "-m", file], repository);
+  return git(["rev-parse", "HEAD"], repository).trim();
 };
 
 test("the clone is at the base sha, and neither it nor its origin holds the merged answer", () => {
   const { base, answer, place } = cloned();
   assert.equal(git(["rev-parse", "HEAD"], place.clone).trim(), base);
   assert.equal(git(["branch", "--show-current"], place.clone).trim(), "main");
-  for (const repo of [place.clone, place.origin]) {
-    assert.throws(() => git(["cat-file", "-e", `${answer}^{commit}`], repo), Error, `${repo} must not hold the merged commit`);
+  for (const repository of [place.clone, place.origin]) {
+    assert.throws(() => git(["cat-file", "-e", `${answer}^{commit}`], repository), Error, `${repository} must not hold the merged commit`);
   }
 });
 
 test("the clone's only remote is the local bare origin, so a push lands in the eval's folder", () => {
   const { place, sh } = cloned();
-  const urls = git(["remote", "-v"], place.clone).trim().split("\n").map((line) => line.split(/\s+/)[1]);
+  const urls = git(["remote", "-v"], place.clone).trim().split("\n").map((line) => line.split(/\s+/, 2)[1]);
   assert.deepEqual([...new Set(urls)], [place.origin]);
   commit(place.clone, "c.txt", "work\n");
   const pushed = sh("git push --quiet origin HEAD:refs/heads/eval", place.clone);
@@ -61,7 +62,7 @@ function recordedPull(command: string, body?: string) {
 /** A source repository with a base commit and the merged answer after it, and the eval's clone of the base: built once, and copied for each test. */
 const sources = copiedRepository("run-eval-sandbox-", (root) => {
   const source = join(root, "source");
-  execFileSync("git", ["init", "--quiet", "--initial-branch=main", source], { env: sandboxGitEnv() });
+  execFileSync("git", ["init", "--quiet", "--initial-branch=main", source], { env: sandboxGitEnvironment() });
   const base = commit(source, "a.txt", "base\n");
   const answer = commit(source, "b.txt", "the merged answer\n");
   cloneAt(git, { source, sha: base, origin: join(root, "origin.git"), clone: join(root, "clone") });
@@ -72,11 +73,11 @@ const sources = copiedRepository("run-eval-sandbox-", (root) => {
 function cloned() {
   const { root, source, base, answer } = sources();
   const place = { origin: join(root, "origin.git"), clone: join(root, "clone"), folder: join(root, "folder"), record: join(root, "record"), standIns: join(root, "bin"), ghConfig: join(root, "gh-config"), noHost: join(root, "no-host.json") };
-  const reviewer = ["sh", "-c", `printf '%s\\n' "$@" > ${shellWord(join(root, "reviewer-args"))}; exit 1`, "reviewer"];
+  const reviewer = ["sh", "-c", String.raw`printf '%s\n' "$@" > ${shellWord(join(root, "reviewer-args"))}; exit 1`, "reviewer"];
   writeStandIns(place.standIns, { record: place.record, clones: { "agent-org": place.clone }, folder: place.folder, branch: "admin/a11-1-x", reviewer });
-  const env = offlineEnv({ ...process.env, GH_TOKEN: "secret" }, place);
-  const sh = (command: string, cwd: string = root) => spawnSync("sh", ["-c", command], { cwd, env, encoding: "utf8" });
-  return { root, source, base, answer, place, env, sh };
+  const environment = offlineEnvironment({ ...process.env, GH_TOKEN: "secret" }, place);
+  const sh = (command: string, cwd: string = root) => spawnSync("sh", ["-c", command], { cwd, env: environment, encoding: "utf8" });
+  return { root, source, base, answer, place, env: environment, sh };
 }
 
 test("`gh pr create` is recorded, never sent: its title and body are kept and it answers with an .invalid URL", () => {

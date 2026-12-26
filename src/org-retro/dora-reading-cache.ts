@@ -4,7 +4,8 @@
  */
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readDora, readRepository, doraReport, type Repository } from "../readings/dora.ts";
+import { readRepository, doraReport, type Repository } from "../readings/dora.ts";
+import type { CachedDoraInput, KeptReadings, ReadAndKeepInput, ResumableDoraInput, ResumableDoraResult } from "./dora-reading-cache.types.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { attemptDora, readDeclaredDora, utcDate } from "./retro-window-and-journal-patterns.ts";
 
@@ -20,7 +21,7 @@ export const DORA_CACHE_FILE = "dora-reading.json";
  * @param given.now the time of this tick, in epoch ms
  * @param given.read reads the DORA reading for a time, `readDeclaredDora` by default
  */
-export function cachedDora({ stateDir, now, read = readDeclaredDora }: { stateDir: string; now: number; read?: (now: number) => ReturnType<typeof readDora> | null; }) {
+export function cachedDora({ stateDir, now, read = readDeclaredDora }: CachedDoraInput) {
   const path = join(stateDir, DORA_CACHE_FILE);
   const date = utcDate(now);
   const kept = attemptDora(() => JSON.parse(readFileSync(path, "utf8")));
@@ -52,7 +53,7 @@ export const DORA_TICK_BUDGET_MS = 60 * 1000;
  * @param given.budgetMs the wall this tick may spend before it starts no further repository
  * @param given.clock the time, in epoch ms
  */
-export function resumableDora({ stateDir, now, repositories = homeProjectDeclaration().dora, readOne = readRepository, budgetMs = DORA_TICK_BUDGET_MS, clock = Date.now }: { stateDir: string; now: number; repositories?: Parameters<typeof readRepository>[0]["repository"][]; readOne?: typeof readRepository; budgetMs?: number; clock?: () => number; }): { complete: true; report: ReturnType<typeof doraReport>; } | { complete: false; read: number; of: number; readThisTick: number; elapsedMs: number; } {
+export function resumableDora({ stateDir, now, repositories = homeProjectDeclaration().dora, readOne = readRepository, budgetMs = DORA_TICK_BUDGET_MS, clock = Date.now }: ResumableDoraInput): ResumableDoraResult {
   const kept = keptReadings(join(stateDir, DORA_CACHE_FILE), utcDate(now));
   const began = clock();
   const todo = unreadRepositories(repositories, kept.readings);
@@ -74,7 +75,7 @@ function unreadRepositories(repositories: Repository[], readings: Record<string,
   return repositories.filter((repository, index) => !Object.hasOwn(readings, repository.repo) && repositories.findIndex((other) => other.repo === repository.repo) === index);
 }
 
-function readAndKeep({ stateDir, now, readAt, readings, repository, readOne }: { stateDir: string; now: number; readAt: number; readings: Record<string, any>; repository: Repository; readOne: typeof readRepository; }) {
+function readAndKeep({ stateDir, now, readAt, readings, repository, readOne }: ReadAndKeepInput) {
   const reading = readOne({ repository, now: readAt });
   keepReadings(join(stateDir, DORA_CACHE_FILE), { date: utcDate(now), now: readAt, readings: { ...readings, [repository.repo]: reading } });
   return reading;
@@ -85,10 +86,10 @@ function readAndKeep({ stateDir, now, readAt, readings, repository, readOne }: {
  * `readings`, so it reads as a miss, as does a file that cannot be read or parses to anything else.
  * @param path @param {string} date @returns {{ now: number | null, readings: Record<string, any> }}
  */
-function keptReadings(path: string, date: string): { now: number | null; readings: Record<string, any>; } {
+function keptReadings(path: string, date: string): KeptReadings {
   const kept = attemptDora(() => JSON.parse(readFileSync(path, "utf8")));
-  const usable = kept?.date === date && Number.isFinite(kept.now) && kept.readings !== null && typeof kept.readings === "object";
-  return usable ? { now: kept.now, readings: kept.readings } : { now: null, readings: {} };
+  const isUsable = kept?.date === date && Number.isFinite(kept.now) && kept.readings !== null && typeof kept.readings === "object";
+  return isUsable ? { now: kept.now, readings: kept.readings } : { now: null, readings: {} };
 }
 
 /**

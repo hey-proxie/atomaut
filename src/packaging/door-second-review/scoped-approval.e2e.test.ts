@@ -5,7 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { NEEDS_JQ, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, FIRST, AFTER_MERGE_OF_MAIN, SCOPED_APPROVAL, type Review, reviewAt, posted, runDoor } from "./second-review-fixture.ts";
+import { NEEDS_JQ, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, FIRST, AFTER_MERGE_OF_MAIN, SCOPED_APPROVAL, reviewAt, posted, runDoor } from "./second-review-fixture.ts";
+import type { Review } from "./index.types.ts";
 
 test("3087: a code owner's scoped APPROVED at the head, which does not open as a verdict, lets the door post", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({

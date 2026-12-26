@@ -2,20 +2,22 @@
 // no-token: none -- herdr, git, the tracker and the clock are injected; herdr's events come from a fake on a Unix socket in a temporary folder
 /** HEY-281: a run herdr says changed is looked at at once, and a quick look never ends a run for what is missing. */
 import { afterEach, test } from "node:test";
-import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { herdrName, type PoolDeps } from "../pool/pool.ts";
+import { herdrName } from "../pool/pool.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { ASK_USER, DANGEROUS_RM } from "../pane-screen/safety-prompt-fixture.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
+import type { AfterTest } from "./index.types.ts";
+import type { HeldStart, Over } from "./looks.types.ts";
 import { closedLine, exitedLine, fakeSocket, statusLine, within } from "./fake-socket.ts";
 import { herdrEvents } from "./subscription.ts";
+import assert from "node:assert/strict";
 
 /** What the running test started, stopped after it. */
-const stops: (() => unknown)[] = [];
+const stops: AfterTest[] = [];
 afterEach(async () => {
   for (const stop of stops.splice(0)) await stop();
 });
@@ -24,8 +26,6 @@ const KEY = "NBF-1";
 const NAME = herdrName(KEY);
 const PANE = "w1:p1";
 const PARKED = { kind: "needs-human", reason: "which design?", escalation: "reserved" };
-
-type Over = (fixture: ReturnType<typeof poolFixture>) => Partial<PoolDeps>;
 
 /** For a test whose claim holds no time: looks with next to no wait. The tests that say "within 2 s" run on the board's own timing. */
 const SHORT = { gatherMs: 10, betweenMs: 10 };
@@ -57,9 +57,9 @@ async function listening(keys: readonly string[] = [KEY], over: Over = () => ({}
   await pool.tick();
   fixture.store.set(resumeQueue(fixture.store.get()));
   await within(1_000, "the subscription", () => socket.live().length === 1);
-  const listings = (): number => fixture.herdr.calls.filter((args) => args.includes("workspace") && args.includes("list")).length;
-  const prompts = (): number => fixture.herdr.calls.filter((args) => args.includes("prompt")).length;
-  const outcome = (written: object): void => writeFileSync(join(ticketDir(fixture.settings, KEY), OUTCOME_FILE), JSON.stringify(written));
+  const listings = (): number => fixture.herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("list")).length;
+  const prompts = (): number => fixture.herdr.calls.filter((arguments_) => arguments_.includes("prompt")).length;
+  const outcome = (written: object): void => writeFileSync(join(ticketDirectory(fixture.settings, KEY), OUTCOME_FILE), JSON.stringify(written));
   const looked = async (line: object): Promise<void> => {
     const before = listings();
     socket.emit(line);
@@ -124,12 +124,12 @@ test("HEY-281: a parked run missing from two quick looks keeps its workspace", a
 });
 
 test("HEY-281: a run is settled within 2 s while another is starting", async () => {
-  const held: { release?: () => void; hold: boolean } = { hold: false };
+  const held: HeldStart = { hold: false };
   const made = await listening([KEY, "NBF-2"], (fixture) => ({
-    herdrAsync: async (args) => {
-      const isSecondStart = ["agent", "start", herdrName("NBF-2")].every((word) => args.includes(word));
-      if (held.hold && isSecondStart) await new Promise<void>((done) => { held.release = done; });
-      return fixture.herdr.run(args);
+    herdrAsync: async (arguments_) => {
+      const isSecondStart = ["agent", "start", herdrName("NBF-2")].every((word) => arguments_.includes(word));
+      if (isSecondStart && held.hold) await new Promise<void>((done) => { held.release = done; });
+      return fixture.herdr.run(arguments_);
     },
   }));
   held.hold = true;
@@ -166,9 +166,9 @@ test("HEY-281: quick looks send no prompt for a wait, so a refused one uses up n
   const refusing = { on: false };
   const made = await working((fixture) => ({
     lookTiming: SHORT,
-    herdrAsync: async (args) => {
-      if (refusing.on && args.includes("prompt")) throw new Error("agent_busy");
-      return fixture.herdr.run(args);
+    herdrAsync: async (arguments_) => {
+      if (refusing.on && arguments_.includes("prompt")) throw new Error("agent_busy");
+      return fixture.herdr.run(arguments_);
     },
   }));
   refusing.on = true;
@@ -190,7 +190,7 @@ test("HEY-281: a safety prompt still on screen a moment after a quick look decli
   await made.looked(statusLine(PANE, "blocked"));
   await made.pool.tick();
   assert.equal(made.run().declined?.count, 1);
-  assert.equal(made.herdr.calls.filter((args) => args.includes("send-keys")).length, 1);
+  assert.equal(made.herdr.calls.filter((arguments_) => arguments_.includes("send-keys")).length, 1);
 });
 
 test("HEY-281: a quick look does not decline again what a pass just declined, and does decline another command", async () => {
@@ -209,9 +209,9 @@ test("HEY-281: a quick look does not tell a run of a declined prompt: the next p
   const refusing = { on: true };
   const made = await working((fixture) => ({
     lookTiming: SHORT,
-    herdrAsync: async (args) => {
-      if (refusing.on && args.includes("prompt")) throw new Error("agent_blocked");
-      return fixture.herdr.run(args);
+    herdrAsync: async (arguments_) => {
+      if (refusing.on && arguments_.includes("prompt")) throw new Error("agent_blocked");
+      return fixture.herdr.run(arguments_);
     },
   }));
   made.status.set(NAME, "blocked");

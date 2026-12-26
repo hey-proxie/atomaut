@@ -2,27 +2,12 @@
 
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { type OutcomeRecord, outcomeRecordOf, type OutcomeRound, type OutcomeRun, type OutcomeSubject } from "./outcome-record.ts";
-import { batchShare, inputOutputOf, roundTokens, type TranscriptRead } from "./round-tokens.ts";
+import { outcomeRecordOf } from "./outcome-record.ts";
+import type { OutcomeRound, OutcomeRun, OutcomeSubject } from "./index.types.ts";
+import { batchShare, inputOutputOf, roundTokens } from "./round-tokens.ts";
+import type { TranscriptRead } from "./index.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-
-/** What the end of a round records for one ticket of the run: its run with the round added, the tokens its Properties show, and its outcome record, or why there is none. */
-export type RoundEnd = Readonly<{ outcomeRun: OutcomeRun; tokens?: Readonly<{ input: number; output: number }> } & ({ record: OutcomeRecord } | { unread: string })>;
-
-type RoundEndInput = Readonly<{
-  /** The tickets of the run, in the batch's order: one for a run of one ticket. */
-  members: readonly Entry[];
-  /** The ticket the run is watched through, whose run says where this round's turns begin. */
-  watched: Entry;
-  /** The run's transcript, read once. */
-  read: TranscriptRead;
-  /** How the round ended for each ticket, by key: a batch's planner may plan one ticket and ask about another. */
-  outcomeOf: (key: string) => string;
-  /** The pull requests the round's outcome names, by address: none for a planning run. */
-  pulls?: readonly string[];
-  session?: string;
-  now: number;
-}>;
+import type { RoundEnd, RoundEndInput, RoundEndOf, RunOfInput } from "./round-end.types.ts";
 
 /**
  * What the end of this round records for each of `members`, by key (A11-430). The round's tokens are the turns its transcript holds since the run's previous round ended; a batch's are split
@@ -53,16 +38,6 @@ function spentOf(watched: Entry, read: TranscriptRead): ReturnType<typeof roundT
   return "turns" in read ? roundTokens(read.turns, after) : null;
 }
 
-/** The round end one member of the run records. */
-type RoundEndOf = Readonly<Omit<RoundEndInput, "members" | "watched" | "read"> & {
-  member: Entry;
-  index: number;
-  count: number;
-  spent: ReturnType<typeof roundTokens> | null;
-  batch: string | undefined;
-  unread: string | null;
-}>;
-
 /**
  * What the round records for one member of the run.
  * @param input the member and the round's facts
@@ -84,11 +59,11 @@ function endOf(input: RoundEndOf): RoundEnd {
  */
 function startedAtOf(member: Entry): number | null {
   const previousEnd = member.outcomeRun?.rounds.at(-1)?.endedAt;
-  const startUnknown = member.startedAt === undefined || (previousEnd !== undefined && member.startedAt < previousEnd);
-  return startUnknown ? null : member.startedAt;
+  const isStartUnknown = member.startedAt === undefined || (previousEnd !== undefined && member.startedAt < previousEnd);
+  return isStartUnknown ? null : member.startedAt;
 }
 
-function runOf({ member, round, index, count, batch, now }: Readonly<{ member: Entry; round: OutcomeRound; index: number; count: number; batch: string | undefined; now: number }>): OutcomeRun {
+function runOf({ member, round, index, count, batch, now }: RunOfInput): OutcomeRun {
   const before = member.outcomeRun;
   const carried = before === undefined ? {} : withoutKeys(before, "batch");
   return { ...carried, since: before?.since ?? member.ciSince ?? member.startedAt ?? now, rounds: [...(before?.rounds ?? []), round],

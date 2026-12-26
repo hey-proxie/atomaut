@@ -2,7 +2,8 @@
 // no-token: none -- pure wording over a view a test writes out
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ciNote, type CiView } from "./ci-note.ts";
+import { ciNote } from "./ci-note.ts";
+import type { CiView } from "./ci-note.types.ts";
 
 const ci = (over: Partial<CiView> = {}): CiView => ({ run: { pushes: 3, jobs: 48, weighted: 184 }, ticket: { pushes: 3, jobs: 48, weighted: 184 }, budget: 300, state: "ok", ...over });
 

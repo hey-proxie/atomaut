@@ -1,23 +1,37 @@
 import { sessionOf } from "../accounts/token-audit.ts";
 import { isWake, matchLedger } from "../readings/wakes-per-row.ts";
 import type { LedgerEntry } from "../readings/wakes-per-row.ts";
-import type { EndedDeferral } from "../queue/deferral-log.ts";
-import { type Tokens, tokensOf } from "./tokens.ts";
-import { COST_PRECISION, costOf, PRICES } from "./prices.ts";
-import { type Rec, readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
+import type { EndedDeferral } from "../queue/deferral-log.types.ts";
+import type { Tokens } from "./tokens.ts";
+import { COST_PRECISION, costOf } from "./prices.ts";
+import { readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
+import type { Rec } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 import { subjectOfSession } from "../ticket-mode/outcomes/session-subject.ts";
-import type { Carry } from "./ingest-state.ts";
-import { callsBeforeOf, holdsToolResult, listedBy, type MessageGroup, type Owner, turnsOf } from "./store/turn-reading.ts";
-import { NO_USAGE_RECORD, type ToolCall, type ToolRead, type TraceEvent } from "./store/event-types.ts";
+import { callsBeforeOf, listedBy, turnsOf, doesHoldToolResult } from "./store/turn-reading.ts";
+import { NO_USAGE_RECORD } from "./store/event-types.ts";
+import type { TraceEvent } from "./store/event-types.ts";
+import type { Carry } from "./ingest-state.types.ts";
+import type { MessageGroup } from "./store/turn-reading.types.ts";
+import type { BoundaryInput, Boundary, CompactionsInput, CostBy, CostReport, CostRow, KeepInput, MeasureState, PlacedWakeInput, PricedTurn, RowsAndPrs, Subject, SubjectNumbers, SummaryRequest, TranscriptInput, TranscriptRead } from "./store.types.ts";
+export { ghCommandsOf, repositoryWriteOf, touchesOf } from "./store/turn-reading.ts";
+export { duplicateIds, openStore, readStore, readStoreLight } from "./store/store-reading.ts";
+export { appendEvents, appendToStore, compactStore, rewriteStore, appendThroughIndex } from "./store/store-writes.ts";
+export { countedHours, hourOf, OUTCOME_QUIET_MS, outcomeSplit, sendsOfLogs, wakeOutcomes, hoursNotShort } from "./store/wake-outcomes.ts";
+export type { Tokens } from "./tokens.ts";
+export { tokensOf } from "./tokens.ts";
+export { costOf, PRICES } from "./prices.ts";
+export type { SummaryRequest } from "./store.types.ts";
+export type { Rec } from "../ticket-mode/outcomes/jsonl-records.types.ts";
+export { readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
+export { subjectOfSession } from "../ticket-mode/outcomes/session-subject.ts";
+export { NO_USAGE_RECORD } from "./store/event-types.ts";
+export type { TraceEvent } from "./store/event-types.ts";
+export type { ToolCall, ToolRead } from "./store/index.types.ts";
+export type { Duplicates } from "./store/store-reading.types.ts";
+export type { RewriteStage } from "./store/store-writes.types.ts";
+export type { OutcomeRow } from "./store/wake-outcomes.types.ts";
+export { openTraceIndex } from "./store/trace-index.ts";
 
-export { type Tokens, tokensOf };
-export { costOf, PRICES, type Rec, readRecords, subjectOfSession };
-export { NO_USAGE_RECORD, type ToolCall, type ToolRead, type TraceEvent };
-export { ghCommandsOf, repoWriteOf, touchesOf } from "./store/turn-reading.ts";
-export { duplicateIds, type Duplicates, openStore, readStore, readStoreLight } from "./store/store-reading.ts";
-export { appendEvents, appendThroughIndex, appendToStore, compactStore, rewriteStore, type RewriteStage } from "./store/store-writes.ts";
-export { openTraceIndex, type TraceIndex } from "./store/trace-index.ts";
-export { countedHours, hourOf, hoursNotShort, OUTCOME_QUIET_MS, type OutcomeRow, outcomeSplit, sendsOfLogs, wakeOutcomes } from "./store/wake-outcomes.ts";
 export const DEFINITIONS = [
   "EVENT: one record in the store, `kind` turn | wake | compaction | gh_call | deferral, or one of GitHub's (`GITHUB_KINDS`). A record is never edited; running the ingest twice adds nothing, because every record has a stable `id`.",
   "TURN: one API message of a Claude session (de-duplicated by message id), with its tokens, cost and wall-clock. It belongs to the wake that precedes it in its transcript.",
@@ -65,15 +79,15 @@ const BARE_NUMBER_IS = new Map([
  * One event per ended deferral of the gate's log (`deferral-log.ts`). The id is made of the cause key and the start, so a line read twice (a tick killed between the log and `wake-deferred` appends it
  * again) is the one event. `at` is the END, which is when the store learned of it; the start is `startedAt`.
  * @param spans the deferrals the gate's log ended, one per entry
- * @param rowRepo the name of the primary repository, for a session that names no row or pull request
+ * @param rowRepository the name of the primary repository, for a session that names no row or pull request
  */
-export function eventsOfDeferrals(spans: EndedDeferral[], rowRepo: string): TraceEvent[] {
+export function eventsOfDeferrals(spans: EndedDeferral[], rowRepository: string): TraceEvent[] {
   return spans.map(({ key, startMs, endMs, how }) => {
-    const [session = key, cause = null] = key.split("/");
+    const [session = key, cause = null] = key.split("/", 2);
     const subject = subjectOf(key);
     const several = subjectsOf(key);
     const isSessionOnly = subject.row === null && subject.pr === null && !several.rows && !several.prs;
-    const named = isSessionOnly ? subjectOfSession(session, rowRepo) : { ...subject, ...several };
+    const named = isSessionOnly ? subjectOfSession(session, rowRepository) : { ...subject, ...several };
     return { id: `deferral:${key}:${startMs}`, kind: "deferral", source: "deferral-log", at: endMs, session, ...named, cause, causeKey: key, wakeId: null, startedAt: startMs, completedAt: endMs, how };
   });
 }
@@ -83,9 +97,10 @@ export function eventsOfDeferrals(spans: EndedDeferral[], rowRepo: string): Trac
  * because the first of the list is a guess, and an event the key names twice was about both. `{}` for a key that names one subject or none.
  * @param key the ledger key, `<group>/<cause>/<subject...>`
  */
-export function subjectsOf(key: string): { rows?: number[]; prs?: number[]; } {
-  const [, cause = "", ...rest] = key.split("/");
-  const subject = rest.join("/").split("@deferred:")[0];
+export function subjectsOf(key: string): SubjectNumbers {
+  const parts = key.split("/");
+  const cause = parts[1] ?? "";
+  const subject = parts.slice(2).join("/").split("@deferred:", 1)[0];
   const meaning = BARE_NUMBER_IS.get(cause);
   if (!meaning || !/^\d+(,\d+)+$/.test(subject)) return {};
   const numbers = subject.split(",").map(Number);
@@ -98,9 +113,10 @@ export function subjectsOf(key: string): { rows?: number[]; prs?: number[]; } {
  * A comma list such as `7,9` is not read as one number, because attributing it to the first would be a guess.
  * @param key the ledger key, `<group>/<cause>/<subject...>`
  */
-export function subjectOf(key: string): { row: number | null; pr: number | null; repo: string | null; } {
-  const [, cause = "", ...rest] = key.split("/");
-  const subject = rest.join("/").split("@deferred:")[0];
+export function subjectOf(key: string): Subject {
+  const parts = key.split("/");
+  const cause = parts[1] ?? "";
+  const subject = parts.slice(2).join("/").split("@deferred:", 1)[0];
   const row = /(?:^|\/)row-(\d+)/.exec(subject);
   if (row) return { row: Number(row[1]), pr: null, repo: null };
   const pr = /(?:^|\/)pr-(?:([\w.-]+)#)?(\d+)/.exec(subject);
@@ -110,7 +126,7 @@ export function subjectOf(key: string): { row: number | null; pr: number | null;
   return bareNumberSubjectOf(subject, cause);
 }
 
-function bareNumberSubjectOf(subject: string, cause: string): { row: number | null; pr: number | null; repo: string | null; } {
+function bareNumberSubjectOf(subject: string, cause: string): Subject {
   const bare = /^(\d+)$/.exec(subject);
   const meaning = BARE_NUMBER_IS.get(cause);
   if (bare && meaning === "row") return { row: Number(bare[1]), pr: null, repo: null };
@@ -151,7 +167,7 @@ const transcriptId = (file: string) => (file.split("/").pop() ?? file).replace(/
  * @param args.carry the state the read before this one left, or `null` for a read from byte 0
  * @param args.now the time a message counts as young from, so that a message whose last block is later is held back; `Infinity` holds nothing back
  */
-export function eventsOfTranscript({ text, file, ledger, rowRepo, carry = null, now = Number.POSITIVE_INFINITY }: { text: string; file: string; ledger: LedgerEntry[]; rowRepo: string; carry?: Carry | null; now?: number; }): { session: string; events: TraceEvent[]; unreadable: number; carry: Carry; consumed: number; held: number; settleAt: number | null; namedLate: boolean; } {
+export function eventsOfTranscript({ text, file, ledger, rowRepo, carry = null, now = Infinity }: TranscriptInput): TranscriptRead {
   const read = settledReadOf(text, now);
   const carried = carriedOf(carry);
   const wakes = placeWakes({ settled: read.settled, file, ledger, rowRepo, carried });
@@ -171,7 +187,7 @@ function placeWakes({ settled, file, ledger, rowRepo, carried }: { settled: Rec[
   const named = wakeRecords.map(({ record }) => sessionOf(record.message.content)).find(Boolean) ?? null;
   const session = carried.session ?? named ?? `unnamed:${file.split("/").pop()}`;
   const wakes = wakeRecords.map(({ record }) => ({ at: Date.parse(record.timestamp), bytes: Buffer.byteLength(record.message.content), session }));
-  const free = ledger.filter((entry) => entry.session === session && !carried.used.some((spent) => spent.at === entry.at && spent.key === entry.key));
+  const free = ledger.filter((entry) => entry.session === session && carried.used.every((spent) => !(spent.at === entry.at && spent.key === entry.key)));
   const placings = matchLedger(wakes, free).wakes.map((wake) => placedWake(wake, { ledger, session, rowRepo }));
   return { named, session, placings, placed: placings.map(({ owner }) => owner) };
 }
@@ -183,7 +199,7 @@ function turnEventsOf({ read, file, wakes, carried, rowRepo }: { read: ReturnTyp
   const turnGroups = read.groups.filter((group) => !read.held.includes(group));
   const calls = callsBeforeOf({ records: read.records, groups: turnGroups, end: read.settled.length, carried: carried.previous });
   const transcript = transcriptId(file);
-  const events = [...turnsOf({ records: read.records, groups: turnGroups, session, transcript, owner, priorAt: carried.lastAt, sinceCall: carried.sinceCall, rowRepo, before: calls.byMessage }), ...compactionsOf({ records: read.settled, session, owner, transcript })];
+  const events = [...turnsOf({ records: read.records, groups: turnGroups, session, transcript, owner, priorAt: carried.lastAt, sinceCall: carried.sinceCall, rowRepository: rowRepo, before: calls.byMessage }), ...compactionsOf({ records: read.settled, session, owner, transcript })];
   return { events, calls };
 }
 
@@ -226,11 +242,11 @@ function sinceLastAssistant(records: Rec[]): Rec[] {
 /** `whole` with only what timing reads of it: its time, its type, and whether it answers a tool call. */
 function bareRecord(whole: Rec): Rec {
   const { record } = whole;
-  const answers = record.type === "user" && holdsToolResult(record) ? [{ type: "tool_result" }] : [];
+  const answers = record.type === "user" && doesHoldToolResult(record) ? [{ type: "tool_result" }] : [];
   return { ...whole, record: { type: record.type, message: { content: answers } } };
 }
 
-function placedWake(wake: ReturnType<typeof matchLedger>["wakes"][number], { ledger, session, rowRepo }: { ledger: LedgerEntry[]; session: string; rowRepo: string; }) {
+function placedWake(wake: ReturnType<typeof matchLedger>["wakes"][number], { ledger, session, rowRepo }: PlacedWakeInput) {
   const key = ledger.find((entry) => entry.session === session && entry.at === wake.typedAt && entry.cause === wake.cause)?.key ?? null;
   const named = subjectNamedBy(key, session, rowRepo);
   const id = `wake:${session}:${wake.at}`;
@@ -241,11 +257,11 @@ function placedWake(wake: ReturnType<typeof matchLedger>["wakes"][number], { led
   return { owner, event, spentLines: key ? [{ at: wake.typedAt, key }] : [] };
 }
 
-function subjectNamedBy(key: string | null, session: string, rowRepo: string) {
+function subjectNamedBy(key: string | null, session: string, rowRepository: string) {
   const subject = key ? subjectOf(key) : { row: null, pr: null, repo: null };
   const several: ReturnType<typeof subjectsOf> = key ? subjectsOf(key) : {};
   const isSessionOnlyCopy = subject.row === null && subject.pr === null && !several.rows && !several.prs;
-  return isSessionOnlyCopy ? { ...subjectOfSession(session, rowRepo) } : { ...subject, ...several };
+  return isSessionOnlyCopy ? { ...subjectOfSession(session, rowRepository) } : { ...subject, ...several };
 }
 
 /**
@@ -258,7 +274,7 @@ function subjectNamedBy(key: string | null, session: string, rowRepo: string) {
  * @param args.now the time the read is made, in milliseconds since the epoch
  * @returns the boundary, the messages held back, and when the youngest settles
  */
-function settledBoundary({ records, groups, end, now }: { records: Rec[]; groups: MessageGroup[]; end: number; now: number; }): { boundary: number; held: MessageGroup[]; settleAt: number | null; } {
+function settledBoundary({ records, groups, end, now }: BoundaryInput): Boundary {
   const young = groups.filter((group) => now - records[group.last].at < QUIET_MS);
   const boundary = keepMessagesWhole({ records, groups, boundary: Math.min(end, ...young.map((group) => records[group.first].start)) });
   const held = groups.filter((group) => records[group.last].start >= boundary);
@@ -266,16 +282,28 @@ function settledBoundary({ records, groups, end, now }: { records: Rec[]; groups
   return { boundary, held, settleAt };
 }
 
-function keepMessagesWhole({ records, groups, boundary }: { records: Rec[]; groups: MessageGroup[]; boundary: number; }): number {
+function keepMessagesWhole({ records, groups, boundary }: KeepInput): number {
   let pulled = boundary;
   let before: number;
   do {
     before = pulled;
-    groups.forEach((group) => {
-      if (records[group.first].start < pulled && records[group.last].start >= pulled) pulled = records[group.first].start;
-    });
+    pulled = pulledBackBy(records, groups, pulled);
   } while (!Object.is(before, pulled));
   return pulled;
+}
+
+/**
+ * `pulled` moved back, in the order of `groups`, to the first block of each message that has blocks on both sides of it.
+ * @param records the transcript's records, each with its byte position
+ * @param groups the messages of the records
+ * @param pulled the byte the boundary is at now
+ */
+function pulledBackBy(records: Rec[], groups: MessageGroup[], pulled: number): number {
+  let next = pulled;
+  for (const group of groups) {
+    if (records[group.first].start < next && records[group.last].start >= next) next = records[group.first].start;
+  }
+  return next;
 }
 
 /**
@@ -288,7 +316,7 @@ function messageGroups(records: Rec[]): MessageGroup[] {
     const id = record?.type === "assistant" ? record.message?.id : null;
     if (id && record.message.usage) byMessage.set(id, { id, first: byMessage.get(id)?.first ?? position, last: position, record });
   }
-  return [...byMessage.values()];
+  return byMessage.values().toArray();
 }
 
 
@@ -302,17 +330,13 @@ function messageGroups(records: Rec[]): MessageGroup[] {
  * @param args.owner the wake in force at a given time
  * @param args.transcript the id of the transcript the compactions were read from
  */
-function compactionsOf({ records, session, owner, transcript }: { records: { index: number; at: number; record: any; }[]; session: string; owner: Owner; transcript: string; }): TraceEvent[] {
+function compactionsOf({ records, session, owner, transcript }: CompactionsInput): TraceEvent[] {
   return records.filter(({ record }) => record?.isCompactSummary === true && !Number.isNaN(Date.parse(record.timestamp))).map(({ at }) => {
     const own = owner(at);
     return { id: `compaction:${session}:${at}`, kind: "compaction", source: "transcript", at, session, row: own.row, pr: own.pr, repo: own.repo, ...listedBy(own),
       cause: own.cause, causeKey: own.causeKey, wakeId: own.id, transcript, costUsd: null, unmeasured: NO_USAGE_RECORD };
   });
 }
-
-/** What of an `otel-receiver.ts` `api_request` the join reads (the store holds it under `kind: "api_request"`). */
-export type SummaryRequest = { kind?: string; id: string; at: number; sessionId: string | null; querySource?: string | null; model: string | null;
-  usage: { input: number | null; output: number | null; cacheRead: number | null; cacheCreation: number | null }; };
 
 /** A request and the summary record it wrote are stamped milliseconds apart (measured: 5 ms); a minute is far more than that and far less than the gap between two compactions. */
 export const SUMMARY_MATCH_MS = 60_000;
@@ -345,10 +369,10 @@ export function withCompactionUsage(batch: TraceEvent[], stored: TraceEvent[]): 
 export function measureCompactions(compactions: TraceEvent[], requests: SummaryRequest[]): TraceEvent[] {
   const wanted = requests.filter((request) => request.kind === "api_request" && request.querySource === COMPACT_QUERY_SOURCE && request.sessionId !== null);
   const used = new Set<string>();
-  return [...compactions].sort((a, b) => a.at - b.at).map((compaction) => measuredCompaction(compaction, { wanted, used }));
+  return compactions.toSorted((a, b) => a.at - b.at).map((compaction) => measuredCompaction(compaction, { wanted, used }));
 }
 
-function measuredCompaction(compaction: TraceEvent, { wanted, used }: { wanted: SummaryRequest[]; used: Set<string>; }): TraceEvent {
+function measuredCompaction(compaction: TraceEvent, { wanted, used }: MeasureState): TraceEvent {
   if (compaction.kind !== "compaction" || compaction.transcript === undefined) return compaction;
   const found = nearestSummaryCall(compaction, { wanted, used });
   if (!found) return compaction;
@@ -360,9 +384,9 @@ function measuredCompaction(compaction: TraceEvent, { wanted, used }: { wanted: 
   return measured;
 }
 
-function nearestSummaryCall(compaction: TraceEvent, { wanted, used }: { wanted: SummaryRequest[]; used: Set<string>; }): SummaryRequest | undefined {
+function nearestSummaryCall(compaction: TraceEvent, { wanted, used }: MeasureState): SummaryRequest | undefined {
   const near = wanted.filter((request) => request.sessionId === compaction.transcript && !used.has(request.id) && Math.abs(request.at - compaction.at) <= SUMMARY_MATCH_MS)
-    .sort((a, b) => Math.abs(a.at - compaction.at) - Math.abs(b.at - compaction.at) || a.at - b.at);
+    .toSorted((a, b) => Math.abs(a.at - compaction.at) - Math.abs(b.at - compaction.at) || a.at - b.at);
   return near.find(({ usage }) => [usage.input, usage.output, usage.cacheRead, usage.cacheCreation].every((count) => count !== null));
 }
 
@@ -370,9 +394,7 @@ function nearestSummaryCall(compaction: TraceEvent, { wanted, used }: { wanted: 
 /** What Claude Code's own cost display reads a cache-read token at, per million (the stored value was priced at it until 2026-10-08, and `PRICES` holds the page's rate). */
 export const CLIENT_CACHE_READ_RATE = 0.2;
 
-export type CostBy = "day" | "row" | "cause" | "session";
 export const COST_BY: CostBy[] = ["day", "row", "cause", "session"];
-export type CostRow = { key: string; turns: number; unpriced: number; usd: number; usdAtClientRate: number; };
 
 const NO_KEY = { row: "(no row)", cause: "(no cause)" };
 
@@ -385,20 +407,21 @@ const NO_KEY = { row: "(no row)", cause: "(no cause)" };
  * @param since the time from which turns count, or `null` to count them all
  * @returns the rows by key, and the total, in which a turn counts once however many rows it is on
  */
-export function costBy(events: TraceEvent[], by: CostBy, since: number | null = null): { rows: CostRow[]; total: CostRow; } {
-  const early = (event: TraceEvent) => since !== null && event.at < since;
-  const priced = events.filter((event) => event.kind === "turn" && !early(event)).map(pricedTurn);
-  const total = priced.reduce(addedCost, emptyCostRow("total"));
+export function costBy(events: TraceEvent[], by: CostBy, since: number | null = null): CostReport {
+  const isEarly = (event: TraceEvent) => since !== null && event.at < since;
+  const priced = events.filter((event) => event.kind === "turn" && !isEarly(event)).map(pricedTurn);
+  let total = emptyCostRow("total");
+  for (const one of priced) total = addedCost(total, one);
   const rows = new Map<string, CostRow>();
   for (const one of priced) for (const key of costKeys(one.turn, by)) rows.set(key, addedCost(rows.get(key) ?? emptyCostRow(key), one));
-  return { rows: [...rows.values()].map(settledCostRow).sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true })), total: settledCostRow(total) };
+  return { rows: rows.values().toArray().map(settledCostRow).toSorted((a, b) => a.key.localeCompare(b.key, "en", { numeric: true })), total: settledCostRow(total) };
 }
 
 function emptyCostRow(key: string): CostRow {
   return { key, turns: 0, unpriced: 0, usd: 0, usdAtClientRate: 0 };
 }
 
-function addedCost(row: CostRow, { usd, atClient }: { usd: number | null; atClient: number | null; }): CostRow {
+function addedCost(row: CostRow, { usd, atClient }: PricedTurn): CostRow {
   if (usd === null || atClient === null) return { ...row, turns: row.turns + 1, unpriced: row.unpriced + 1 };
   return { ...row, turns: row.turns + 1, usd: row.usd + usd, usdAtClientRate: row.usdAtClientRate + atClient };
 }
@@ -435,11 +458,11 @@ function costKeys(event: TraceEvent, by: CostBy): string[] {
  * @param subject.prs the pull requests asked about
  * @returns the events about the subject, in time order
  */
-export function eventsForRow(events: TraceEvent[], { rows, prs }: { rows: number[]; prs: number[]; }): TraceEvent[] {
+export function eventsForRow(events: TraceEvent[], { rows, prs }: RowsAndPrs): TraceEvent[] {
   const wantedRows = new Set(rows);
   const wantedPulls = new Set(prs);
-  const about = (event: TraceEvent) => (event.row !== null && wantedRows.has(event.row)) || (event.pr !== null && event.repo === null && wantedPulls.has(event.pr))
+  const isAbout = (event: TraceEvent) => (event.row !== null && wantedRows.has(event.row)) || (event.pr !== null && event.repo === null && wantedPulls.has(event.pr))
     || [...(event.rows ?? []), ...(event.touchedRows ?? [])].some((row) => wantedRows.has(row)) || [...(event.prs ?? []), ...(event.touchedPrs ?? [])].some((pr) => wantedPulls.has(pr));
-  return events.filter(about)
-    .sort((a, b) => a.at - b.at || (a.seq ?? 0) - (b.seq ?? 0) || a.id.localeCompare(b.id));
+  return events.filter(isAbout)
+    .toSorted((a, b) => a.at - b.at || (a.seq ?? 0) - (b.seq ?? 0) || a.id.localeCompare(b.id));
 }

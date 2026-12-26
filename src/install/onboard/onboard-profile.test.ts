@@ -21,8 +21,8 @@ const PROFILE = {
 const text = (over: Record<string, unknown> = {}) => JSON.stringify({ ...PROFILE, ...over });
 
 test("a profile is a name under the agent-org home, or a path with a slash; a relative path and a bad name are refused", () => {
-  const env = { ATOMAUT_HOME: "/state/agent-org" };
-  assert.equal(profilePathOf("laptop", env, "/home/me"), "/state/agent-org/profiles/laptop.json");
+  const environment = { ATOMAUT_HOME: "/state/agent-org" };
+  assert.equal(profilePathOf("laptop", environment, "/home/me"), "/state/agent-org/profiles/laptop.json");
   assert.equal(profilePathOf("~/copies/laptop.json", {}, "/home/me"), "/home/me/copies/laptop.json");
   assert.equal(profilePathOf("/abs/laptop.json", {}, "/home/me"), "/abs/laptop.json");
   assert.throws(() => profilePathOf("relative/laptop.json", {}, "/home/me"), /must be an absolute path/);

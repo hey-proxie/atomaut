@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { commandPathTokens } from "./acceptance-path-tokens.ts";
 import { extractAcceptanceSection } from "./pr-body-section-reading.ts";
+import type { LabFetchArtifact, LabFetchDependencies, LabFetchInvocation, LabFetchPathHit } from "./lab-fetch-path-checks.types.ts";
 
 /** The one file that states where every fetchable artifact lives on the lab -- #1973, `labFetchArtifacts`. */
 const LAB_FETCH_PLAYBOOK = "packages/control/ansible/lab-fetch.yml";
@@ -14,11 +15,11 @@ const LAB_FETCH_PLAYBOOK = "packages/control/ansible/lab-fetch.yml";
  * and read an Ansible playbook to find it would be followable only in principle (#741).
  * @param body the row body whose Acceptance commands are read
  * @param tool the CLI to name in the refusal
- * @param [deps] the rule's seams: the playbook the fetch's paths are checked against
- * @param deps.playbook the playbook text, so the rule can be checked without the file
+ * @param [dependencies] the rule's seams: the playbook the fetch's paths are checked against
+ * @param dependencies.playbook the playbook text, so the rule can be checked without the file
  */
-export function labFetchPathReason(body: string, tool: string, deps: { playbook?: string; } = {}): string | null {
-  const hits = labFetchPathHits(body, deps);
+export function labFetchPathReason(body: string, tool: string, dependencies: LabFetchDependencies = {}): string | null {
+  const hits = labFetchPathHits(body, dependencies);
   if (hits.length === 0) return null;
   const named = hits.map(({ labPath, localPath, artifact }) =>
     `\`${labPath}\` (where \`${artifact}\` lives ON THE LAB) should be \`${localPath}\``).join("; ");
@@ -63,20 +64,20 @@ function labFetchPathMessage(tool: string, count: number, named: string): string
  * inside a quoted argument `acceptancePathToken` cannot isolate. Both are silent misses, not wrong answers.
  *
  * @param body a row body
- * @param [deps] the rule's seams: the playbook the fetch's paths are checked against
- * @param deps.playbook the playbook text, so the rule can be checked without the file
+ * @param [dependencies] the rule's seams: the playbook the fetch's paths are checked against
+ * @param dependencies.playbook the playbook text, so the rule can be checked without the file
  */
-export function labFetchPathHits(body: string, deps: { playbook?: string; } = {}): { artifact: string; labPath: string; localPath: string; command: string; }[] {
+export function labFetchPathHits(body: string, dependencies: LabFetchDependencies = {}): LabFetchPathHit[] {
   const section = extractAcceptanceSection(body);
   if (section.kind !== "commands") return [];
   const fetches = labFetchesIn(section.commands);
   if (fetches.length === 0) return [];
-  const artifacts = labFetchArtifacts(deps.playbook ?? readFileSync(LAB_FETCH_PLAYBOOK, "utf8"));
+  const artifacts = labFetchArtifacts(dependencies.playbook ?? readFileSync(LAB_FETCH_PLAYBOOK, "utf8"));
   return fetches.filter(({ artifact }) => artifacts[artifact])
     .flatMap((fetch) => fetchedPathHits(fetch, artifacts[fetch.artifact], section.commands));
 }
 
-function fetchedPathHits({ artifact, out }: { artifact: string; out: string; }, declaredPath: string, commands: string[]): ReturnType<typeof labFetchPathHits> {
+function fetchedPathHits({ artifact, out }: LabFetchArtifact, declaredPath: string, commands: string[]): LabFetchPathHit[] {
   const pattern = labPathPattern(declaredPath);
   return commands.flatMap((command) => commandPathTokens(command).filter((token) => pattern.test(token))
     .map((path) => ({ artifact, labPath: path, localPath: labFetchLocalPath(artifact, out, declaredPath), command })));
@@ -141,7 +142,7 @@ function indentWidth(line: string): number {
  */
 function labPathPattern(labPath: string): RegExp {
   const escaped = labPath.split(/\{\{[^}]*\}\}|\*/)
-    .map((literal: string) => literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .map((literal: string) => RegExp.escape(literal))
     .join("[A-Za-z0-9._+-]+");
   return new RegExp(`^${escaped}$`);
 }
@@ -168,9 +169,10 @@ function labFetchLocalPath(artifact: string, out: string, labPath: string): stri
  *
  * @param commands the command lines to read
  */
-function labFetchesIn(commands: string[]): { artifact: string; out: string; command: string; }[] {
-  const fetches: { artifact: string; out: string; command: string; }[] = [];
-  for (const command of commands.filter((candidate) => /\blab:fetch\b/.test(candidate))) {
+function labFetchesIn(commands: string[]): LabFetchInvocation[] {
+  const fetches: LabFetchInvocation[] = [];
+  const invocations = commands.filter((candidate) => /\blab:fetch\b/.test(candidate));
+  for (const command of invocations) {
     const out = /-e\s+out=([A-Za-z0-9._-]+)/.exec(command)?.[1] ?? "candidate";
     for (const [, artifact] of command.matchAll(/-e\s+artifact=([A-Za-z0-9._-]+)/g)) {
       fetches.push({ artifact, out, command });

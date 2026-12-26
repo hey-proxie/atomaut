@@ -6,6 +6,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { captureHost, HERDR_STUB } from "../src/ticket-mode/ui-server/capture.ts";
 import { HOST_FILE_ENV } from "../src/ticket-mode/settings/settings.ts";
+import type { BoardHold, EnvironmentInput, GhHold, HostFilesInput, StandInsInput, ThrowawayRun, ThrowawaySeams } from "./loop-load-stand-ins.types.ts";
 
 export const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** The suite's offline `fetch` but for how it refuses (`loop-load-fetch.ts`), preloaded into the instance: the tracker's reads are refused at once, and never reach Linear with the placeholder key. */
@@ -27,14 +28,10 @@ const HOLD_PRELOAD = new URL("./loop-load-hold.ts", import.meta.url).href;
 const GATE_POLLS = 6_000;
 
 /**
- * How the stand-ins hold: `gh` (for GH_SECONDS) and `herdr` (for HERDR_SECONDS, every call) with `"sleep"`, as the script's timed run does, or the gated ones until the file `gate` exists, which is how a test holds a `gh` call and the tick's `herdr agent list`
- * for exactly as long as it reads and so measures nothing with a clock. Both are asynchronous calls of the board thread, so they hold nothing of it.
+ * The variables the preload that holds the board thread reads (`loop-load-hold.ts`): the file that starts the hold, the gate that ends it and the log it writes.
+ * @param directory the directory the three files are in
  */
-export type GhHold = Readonly<{ kind: "sleep" }> | Readonly<{ kind: "gate"; gate: string; doneLog: string }>;
-
-/** The variables the preload that holds the board thread reads (`loop-load-hold.ts`): the file that starts the hold, the gate that ends it and the log it writes. */
-type BoardHold = Readonly<{ env: Readonly<Record<string, string>> }>;
-export const boardHoldIn = (dir: string): BoardHold => ({ env: { LOOP_LOAD_HOLD_START: join(dir, "board-thread.start"), LOOP_LOAD_HOLD_GATE: join(dir, "gh.gate"), LOOP_LOAD_HOLD_LOG: join(dir, HOLD_LOG) } });
+export const boardHoldIn = (directory: string): BoardHold => ({ env: { LOOP_LOAD_HOLD_START: join(directory, "board-thread.start"), LOOP_LOAD_HOLD_GATE: join(directory, "gh.gate"), LOOP_LOAD_HOLD_LOG: join(directory, HOLD_LOG) } });
 
 /**
  * The throwaway host file, board key and stand-ins in `dir`, and the environment the instance runs in.
@@ -46,32 +43,32 @@ export const boardHoldIn = (dir: string): BoardHold => ({ env: { LOOP_LOAD_HOLD_
  * @param seams.hold how the `gh` stand-in holds its calls
  * @param seams.boardHold the variables that hold the board thread, or null when it is not held
  */
-export function throwaway({ dir, port, uiPort, hold, boardHold }: { dir: string; port: number; uiPort: number; hold: GhHold; boardHold: BoardHold | null }): Readonly<{ env: NodeJS.ProcessEnv; ghLog: string; herdrLog: string }> {
-  const stateDir = join(dir, "state");
+export function throwaway({ dir, port, uiPort, hold, boardHold }: ThrowawaySeams): ThrowawayRun {
+  const stateDirectory = join(dir, "state");
   const stub = join(dir, "stub");
   mkdirSync(stub, { recursive: true });
-  writeHostFiles({ dir, stateDir, port, uiPort });
+  writeHostFiles({ dir, stateDirectory, port, uiPort });
   writeStandIns({ dir, stub, hold });
   return { env: environmentOf({ dir, stub, boardHold }), ghLog: join(dir, "gh.log"), herdrLog: join(dir, "herdr.log") };
 }
 
-function writeHostFiles({ dir, stateDir, port, uiPort }: { dir: string; stateDir: string; port: number; uiPort: number }): void {
-  mkdirSync(join(stateDir, "tickets"), { recursive: true });
-  const host = captureHost({ checkout: CHECKOUT, stateDir, binDir: join(dir, "bin"), port, uiPort, keyPath: join(dir, "linear-key") });
+function writeHostFiles({ dir, stateDirectory, port, uiPort }: HostFilesInput): void {
+  mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
+  const host = captureHost({ checkout: CHECKOUT, stateDir: stateDirectory, binDir: join(dir, "bin"), port, uiPort, keyPath: join(dir, "linear-key") });
   writeFileSync(join(dir, "host.json"), JSON.stringify(host), { mode: 0o600 });
   writeFileSync(join(dir, "linear-key"), "placeholder\n", { mode: 0o600 });
-  writeFileSync(join(stateDir, "tickets", "board.key"), `${BOARD_KEY}\n`, { mode: 0o600 });
+  writeFileSync(join(stateDirectory, "tickets", "board.key"), `${BOARD_KEY}\n`, { mode: 0o600 });
 }
 
-function writeStandIns({ dir, stub, hold }: { dir: string; stub: string; hold: GhHold }): void {
+function writeStandIns({ dir, stub, hold }: StandInsInput): void {
   for (const program of ["gh", "tailscale"]) writeFileSync(join(stub, program), standIn(program, join(dir, `${program}.log`), hold));
   const herdrHold = hold.kind === "gate" ? `case "$*" in *"agent list"*)\n${holdLines(hold)}esac\n` : `sleep ${HERDR_SECONDS}\n`;
-  writeFileSync(join(stub, "herdr"), HERDR_STUB.replace("#!/bin/sh\n", `#!/bin/sh\necho "$*" >> '${join(dir, "herdr.log")}'\n${herdrHold}`));
+  writeFileSync(join(stub, "herdr"), HERDR_STUB.replace("#!/bin/sh\n", () => `#!/bin/sh\necho "$*" >> '${join(dir, "herdr.log")}'\n${herdrHold}`));
   writeFileSync(join(stub, "systemctl"), `#!/bin/sh\n# loop-load's throwaway systemctl: it logs its arguments and reaches no service manager.\necho "$*" >> '${join(dir, "systemctl.log")}'\nexit 0\n`);
   for (const program of ["gh", "tailscale", "herdr", "systemctl"]) chmodSync(join(stub, program), 0o755);
 }
 
-function environmentOf({ dir, stub, boardHold }: { dir: string; stub: string; boardHold: BoardHold | null }): NodeJS.ProcessEnv {
+function environmentOf({ dir, stub, boardHold }: EnvironmentInput): NodeJS.ProcessEnv {
   const hostPath = join(dir, "host.json");
   return { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(dir, "xdg"), PATH: `${stub}${delimiter}${process.env.PATH ?? ""}`,
     NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${OFFLINE}`, ...(boardHold === null ? [] : [`--import=${HOLD_PRELOAD}`])].filter(Boolean).join(" "),

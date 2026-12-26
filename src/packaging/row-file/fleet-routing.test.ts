@@ -190,7 +190,7 @@ const ROW_1984_SPAN = "## Acceptance\n\n```\nnpx rstest run --include packages/l
   + "check *works* as opposed to which token it is; and the three systemd units, done in #1982.\n";
 
 test("#1988: a NAMED pattern only in the scope-disclaiming paragraph does not route the row", { skip: SKIP_NO_RESOURCES }, () => {
-  const body = COMPLETE_BODY.replace("## Acceptance\n\n```\nnpx tsx --test x\n```\n", ROW_1984_SPAN);
+  const body = COMPLETE_BODY.replace("## Acceptance\n\n```\nnpx tsx --test x\n```\n", () => ROW_1984_SPAN);
   assert.notEqual(body, COMPLETE_BODY, "the Acceptance replacement landed");
   assert.equal(fleetOrLabAcceptance(body), null,
     "the row says the systemd units are somebody else's and already done; that is not the row doing them");
@@ -199,15 +199,24 @@ test("#1988: a NAMED pattern only in the scope-disclaiming paragraph does not ro
     "and the trim that swallowed it is named, because a silent trim is the defect #1912 closed");
 });
 
+/** A row whose Acceptance is `npx rstest run`, followed by `middle`. */
+const span = (middle: string) => `## Acceptance\n\n\`\`\`\nnpx rstest run\n\`\`\`\n\n${middle}`;
+
+/**
+ * A row with a real systemd dependency routes to the orchestrator, whichever side of the disclaimer the clause sits.
+ * @param order the Done-when clause and the disclaimer, in the order the row states them
+ */
+function assertRoutedWhicheverSide(order: string): void {
+  const acceptance = String(fleetOrLabAcceptance(span(order)));
+  assert.match(acceptance, /systemd unit on the control host/,
+    `a row stating a real dependency is orchestrator's, whichever side of the disclaimer it sits:\n${order}`);
+  assert.equal(untrimmedFleetMention(span(order)), null, "a routed row has nothing to warn about");
+}
+
 test("#1988: a Done-when clause naming hardware still routes, before or after the same disclaimer", { skip: SKIP_NO_RESOURCES }, () => {
   const disclaimer = "**Not in scope:** the three systemd units, done in #1982.\n";
   const clause = "**Done when** it holds:\n\n1. A systemd USER timer on `agents` runs the report.\n";
-  const span = (middle: string) => `## Acceptance\n\n\`\`\`\nnpx rstest run\n\`\`\`\n\n${middle}`;
-  for (const order of [`${clause}\n${disclaimer}`, `${disclaimer}\n${clause}`]) {
-    assert.match(String(fleetOrLabAcceptance(span(order))), /systemd unit on the control host/,
-      `a row stating a real dependency is orchestrator's, whichever side of the disclaimer it sits:\n${order}`);
-    assert.equal(untrimmedFleetMention(span(order)), null, "a routed row has nothing to warn about");
-  }
+  for (const order of [`${clause}\n${disclaimer}`, `${disclaimer}\n${clause}`]) assertRoutedWhicheverSide(order);
   assert.equal(fleetOrLabAcceptance(span(disclaimer)), null,
     "and with the clause gone the only mention left is the row disclaiming the work -- this is the "
     + "positive control for that null, in the same run and over the same disclaimer");
@@ -220,7 +229,7 @@ test("#1988: an INVOCATION in the disclaimer still routes -- only NAMED things a
 });
 
 test("#1988: createIssue on a disclaimer-only systemd mention files lane:any and NAMES the trim", { skip: SKIP_NO_PACKAGES }, () => {
-  const body = COMPLETE_BODY.replace("## Acceptance\n\n```\nnpx tsx --test x\n```\n", ROW_1984_SPAN);
+  const body = COMPLETE_BODY.replace("## Acceptance\n\n```\nnpx tsx --test x\n```\n", () => ROW_1984_SPAN);
   const { code, stderr, ensured } = fileCapturingStderr(body, ["backlog", "lane:any"]);
   assert.equal(code, 0, stderr);
   assert.deepEqual(ensured, ["backlog", "lane:any"],
@@ -263,7 +272,7 @@ testEachWith({ title: "#1912: createIssue files a fleet-Acceptance row with lane
     notSays: [{ pattern: /lane:orchestrator added/ }],
   },
 ], body: (scenario) => {
-  const body = COMPLETE_BODY.replace(scenario.from, scenario.to);
+  const body = COMPLETE_BODY.replace(scenario.from, () => scenario.to);
   assert.notEqual(body, COMPLETE_BODY, "the Acceptance replacement landed");
   const { code, stderr, ensured } = fileCapturingStderr(body, scenario.labels);
   assert.equal(code, 0);
@@ -285,14 +294,15 @@ const ROW_2174_NUMBERED = "## Acceptance\n\n```\nnpx tsx --test x\n```\n\n"
 const FLEET_SECTION = (answer: string) => `## Does the acceptance need the fleet or the lab?\n\n${answer}\n`;
 
 const row2174 = (answer: string | null) => COMPLETE_BODY
-  .replace("## Acceptance\n\n```\nnpx tsx --test x\n```\n\n", ROW_2174_NUMBERED)
+  .replace("## Acceptance\n\n```\nnpx tsx --test x\n```\n\n", () => ROW_2174_NUMBERED)
   + (answer === null ? "" : `\n${FLEET_SECTION(answer)}`);
 
 const DECLARES_NO = "**No.** Pure body-parsing and its tests.";
 
 test("#2175: a row answering No is NOT routed by a named pattern in a numbered clause -- #2174's own text", { skip: SKIP_NO_RESOURCES }, () => {
   assert.notEqual(row2174(null), COMPLETE_BODY, "the Acceptance replacement landed");
-  assert.match(String(fleetOrLabAcceptance(row2174(null))), /drives systemd on the control host/,
+  const withoutDeclaration = String(fleetOrLabAcceptance(row2174(null)));
+  assert.match(withoutDeclaration, /drives systemd on the control host/,
     "THE CONTROL, over the same body: without the declaration the numbered clause routes, as it always has");
   assert.equal(fleetOrLabAcceptance(row2174(DECLARES_NO)), null,
     "the row said No, and a test double named in a numbered clause is not the row driving systemd");
@@ -309,14 +319,18 @@ test("#2175: a row answering Yes IS routed even when no pattern matches anywhere
     "when a pattern ALSO matches, the specific reason wins over the generic declared one");
 });
 
+/** A body whose answer is `answer` (or none) still routes by the pattern path, and nothing is declared to disagree with it. */
+function assertPatternPathUntouched(answer: string | null): void {
+  const acceptance = String(fleetOrLabAcceptance(row2174(answer)));
+  assert.match(acceptance, /drives systemd on the control host/,
+    `${answer}: the pattern path is untouched -- this is the compatibility clause`);
+  assert.equal(declarationDisagreement(row2174(answer)), null, `${answer}: nothing declared, nothing to disagree with`);
+}
+
 test("#2175: a body with no answer, or one that is not an unambiguous No or Yes, derives exactly as before", { skip: SKIP_NO_RESOURCES }, () => {
   const forms = [null, "Partly — offline step given above, fleet step named as what remains",
     "The lab only -- `training:generate` touches no worker."];
-  for (const answer of forms) {
-    assert.match(String(fleetOrLabAcceptance(row2174(answer))), /drives systemd on the control host/,
-      `${answer}: the pattern path is untouched -- this is the compatibility clause`);
-    assert.equal(declarationDisagreement(row2174(answer)), null, `${answer}: nothing declared, nothing to disagree with`);
-  }
+  for (const answer of forms) assertPatternPathUntouched(answer);
   const plain = COMPLETE_BODY + `\n${FLEET_SECTION("Partly — offline step given above")}`;
   assert.equal(fleetOrLabAcceptance(plain), null, "and a body no pattern matches still answers null");
 });
@@ -377,13 +391,14 @@ test("#2175: createIssue on a No that still runs an invocation routes it AND pri
   assert.match(stderr, /lane:orchestrator added although the row declares "No" to "Does the acceptance need the fleet or the lab\?" -- the Acceptance reaches the fleet/);
 });
 
+const noteOf = (body: string) => {
+  const facts = subjectAndRegionFacts(body, { run: () => "", refs: () => [], state: () => "no PR" });
+  return startability({ row: 1, ...facts, state: "OPEN" }).lines.join("\n");
+};
+
 test("#2177: a body row-file accepts is one row-reachability calls declared, and a refused one still warns", () => {
   const sentence = NOT_A_COMMIT.source;
   assert.equal(new RegExp(sentence, "i").test(sentence), true, "the exported spelling is a plain sentence");
-  const noteOf = (body: string) => {
-    const facts = subjectAndRegionFacts(body, { run: () => "", refs: () => [], state: () => "no PR" });
-    return startability({ row: 1, ...facts, state: "OPEN" }).lines.join("\n");
-  };
   const tail = "\n\n## Acceptance\nNot a test.\n\n## Open-check\nn/a\n";
   const accepted = [
     `## What it is\nx\n\n## Region\n${sentence}.${tail}`,

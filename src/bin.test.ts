@@ -8,8 +8,8 @@ import { createServer, type AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { programEnv } from "./bin.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { programEnvironment } from "./bin.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { stateDirectory } from "./messaging/listen.ts";
 
 const BIN = fileURLToPath(new URL("./bin.ts", import.meta.url));
@@ -20,7 +20,7 @@ const UNDER_LAUNCHD = { ATOMAUT_REFUSED_EXIT: "0" };
 
 /** A home and a host file holding `host`, in a temporary directory. */
 function installation(host: string) {
-  const home = tmpDir("bin-exit-");
+  const home = temporaryDirectory("bin-exit-");
   const hostPath = join(home, "host.json");
   writeFileSync(hostPath, host);
   return { home, hostPath };
@@ -32,22 +32,22 @@ type Site = ReturnType<typeof installation>;
 const ticketHost = (tickets: Record<string, unknown>) => JSON.stringify({ clones: { app: "/nowhere/app" }, tickets });
 const UNPARSABLE = "{";
 
-/** What `args` does on `site` as a refusal: exit 2 by hand, and 0 under launchd, with the program's `reason` on stderr both times and why it is 0 the second. */
-function assertRefusal(site: Site, args: string[], reason: RegExp): void {
-  const byHand = agentOrg(site, args);
+/** What `commandArguments` does on `site` as a refusal: exit 2 by hand, and 0 under launchd, with the program's `reason` on stderr both times and why it is 0 the second. */
+function assertRefusal(site: Site, commandArguments: string[], reason: RegExp): void {
+  const byHand = agentOrg(site, commandArguments);
   assert.equal(byHand.status, 2, byHand.stderr);
   assert.match(byHand.stderr, reason);
   assert.doesNotMatch(byHand.stderr, WHY_ZERO);
-  const underLaunchd = agentOrg(site, args, UNDER_LAUNCHD);
+  const underLaunchd = agentOrg(site, commandArguments, UNDER_LAUNCHD);
   assert.equal(underLaunchd.status, 0, underLaunchd.stderr);
   assert.match(underLaunchd.stderr, reason, "the refusal's own line is still on the log");
   assert.match(underLaunchd.stderr, WHY_ZERO);
 }
 
-/** `agent-org` with `args` on `site` (its `home` and its host file at `hostPath`), by hand or with `extra` in its environment. */
-function agentOrg({ home, hostPath }: Site, args: string[], extra: Record<string, string> = {}) {
-  const env = { ...process.env, HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_REFUSED_EXIT: "", ...extra };
-  const { status, stderr } = spawnSync(process.execPath, [BIN, ...args], { env, encoding: "utf8", timeout: RUN_LIMIT_MS });
+/** `agent-org` with `commandArguments` on `site` (its `home` and its host file at `hostPath`), by hand or with `extra` in its environment. */
+function agentOrg({ home, hostPath }: Site, commandArguments: string[], extra: Record<string, string> = {}) {
+  const environment = { ...process.env, HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_REFUSED_EXIT: "", ...extra };
+  const { status, stderr } = spawnSync(process.execPath, [BIN, ...commandArguments], { env: environment, encoding: "utf8", timeout: RUN_LIMIT_MS });
   return { status, stderr };
 }
 
@@ -86,15 +86,16 @@ test("a failure that is not a refusal exits 1 with or without the variable, so l
 test("the variable never reaches the program: a command a worker runs under the instance keeps its own exit 2", () => {
   const given = { ...UNDER_LAUNCHD, PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" };
   for (const command of ["ticket:serve", "messaging:listen"]) {
-    assert.deepEqual(programEnv(command, given, { hostFile: () => "/unused.json" }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
+    assert.deepEqual(programEnvironment(command, given, { hostFile: () => "/unused.json" }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
   }
 });
 
+const account = (): string => "/gh/workers";
+
 test("HEY-267: state:path is handed the host file and no gh account", () => {
   const given = { PATH: "/usr/bin" };
-  const account = () => "/gh/workers";
-  assert.deepEqual(programEnv("state:path", given, { hostFile: () => "/h.json", ghConfigDir: account }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
-  assert.deepEqual(programEnv("state:path", { ATOMAUT_HOST: "/own.json" }, { hostFile: () => "/unused.json", ghConfigDir: account }), { ATOMAUT_HOST: "/own.json" });
-  assert.deepEqual(programEnv("ticket:serve", given, { hostFile: () => "/h.json", ghConfigDir: account }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json", GH_CONFIG_DIR: "/gh/workers" });
-  assert.deepEqual(programEnv("doctor", given, { hostFile: () => "/h.json", ghConfigDir: account }), given);
+  assert.deepEqual(programEnvironment("state:path", given, { hostFile: () => "/h.json", ghConfigDir: account }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
+  assert.deepEqual(programEnvironment("state:path", { ATOMAUT_HOST: "/own.json" }, { hostFile: () => "/unused.json", ghConfigDir: account }), { ATOMAUT_HOST: "/own.json" });
+  assert.deepEqual(programEnvironment("ticket:serve", given, { hostFile: () => "/h.json", ghConfigDir: account }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json", GH_CONFIG_DIR: "/gh/workers" });
+  assert.deepEqual(programEnvironment("doctor", given, { hostFile: () => "/h.json", ghConfigDir: account }), given);
 });

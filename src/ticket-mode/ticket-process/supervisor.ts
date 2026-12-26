@@ -7,37 +7,10 @@
  * A FAILURE is an exit other than 0, a signal, a port in use before a try, or failed health checks in a row. After the first start and one retry for each of `retryAfterMs` it is over. A command that ran healthy for `resetAfterMs` starts its count
  * again. An exit of 0 is the command's own end, and is not retried.
  */
-import type { ProcessSpec, ProcessState } from "./record.ts";
-
-/** The times the supervisor works by. A test gives short ones. */
-export type Timing = Readonly<{ retryAfterMs: readonly number[]; resetAfterMs: number; healthAfterMs: number; healthEveryMs: number; healthFailures: number }>;
+import type { ProcessSpec, ProcessState } from "./record.types.ts";
+import type { Timing, Child, SupervisorSeams, Try } from "./supervisor.types.ts";
 
 export const TIMING: Timing = { retryAfterMs: [1_000, 5_000, 15_000], resetAfterMs: 10 * 60_000, healthAfterMs: 60_000, healthEveryMs: 30_000, healthFailures: 3 };
-
-/** How a command ended: `isClean` for an exit of 0, and what is said of it. */
-export type Exit = Readonly<{ isClean: boolean; detail: string }>;
-
-/** The command, once started. */
-export type Child = Readonly<{
-  /** How it ended, or null when it still runs after `ms`. */
-  exitWithin: (ms: number) => Promise<Exit | null>;
-  /** End it and everything it started, and wait until they have. */
-  end: () => Promise<void>;
-}>;
-
-/** What the supervisor does on the machine. */
-export type SupervisorSeams = Readonly<{
-  now: () => number;
-  wait: (ms: number) => Promise<void>;
-  start: () => Child;
-  portProblem: (port: number) => Promise<string | null>;
-  isHealthy: (address: string) => Promise<boolean>;
-  /** Keep how the process is now. */
-  tell: (state: Pick<ProcessState, "status" | "failures" | "detail">) => void;
-}>;
-
-/** How one try came out. */
-type Try = Readonly<{ kind: "ended" | "failed" | "limit"; detail: string }>;
 
 /** Run the command of `spec` to its end over `seams`, by `timing`. The last state told says how it ended. */
 export async function supervise(spec: ProcessSpec, seams: SupervisorSeams, timing: Timing = TIMING): Promise<void> {

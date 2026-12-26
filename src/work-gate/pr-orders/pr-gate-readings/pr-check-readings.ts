@@ -7,6 +7,7 @@ import { NO_VERDICT } from "../../../merge-guard/checks-rule.ts";
 import { anyChecksRed } from "../../pr-state.ts";
 import { requiredCheckNames } from "../../causes/pr-checks.ts";
 import { blockingChecks, checksSettledGreen, conclusionOf, stillRunning } from "../../../ticket-mode/reviewer-gate/verdict-orders.ts";
+import type { HungCheck, RequiredChecksRead, RollupPull, RunStatus } from "./pr-check-readings.types.ts";
 
 /**
  * PAID BY A RED TICK, OR BY ONE HOLDING A GREEN DRAFT (#3448). A healthy queue of ready pull requests never asks what is required, so
@@ -20,11 +21,11 @@ import { blockingChecks, checksSettledGreen, conclusionOf, stillRunning } from "
  * @param prs the queue's pull requests, judged for red checks or a green draft
  * @param [read] the required-checks read, a seam so a test can count the calls
  */
-export function requiredWhenNeeded(prs: any[], read: () => string[] | null = requiredCheckNames) {
-  return anyChecksRed(prs) || anyGreenDraft(prs) ? read() : null;
+export function requiredWhenNeeded(prs: any[], read: RequiredChecksRead = requiredCheckNames) {
+  return anyChecksRed(prs) || hasGreenDraft(prs) ? read() : null;
 }
 
-function anyGreenDraft(prs: any[]) {
+function hasGreenDraft(prs: any[]) {
   return prs.some((pr) => pr?.isDraft === true && checksSettledGreen(newestPerName(pr?.statusCheckRollup ?? [])) === true);
 }
 
@@ -83,7 +84,7 @@ export function reviewGateOf(pr: any, required: string[] | null = null): "review
   const markers = pr?.checkMarkersHead === pr?.headRefOid ? (pr?.checkMarkers ?? {}) : {};
   const failing = blocking.filter((c) => checksSettledGreen([c]) === false);
   const acts: (string | undefined)[] = failing.map((c) => markers[String(c?.name ?? "")]);
-  if (acts.length === 0 || acts.some((act) => act === undefined)) return null;
+  if (acts.length === 0 || acts.includes(undefined)) return null;
   return acts.includes("human") ? "human" : "review";
 }
 
@@ -108,13 +109,13 @@ const RUNNING_STATUSES = Object.freeze(["IN_PROGRESS", "QUEUED"]);
  * @param required the required check names, or null when unread
  * @param nowMs the clock the run's age is measured against
  */
-export function hungCheckOf(pr: any, required: string[] | null, nowMs: number): { name: string; startedAt: string; runningMinutes: number; detailsUrl: string | null; } | null {
+export function hungCheckOf(pr: any, required: string[] | null, nowMs: number): HungCheck | null {
   if (pr?.isDraft === true) return null;
   const running = blockingChecks(newestPerName(pr?.statusCheckRollup ?? []), required)
     .filter((check) => RUNNING_STATUSES.includes(String(check?.status ?? "").toUpperCase()))
     .map((check) => ({ check, startedMs: Date.parse(check.startedAt ?? "") }))
     .filter(({ startedMs }) => Number.isFinite(startedMs) && nowMs - startedMs > CHECK_RUNNING_TOO_LONG_MINUTES * MS_PER_MINUTE)
-    .sort((a, b) => a.startedMs - b.startedMs);
+    .toSorted((a, b) => a.startedMs - b.startedMs);
   if (running.length === 0) return null;
   const { check, startedMs } = running[0];
   return { name: String(check.name), startedAt: String(check.startedAt), runningMinutes: Math.floor((nowMs - startedMs) / MS_PER_MINUTE),
@@ -139,7 +140,7 @@ export function redStartedAt(pr: any, required: string[] | null): string | null 
 export function failingRunStartedAt(blocking: any[]): string | null {
   const started = blocking.filter((c) => checksSettledGreen([c]) === false)
     .map((c) => String(c?.startedAt ?? "")).filter((t) => Number.isFinite(Date.parse(t)));
-  return started.sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? null;
+  return started.toSorted((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? null;
 }
 
 /** agent-org#1578: the project's own job, whose verdict the home is read beside. */
@@ -158,12 +159,12 @@ export const HOLD_RED_JOBS = ["deliberateRefusals", "gate"];
  * @param pr the pull request
  * @param pr.statusCheckRollup the checks the rollup carries
  */
-export function refusalsJobVerdict(pr: { statusCheckRollup?: unknown; }): "pass" | "refuse" | null {
-  const run = newestPerName(Array.isArray(pr?.statusCheckRollup) ? pr.statusCheckRollup as any[] : []).find((check: any) => check?.name === REFUSALS_JOB) as { status?: string; conclusion?: string; } | undefined;
+export function refusalsJobVerdict(pr: RollupPull): "pass" | "refuse" | null {
+  const run = newestPerName(Array.isArray(pr?.statusCheckRollup) ? pr.statusCheckRollup as any[] : []).find((check: any) => check?.name === REFUSALS_JOB) as RunStatus | undefined;
   if (!run || run.status !== "COMPLETED") return null;
   const conclusion = String(run.conclusion ?? "").toUpperCase();
-  if (conclusion === "SUCCESS" || conclusion === "SKIPPED" || conclusion === "NEUTRAL") return "pass";
-  const isFailedConclusion = conclusion === "FAILURE" || conclusion === "TIMED_OUT" || conclusion === "ACTION_REQUIRED" || conclusion === "STARTUP_FAILURE";
+  if (["SUCCESS", "SKIPPED", "NEUTRAL"].includes(conclusion)) return "pass";
+  const isFailedConclusion = ["FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"].includes(conclusion);
   if (isFailedConclusion) return "refuse";
   return null;
 }

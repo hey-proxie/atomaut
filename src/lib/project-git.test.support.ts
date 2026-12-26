@@ -3,7 +3,7 @@
  */
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import type { StandIn } from "./stand-in-programs.test.support.ts";
+import type { StandIn } from "./stand-in-programs.test.support.types.ts";
 
 /** `ls-files` and `ls-tree <ref> --` over every file under `root`, as if each were committed; any other question is not answered. `root` is the fixture's directory. */
 export const committedProject = (root: string): StandIn => ({ file, args }) => {
@@ -12,7 +12,7 @@ export const committedProject = (root: string): StandIn => ({ file, args }) => {
   return args.includes("ls-tree") ? { stdout: listed(rootEntries(root), args) } : undefined;
 };
 
-const listed = (lines: string[], args: string[]): string => lines.map((line) => `${line}${args.includes("-z") ? "\0" : "\n"}`).join("");
+const listed = (lines: string[], commandArguments: string[]): string => lines.map((line) => `${line}${commandArguments.includes("-z") ? "\0" : "\n"}`).join("");
 
 const trackedUnder = (root: string): string[] =>
   readdirSync(root, { recursive: true, encoding: "utf8" }).filter((path) => statSync(join(root, path)).isFile()).map((path) => relative(root, join(root, path)));

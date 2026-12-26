@@ -4,13 +4,16 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { declaredRegionFiles, regionCovers } from "../../specs/region-paths.ts";
 import { acceptancePathTokens } from "./acceptance-path-tokens.ts";
 import { primaryCheckoutCdReason, tsxAcceptanceReason } from "./checkout-tsx-and-token-refusals.ts";
 import { extractAcceptanceSection } from "./pr-body-section-reading.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { AbsentPath, PathDependencies, PathExists, PathsReasonDependencies, RegionPathDependencies, TrackedFilesMemo, UnresolvedPath } from "./acceptance-path-existence.types.ts";
+import type { PathTokenOptions } from "./acceptance-path-tokens.types.ts";
 
-let trackedFilesCache: string[] | null = null;
+const trackedFilesMemo: TrackedFilesMemo = {};
 
 /**
  * Matches `New-file: <path>` on a line of its own. Global, because a row may create several files; the path
@@ -25,27 +28,24 @@ const NEW_FILE_PATTERN = /^[^\S\r\n]*(?:\*\*|__)?New-file:[^\S\r\n]*(?:\*\*|__)?
  * (#2192) they are the same two arms with different wording, so each half names both.
  * @param body the row body whose Acceptance section is read
  * @param tool the CLI to name in the refusal
- * @param [deps] the seams the refusals read: the checkouts and the tree's files
- * @param deps.exists whether a path exists on disk; `existsSync` by default
- * @param deps.trackedDirs the tree's top-level directories; read from the repository when absent
- * @param deps.regionEntries the row's `## Region` entries; read from the body when absent
- * @param deps.trackedFiles the tree's tracked paths; read from `git ls-files` when absent
- * @param deps.primaryCheckout #4322's, see `primaryCheckoutCdReason`
- * @param deps.builtInCheckout #852's built-in checkout, `null` is "cannot tell"
+ * @param [dependencies] the seams the refusals read: the checkouts and the tree's files
+ * @param dependencies.exists whether a path exists on disk; `existsSync` by default
+ * @param dependencies.trackedDirs the tree's top-level directories; read from the repository when absent
+ * @param dependencies.regionEntries the row's `## Region` entries; read from the body when absent
+ * @param dependencies.trackedFiles the tree's tracked paths; read from `git ls-files` when absent
+ * @param dependencies.primaryCheckout #4322's, see `primaryCheckoutCdReason`
+ * @param dependencies.builtInCheckout #852's built-in checkout, `null` is "cannot tell"
  */
-export function acceptancePathsReason(body: string, tool: string, deps: {
-    exists?: (path: string) => boolean; trackedDirs?: string[]; regionEntries?: string[]; trackedFiles?: string[];
-    primaryCheckout?: string | null; builtInCheckout?: string | null;
-} = {}): string | null {
-  const primary = primaryCheckoutCdReason(body, tool, deps);
+export function acceptancePathsReason(body: string, tool: string, dependencies: PathsReasonDependencies = {}): string | null {
+  const primary = primaryCheckoutCdReason(body, tool, dependencies);
   if (primary) return primary;
   const tsx = tsxAcceptanceReason(body, tool);
   if (tsx) return tsx;
-  return unresolvedPathsReason(body, tool, deps);
+  return unresolvedPathsReason(body, tool, dependencies);
 }
 
-function unresolvedPathsReason(body: string, tool: string, deps: { exists?: (path: string) => boolean; trackedDirs?: string[]; regionEntries?: string[]; trackedFiles?: string[]; }): string | null {
-  const unresolved = unresolvedAcceptancePaths(body, deps);
+function unresolvedPathsReason(body: string, tool: string, dependencies: PathDependencies): string | null {
+  const unresolved = unresolvedAcceptancePaths(body, dependencies);
   if (unresolved.length === 0) return null;
   const halves = [
     absentPathsRefusal(unresolved.filter((hit) => !hit.twins), tool),
@@ -81,43 +81,44 @@ function unresolvedPathsReason(body: string, tool: string, deps: { exists?: (pat
  * terms, only for a path the Region excused.
  *
  * @param body the row body whose Acceptance section is read
- * @param deps the seams the lookups read, each read from the repository when absent
- * @param deps.exists whether a path exists on disk; `existsSync` by default
- * @param deps.trackedDirs the tree's top-level directories
- * @param deps.regionEntries the row's `## Region` entries
- * @param deps.trackedFiles the tree's tracked paths, which a test passes so the twin lookup can be checked
+ * @param dependencies the seams the lookups read, each read from the repository when absent
+ * @param dependencies.exists whether a path exists on disk; `existsSync` by default
+ * @param dependencies.trackedDirs the tree's top-level directories
+ * @param dependencies.regionEntries the row's `## Region` entries
+ * @param dependencies.trackedFiles the tree's tracked paths, which a test passes so the twin lookup can be checked
  *   without the repository it runs in
  * @returns each absent path with the command that
  *   named it, and `twins` when it is absent only in the sense that a same-named file lives elsewhere
  */
-export function unresolvedAcceptancePaths(body: string, deps: { exists?: (path: string) => boolean; trackedDirs?: string[]; regionEntries?: string[]; trackedFiles?: string[]; } = {}): { path: string; command: string; twins?: string[]; }[] {
-  const { exists = existsSync, trackedDirs } = deps;
+export function unresolvedAcceptancePaths(body: string, dependencies: PathDependencies = {}): UnresolvedPath[] {
+  const { exists = existsSync, trackedDirs } = dependencies;
   const section = extractAcceptanceSection(body);
   if (section.kind !== "commands") return [];
   const absent = absentAcceptancePaths(section.commands, exists, trackedDirs);
   if (absent.length === 0) return [];
-  return regionExcusedPaths(absent, body, deps);
+  return regionExcusedPaths(absent, body, dependencies);
 }
 
-function absentAcceptancePaths(commands: string[], exists: (path: string) => boolean, trackedDirs: string[] | undefined): { path: string; command: string; }[] {
-  const absent: { path: string; command: string; }[] = [];
-  for (const command of commands) {
-    acceptancePathTokens(command, trackedDirs ? { trackedDirs } : {}).forEach((path) => {
-      if (!exists(path) && !absent.some((seen) => seen.path === path)) absent.push({ path, command });
-    });
+function absentAcceptancePaths(commands: string[], exists: PathExists, trackedDirectories: string[] | undefined): AbsentPath[] {
+  const options: PathTokenOptions = trackedDirectories ? { trackedDirs: trackedDirectories } : {};
+  const tokens = commands.flatMap((command) => acceptancePathTokens(command, options).map((path) => ({ path, command })));
+  const absent: AbsentPath[] = [];
+  for (const { path, command } of tokens) {
+    if (!exists(path) && absent.every((seen) => seen.path !== path)) absent.push({ path, command });
   }
   return absent;
 }
 
-function regionExcusedPaths(absent: { path: string; command: string; }[], body: string, deps: { regionEntries?: string[]; trackedFiles?: string[]; }): { path: string; command: string; twins?: string[]; }[] {
-  const region = deps.regionEntries ?? declaredRegionFiles(body) ?? [];
+function regionExcusedPaths(absent: AbsentPath[], body: string, dependencies: RegionPathDependencies): UnresolvedPath[] {
+  const region = dependencies.regionEntries ?? declaredRegionFiles(body) ?? [];
   const declaredNew = declaredNewFiles(body);
-  return absent.flatMap((hit) => {
-    if (!region.some((entry) => regionCovers(entry, hit.path))) return [hit];
-    if (declaredNew.includes(hit.path)) return [];
-    const twins = trackedTwinsOf(hit.path, deps.trackedFiles ?? trackedFiles());
-    return twins.length > 0 ? [{ ...hit, twins }] : [];
-  });
+  const verdictOf = (hit: AbsentPath): UnresolvedPath | null => {
+    if (region.every((entry) => !regionCovers(entry, hit.path))) return hit;
+    if (declaredNew.includes(hit.path)) return null;
+    const twins = trackedTwinsOf(hit.path, dependencies.trackedFiles ?? trackedFiles());
+    return twins.length > 0 ? { ...hit, twins } : null;
+  };
+  return absent.map(verdictOf).filter((verdict): verdict is UnresolvedPath => verdict !== null);
 }
 
 /**
@@ -128,7 +129,7 @@ function regionExcusedPaths(absent: { path: string; command: string; }[], body: 
  * @param body the row body whose `New-file:` lines are read
  */
 export function declaredNewFiles(body: string): string[] {
-  return [...body.matchAll(NEW_FILE_PATTERN)].map((match) => match[1]);
+  return body.matchAll(NEW_FILE_PATTERN).map((match) => match[1]).toArray();
 }
 
 /**
@@ -140,19 +141,19 @@ export function declaredNewFiles(body: string): string[] {
  */
 function trackedTwinsOf(path: string, tracked: string[]) {
   const name = basename(path);
-  return tracked.filter((file) => file !== path && basename(file) === name).sort();
+  return tracked.filter((file) => file !== path && basename(file) === name).toSorted(compareCodeUnits);
 }
 
 /**
  * Reads `git ls-files` once per process, and only for a path the Region excused, so the common case never spawns git.
  */
-function trackedFiles() {
-  trackedFilesCache ??= execFileSync("git", ["ls-files"], { encoding: "utf8", env: sandboxGitEnv() })
+function trackedFiles(): string[] {
+  trackedFilesMemo.files ??= execFileSync("git", ["ls-files"], { encoding: "utf8", env: sandboxGitEnvironment() })
     .split("\n").filter(Boolean);
-  return trackedFilesCache;
+  return trackedFilesMemo.files;
 }
 
-function absentPathsRefusal(absent: { path: string; command: string; }[], tool: string) {
+function absentPathsRefusal(absent: AbsentPath[], tool: string) {
   if (absent.length === 0) return null;
   const named = absent.map(({ path, command }) => `\`${path}\` (named by \`${command}\`)`).join("; ");
   return absentPathsMessage(tool, absent.length, named);
@@ -170,7 +171,7 @@ function absentPathsMessage(tool: string, count: number, named: string): string 
     + "extension are not checked here, so a path missing from this list was not confirmed to exist.";
 }
 
-function vouchedPathsRefusal(vouched: { path: string; command: string; twins?: string[]; }[], tool: string) {
+function vouchedPathsRefusal(vouched: UnresolvedPath[], tool: string) {
   if (vouched.length === 0) return null;
   const named = vouched.map(({ path, command, twins = [] }) =>
     `\`${path}\` (named by \`${command}\`; a tracked file already has that name: `

@@ -9,16 +9,10 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { FilingMarks, ValueCheck, Dismissal } from "./marks.types.ts";
 
 /** The file's name in the board's state directory, the routes' to write: a run that names it is refused by the ticket hook. */
 export const MARKS_FILE = "filing-marks.json";
-
-/** What a person decided of held filings: which are released for filing, which are dismissed and why, and which are merged into another filing or ticket. */
-export type FilingMarks = Readonly<{
-  released: Readonly<Record<string, number>>;
-  dismissed: Readonly<Record<string, Readonly<{ at: number; reason: string }>>>;
-  merged: Readonly<Record<string, string>>;
-}>;
 
 /** The marks of a board where nobody has decided anything yet. */
 export const NO_MARKS: FilingMarks = { released: {}, dismissed: {}, merged: {} };
@@ -33,24 +27,24 @@ const TICKET_KEY = /^[A-Za-z0-9]+-\d+$/;
 export const isTicketKey = (text: string): boolean => TICKET_KEY.test(text);
 
 /**
- * The path of the marks in `stateDir`.
- * @param stateDir the board's state directory
+ * The path of the marks in `stateDirectory`.
+ * @param stateDirectory the board's state directory
  */
-export const marksPath = (stateDir: string): string => join(stateDir, MARKS_FILE);
+export const marksPath = (stateDirectory: string): string => join(stateDirectory, MARKS_FILE);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const valuesAre = (value: unknown, check: (each: unknown) => boolean): boolean => isPlainObject(value) && Object.values(value).every(check);
+const areAllValues = (value: unknown, isValid: ValueCheck): boolean => isPlainObject(value) && Object.values(value).every(isValid);
 
 /** Whether `value` is what {@link saveMarks} writes. */
-const isMarks = (value: unknown): value is FilingMarks => isPlainObject(value) && valuesAre(value.released, (at) => typeof at === "number")
-  && valuesAre(value.dismissed, (each) => isPlainObject(each) && typeof each.at === "number" && typeof each.reason === "string") && valuesAre(value.merged, (into) => typeof into === "string");
+const isMarks = (value: unknown): value is FilingMarks => isPlainObject(value) && areAllValues(value.released, (at) => typeof at === "number")
+  && areAllValues(value.dismissed, (each) => isPlainObject(each) && typeof each.at === "number" && typeof each.reason === "string") && areAllValues(value.merged, (into) => typeof into === "string");
 
 /**
- * The marks in `stateDir`, none for a missing file. A file that cannot be read THROWS: read as empty, it would file what a person dismissed.
- * @param stateDir the board's state directory
+ * The marks in `stateDirectory`, none for a missing file. A file that cannot be read THROWS: read as empty, it would file what a person dismissed.
+ * @param stateDirectory the board's state directory
  */
-export function loadMarks(stateDir: string): FilingMarks {
-  const path = marksPath(stateDir);
+export function loadMarks(stateDirectory: string): FilingMarks {
+  const path = marksPath(stateDirectory);
   if (!existsSync(path)) return NO_MARKS;
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isMarks(parsed)) throw new Error(`${path} is not the board's record of marked filings`);
@@ -58,12 +52,12 @@ export function loadMarks(stateDir: string): FilingMarks {
 }
 
 /**
- * Write `marks` in `stateDir`: to a temporary file beside the file, then renamed over it.
- * @param stateDir the board's state directory
+ * Write `marks` in `stateDirectory`: to a temporary file beside the file, then renamed over it.
+ * @param stateDirectory the board's state directory
  * @param marks what the person decided
  */
-export function saveMarks(stateDir: string, marks: FilingMarks): void {
-  const path = marksPath(stateDir);
+export function saveMarks(stateDirectory: string, marks: FilingMarks): void {
+  const path = marksPath(stateDirectory);
   const next = `${path}.next`;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(next, `${JSON.stringify(marks, null, 2)}\n`);
@@ -75,7 +69,7 @@ export function saveMarks(stateDir: string, marks: FilingMarks): void {
  * @param marks what the person decided
  * @param id a held id
  */
-export const isMarked = (marks: FilingMarks, id: string): boolean => id in marks.released || id in marks.dismissed || id in marks.merged;
+export const isMarked = (marks: FilingMarks, id: string): boolean => Object.hasOwn(marks.released, id) || Object.hasOwn(marks.dismissed, id) || Object.hasOwn(marks.merged, id);
 
 /**
  * The ids released, dismissed, or merged into by another: what the pass files past the cap. A merge into an id releases that id. An id that is dismissed or merged away is not among them. PURE.
@@ -83,7 +77,7 @@ export const isMarked = (marks: FilingMarks, id: string): boolean => id in marks
  */
 export function releasedIds(marks: FilingMarks): ReadonlySet<string> {
   const into = Object.values(marks.merged).filter((target) => !isTicketKey(target));
-  return new Set([...Object.keys(marks.released), ...into].filter((id) => !(id in marks.dismissed) && !(id in marks.merged)));
+  return new Set([...Object.keys(marks.released), ...into].filter((id) => !Object.hasOwn(marks.dismissed, id) && !Object.hasOwn(marks.merged, id)));
 }
 
 /**
@@ -107,7 +101,7 @@ export const withReleased = (marks: FilingMarks, id: string, at: number): Filing
  * @param ids held ids
  * @param dismissal when and why
  */
-export const withDismissed = (marks: FilingMarks, ids: readonly string[], dismissal: Readonly<{ at: number; reason: string }>): FilingMarks =>
+export const withDismissed = (marks: FilingMarks, ids: readonly string[], dismissal: Dismissal): FilingMarks =>
   ({ ...marks, dismissed: { ...marks.dismissed, ...Object.fromEntries(ids.map((id) => [id, dismissal])) } });
 
 /**

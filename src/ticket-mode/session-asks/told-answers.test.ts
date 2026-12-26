@@ -4,9 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { type AnswerRecord, loadAnswers, resultOf } from "./session-answers.ts";
+import { loadAnswers, resultOf } from "./session-answers.ts";
+import type { AnswerRecord } from "./session-answers.types.ts";
 import { setToldAt, untoldAnswers } from "./told-answers.ts";
 
 const STARTED = 1_000;
@@ -40,7 +41,7 @@ test("HEY-405: the untold answers of a run are its tickets' own, oldest first", 
 });
 
 test("HEY-405: a mark is kept on disk, on the records named only, and can be taken back", () => {
-  const path = join(tmpDir("told-answers-"), "session-answers.json");
+  const path = join(temporaryDirectory("told-answers-"), "session-answers.json");
   const other = record({ ask: "other" });
   writeFileSync(path, JSON.stringify({ answers: [record(), other] }));
   setToldAt(path, [record()], 4_000);

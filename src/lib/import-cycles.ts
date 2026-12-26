@@ -7,24 +7,29 @@
  */
 
 /** Each file mapped to what it imports, or to what imports it. */
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
 type Graph = ReadonlyMap<string, readonly string[]>;
 
 /** Every file mapped to the files that import it directly: `ImporterMap` of `scripts/rstest/import-graph.ts`, declared here because the published package ships no `scripts/`. */
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
 export type ImporterMap = Graph;
 
 /** The two kinds of module that may not share a cycle. */
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
 export interface Sides {
   isRowMode: (path: string) => boolean;
   isTicketSide: (path: string) => boolean;
 }
 
 /** One import of a row-mode module by a file the ticket side reaches. */
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
 export interface RowModeEdge {
   importer: string;
   imported: string;
 }
 
 /** A cycle that holds both sides: its ticket-side members, and one chain of imports from one of them through row mode and back to it. */
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
 export interface MixedCycle {
   ticketSide: string[];
   chain: string[];
@@ -40,12 +45,27 @@ export interface MixedCycle {
  */
 export function mixedCycles(importers: ImporterMap, { isRowMode, isTicketSide }: Sides): MixedCycle[] {
   const imports = reverse(importers);
-  return stronglyConnectedComponents(importers).flatMap((component) => {
-    const ticketSide = component.filter(isTicketSide).sort();
-    const rowMode = component.filter(isRowMode);
-    if (ticketSide.length === 0 || rowMode.length === 0) return [];
-    return [{ ticketSide, chain: shortestRoundTrip(imports, { from: ticketSide, via: new Set(rowMode), within: new Set(component) }) }];
-  });
+  const cycles: MixedCycle[] = [];
+  for (const component of stronglyConnectedComponents(importers)) {
+    const cycle = mixedCycleOf(component, imports, { isRowMode, isTicketSide });
+    if (cycle !== null) cycles.push(cycle);
+  }
+  return cycles;
+}
+
+/**
+ * The mixed cycle `component` is, or null when it holds only one side.
+ * @param component the files of one strongly connected component
+ * @param imports every file mapped to the files it imports directly
+ * @param sides which module is which
+ * @param sides.isRowMode whether a path is a row-mode module
+ * @param sides.isTicketSide whether a path is a ticket-side module
+ */
+function mixedCycleOf(component: string[], imports: Graph, { isRowMode, isTicketSide }: Sides): MixedCycle | null {
+  const ticketSide = component.filter(isTicketSide).toSorted((a, b) => (a < b ? -1 : Number(a > b)));
+  const rowMode = component.filter(isRowMode);
+  if (ticketSide.length === 0 || rowMode.length === 0) return null;
+  return { ticketSide, chain: shortestRoundTrip(imports, { from: ticketSide, via: new Set(rowMode), within: new Set(component) }) };
 }
 
 /**
@@ -60,14 +80,31 @@ export function mixedCycles(importers: ImporterMap, { isRowMode, isTicketSide }:
 export function rowModeEdges(forward: Graph, sides: Sides): RowModeEdge[] {
   const importersReached = [...reachedShortOfRowMode(forward, sides)];
   const edges = importersReached.flatMap((importer) => (forward.get(importer) ?? []).filter(sides.isRowMode).map((imported) => ({ importer, imported })));
-  return edges.sort((a, b) => a.importer.localeCompare(b.importer) || a.imported.localeCompare(b.imported));
+  return edges.toSorted((a, b) => a.importer.localeCompare(b.importer) || a.imported.localeCompare(b.imported));
 }
 
 /** The files `isTicketSide` accepts in `forward` and every file they reach by imports that pass through no `isRowMode` module. A `Set` is walked in the order added, members added during the walk included. */
 function reachedShortOfRowMode(forward: Graph, { isRowMode, isTicketSide }: Sides): Set<string> {
-  const reached = new Set([...forward.keys()].filter((path) => isTicketSide(path) && !isRowMode(path)));
-  for (const file of reached) (forward.get(file) ?? []).filter((next) => !isRowMode(next)).forEach((next) => reached.add(next));
+  const reached = new Set(forward.keys().filter((path) => isTicketSide(path) && !isRowMode(path)));
+  const queue = [...reached];
+  for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
+    const fresh = importsOutsideRowMode(forward, file, isRowMode).filter((next) => !reached.has(next));
+    for (const next of fresh) {
+      reached.add(next);
+      queue.push(next);
+    }
+  }
   return reached;
+}
+
+/**
+ * The files `file` imports directly that are not row-mode modules.
+ * @param forward every file mapped to the files it imports directly
+ * @param file the importer
+ * @param rowMode whether a path is a row-mode module
+ */
+function importsOutsideRowMode(forward: Graph, file: string, rowMode: Sides["isRowMode"]): string[] {
+  return (forward.get(file) ?? []).filter((next) => !rowMode(next));
 }
 
 /**
@@ -77,6 +114,7 @@ function reachedShortOfRowMode(forward: Graph, { isRowMode, isTicketSide }: Side
  * @param edges the seams of the tree, as `rowModeEdges` returns them
  * @param known the listed seams
  */
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
 export function seamDrift(edges: readonly RowModeEdge[], known: readonly string[]): { unlisted: string[]; cut: string[] } {
   const found = new Set(edges.map(({ importer, imported }) => `${importer} -> ${imported}`));
   const listed = new Set(known);
@@ -88,10 +126,10 @@ export function seamDrift(edges: readonly RowModeEdge[], known: readonly string[
  *
  * @param forward every file mapped to the files it imports directly
  * @param entry the file the chain starts at
- * @param isRowMode whether a path is a row-mode module
+ * @param rowMode whether a path is a row-mode module
  */
-export function chainToRowMode(forward: Graph, entry: string, isRowMode: Sides["isRowMode"]): string[] | null {
-  return searchPath(forward, { start: entry, isEnd: isRowMode, within: EVERY_FILE }) ?? null;
+export function chainToRowMode(forward: Graph, entry: string, rowMode: Sides["isRowMode"]): string[] | null {
+  return searchPath(forward, { start: entry, isEnd: rowMode, within: EVERY_FILE }) ?? null;
 }
 
 /**
@@ -101,11 +139,13 @@ export function chainToRowMode(forward: Graph, entry: string, isRowMode: Sides["
  */
 export function stronglyConnectedComponents(importers: ImporterMap): string[][] {
   const walk: Walk = { graph: importers, order: new Map(), lowest: new Map(), open: [], isOpen: new Set(), components: [] };
-  const nodes = new Set([...importers.keys(), ...[...importers.values()].flat()]);
+  const nodes = new Set(importers.keys());
+  for (const sources of importers.values()) for (const source of sources) nodes.add(source);
   for (const node of nodes) if (!walk.order.has(node)) walkFrom(walk, node);
   return walk.components;
 }
 
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
 interface Walk {
   graph: Graph;
   order: Map<string, number>;
@@ -116,6 +156,7 @@ interface Walk {
 }
 
 /** A node on the walk's own stack, and how many of its neighbours it has taken. */
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
 interface Frame {
   node: string;
   next: number;
@@ -137,7 +178,7 @@ function enter(walk: Walk, node: string): Frame {
 
 /** Take the next neighbour of the top of `frames` in `walk`, or leave that node when it has none left. */
 function advance(walk: Walk, frames: Frame[]): void {
-  const frame = frames[frames.length - 1];
+  const frame = frames.at(-1)!;
   const neighbour = walk.graph.get(frame.node)?.[frame.next++];
   if (neighbour === undefined) return leave(walk, frames);
   if (!walk.order.has(neighbour)) frames.push(enter(walk, neighbour));
@@ -170,6 +211,7 @@ function reverse(graph: Graph): Graph {
   return reversed;
 }
 
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
 interface RoundTrip {
   from: readonly string[];
   via: ReadonlySet<string>;
@@ -183,12 +225,16 @@ function shortestRoundTrip(imports: Graph, { from, via, within }: RoundTrip): st
     const back = shortestPath(imports, { start: out.at(-1)!, isEnd: (node) => node === start, within });
     return [...out, ...back.slice(1)];
   });
-  return trips.reduce((shortest, trip) => (trip.length < shortest.length ? trip : shortest));
+  if (trips.length === 0) throw new Error(`no chain of imports starts from ${from.join(", ") || "nothing"}`);
+  let shortest = trips[0];
+  for (const trip of trips) if (trip.length < shortest.length) shortest = trip;
+  return shortest;
 }
 
 /** A walk that no component bounds. */
 const EVERY_FILE: Pick<ReadonlySet<string>, "has"> = { has: () => true };
 
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
 interface Search {
   start: string;
   isEnd: (node: string) => boolean;
@@ -214,6 +260,7 @@ function searchPath(imports: Graph, { start, isEnd, within }: Search): string[] 
   return found;
 }
 
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
 interface Growth extends Pick<Search, "isEnd" | "within"> {
   imports: Graph;
   seen: Set<string>;

@@ -9,8 +9,11 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { memorySettingsGit, type SettingsState } from "./settings-git-memory.test.support.ts";
-import { type GitRead, realGit, uncommittedSettingsChecks } from "./settings-uncommitted.ts";
+import { memorySettingsGit } from "./settings-git-memory.test.support.ts";
+import type { GitDirectoryBody } from "./settings-git.e2e.test.types.ts";
+import type { SettingsState } from "./settings-git-memory.test.support.types.ts";
+import { realGit, uncommittedSettingsChecks } from "./settings-uncommitted.ts";
+import type { GitRead } from "./settings-uncommitted.types.ts";
 
 const DECLARATION = ".agent-org/project.json";
 const declarationIn = (root: string) => join(root, DECLARATION);
@@ -83,23 +86,26 @@ test("a hook's GIT_DIR does not point the reading at another repository", async 
   const other = folders().committed;
   writeFileSync(declarationIn(other), "{}\n");
   fixtureGit(other, "commit", "-q", "-a", "-m", "another project's settings");
-  const [row] = await withGitDir(join(other, ".git"), () => uncommittedSettingsChecks(JSON.stringify({ projects: [{ id: "a", settings }] }), realGit));
+  const [row] = await withGitDirectory(join(other, ".git"), () => uncommittedSettingsChecks(JSON.stringify({ projects: [{ id: "a", settings }] }), realGit));
   assert.equal(row.detail, "project.json is committed");
 });
 
-/** What `body` answers with `GIT_DIR` set to `dir`, which is put back as it was. */
-async function withGitDir<T>(dir: string, body: () => Promise<T>): Promise<T> {
+/**
+ * What `body` answers with `GIT_DIR` set to `dir`, which is put back as it was.
+ * @param directory the folder that GIT_DIR is set to
+ */
+async function withGitDirectory<T>(directory: string, body: GitDirectoryBody<T>): Promise<T> {
   const before = process.env.GIT_DIR;
   try {
-    process.env.GIT_DIR = dir;
+    process.env.GIT_DIR = directory;
     return await body();
   } finally {
-    restoreGitDir(before);
+    restoreGitDirectory(before);
   }
 }
 
 /** Put `GIT_DIR` back to `value`, which is undefined when it was not set. */
-function restoreGitDir(value: string | undefined): void {
+function restoreGitDirectory(value: string | undefined): void {
   if (value === undefined) delete process.env.GIT_DIR;
   else process.env.GIT_DIR = value;
 }

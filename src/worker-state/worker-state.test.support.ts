@@ -6,19 +6,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claimRecordComment } from "../row-claim.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import type { BlockerWriter, ItemRef } from "../ticket-port/port.ts";
-import { WORKER_STATE_DIR, main, parseDeclaration, resolveBlockedRow, resolveDone, writeDeclaration, type ClaimContext, type Declaration, type RowFact, type RowLook } from "../agents/worker-state.ts";
+import { WORKER_STATE_DIR, main, parseDeclaration, resolveBlockedRow, resolveDone, writeDeclaration } from "../agents/worker-state.ts";
+import type { ClaimContext, Declaration, RowFact, RowLook } from "../agents/worker-state.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import type { EdgeAttempt } from "./index.types.ts";
+import type { Asked, HostOperation, RecordedRequest, RefusalNamed, RunResult, StderrStream, TextSink } from "./worker-state.types.ts";
+import type { BlockerWriter } from "../ticket-port/port.types.ts";
 
 /** What `blocked` writes goes to the code host, whose fake acts on its own state: the executor handed to `applyBlocked` is never run. */
 export const NO_RUN = (): string => {
   throw new Error("the fake acts on its own state: no run is made");
 };
-
-/** One operation `applyBlocked` asked of the code host, without the executor it was handed. */
-export type Asked = { op: string; [field: string]: unknown };
 
 export const opsOf = (asked: Asked[]): string[] => asked.map(({ op }) => op);
 
@@ -36,7 +36,7 @@ export const parse = (...words: string[]) => parseDeclaration(words, { session: 
  * Runs the real `main` with stderr captured; the refusals return before the host's state directory is touched.
  * @param argv the command line `main` is given, as the command receives it
  */
-export async function runMain(argv: string[]): Promise<{ code: number; stderr: string }> {
+export async function runMain(argv: string[]): Promise<RunResult> {
   let stderr = "";
   const real = redirectStderr((text) => {
     stderr += text;
@@ -48,22 +48,30 @@ export async function runMain(argv: string[]): Promise<{ code: number; stderr: s
   }
 }
 
-export function redirectStderr(append: (text: string) => void): unknown {
+/**
+ * Replaces the stderr stream's `write` with one that hands each chunk to `append`.
+ * @param append receives each chunk written to stderr, as text
+ */
+export function redirectStderr(append: TextSink): unknown {
   const real = process.stderr.write.bind(process.stderr);
-  (process.stderr as { write: unknown }).write = (chunk: string | Uint8Array) => {
+  (process.stderr as StderrStream).write = (chunk: string | Uint8Array) => {
     append(String(chunk));
     return true;
   };
   return real;
 }
 
+/**
+ * Puts back the stderr stream's `write` that {@link redirectStderr} replaced.
+ * @param real the `write` that was in place before the capture
+ */
 export function restoreStderr(real: unknown): void {
-  (process.stderr as { write: unknown }).write = real;
+  (process.stderr as StderrStream).write = real;
 }
 
-export const ctx = (over: Partial<ClaimContext> = {}): ClaimContext => ({ row: 460, claimedAt: T0 - 60 * MIN, turnStartedAt: null, ownPrs: [], mergedPr: null, answersOwed: [], ...over });
+export const claimContextOf = (over: Partial<ClaimContext> = {}): ClaimContext => ({ row: 460, claimedAt: T0 - 60 * MIN, turnStartedAt: null, ownPrs: [], mergedPr: null, answersOwed: [], ...over });
 
-export const decl = (over: Partial<Declaration>): Declaration => ({ session: "worker-9", state: "waiting-ci", at: T0 - 5 * MIN, pr: { number: 9001 }, ...over });
+export const declarationOf = (over: Partial<Declaration>): Declaration => ({ session: "worker-9", state: "waiting-ci", at: T0 - 5 * MIN, pr: { number: 9001 }, ...over });
 
 export const claimed = (row: number, session: string) => ({ number: row, comments: [{
   body: claimRecordComment({ session, branch: `agent/x-${row}`, worktree: `../wt-${row}` }),
@@ -75,22 +83,25 @@ export const claimed = (row: number, session: string) => ({ number: row, comment
  * @param minutesBefore how many minutes before T0 the declaration was made
  */
 export function declared(declaration: Omit<Declaration, "session" | "at">, minutesBefore = 5): string {
-  const dir = scratch("declared");
-  writeDeclaration(`${dir}/${WORKER_STATE_DIR}`, { session: "worker-9", at: T0 - minutesBefore * MIN, ...declaration });
-  return dir;
+  const directory = scratch("declared");
+  writeDeclaration(`${directory}/${WORKER_STATE_DIR}`, { session: "worker-9", at: T0 - minutesBefore * MIN, ...declaration });
+  return directory;
 }
 
+/** The rows a fake code host holds when none are named: two open rows, with no labels. */
+const DEFAULT_ROWS: Record<number, string[]> = { 12: [], 460: [] };
+
 /**
- * The fake code host, installed, whose own repository is `repo` and which holds the open rows `rows` (number to the labels it carries), and the writes `blocked` asks of it, in order. `asked` records an
+ * The fake code host, installed, whose own repository is `repository` and which holds the open rows `rows` (number to the labels it carries), and the writes `blocked` asks of it, in order. `asked` records an
  * operation when it is CALLED, so a write the code host refused is recorded too.
- * @param repo the repository the fake code host is the one of
+ * @param repository the repository the fake code host is the one of
  * @param rows the open rows the fake holds, by number, with the labels each carries
  */
-export function writableHost(repo: string, rows: Record<number, string[]> = { 12: [], 460: [] }) {
+export function writableHost(repository: string, rows: Record<number, string[]> = DEFAULT_ROWS) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
-  world.repo = repo;
-  for (const [number, labels] of Object.entries(rows)) world.rows.set(Number(number), fakeRow(world, Number(number), { labels }));
+  world.repo = repository;
+  for (const [number, labels] of Object.entries(rows)) world.rows.set(Number(number), fakeRow(world, Number(number), { labels: [...labels] }));
   const asked: Asked[] = [];
   recordAskedWrites(host, asked);
   substituteCodeHost(host);
@@ -98,10 +109,10 @@ export function writableHost(repo: string, rows: Record<number, string[]> = { 12
 }
 
 function recordAskedWrites(host: ReturnType<typeof createFakeCodeHost>, asked: Asked[]): void {
-  const operations = host.rows as unknown as Record<string, (request: { run?: unknown }) => unknown>;
+  const operations = host.rows as unknown as Record<string, HostOperation>;
   for (const op of ["ensureTriageLabel", "addLabelToRowIn", "commentOnIssue"]) {
     const real = operations[op];
-    operations[op] = ({ run: _run, ...request }) => { asked.push({ op, ...request }); return real({ ...request, run: NO_RUN }); };
+    operations[op] = ({ run: _run, ...request }: RecordedRequest) => { asked.push({ op, ...request }); return real({ ...request, run: NO_RUN }); };
   }
 }
 
@@ -110,7 +121,7 @@ export const TRACKERS = [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org",
 
 export const CLAIM_LABEL = `${SESSION_PREFIX}worker-agent-org-460`;
 
-export const rowsOf = (table: Record<string, RowFact>): RowLook => (repo) => table[repo] ?? null;
+export const rowsOf = (table: Record<string, RowFact>): RowLook => (repository) => table[repository] ?? null;
 
 export const blockedOn = (ref: string) => {
   const parsed = parseDeclaration(["blocked", ref, "which", "tracker?"], { session: "worker-agent-org-460", now: T0 });
@@ -120,18 +131,18 @@ export const blockedOn = (ref: string) => {
 
 export const resolve = (ref: string, table: Record<string, RowFact>) => resolveBlockedRow(blockedOn(ref), { trackers: TRACKERS, look: rowsOf(table), sessionLabel: CLAIM_LABEL });
 
-export const refusalNamed = (result: ReturnType<typeof resolve>): { refused: string; why: string } | null => ("refused" in result ? result.refused : null);
+export const refusalNamed = (result: ReturnType<typeof resolve>): RefusalNamed | null => ("refused" in result ? result.refused : null);
 
-export const refusalOfClose = (result: ReturnType<typeof resolveDone>): { refused: string; why: string } | null => ("refused" in result ? result.refused : null);
+export const refusalOfClose = (result: ReturnType<typeof resolveDone>): RefusalNamed | null => ("refused" in result ? result.refused : null);
 
 /**
  * A row fixture by repository AND number, for the `--on` cases, where the two rows can be in one repository.
  * @param table the rows the fixture holds, keyed by `repository#number`
  */
-export const byNumber = (table: Record<string, RowFact>): RowLook => (repo, number) => table[`${repo}#${number}`] ?? null;
+export const byNumber = (table: Record<string, RowFact>): RowLook => (repository, number) => table[`${repository}#${number}`] ?? null;
 
 /** A port writer fixture: each edge it is asked for is recorded in `edges`. The real writer is `githubTicketAdapter`, tested in `ticket-port.test.ts`. */
-export const fakeWriter = (edges: { ref: ItemRef; blocker: ItemRef }[]): BlockerWriter => ({
+export const fakeWriter = (edges: EdgeAttempt[]): BlockerWriter => ({
   addBlocker(ref, blocker) {
     edges.push({ ref, blocker });
   },

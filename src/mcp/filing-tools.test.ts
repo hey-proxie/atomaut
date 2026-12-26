@@ -6,8 +6,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
-import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
+import { fakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 import { filingTools } from "./filing-tools.ts";
+import type { FilingsDetail } from "./filing-tools.types.ts";
+import type { SchemaWithRequired } from "./tool-arguments.types.ts";
 
 const NOW = Date.UTC(2026, 11, 17, 9);
 const ID = `found:HEY-28:${"a".repeat(64)}`;
@@ -17,10 +20,10 @@ const group = (over: Record<string, unknown> = {}) => ({ id: ID, title: "pnpm 12
 const escalated = group({ id: "found:HEY-77:cc", title: "ai-server has no jq", why: "escalation", escalation: "frozen", members: [member("HEY-77", "found:HEY-77:cc")] });
 const view = (state: string, groups: readonly unknown[]) => ({ at: NOW, state, groups });
 
-async function call(name: string, args: Record<string, unknown>, routes: Routes = {}) {
+async function call(name: string, commandArguments: Record<string, unknown>, routes: Routes = {}) {
   const board = fakeBoard(routes);
   const tool = filingTools({ board, now: () => NOW }).find((each) => each.name === name)!;
-  return { tool, ...(await tool.call(args)), calls: board.calls };
+  return { tool, ...(await tool.call(commandArguments)), calls: board.calls };
 }
 
 test("HEY-160: the four tools are offered in the order the names list them, the first read only and the others changing the board without destroying work", () => {
@@ -28,7 +31,7 @@ test("HEY-160: the four tools are offered in the order the names list them, the 
   assert.deepEqual(tools.map(({ name }) => name), ["filings", "filing_release", "filing_dismiss", "filing_merge"]);
   assert.deepEqual(tools.map(({ annotations }) => annotations?.readOnlyHint), [true, false, false, false]);
   assert.deepEqual(tools.slice(1).map(({ annotations }) => annotations?.destructiveHint), [false, false, false]);
-  assert.deepEqual(tools.map(({ inputSchema }) => (inputSchema as { required?: string[] }).required ?? []), [[], ["confirm"], ["reason", "confirm"], ["ids", "into"]]);
+  assert.deepEqual(tools.map(({ inputSchema }) => (inputSchema as SchemaWithRequired).required ?? []), [[], ["confirm"], ["reason", "confirm"], ["ids", "into"]]);
 });
 
 test("HEY-160: filings lists each held group with its id, why, title, who found it and the runs of the others like it", async () => {
@@ -47,20 +50,20 @@ testEach("filings with a state asks the board for that state, and lists the pers
 ], async ({ name, group: listed, line }) => {
   const { text, calls } = await call("filings", { state: name }, { [`GET /api/filings?state=${name}`]: view(name, [listed]) });
   assert.deepEqual(calls.map(({ path }) => path), [`/api/filings?state=${name}`]);
-  assert.match(text.split("\n")[0], new RegExp(`^1 ${name} filing group:$`));
-  assert.match(text.split("\n")[1], line);
+  assert.match(text.split("\n", 1)[0], new RegExp(`^1 ${name} filing group:$`));
+  assert.match(text.split("\n", 2)[1], line);
 });
 
 test("HEY-160: filings with state all lists the held, the released and the dismissed, and says so when there are none", async () => {
   const all = await call("filings", { state: "all" }, { "GET /api/filings?state=all": view("all", [group(), group({ id: "found:HEY-9:dd", state: "dismissed", at: NOW, reason: "no" })]) });
-  assert.equal(all.text.split("\n")[0], "2 filing groups:");
+  assert.equal(all.text.split("\n", 1)[0], "2 filing groups:");
   const none = await call("filings", {}, { "GET /api/filings?state=held": view("held", []) });
   assert.equal(none.text, "No held filings.");
 });
 
 test("HEY-160: filings with detail: true answers the board's record as JSON", async () => {
   const { text } = await call("filings", { detail: true }, { "GET /api/filings?state=held": view("held", [group()]) });
-  assert.equal((JSON.parse(text) as { groups: { id: string }[] }).groups[0].id, ID);
+  assert.equal((JSON.parse(text) as FilingsDetail).groups[0].id, ID);
 });
 
 test("HEY-160: filings refuses a state that is not one of the four, and asks the board nothing", async () => {
@@ -92,8 +95,8 @@ testEach("release and dismissal without confirm: true, or without what they need
   { name: "release without an id", tool: "filing_release", args: { confirm: true }, text: /^id must be a non-empty string$/ },
   { name: "dismissal without confirm", tool: "filing_dismiss", args: { id: ID, reason: "no" }, text: /^refused: dismissing the held filing .* needs confirm: true/ },
   { name: "dismissal without a reason", tool: "filing_dismiss", args: { id: ID, confirm: true }, text: /^reason must be a non-empty string$/ },
-], async ({ tool, args, text }) => {
-  const answer = await call(tool, args);
+], async ({ tool, args: commandArguments, text }) => {
+  const answer = await call(tool, commandArguments);
   assert.equal(answer.isError, true);
   assert.match(answer.text, text);
   assert.deepEqual(answer.calls, []);
@@ -116,8 +119,8 @@ testEach("a merge with ids that are no list of 2 to 20, or with no into, sends t
   { name: "21 ids", args: { ids: Array.from({ length: 21 }, () => ID), into: ID }, text: "ids must be a list of 2 to 20 held filings' ids" },
   { name: "ids that are not text", args: { ids: [ID, 7], into: ID }, text: "ids must be a list of 2 to 20 held filings' ids" },
   { name: "no into", args: { ids: [ID, "found:HEY-110:b"] }, text: "into must be a non-empty string" },
-], async ({ args, text }) => {
-  const answer = await call("filing_merge", args);
+], async ({ args: commandArguments, text }) => {
+  const answer = await call("filing_merge", commandArguments);
   assert.deepEqual({ text: answer.text, isError: answer.isError, calls: answer.calls }, { text, isError: true, calls: [] });
 });
 
@@ -126,8 +129,8 @@ testEach("a refusal from the board is the tool's answer, unchanged", [
   { name: "a filing that is not held", tool: "filing_dismiss", args: { id: ID, reason: "no", confirm: true }, route: "POST /api/filings/dismiss", status: 404, error: `${ID} is not a held filing: filings lists the held ones` },
   { name: "a filing sent to another board", tool: "filing_release", args: { id: ID, confirm: true }, route: "POST /api/filings/release", status: 409, error: `${ID} belongs to another board's repository and is not filed here, so dismiss it once that board has it` },
   { name: "a merge into an id outside ids", tool: "filing_merge", args: { ids: [ID, "found:HEY-110:bbbbbbbb"], into: "found:HEY-9:cccccccc" }, route: "POST /api/filings/merge", status: 400, error: "into must be one of ids, or a ticket's key such as HEY-160" },
-], async ({ tool, args, route, status, error }) => {
-  const answer = await call(tool, args, { [route]: () => [status, { error }] });
+], async ({ tool, args: commandArguments, route, status, error }) => {
+  const answer = await call(tool, commandArguments, { [route]: () => [status, { error }] });
   assert.deepEqual({ text: answer.text, isError: answer.isError }, { text: error, isError: true });
 });
 
@@ -135,9 +138,12 @@ const SECOND = `found:HEY-110:${"b".repeat(64)}`;
 
 test("HEY-265: a release and a dismissal of several ids post them as one call, and a list of one is sent as an id, which an older board takes", async () => {
   const routes = { "POST /api/filings/release": { sentence: "released both", group: group() }, "POST /api/filings/dismiss": { sentence: "dismissed both", group: group() } };
-  assert.deepEqual((await call("filing_release", { ids: [ID, SECOND], confirm: true }, routes)).calls.map(({ body }) => body), [{ ids: [ID, SECOND] }]);
-  assert.deepEqual((await call("filing_dismiss", { ids: [ID, SECOND], reason: "no", confirm: true }, routes)).calls.map(({ body }) => body), [{ ids: [ID, SECOND], reason: "no" }]);
-  assert.deepEqual((await call("filing_release", { ids: [ID], confirm: true }, routes)).calls.map(({ body }) => body), [{ id: ID }]);
+  const released = await call("filing_release", { ids: [ID, SECOND], confirm: true }, routes);
+  assert.deepEqual(released.calls.map(({ body }) => body), [{ ids: [ID, SECOND] }]);
+  const dismissed = await call("filing_dismiss", { ids: [ID, SECOND], reason: "no", confirm: true }, routes);
+  assert.deepEqual(dismissed.calls.map(({ body }) => body), [{ ids: [ID, SECOND], reason: "no" }]);
+  const single = await call("filing_release", { ids: [ID], confirm: true }, routes);
+  assert.deepEqual(single.calls.map(({ body }) => body), [{ id: ID }]);
 });
 
 testEach("ids that are not 1 to 50 ids, or are given beside an id, send the board nothing", [
@@ -145,8 +151,8 @@ testEach("ids that are not 1 to 50 ids, or are given beside an id, send the boar
   { name: "none", args: { ids: [] }, text: "ids must be a list of 1 to 50 held filings' ids" },
   { name: "51", args: { ids: Array.from({ length: 51 }, () => ID) }, text: "ids must be a list of 1 to 50 held filings' ids" },
   { name: "not text", args: { ids: [7] }, text: "ids must be a list of 1 to 50 held filings' ids" },
-], async ({ args, text }) => {
-  const answer = await call("filing_release", { ...args, confirm: true });
+], async ({ args: commandArguments, text }) => {
+  const answer = await call("filing_release", { ...commandArguments, confirm: true });
   assert.deepEqual({ text: answer.text, isError: answer.isError, calls: answer.calls }, { text, isError: true, calls: [] });
 });
 

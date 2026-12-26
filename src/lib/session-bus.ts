@@ -8,8 +8,8 @@
 export const SESSION_BUS_ENV = "DBUS_SESSION_BUS_ADDRESS";
 export const NO_SESSION_BUS = "disabled:";
 
-/** `env` with the user's real bus back where the bus is off and the runtime directory is known; any other `env` as it is. PURE. */
-export function withSessionBus(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const runtime = env.XDG_RUNTIME_DIR;
-  return env[SESSION_BUS_ENV] === NO_SESSION_BUS && runtime !== undefined ? { ...env, [SESSION_BUS_ENV]: `unix:path=${runtime}/bus` } : env;
+/** `environment` with the user's real bus back where the bus is off and the runtime directory is known; any other `environment` as it is. PURE. */
+export function withSessionBus(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const runtime = environment.XDG_RUNTIME_DIR;
+  return runtime !== undefined && environment[SESSION_BUS_ENV] === NO_SESSION_BUS ? { ...environment, [SESSION_BUS_ENV]: `unix:path=${runtime}/bus` } : environment;
 }

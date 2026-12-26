@@ -9,8 +9,10 @@ import path from "node:path";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { bodyCapRefusal, document } from "./board-document.ts";
 import { collect, reported } from "./board-data.ts";
+import type { BoardSources, BoardWithRender, DraftFailure, ExistingRecord, LoadedDraft, OrderedRecord, ParsedDraft, RecordFileRef, RefusalInput, WrittenRecord } from "./board-record.types.ts";
 
-const ROOT = path.resolve(path.dirname(realpathSync(new URL(import.meta.url).pathname)), "..", "..");
+const HERE = path.dirname(realpathSync(new URL(import.meta.url).pathname));
+const ROOT = path.resolve(HERE, "..", "..");
 const ACHIEVEMENTS_DIR = "docs/board/reported/achievements";
 
 /** The fields a record cannot be written without. `order` and `boardClaim` are optional by design:
@@ -40,21 +42,21 @@ function refuse(message: string, exitCode: number): void {
   process.exitCode = exitCode;
 }
 
-function recordDraft(argv: string[]): { file: string; order: unknown; } | { failure: string; exitCode: number; } {
+function recordDraft(argv: string[]): WrittenRecord | DraftFailure {
   const loaded = loadDraft(argv);
   if ("failure" in loaded) return loaded;
-  const dir = path.join(ROOT, ACHIEVEMENTS_DIR);
-  const records = existingRecords(dir);
+  const directory = path.join(ROOT, ACHIEVEMENTS_DIR);
+  const records = existingRecords(directory);
   const refusal = refusalForDraft({ draft: loaded.draft, capRefusal: bodyCapRefusal, board: boardOf(loaded.draft), records });
   if (refusal) return { failure: `${refusal}\n`, exitCode: 5 };
-  return writeRecord(loaded.draft, dir, records);
+  return writeRecord(loaded.draft, directory, records);
 }
 
-function boardOf(draft: unknown): RefusalInput["board"] {
+function boardOf(draft: unknown): BoardWithRender {
   return { data: boardWithDraft(draft), render: (d) => document(d, { text: "placeholder for measurement" }) };
 }
 
-function loadDraft(argv: string[]): { draft: unknown; } | { failure: string; exitCode: number; } {
+function loadDraft(argv: string[]): LoadedDraft | DraftFailure {
   const from = argv.find((a) => a.startsWith("--from="))?.slice("--from=".length);
   if (!from) {
     return { failure: usage(), exitCode: 2 };
@@ -65,7 +67,7 @@ function loadDraft(argv: string[]): { draft: unknown; } | { failure: string; exi
   return readDraft(from);
 }
 
-function readDraft(from: string): { draft: unknown; } | { failure: string; exitCode: number; } {
+function readDraft(from: string): LoadedDraft | DraftFailure {
   const parsed = parseDraft(from);
   if ("error" in parsed) {
     return { failure: `board:record: ${from} is not JSON -- ${parsed.error}\n`, exitCode: 2 };
@@ -73,7 +75,7 @@ function readDraft(from: string): { draft: unknown; } | { failure: string; exitC
   return { draft: parsed.draft };
 }
 
-function parseDraft(from: string): { draft: unknown; } | { error: string; } {
+function parseDraft(from: string): ParsedDraft {
   try {
     return { draft: JSON.parse(readFileSync(from, "utf8")) };
   } catch (error) {
@@ -93,13 +95,13 @@ function usage() {
 /**
  * Writes the record, ONLY after the refusal has come back `null`. A draft's `order` is assigned here, not required of the author: a draft with no `order` gets the next free value, and `refusalForDraft` has already refused a taken one.
  * @param draft the record to write
- * @param dir the directory the record is written into
+ * @param directory the directory the record is written into
  * @param [records] the records already on disk, for assigning a free `order`
  * @returns the path written and the order it landed on
  */
-export function writeRecord(draft: any, dir: string, records: { order: unknown; }[] = []): { file: string; order: unknown; } {
+export function writeRecord(draft: any, directory: string, records: OrderedRecord[] = []): WrittenRecord {
   const body = draft.order === undefined ? { ...draft, order: nextFreeOrder(records) } : draft;
-  const file = path.join(dir, recordFilename(body));
+  const file = path.join(directory, recordFilename(body));
   writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`);
   return { file, order: body.order };
 }
@@ -121,7 +123,7 @@ export function recordFilename(draft: any): string {
  * Assigned rather than checked: a writer has no reason to know which values are taken, so the tool assigns the order instead of requiring one.
  * @param records the records already on disk
  */
-export function nextFreeOrder(records: { order: unknown; }[]) {
+export function nextFreeOrder(records: OrderedRecord[]) {
   const used = records.map((r) => r.order).filter((o) => typeof o === "number");
   return used.length === 0 ? ORDER_STEP : Math.max(...used) + ORDER_STEP;
 }
@@ -134,19 +136,13 @@ export function nextFreeOrder(records: { order: unknown; }[]) {
  * @param deps.collectData the function that collects the board data since a time, collect by default
  * @param deps.reportedData the function that reads the reported records, reported by default
  */
-export function boardWithDraft(draft: any, { collectData = collect, reportedData = reported }: { collectData?: typeof collect; reportedData?: typeof reported; } = {}) {
+export function boardWithDraft(draft: any, { collectData = collect, reportedData = reported }: BoardSources = {}) {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const data = collectData(since);
   const existing = reportedData().achievements ?? [];
   return { ...data, ...reportedData(), achievements: [...existing, draft] };
 }
 
-type RefusalInput = {
-  draft: unknown;
-  capRefusal: (d: any, md: string) => string | null;
-  board: { data: any; render: (d: any) => string; };
-  records?: { issue: unknown; order: unknown; file: string; }[];
-};
 
 /**
  * Pure: the decision. `null` to proceed; a refusal STRING to print and stop.
@@ -204,7 +200,7 @@ export function missingFields(draft: any): string[] {
  * @param draft the record the writer intends to add
  * @param records the records already on disk
  */
-export function collisionRefusal(draft: any, records: { issue: unknown; order: unknown; file: string; }[]): string | null {
+export function collisionRefusal(draft: any, records: ExistingRecord[]): string | null {
   const sameIssue = records.find((r) => r.issue === draft.issue);
   if (sameIssue) return duplicateIssueRefusal(draft, sameIssue);
   if (draft.order === undefined) return null;
@@ -213,14 +209,14 @@ export function collisionRefusal(draft: any, records: { issue: unknown; order: u
   return takenOrderRefusal(draft, sameOrder, records);
 }
 
-function duplicateIssueRefusal(draft: any, sameIssue: { file: string; }): string {
+function duplicateIssueRefusal(draft: any, sameIssue: RecordFileRef): string {
   return `board:record REFUSES — issue ${draft.issue} already has a record (${sameIssue.file}).\n`
     + "Nothing was written. `board-summary-check.ts` keys achievements on `issue`, so a second record "
     + "for one issue is two claims wearing one identity. Edit the existing file, or record this under "
     + "the issue it is actually about.";
 }
 
-function takenOrderRefusal(draft: any, sameOrder: { file: string; }, records: { order: unknown; }[]): string {
+function takenOrderRefusal(draft: any, sameOrder: RecordFileRef, records: OrderedRecord[]): string {
   return `board:record REFUSES — order ${draft.order} is already held by ${sameOrder.file}.\n`
     + `Nothing was written. The next free order is ${nextFreeOrder(records)}; omit \`order\` entirely and `
     + "this tool assigns it. `order` decides the document's reading sequence, and two records sharing one "
@@ -229,12 +225,12 @@ function takenOrderRefusal(draft: any, sameOrder: { file: string; }, records: { 
 
 /**
  * Pure: the records already on disk, as `{ issue, order }`, the only two fields uniqueness is enforced on.
- * @param dir the achievements directory
+ * @param directory the achievements directory
  */
-export function existingRecords(dir: string): { issue: unknown; order: unknown; file: string; }[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir).filter((f) => f.endsWith(".json")).map((file) => {
-    const body = JSON.parse(readFileSync(path.join(dir, file), "utf8"));
+export function existingRecords(directory: string): ExistingRecord[] {
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory).filter((f) => f.endsWith(".json")).map((file) => {
+    const body = JSON.parse(readFileSync(path.join(directory, file), "utf8"));
     return { issue: body.issue, order: body.order, file };
   });
 }

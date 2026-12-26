@@ -7,7 +7,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
-import { allDone, idleTooLong, isFollowed, NONE_SEEN, observe, queued, UNBLOCKED_IDLE_MS, type Listed } from "./detect.ts";
+import { idleTooLong, isAllDone, isFollowed, NONE_SEEN, observe, queued, UNBLOCKED_IDLE_MS } from "./detect.ts";
+import type { Listed } from "./detect.types.ts";
 
 const LABEL = "Ticket mode";
 const ticket = (key: string, over: Partial<Ticket> = {}): Ticket => ({ key, title: key, description: "", url: "", branch: key, status: "Backlog", statusType: "backlog", statusOrder: 0, team: "T", project: null, priority: 0, parent: null, labels: [{ name: LABEL, group: null }], ...over }) as Ticket;
@@ -18,7 +19,8 @@ const look = (seen: typeof NONE_SEEN, tickets: Listed[], now: number) => observe
 test("HEY-171: a ticket with an open blocker is seen blocked from the time it was first seen so, and is queued by nothing", () => {
   const first = look(NONE_SEEN, [listed("A-9", [blocker("A-1", "started")])], 100);
   assert.deepEqual([first.seen.blocked, first.toQueue], [{ "A-9": 100 }, []]);
-  assert.deepEqual(look(first.seen, [listed("A-9", [blocker("A-1", "started")])], 900).seen.blocked, { "A-9": 100 });
+  const later = look(first.seen, [listed("A-9", [blocker("A-1", "started")])], 900);
+  assert.deepEqual(later.seen.blocked, { "A-9": 100 });
 });
 
 test("HEY-171: a ticket seen blocked whose blockers are all completed is queued, and is idle from that time", () => {
@@ -32,7 +34,8 @@ test("HEY-171: a ticket seen blocked whose blockers are all completed is queued,
 test("HEY-171: a ticket never seen blocked is not queued, and is idle from the time it was first seen with every blocker done", () => {
   const first = look(NONE_SEEN, [listed("A-9", [blocker("A-1", "completed")])], 100);
   assert.deepEqual([first.toQueue, first.seen.idle], [[], { "A-9": 100 }]);
-  assert.deepEqual(look(first.seen, [listed("A-9", [blocker("A-1", "completed")])], 500).seen.idle, { "A-9": 100 });
+  const later = look(first.seen, [listed("A-9", [blocker("A-1", "completed")])], 500);
+  assert.deepEqual(later.seen.idle, { "A-9": 100 });
 });
 
 test("HEY-171: blockers that were all canceled are listed but never queued by the board, since no merge freed the ticket", () => {
@@ -55,14 +58,15 @@ test("HEY-171: a ticket with no blocker, one that is on the board, one that has 
 
 test("HEY-171: a blocker that is reopened takes the ticket out of idle, and a ticket that is queued is no longer seen", () => {
   const idle = look(NONE_SEEN, [listed("A-9", [blocker("A-1", "completed")])], 100).seen;
-  assert.deepEqual(look(idle, [listed("A-9", [blocker("A-1", "started")])], 200).seen, { blocked: { "A-9": 200 }, idle: {} });
+  const reopened = look(idle, [listed("A-9", [blocker("A-1", "started")])], 200);
+  assert.deepEqual(reopened.seen, { blocked: { "A-9": 200 }, idle: {} });
   assert.deepEqual(queued({ blocked: { "A-9": 1 }, idle: { "A-9": 2, "A-8": 3 } }, "A-9"), { blocked: {}, idle: { "A-8": 3 } });
   const onBoard = observe(idle, { listed: [listed("A-9", [blocker("A-1", "completed")])], onBoard: new Set(["A-9"]), label: LABEL }, 200).seen;
   assert.deepEqual(onBoard, NONE_SEEN, "on the board");
 });
 
 test("HEY-171: allDone needs a blocker, and every one done", () => {
-  assert.deepEqual([allDone([]), allDone([blocker("A", "completed")]), allDone([blocker("A", "completed"), blocker("B", "started")]), allDone([blocker("A", "duplicate")])], [false, true, false, true]);
+  assert.deepEqual([isAllDone([]), isAllDone([blocker("A", "completed")]), isAllDone([blocker("A", "completed"), blocker("B", "started")]), isAllDone([blocker("A", "duplicate")])], [false, true, false, true]);
 });
 
 test("HEY-171: a ticket is listed at 15 minutes plus 1 ms and not at 15 minutes, oldest first", () => {

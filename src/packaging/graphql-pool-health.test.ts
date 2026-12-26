@@ -18,6 +18,7 @@ import { openItemsQuery } from "../ticket-port/github-adapter.ts";
 import { readRowsOffBoard } from "../work-gate/causes/rows-off-board.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { orgHealthNow } from "../work-gate/org-health.ts";
+import type { OrgHealthOrder } from "./graphql-pool-health.test.types.ts";
 
 const RESET = "2026-10-04T12:57:14Z";
 const pool = (remaining: number, over: Record<string, unknown> = {}) => ({ account: "a11ign-ai-leads", resource: "graphql", remaining, limit: 5000, resetAt: RESET, ...over });
@@ -71,7 +72,7 @@ test("#3448 (3): the pool comes from a real answer's `rateLimit` field, which th
 test("#3448 (3): `readRowsOffBoard` leaves the pool it saw, once, and a refused read leaves none", () => {
   const issues = { nodes: [], pageInfo: { hasNextPage: true, endCursor: "c1" } };
   let calls = 0;
-  const run = (_args: string[]) => {
+  const run = (_arguments: string[]) => {
     calls += 1;
     return JSON.stringify({ data: { viewer: { login: "a11ign-ai-workers" }, rateLimit: { limit: 5000, remaining: 29 - calls, resetAt: RESET },
       repository: { issues: calls === 1 ? issues : { ...issues, pageInfo: { hasNextPage: false } } } } });
@@ -88,12 +89,12 @@ test("#3448 (3): `readRowsOffBoard` leaves the pool it saw, once, and a refused 
 
 test("#3448 (3): the org-health tick raises a low pool to ceo, is silent about a healthy one, and says an unread one was not read", () => {
   const NOW = Date.parse("2026-10-04T13:00:00Z");
-  const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+  const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
   const lines: string[] = [];
-  const tick = (pools: unknown) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs, decided: decide({ prs: [], readyRows: [] } as never), pools } as never,
-    { now: NOW, lastMergedAt: () => NOW, log: (line: string) => lines.push(line), readCaptures: (() => undefined) as never,
+  const tick = (pools: unknown) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided: decide({ prs: [], readyRows: [] } as never), pools } as never,
+    { now: NOW, lastMergedAt: () => NOW, log: (line: string) => { lines.push(line); }, readCaptures: (() => undefined) as never,
       readLabJobs: () => [], readWaits: (() => ({ facts: new Map(), stale: [], bare: [], manual: 0 })) as never,
-      teamAccess: () => undefined }) as { subject: string; session: string }[];
+      teamAccess: () => undefined }) as OrgHealthOrder[];
   assert.deepEqual(tick([pool(10)]).filter((o) => o.subject === SIGNALS.POOL_LOW).map((o) => o.session), ["ceo"], "POSITIVE CONTROL: a low pool is an order to ceo");
   assert.deepEqual(tick([pool(4000)]).filter((o) => o.subject === SIGNALS.POOL_LOW), []);
   assert.deepEqual(tick([]).filter((o) => o.subject === SIGNALS.POOL_LOW), [], "an unread pool raises nothing...");

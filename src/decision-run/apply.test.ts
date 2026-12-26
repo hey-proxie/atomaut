@@ -1,24 +1,27 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the port is a recording stub and the lease lives in a temporary directory; nothing here spawns a process or reaches a tracker.
-/** A second taker of the same stale lease file sees the first taker's fresh lease, as `leaseItem` decides. */
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LEASE_MS, applyDecision, leaseItem, leasePath, releaseItem } from "./apply.ts";
-import type { ApplyInput } from "./apply.ts";
-import type { ItemEvent, ItemRef, StateChange, TicketItem, TicketPort } from "../ticket-port/port.ts";
+import { LEASE_MS, applyDecision, leaseItem, leasePath, didReleaseItem } from "./apply.ts";
+import type { ApplyInput } from "./apply.types.ts";
+import type { ItemEvent, ItemRef, StateChange, TicketItem, TicketPort } from "../ticket-port/port.types.ts";
+import assert from "node:assert/strict";
+
+const noUnsubscribe = (): void => {};
+
+const leaseRunId = (directory: string): string => JSON.parse(readFileSync(leasePath(directory, REF), "utf8")).runId;
 
 const made: string[] = [];
 after(() => {
-  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+  for (const directory of made) rmSync(directory, { recursive: true, force: true });
 });
-function leaseDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "lease-"));
-  made.push(dir);
-  return dir;
+function leaseDirectory(): string {
+  const directory = mkdtempSync(join(tmpdir(), "lease-"));
+  made.push(directory);
+  return directory;
 }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -51,7 +54,7 @@ function stub(events: readonly ItemEvent[] | null) {
       changed.push(change);
       return true;
     },
-    subscribe: () => () => {},
+    subscribe: () => noUnsubscribe,
   };
   return { port, writes, posted, changed };
 }
@@ -109,21 +112,21 @@ test("empty actions post the decision and do not call changeState", () => {
 });
 
 test("NEGATIVE CONTROL: a live lease for another run is held and names the holder; the lease file is the holder's", () => {
-  const dir = leaseDir();
+  const directory = leaseDirectory();
   const now = Date.parse(SINCE);
-  assert.deepEqual(leaseItem(dir, REF, { runId: "run-1", nowMs: now }), { held: false, leaseId: "run-1" });
-  assert.deepEqual(leaseItem(dir, REF, { runId: "run-2", nowMs: now + LEASE_MS - 1 }), { held: true, by: "run-1" });
-  assert.equal(JSON.parse(readFileSync(leasePath(dir, REF), "utf8")).runId, "run-1");
+  assert.deepEqual(leaseItem(directory, REF, { runId: "run-1", nowMs: now }), { held: false, leaseId: "run-1" });
+  assert.deepEqual(leaseItem(directory, REF, { runId: "run-2", nowMs: now + LEASE_MS - 1 }), { held: true, by: "run-1" });
+  assert.equal(leaseRunId(directory), "run-1");
 });
 
 test("a lease older than LEASE_MS is stale and is taken; an unreadable lease file is taken too", () => {
-  const dir = leaseDir();
+  const directory = leaseDirectory();
   const now = Date.parse(SINCE);
-  leaseItem(dir, REF, { runId: "run-1", nowMs: now });
-  assert.deepEqual(leaseItem(dir, REF, { runId: "run-2", nowMs: now + LEASE_MS }), { held: false, leaseId: "run-2" });
-  assert.equal(JSON.parse(readFileSync(leasePath(dir, REF), "utf8")).runId, "run-2");
-  writeBroken(leasePath(dir, REF));
-  assert.deepEqual(leaseItem(dir, REF, { runId: "run-3", nowMs: now }), { held: false, leaseId: "run-3" });
+  leaseItem(directory, REF, { runId: "run-1", nowMs: now });
+  assert.deepEqual(leaseItem(directory, REF, { runId: "run-2", nowMs: now + LEASE_MS }), { held: false, leaseId: "run-2" });
+  assert.equal(leaseRunId(directory), "run-2");
+  writeBroken(leasePath(directory, REF));
+  assert.deepEqual(leaseItem(directory, REF, { runId: "run-3", nowMs: now }), { held: false, leaseId: "run-3" });
 });
 
 function writeBroken(path: string): void {
@@ -131,40 +134,40 @@ function writeBroken(path: string): void {
 }
 
 test("NEGATIVE CONTROL: a stale lease being taken by another run (its lock is held) is not also taken; a finished take leaves no lock", () => {
-  const dir = leaseDir();
+  const directory = leaseDirectory();
   const now = Date.parse(SINCE);
-  leaseItem(dir, REF, { runId: "run-1", nowMs: now });
-  const lock = `${leasePath(dir, REF)}.lock`;
+  leaseItem(directory, REF, { runId: "run-1", nowMs: now });
+  const lock = `${leasePath(directory, REF)}.lock`;
   writeFileSync(lock, String(now + LEASE_MS));
-  const lease = leaseItem(dir, REF, { runId: "run-2", nowMs: now + LEASE_MS });
+  const lease = leaseItem(directory, REF, { runId: "run-2", nowMs: now + LEASE_MS });
   assert.equal(lease.held, true);
-  assert.equal(JSON.parse(readFileSync(leasePath(dir, REF), "utf8")).runId, "run-1");
+  assert.equal(leaseRunId(directory), "run-1");
   rmSync(lock);
-  assert.deepEqual(leaseItem(dir, REF, { runId: "run-2", nowMs: now + LEASE_MS }), { held: false, leaseId: "run-2" });
+  assert.deepEqual(leaseItem(directory, REF, { runId: "run-2", nowMs: now + LEASE_MS }), { held: false, leaseId: "run-2" });
   assert.equal(existsSync(lock), false);
-  assert.deepEqual(leaseItem(dir, REF, { runId: "run-3", nowMs: now + LEASE_MS }), { held: true, by: "run-2" });
+  assert.deepEqual(leaseItem(directory, REF, { runId: "run-3", nowMs: now + LEASE_MS }), { held: true, by: "run-2" });
 });
 
-test("NEGATIVE CONTROL: releaseItem while a takeover holds the lock removes nothing, and leaves no lock of its own", () => {
-  const dir = leaseDir();
-  leaseItem(dir, REF, { runId: "run-1", nowMs: Date.now() });
-  const lock = `${leasePath(dir, REF)}.lock`;
+test("NEGATIVE CONTROL: didReleaseItem while a takeover holds the lock removes nothing, and leaves no lock of its own", () => {
+  const directory = leaseDirectory();
+  leaseItem(directory, REF, { runId: "run-1", nowMs: Date.now() });
+  const lock = `${leasePath(directory, REF)}.lock`;
   writeFileSync(lock, String(Date.now()));
-  assert.equal(releaseItem(dir, REF, "run-1"), false);
-  assert.equal(existsSync(leasePath(dir, REF)), true);
+  assert.equal(didReleaseItem(directory, REF, "run-1"), false);
+  assert.equal(existsSync(leasePath(directory, REF)), true);
   rmSync(lock);
-  assert.equal(releaseItem(dir, REF, "run-1"), true);
+  assert.equal(didReleaseItem(directory, REF, "run-1"), true);
   assert.equal(existsSync(lock), false);
 });
 
-test("releaseItem by a run that does not hold the lease removes nothing; by the holder removes it", () => {
-  const dir = leaseDir();
-  leaseItem(dir, REF, { runId: "run-1", nowMs: 1_000 });
-  assert.equal(releaseItem(dir, REF, "run-2"), false);
-  assert.equal(existsSync(leasePath(dir, REF)), true);
-  assert.equal(releaseItem(dir, REF, "run-1"), true);
-  assert.equal(existsSync(leasePath(dir, REF)), false);
-  assert.equal(releaseItem(dir, REF, "run-1"), false);
+test("didReleaseItem by a run that does not hold the lease removes nothing; by the holder removes it", () => {
+  const directory = leaseDirectory();
+  leaseItem(directory, REF, { runId: "run-1", nowMs: 1_000 });
+  assert.equal(didReleaseItem(directory, REF, "run-2"), false);
+  assert.equal(existsSync(leasePath(directory, REF)), true);
+  assert.equal(didReleaseItem(directory, REF, "run-1"), true);
+  assert.equal(existsSync(leasePath(directory, REF)), false);
+  assert.equal(didReleaseItem(directory, REF, "run-1"), false);
 });
 
 /**
@@ -180,7 +183,8 @@ function reachesOutside(source: string): string[] {
 }
 
 test("apply.ts imports no adapter and spawns nothing, and the check sees a fixture that does", () => {
-  assert.deepEqual(reachesOutside(readFileSync(join(HERE, "apply.ts"), "utf8")), []);
+  const source = readFileSync(join(HERE, "apply.ts"), "utf8");
+  assert.deepEqual(reachesOutside(source), []);
   const bad = `import { x } from "../ticket-port/github-adapter.ts";\nimport { execFileSync } from "node:child_process";\nexecFileSync("gh", []);`;
   assert.deepEqual(reachesOutside(bad), ["github-adapter import", "child_process import", "spawn call"]);
 });

@@ -16,14 +16,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
+import type { ClaimDoorRequest, ClaimDoorRun, ClaimDoorScenario } from "./door-finalises-review-claim.e2e.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
 
 const DOOR = fileURLToPath(new URL("../../plugins/github/reviewer/pr-review-verdict.sh", import.meta.url));
 const HEAD = "f3879426aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const REPO = "a11ign/agent-org";
-
-interface Run { status: number | null; calls: string[]; stderr: string }
 
 /**
  * The door's `gh` calls that write a claim: a status POST under the claim's context.
@@ -45,38 +44,36 @@ case "$a" in
 esac
 `;
 
-interface Scenario { verdict: "convinced" | "not-convinced"; instance?: string; failClaim: boolean }
-
-function runDoor({ verdict, instance, failClaim = false }: Omit<Scenario, "failClaim"> & { failClaim?: boolean }): Run {
-  const dir = mkdtempSync(join(tmpdir(), "door-claim-"));
+function runDoor({ verdict, instance, failClaim = false }: ClaimDoorRequest): ClaimDoorRun {
+  const directory = mkdtempSync(join(tmpdir(), "door-claim-"));
   try {
-    return postThroughDoor(dir, { verdict, instance, failClaim });
+    return postThroughDoor(directory, { verdict, instance, failClaim });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function postThroughDoor(dir: string, scenario: Scenario): Run {
-  writeGhAnswers(dir, scenario);
-  writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash\nD="${dir}"\n${GH_STUB_BODY}`, { mode: 0o755 });
-  const run = spawnSync("bash", [DOOR, "7", scenario.verdict, join(dir, "verdict.md")], { env: doorEnv(dir, scenario.instance), encoding: "utf8" });
-  return { status: run.status, calls: loggedCalls(join(dir, "log")), stderr: run.stderr };
+function postThroughDoor(directory: string, scenario: ClaimDoorScenario): ClaimDoorRun {
+  writeGhAnswers(directory, scenario);
+  writeFileSync(join(directory, "gh"), `#!/usr/bin/env bash\nD="${directory}"\n${GH_STUB_BODY}`, { mode: 0o755 });
+  const run = spawnSync("bash", [DOOR, "7", scenario.verdict, join(directory, "verdict.md")], { env: doorEnvironment(directory, scenario.instance), encoding: "utf8" });
+  return { status: run.status, calls: loggedCalls(join(directory, "log")), stderr: run.stderr };
 }
 
-function writeGhAnswers(dir: string, { verdict, failClaim }: Scenario): void {
-  writeFileSync(join(dir, "verdict.md"), `**Review of #7 at \`${HEAD.slice(0, 8)}\`, by reviewer-7: ${verdict} (CI run 41)**\n\nbody\n`);
-  writeFileSync(join(dir, "pr.json"), JSON.stringify({ head: { sha: HEAD }, base: { ref: "main" } }));
-  writeFileSync(join(dir, "user.json"), JSON.stringify({ login: "a11ign-bot" }));
-  writeFileSync(join(dir, "reviews.json"), "[]");
-  writeFileSync(join(dir, "checks.json"), JSON.stringify({ check_runs: [{ name: "lint", conclusion: "success" }] }));
-  if (failClaim) writeFileSync(join(dir, "fail-claim"), "");
+function writeGhAnswers(directory: string, { verdict, failClaim }: ClaimDoorScenario): void {
+  writeFileSync(join(directory, "verdict.md"), `**Review of #7 at \`${HEAD.slice(0, 8)}\`, by reviewer-7: ${verdict} (CI run 41)**\n\nbody\n`);
+  writeFileSync(join(directory, "pr.json"), JSON.stringify({ head: { sha: HEAD }, base: { ref: "main" } }));
+  writeFileSync(join(directory, "user.json"), JSON.stringify({ login: "a11ign-bot" }));
+  writeFileSync(join(directory, "reviews.json"), "[]");
+  writeFileSync(join(directory, "checks.json"), JSON.stringify({ check_runs: [{ name: "lint", conclusion: "success" }] }));
+  if (failClaim) writeFileSync(join(directory, "fail-claim"), "");
 }
 
-function doorEnv(dir: string, instance: string | undefined): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7", GH_REPO: REPO };
-  delete env.ATOMAUT_INSTANCE;
-  if (instance !== undefined) env.ATOMAUT_INSTANCE = instance;
-  return env;
+function doorEnvironment(directory: string, instance: string | undefined): NodeJS.ProcessEnv {
+  const environment: NodeJS.ProcessEnv = { ...process.env, PATH: `${directory}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7", GH_REPO: REPO };
+  delete environment.ATOMAUT_INSTANCE;
+  if (instance !== undefined) environment.ATOMAUT_INSTANCE = instance;
+  return environment;
 }
 
 const loggedCalls = (log: string): string[] => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
@@ -87,7 +84,7 @@ test("A11-149: a posted approval sets the head's claim to `convinced by` the ins
   assert.ok(run.calls.some((call) => call.startsWith("pr review 7")), "the review posted");
   const writes = claimWrites(run.calls);
   assert.equal(writes.length, 1, "one claim is written");
-  assert.match(writes[0], new RegExp(`--method POST repos/${REPO}/statuses/${HEAD} --silent -f state=success -f context=agent-org/review -f description=convinced by work at \\S+`));
+  assert.match(writes[0], new RegExp(String.raw`--method POST repos/${REPO}/statuses/${HEAD} --silent -f state=success -f context=agent-org/review -f description=convinced by work at \S+`));
 });
 
 test("A11-149: a posted request for changes sets the claim to `not-convinced by` the instance, and the post is unchanged", { skip: NEEDS_JQ }, () => {

@@ -1,18 +1,13 @@
 // @ts-check
 /** The log, the timeline and the card read one wording from this file, as base-merge-words.ts does for its own lines. */
 import { pullLabel } from "./pull-label.ts";
+import type { CancelledRerun } from "./cancelled-rerun-words.types.ts";
 
 /** The characters of a head the line names, as GitHub's own short form does. */
 const HEAD_CHARS = 8;
 
 /** How many cancelled runs of a required check one head may have before the board stops rerunning it (A11-403): the first, and the runs of two accepted reruns. A third cancelled run is the stop. */
 export const MAX_CANCELLED_RUNS = 3;
-
-/** What a rerun of cancelled runs is worded from: the pull request, the head they blocked it at, the required checks they were runs of, why the code host would not rerun them, in its first line, when it would not, and that the board has stopped rerunning them. */
-export type CancelledRerun = Readonly<{ url: string; head: string; checks: readonly string[]; refused?: string; stopped?: true }>;
-
-/** That the board stopped rerunning the cancelled runs of a pull request at a head (A11-403), by the pull request's address in the run's `cancelledRerunStopped`: the head, and the line the card shows. */
-export type CancelledStop = Readonly<{ head: string; note: string }>;
 
 /**
  * The board's line for the rerun of the cancelled runs that blocked a pull request at a head: "a11ign/announcement-emulator #32 is blocked behind a cancelled run of gate at 8b3d0ba9: reran it", or, when the code host would not,

@@ -6,7 +6,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-type Finding = import("../host-units/host-drift-findings-and-notes.ts").Finding;
+import type { Finding } from "../host-units/host-drift-findings-and-notes.ts";
+import type { PnpmDriftOptions, PnpmVersionReader, PnpmVersionRun } from "./host-pnpm.types.ts";
 
 /**
  * IS `pnpm` ON THE PATH, AND IS IT THE ONE THE PROJECT DECLARES?
@@ -26,10 +27,7 @@ type Finding = import("../host-units/host-drift-findings-and-notes.ts").Finding;
  * @param deps.version runs a found pnpm and returns its version
  */
 export function pnpmDrift({ path = process.env.PATH ?? "", repoRoot, read = readFileSync, exists = existsSync,
-  version = installedPnpmVersion }: {
-        path?: string; repoRoot: string; read?: typeof readFileSync; exists?: typeof existsSync;
-        version?: (pnpm: string) => string;
-    }): Finding[] {
+  version = installedPnpmVersion }: PnpmDriftOptions): Finding[] {
   const wanted = declaredPnpmVersion(repoRoot, read);
   if (wanted === null) return [];
   const found = findPnpm(path, exists);
@@ -38,7 +36,7 @@ export function pnpmDrift({ path = process.env.PATH ?? "", repoRoot, read = read
 }
 
 function findPnpm(path: string, exists: typeof existsSync): string | undefined {
-  return path.split(":").filter(Boolean).map((dir) => join(dir, "pnpm")).find((candidate) => exists(candidate));
+  return path.split(":").filter(Boolean).map((directory) => join(directory, "pnpm")).find((candidate) => exists(candidate));
 }
 
 function notOnPathFinding(path: string, wanted: string): Finding {
@@ -47,13 +45,13 @@ function notOnPathFinding(path: string, wanted: string): Finding {
       + `so \`pnpm run primary:update\` and every other \`pnpm run\` remedy fails here. ${installHint(wanted)}` };
 }
 
-function versionFindings(found: string, wanted: string, version: (pnpm: string) => string): Finding[] {
+function versionFindings(found: string, wanted: string, version: PnpmVersionReader): Finding[] {
   const running = runningVersion(found, version);
-  if ("error" in running) return [doesNotRunFinding(found, running.error, wanted)];
+  if ("error" in running) return [failsToRunFinding(found, running.error, wanted)];
   return running.version === wanted ? [] : [versionDiffersFinding(found, running.version, wanted)];
 }
 
-function runningVersion(found: string, version: (pnpm: string) => string): { version: string } | { error: unknown } {
+function runningVersion(found: string, version: PnpmVersionReader): PnpmVersionRun {
   try {
     return { version: version(found).trim() };
   } catch (error) {
@@ -61,7 +59,7 @@ function runningVersion(found: string, version: (pnpm: string) => string): { ver
   }
 }
 
-function doesNotRunFinding(found: string, cause: unknown, wanted: string): Finding {
+function failsToRunFinding(found: string, cause: unknown, wanted: string): Finding {
   return { unit: "pnpm", problem: "DOES NOT RUN", hostProgram: true,
     detail: `${found} is on the PATH and \`${found} --version\` failed (${(cause as Error).message}), so its version `
       + `is UNKNOWN rather than wrong. ${installHint(wanted)}` };
@@ -80,16 +78,26 @@ function installHint(wanted: string): string {
 /**
  * The version `packageManager` pins when it names pnpm (`pnpm@10.34.5` or `pnpm@10.34.5+sha512...`), else null: no manifest, no
  * field or another manager all mean this project asks nothing of pnpm.
- * @param repoRoot the project whose package.json is read
+ * @param repositoryRoot the project whose package.json is read
  * @param read reads the package.json text
  */
-function declaredPnpmVersion(repoRoot: string, read: typeof readFileSync): string | null {
+function declaredPnpmVersion(repositoryRoot: string, read: typeof readFileSync): string | null {
   try {
-    const declared = JSON.parse(String(read(join(repoRoot, "package.json"), "utf8"))).packageManager;
-    return typeof declared === "string" ? /^pnpm@([^+\s]+)/.exec(declared)?.[1] ?? null : null;
+    const text = String(read(join(repositoryRoot, "package.json"), "utf8"));
+    return pnpmVersionOf(text);
   } catch {
     return null;
   }
+}
+
+/**
+ * The pnpm version a package.json text pins in its `packageManager` field, or null when it pins none.
+ * @param text the package.json text
+ */
+function pnpmVersionOf(text: string): string | null {
+  const declared = JSON.parse(text).packageManager;
+  if (typeof declared !== "string") return null;
+  return /^pnpm@([^+\s]+)/.exec(declared)?.[1] ?? null;
 }
 
 /**

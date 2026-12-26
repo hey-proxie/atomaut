@@ -4,13 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { buildCandidates, fileHeaders, findBuild, isAssetPath, isReleaseFolder, locate, movedFromNext, servedCandidates, UI_BUILD_DIR } from "./ui-build.ts";
 
 /** A build with a root page, a `settings/` page, a hashed asset and a file copied from `public/`, beside a file that is not the build's. */
 function build() {
-  const base = tmpDir("ui-build-");
+  const base = temporaryDirectory("ui-build-");
   const root = join(base, "build");
   for (const file of ["index.html", "settings/index.html", "_astro/app.abc123.js", "favicon.svg", "about.html"]) put(root, file);
   put(base, "secret.txt", "not the build's");
@@ -18,13 +18,13 @@ function build() {
 }
 
 /**
- * A file made, with its folders, under `dir`.
- * @param dir the folder the file is made in
- * @param relative the file's path under `dir`
+ * A file made, with its folders, under `directory`.
+ * @param directory the folder the file is made in
+ * @param relative the file's path under `directory`
  * @param text what the file holds, its own path by default
  */
-function put(dir: string, relative: string, text = relative): string {
-  const file = join(dir, relative);
+function put(directory: string, relative: string, text = relative): string {
+  const file = join(directory, relative);
   mkdirSync(join(file, ".."), { recursive: true });
   writeFileSync(file, text);
   return file;
@@ -37,20 +37,21 @@ test("the build is looked for in ui-build/ beside the running version, then in t
 });
 
 test("A11-284: a release version folder is served from its own build, then each older release's, newest first, and never from ui/dist/", () => {
-  const tool = tmpDir("ui-served-");
+  const tool = temporaryDirectory("ui-served-");
   for (const name of ["v0.1.0", "v0.2.0", "v0.3.0", "v0.4.0", "v0.10.0", "main-abc", "v0.2.0.partial"]) mkdirSync(join(tool, "versions", name), { recursive: true });
   const at = (name: string) => join(tool, "versions", name);
   assert.deepEqual(servedCandidates(at("v0.3.0")), [join(at("v0.3.0"), "ui-build"), join(at("v0.2.0"), "ui-build"), join(at("v0.1.0"), "ui-build")]);
-  assert.deepEqual(servedCandidates(at("v0.10.0")).map((dir) => dir.split("/").at(-2)), ["v0.10.0", "v0.4.0", "v0.3.0", "v0.2.0", "v0.1.0"], "ordered by number, not by text");
+  assert.deepEqual(servedCandidates(at("v0.10.0")).map((directory) => directory.split("/").at(-2)), ["v0.10.0", "v0.4.0", "v0.3.0", "v0.2.0", "v0.1.0"], "ordered by number, not by text");
   assert.deepEqual(servedCandidates(at("v0.1.0")), [join(at("v0.1.0"), "ui-build")], "the oldest has none to fall back to");
   put(at("v0.2.0"), "ui-build/index.html");
-  assert.equal(findBuild(servedCandidates(at("v0.3.0"))), join(at("v0.2.0"), "ui-build"), "v0.3.0 has no build of its own, so v0.2.0's is served");
+  const candidatesOfV3 = servedCandidates(at("v0.3.0"));
+  assert.equal(findBuild(candidatesOfV3), join(at("v0.2.0"), "ui-build"), "v0.3.0 has no build of its own, so v0.2.0's is served");
   put(at("v0.3.0"), "ui-build/index.html");
-  assert.equal(findBuild(servedCandidates(at("v0.3.0"))), join(at("v0.3.0"), "ui-build"), "its own build wins once it is there");
+  assert.equal(findBuild(candidatesOfV3), join(at("v0.3.0"), "ui-build"), "its own build wins once it is there");
 });
 
 test("A11-284: a checkout and a main-channel folder keep the list they had, and doctor's list is the running version's own build alone", () => {
-  const tool = tmpDir("ui-served-");
+  const tool = temporaryDirectory("ui-served-");
   mkdirSync(join(tool, "versions", "v0.1.0"), { recursive: true });
   mkdirSync(join(tool, "versions", "main-abc"), { recursive: true });
   for (const root of ["/checkout", join(tool, "versions", "main-abc")]) assert.deepEqual(servedCandidates(root), buildCandidates(root), root);
@@ -65,16 +66,16 @@ test("A11-284: only a folder under versions/ named for a release is a release fo
 });
 
 test("a folder is the build only when it holds index.html: ui-build/ beats ui/dist/, ui/dist/ stands in when it is absent, and an empty folder is skipped", () => {
-  const root = tmpDir("ui-build-order-");
-  const [beside, dev] = buildCandidates(root);
-  assert.equal(findBuild([beside, dev]), null, "neither exists");
+  const root = temporaryDirectory("ui-build-order-");
+  const [beside, development] = buildCandidates(root);
+  assert.equal(findBuild([beside, development]), null, "neither exists");
   put(root, "ui-build/other.txt");
-  assert.equal(findBuild([beside, dev]), null, "a folder with no index.html is not a build");
+  assert.equal(findBuild([beside, development]), null, "a folder with no index.html is not a build");
   put(root, "ui/dist/index.html");
-  assert.equal(findBuild([beside, dev]), dev, "ui/dist/ is used while ui-build/ holds no page");
+  assert.equal(findBuild([beside, development]), development, "ui/dist/ is used while ui-build/ holds no page");
   put(root, "ui-build/index.html");
-  assert.equal(findBuild([beside, dev]), beside, "both hold a page: the one beside the version wins");
-  const hollow = tmpDir("ui-build-hollow-");
+  assert.equal(findBuild([beside, development]), beside, "both hold a page: the one beside the version wins");
+  const hollow = temporaryDirectory("ui-build-hollow-");
   mkdirSync(join(hollow, "index.html"));
   assert.equal(findBuild([hollow]), null, "a folder named index.html is not a page");
 });
@@ -134,7 +135,7 @@ test("A11-202: an address under /next goes to the same address without it, with 
 });
 
 test("A11-202: a /next address never moves to another origin, whatever slashes follow it", () => {
-  assert.deepEqual(["/next//evil.example", "/next///evil.example/x", "/next/\\evil.example", "/next//\\evil.example", "/next/%2F/evil.example"].map((path) => movedFromNext(path, "")),
+  assert.deepEqual(["/next//evil.example", "/next///evil.example/x", String.raw`/next/\evil.example`, String.raw`/next//\evil.example`, "/next/%2F/evil.example"].map((path) => movedFromNext(path, "")),
     ["/evil.example", "/evil.example/x", "/evil.example", "/evil.example", "/%2F/evil.example"]);
 });
 

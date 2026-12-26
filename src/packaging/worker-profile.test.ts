@@ -13,9 +13,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { workGateSource } from "../lib/work-gate-source.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { Profile, Refusal, SpawnInvocation } from "./worker-profile.types.ts";
 import { readLoadedRules } from "./rules-files.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
-import { PROFILES, EFFORTS, MODELS, profileFor, agentArgs, AUTOCOMPACT_WINDOW_TOKENS,
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
+import { PROFILES, EFFORTS, MODELS, profileFor, agentArguments, AUTOCOMPACT_WINDOW_TOKENS,
   AUTO_COMPACT_TRIGGER_MARGIN_TOKENS, MEASURED_FRESH_WORKER_BASE_TOKENS, PER_ROW_DISALLOWED_TOOLS,
   WORKER_SETTINGS_PATH }
   from "../worker-profile.ts";
@@ -42,10 +44,11 @@ const GATE = [workGateSource(), ...["work-gate/pr-orders.ts", "work-gate/lab-job
   "ticks/work-tick-health.ts"]
   .map((f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8"))].join("\n");
 
-/** The two shapes `profileFor` and `spawnInvocation` return, and narrowing that ASSERTS rather than casts. */
-type Profile = { kind: string; model: string; effort: string; why: string };
-type Refusal = { refusal: string };
-function refusalOf(got: Profile | Refusal | { args: string[]; profile: unknown }): Refusal {
+/**
+ * The two shapes `profileFor` and `spawnInvocation` return, and narrowing that ASSERTS rather than casts.
+ * @param got what `profileFor` or `spawnInvocation` returned
+ */
+function refusalOf(got: Profile | Refusal | SpawnInvocation): Refusal {
   assert.ok("refusal" in got, `expected a refusal, got ${JSON.stringify(got)}`);
   return got as Refusal;
 }
@@ -60,11 +63,11 @@ function profileOf(got: Profile | Refusal): Profile {
  * them all having routed nothing -- and this file's subject is precisely that nothing is left unrouted.
  */
 /** #1650: these subtests read the routing table's causes against a11ign's project declaration and its `.claude/rules/agent-practices.md` (docs/project-tree-dependency.md, row 1650). The fixture declares no cause module, so a11ign's project causes are absent from PROFILES; and its `.claude/rules` carries no agent-practices.md, so the policy text is not there to read. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture declares no cause module, so a11ign's project causes (lab-job-finished among them) are absent from PROFILES; and its .claude/rules has no agent-practices.md to read the policy from";
 
 test("every cause work-gate can actually emit has a profile, and nothing else does", { skip: SKIP_FIXTURE }, () => {
-  const emitted = [...GATE.matchAll(/cause: "([a-z-]+)"/g)].map((m) => m[1]).sort();
+  const emitted = GATE.matchAll(/cause: "([a-z-]+)"/g).map((m) => m[1]).toArray().toSorted(compareCodeUnits);
   assert.ok(emitted.length > 0, "read no causes out of work-gate.ts -- this guard cannot see its population");
   assert.ok(emitted.includes("trunk-red"), "and it must have read the second emitter, `trunk-red.ts`, too");
   assert.ok(emitted.includes("claim-stalled"), "and the third, `claim-stall.ts` (#2470), whose orders are built beside its reading");
@@ -72,7 +75,7 @@ test("every cause work-gate can actually emit has a profile, and nothing else do
   assert.ok(emitted.includes("lab-job-finished"), "and the fifth, `work-gate/lab-job-orders.ts` (#2729), whose cause is declared by a11ign's plugin");
   assert.ok(emitted.includes("org-retrospective"), "and the sixth, `org-retro.ts` (#2938), whose order is built beside the numbers it carries");
   assert.ok(emitted.includes("tick-overran"), "and the seventh, `work-tick-health.ts` (#3567), built by the tick and not the gate");
-  assert.deepEqual(Object.keys(PROFILES).sort(), [...new Set(emitted)].sort(),
+  assert.deepEqual(Object.keys(PROFILES).toSorted(compareCodeUnits), [...new Set(emitted)].toSorted(compareCodeUnits),
     "a cause work-gate emits with no profile refuses at run time, and a profile for a cause that no "
     + "longer exists is a routing decision nothing will ever read");
 });
@@ -122,10 +125,10 @@ test("the reviewer cause is a CODEX worker, because the reviewer sessions are co
 });
 
 test("a codex worker keeps its SANDBOX -- only the approval prompt is turned off", () => {
-  const args = agentArgs({ kind: "codex", model: "gpt-5.6-luna", effort: "medium" }).join(" ");
-  assert.match(args, /approval_policy="never"/, "a spawned worker must never stop to ask");
-  assert.match(args, /sandbox_mode="workspace-write"/, "the host chose a sandbox; spawning must not drop it");
-  assert.doesNotMatch(args, /bypass-approvals-and-sandbox/,
+  const arguments_ = agentArguments({ kind: "codex", model: "gpt-5.6-luna", effort: "medium" }).join(" ");
+  assert.match(arguments_, /approval_policy="never"/, "a spawned worker must never stop to ask");
+  assert.match(arguments_, /sandbox_mode="workspace-write"/, "the host chose a sandbox; spawning must not drop it");
+  assert.doesNotMatch(arguments_, /bypass-approvals-and-sandbox/,
     "that flag removes the sandbox as well as the prompts, which is not what non-interactive means");
 });
 
@@ -158,17 +161,17 @@ test("a FULL model id is allowed through, since the CLI takes those too", () => 
 });
 
 test("agentArgs spells each product's flags its own way", () => {
-  assert.deepEqual(agentArgs({ kind: "claude", model: "sonnet", effort: "high" }),
+  assert.deepEqual(agentArguments({ kind: "claude", model: "sonnet", effort: "high" }),
     ["--model", "sonnet", "--effort", "high", "--dangerously-skip-permissions",
       "--disallowedTools", PER_ROW_DISALLOWED_TOOLS.join(","), "--autocompact", String(AUTOCOMPACT_WINDOW_TOKENS),
       "--settings", WORKER_SETTINGS_PATH]);
-  assert.deepEqual(agentArgs({ kind: "codex", model: "gpt-5.6-luna", effort: "medium" }),
+  assert.deepEqual(agentArguments({ kind: "codex", model: "gpt-5.6-luna", effort: "medium" }),
     ["-m", "gpt-5.6-luna", "-c", 'model_reasoning_effort="medium"',
      "-c", 'approval_policy="never"', "-c", 'sandbox_mode="workspace-write"']);
 });
 
 test("the per-row disallowed-tools list strips cost, not judgment, and keeps Agent", () => {
-  assert.ok(!PER_ROW_DISALLOWED_TOOLS.some((t) => t.includes("(")),
+  assert.ok(PER_ROW_DISALLOWED_TOOLS.every((t) => !t.includes("(")),
     "every entry must be a BARE tool name -- a scoped rule like `Bash(rm *)` leaves the definition loaded");
   assert.ok(!PER_ROW_DISALLOWED_TOOLS.includes("Agent"),
     "Agent stays available: agent-practices.md's own routing rule (haiku to gather, sonnet to digest) is "
@@ -185,7 +188,7 @@ test("the per-row disallowed-tools list strips cost, not judgment, and keeps Age
 const MIN_ACCEPTABLE_HEADROOM_TOKENS = 100_000;
 
 test("the autocompact window clears the measured base plus real working room, not just a bare number (#2717 regression)", () => {
-  const claude = agentArgs({ kind: "claude", model: "sonnet", effort: "high" });
+  const claude = agentArguments({ kind: "claude", model: "sonnet", effort: "high" });
   const window = Number(claude[claude.indexOf("--autocompact") + 1]);
   const trigger = window - AUTO_COMPACT_TRIGGER_MARGIN_TOKENS;
   const headroom = trigger - MEASURED_FRESH_WORKER_BASE_TOKENS;
@@ -195,12 +198,12 @@ test("the autocompact window clears the measured base plus real working room, no
     + `~${MEASURED_FRESH_WORKER_BASE_TOKENS}-token base are cleared -- a single large file read can `
     + "thrash on that little room (#2717 regression, worker-2623: 139 compactions, 5.4 hours)");
 
-  const codex = agentArgs({ kind: "codex", model: "gpt-5.6-luna", effort: "medium" });
+  const codex = agentArguments({ kind: "codex", model: "gpt-5.6-luna", effort: "medium" });
   assert.ok(!codex.includes("--autocompact"), "codex is a different product and carries no such flag");
 });
 
 test("the pane form launches a per-row Claude worker with --autocompact 200000 (#4180)", () => {
-  const claude = agentArgs({ kind: "claude", model: "sonnet", effort: "high" });
+  const claude = agentArguments({ kind: "claude", model: "sonnet", effort: "high" });
   assert.equal(claude[claude.indexOf("--autocompact") + 1], "200000");
   assert.equal(AUTOCOMPACT_WINDOW_TOKENS, 200_000);
   assert.notEqual(claude[claude.indexOf("--autocompact") + 1], "300000");
@@ -214,12 +217,12 @@ test("an effort valid for one product is REFUSED for the other", () => {
 });
 
 test("no spawned worker of EITHER product can stop and ask a human", () => {
-  const claude = agentArgs({ kind: "claude", model: "sonnet", effort: "high" });
+  const claude = agentArguments({ kind: "claude", model: "sonnet", effort: "high" });
   assert.ok(claude.includes("--disallowedTools")
     && claude[claude.indexOf("--disallowedTools") + 1].split(",").includes("AskUserQuestion"),
     "a Claude worker that can raise a menu can block the whole session on a human");
 
-  const codex = agentArgs({ kind: "codex", model: "gpt-5.6-luna", effort: "medium" }).join(" ");
+  const codex = agentArguments({ kind: "codex", model: "gpt-5.6-luna", effort: "medium" }).join(" ");
   assert.match(codex, /approval_policy="never"/, "codex's half of the same rule, already in place");
 
   assert.match(codex, /sandbox_mode="workspace-write"/);

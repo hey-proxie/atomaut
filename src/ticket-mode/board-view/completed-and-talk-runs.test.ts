@@ -10,6 +10,11 @@ import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { closeCheck, decideFollowUp, emptyChecks, seedChecks, type ChecksFile } from "../after-merge/checks.ts";
 import { run, STEP_PR, READ, PLUGIN_PR } from "./view-entries-fixture.ts";
 
+const parked = (key: string, fields: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key }, phase: "finished", batch: "b0-0", workspace: "w1", pane: "w1:p1", outcome: { kind: "needs-human" }, ...fields });
+const talking = (key: string): ViewEntry => ({ ticket: { key }, phase: "running", talk: true, batch: "b0-0", workspace: "w5", pane: "w5:p1" });
+const card = (key: string, batch?: string): ViewEntry => ({ ticket: { key }, phase: "running", ...(batch ? { batch } : {}) });
+const planned = (line: string, escalation: string) => ({ line, runner: "person" as const, escalation, evidence: "the person's word" });
+
 test("A11-171: a talk session is Talking while it runs and while it waits parked, whatever plan it carries, and it offers Talk while it holds its pane", () => {
   const plan = { model: "opus", effort: "max" };
   const talk = (phase: string, fields: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "NBF-1" }, phase, talk: true, plan, ...fields });
@@ -26,7 +31,6 @@ test("A11-171: a talk session is Talking while it runs and while it waits parked
 });
 
 test("A11-171: a batch's tickets that wait for a person on its one pane say so, naming the others that share it, and nothing else says it", () => {
-  const parked = (key: string, fields: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key }, phase: "finished", batch: "b0-0", workspace: "w1", pane: "w1:p1", outcome: { kind: "needs-human" }, ...fields });
   const entries = [parked("NBF-2"), parked("NBF-3"), parked("NBF-4"), { ticket: { key: "NBF-1" }, phase: "queued" }, parked("NBF-5", { batch: "b9-9", workspace: "w9" })];
   assert.equal(sharedRunNote(entries[0], entries), "Planned together with NBF-3, NBF-4: answer in the batch's terminal");
   assert.equal(sharedRunNote(entries[2], entries), "Planned together with NBF-2, NBF-3: answer in the batch's terminal");
@@ -34,12 +38,10 @@ test("A11-171: a batch's tickets that wait for a person on its one pane say so, 
   assert.equal(sharedRunNote(entries[4], entries), null, "alone on its pane");
   assert.equal(sharedRunNote(parked("NBF-2", { workspace: undefined, pane: undefined }), entries), null, "its pane is closed: nothing to answer in");
   assert.equal(sharedRunNote({ ...entries[0], phase: "running" }, entries), null, "still planning: nobody is asked anything");
-  const talking = (key: string): ViewEntry => ({ ticket: { key }, phase: "running", talk: true, batch: "b0-0", workspace: "w5", pane: "w5:p1" });
   assert.equal(sharedRunNote(talking("NBF-2"), [talking("NBF-2"), talking("NBF-3")]), "Planned together with NBF-3: answer in the batch's terminal", "a batch's talk session too");
 });
 
 test("A11-171: every card of a batch, and every press of Talk, names the same terminal tab", () => {
-  const card = (key: string, batch?: string): ViewEntry => ({ ticket: { key }, phase: "running", ...(batch ? { batch } : {}) });
   assert.equal(terminalTab(card("NBF-2", "b0-0")), terminalTab(card("NBF-3", "b0-0")));
   assert.notEqual(terminalTab(card("NBF-2")), terminalTab(card("NBF-3")));
   assert.equal(terminalTab(card("NBF-2")), "terminal-NBF-2");
@@ -78,7 +80,6 @@ test("A11-302: the After-merge checks list is the person's own: the open checks 
     { ticket: { key: "A11-150" }, finishedAt: 1_000, afterMerge: [{ line: "The release manager: a live check", owner: null }] },
     { ticket: { key: "A11-146" } },
   ];
-  const planned = (line: string, escalation: string) => ({ line, runner: "person" as const, escalation, evidence: "the person's word" });
   const seeded = seedChecks(emptyChecks(), runs, { now: 9_000, planned: new Map([
     ["A11-150", [planned("The release manager: a live check", "outward")]],
     ["A11-145", [planned("the laptop run shows 3 of 3. The chairman, after merge.", "legal"), planned("a second check", "access")]],

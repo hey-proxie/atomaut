@@ -4,7 +4,7 @@
 /**
  * The command's claim, decline and report steps live in `row-claim/`; this file runs the command and makes the claim's own writes.
  * Imports are relative, never a package specifier: this file is reachable from a pre-install entry where a dist build may be missing.
- * `CLAIM_LABEL` and `STARTED_LABEL` are imported and then exported in two statements, because the local names are needed and a bare `export ... from` creates none.
+ * `STARTED_LABEL` is imported for the claim's own writes, and `CLAIM_LABEL` and `STARTED_LABEL` are re-exported from their module.
  * The claim scope and the claim-record leaves live in their own files, because the tick cannot import this file.
  * The entry guard compares `fileURLToPath` values, not `.pathname`, since a pathname is percent-encoded and a path with a space would never match.
  */
@@ -16,26 +16,28 @@ import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { REPO } from "./project/project-identity.ts";
 import { readTestsFirstFlag } from "./pulls/merge-guard.ts";
 import { readWithFirstWaveTogether, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
-import { scopeHash } from "./claims/claim-scope.ts";
 import { REPOSITORY as INSTALLED_RULE_REPOSITORY, staleRuleReason } from "./row-claim/stale-rule-guard.ts";
 
-import { CLAIM_LABEL, STARTED_LABEL } from "./claims/claim-labels.ts";
+import { STARTED_LABEL } from "./claims/claim-labels.ts";
 import { SESSION_PREFIX } from "./project/project-vocabulary.ts";
 import { worktreeOwner, stampWorktree } from "./worktree/worktree-owner.ts";
 import { launchGate } from "./board/board-snapshot-scope.ts";
 import { assertNoLeakInArgv } from "./lib/leak-patterns.ts";
 import { rows } from "./plugins/rows.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import { defaultRun, CODE_HOST_COMMAND, claimGh, defaultExec, WORKTREE_CAP, type ClaimOutcome, type IssueClaim, type Tracker } from "./row-claim/claim-runners-and-vocabulary.ts";
+import { defaultRun, CODE_HOST_COMMAND, claimGh, defaultExec, WORKTREE_CAP } from "./row-claim/claim-runners-and-vocabulary.ts";
+import type { ClaimOutcome } from "./row-claim/claim-runners-and-vocabulary.types.ts";
 import { declineRow, fetchLabels, withLandedWrites } from "./row-claim/claim-release-and-decline.ts";
 import { recordClaimRefusal } from "./row-claim/claim-refusal-and-check-logs.ts";
 import { runStatus } from "./row-claim/claim-status-report.ts";
 import { installLockedDependencies, undoCreatedWorktree, takenBack } from "./row-claim/claim-worktree-creation.ts";
 import { readsOnce, decideClaim, standInFor, applyClaimLabels, persistentReason, preWriteChecks, postClaimRecord, postBlockedByNoteIfAny } from "./row-claim/claim-decision-and-label-writes.ts";
-import { drainedNow, persistentNow, instanceNow } from "./row-claim/claim-instance-state.ts";
+import { drainedNow, isPersistentNow, instanceNow } from "./row-claim/claim-instance-state.ts";
 import { usage } from "./row-claim/claim-cli-usage.ts";
 import { trackerKeyOf, ROW_CLAIM_FLAGS } from "./row-claim/claim-cli-arguments.ts";
-import { runDispatchOrClaim, runDeclineOrConflict, type ClaimAsk, type ClaimOptions } from "./row-claim/claim-cli-commands.ts";
+import { runDispatchOrClaim, runDeclineOrConflict } from "./row-claim/claim-cli-commands.ts";
+import type { ClaimAsk, ClaimOptions } from "./row-claim/claim-cli-commands.types.ts";
+import type { AdoptedTree, AdoptedTreeClaim, WorktreeClaimOptions, WorktreeClaim, ClaimGate, ClaimGateRequest, ClaimLabelsRequest, ClaimRowDependencies, ClaimWrites, CompletingClaimWrites, DispatchDependencies, KeptBranch, NewTreeClaim, RecordingClaimWrites, WorktreeClaimRun, WriteRowDependencies } from "./row-claim.types.ts";
 import { branchTaking, liveWorktreeCount, worktreeCapReason, worktreeTargetReason } from "./row-claim/worktree-git-readings.ts";
 import { claimStatus } from "./row-claim/claim-record-reading.ts";
 export { ROW_CLAIM_FLAGS, claimLineFor } from "./row-claim/claim-cli-arguments.ts";
@@ -50,11 +52,11 @@ export { moveProjectStatus, NO_BOARD_DECLARED } from "./row-claim/claim-project-
 export { worktreeCleanliness, worktreeTargetReason } from "./row-claim/worktree-git-readings.ts";
 export { fetchClaimComments, claimRecordFrom, claimStatus } from "./row-claim/claim-record-reading.ts";
 export { claimGh, CLAIM_CALL_MS, WORKTREE_CAP } from "./row-claim/claim-runners-and-vocabulary.ts";
-export type { Tracker } from "./row-claim/claim-runners-and-vocabulary.ts";
+export type { Tracker } from "./row-claim/claim-runners-and-vocabulary.types.ts";
 
-export { CLAIM_LABEL, STARTED_LABEL };
+export { CLAIM_LABEL, STARTED_LABEL } from "./claims/claim-labels.ts";
 
-export { scopeHash };
+export { scopeHash } from "./claims/claim-scope.ts";
 
 /**
  * The "cannot tell" answer to whether this session's predecessor instance is confirmed gone: a pure stub for tests and for callers with no ledger to read.
@@ -71,15 +73,15 @@ export function predecessorLivenessUnknown(): null {
  */
 async function main() {
   refuseUnknownFlags(ROW_CLAIM_FLAGS, { entry: import.meta.url, command: "node packages/agent-org/src/row-claim.ts" });
-  if (launchGate("row-claim") || refusedByStaleRule()) {
+  if (launchGate("row-claim") || isRefusedByStaleRule()) {
     process.exitCode = 2;
     return;
   }
   runCommand(process.argv.slice(2));
 }
 
-function refusedByStaleRule(): boolean {
-  const stale = staleRuleReason({ compare: (sha) => rows().compareShaWithMain({ repo: INSTALLED_RULE_REPOSITORY, sha, run: (args) => rows().ownRun(args) }) });
+function isRefusedByStaleRule(): boolean {
+  const stale = staleRuleReason({ compare: (sha) => rows().compareShaWithMain({ repo: INSTALLED_RULE_REPOSITORY, sha, run: (arguments_) => rows().ownRun(arguments_) }) });
   if (!stale) return false;
   process.stderr.write(`COULD NOT DETERMINE: ${stale}\n`);
   recordClaimRefusal(stale);
@@ -100,8 +102,8 @@ export function runCommand(argv: string[]) {
 }
 
 function runModeCommand(argv: string[]) {
-  const [mode, issueArg, ...rest] = argv;
-  const issueNumber = Number(issueArg);
+  const [mode, issueArgument, ...rest] = argv;
+  const issueNumber = Number(issueArgument);
   if (!mode || !isRowNumber(issueNumber)) {
     refuseWithUsage();
     return;
@@ -118,7 +120,7 @@ function runRowStatus(issueNumber: number, argv: string[]) {
 }
 
 function isRowNumber(value: number): boolean {
-  return Number.isInteger(value) && value > 0;
+  return Number.isSafeInteger(value) && value > 0;
 }
 
 function refuseWithUsage() {
@@ -149,21 +151,11 @@ function runMode(mode: string, issueNumber: number, rest: string[]) {
  */
 function claimOrDispatch({ mode, issueNumber, mySession }: ClaimAsk, { branch, worktree, blockedBy, adopt, tracker, clone }: ClaimOptions): ClaimOutcome {
   if (mode === "dispatch") return dispatchRow(issueNumber, mySession, tracker ? { tracker } : {});
-  const claimDeps = { blockedBy, drained: drainedNow(), instance: instanceNow(mySession, issueNumber), persistent: persistentNow(mySession),
+  const claimDependencies = { blockedBy, drained: drainedNow(), instance: instanceNow(mySession, issueNumber), persistent: isPersistentNow(mySession),
     ...(tracker ? { tracker } : {}) };
-  if (branch && worktree) return claimWithWorktree(issueNumber, mySession, { branch, worktree, adopt, claimDeps, ...(clone === undefined ? {} : { clone }) });
-  return claimRow(issueNumber, mySession, claimDeps);
+  if (branch && worktree) return claimWithWorktree(issueNumber, mySession, { branch, worktree, adopt, claimDeps: claimDependencies, ...(clone === undefined ? {} : { clone }) });
+  return claimRow(issueNumber, mySession, claimDependencies);
 }
-
-/** What a claim of a row may be told; every field is optional and a test supplies what it drives. */
-type ClaimRowDeps = {
-  run?: typeof defaultRun; moveStatus?: typeof moveProjectStatus; branch?: string;
-  worktree?: string; blockedBy?: string; drained?: readonly string[];
-  instance?: { spare: boolean; rows: readonly number[]; }; adoptedBranch?: string; persistent?: boolean; tracker?: Tracker;
-  testsFirst?: boolean;
-};
-
-type WriteRowDeps = ClaimRowDeps & { batch?: typeof runBatch; labelBatch?: typeof runBatch; };
 
 /**
  * Claims a row and marks it started. A worker pulling a row with no prior dispatch goes straight from unclaimed to started; one beginning a row `dispatchRow` already marked goes from dispatched to started.
@@ -171,25 +163,25 @@ type WriteRowDeps = ClaimRowDeps & { batch?: typeof runBatch; labelBatch?: typeo
  * `blockedBy` releases B2 only, when the claimant's own open pull request carries a qualifying comment and the row it names is open.
  * @param issueNumber the row to claim
  * @param mySession the session claiming it
- * @param deps the reads and writes it makes, all optional
- * @param deps.run the function that runs `gh` for the row's labels
- * @param deps.moveStatus moves the row's Status view
- * @param deps.branch the branch the worktree holds
- * @param deps.worktree the worktree the claim records
- * @param deps.blockedBy the raw `--blocked-by=#N` value
- * @param deps.drained the roles the drain holds back now
- * @param deps.instance what the asking session's instance holds or has held
- * @param deps.instance.spare whether the instance is a spare
- * @param deps.instance.rows the rows the instance holds or has held
- * @param deps.adoptedBranch the branch of the tree `--adopt` resumes, whose open pull request is the row's own work
- * @param deps.persistent whether the roster marks the session a persistent seat
- * @param deps.tracker the tracker the row lives in
- * @param deps.testsFirst whether the project requires tests to be written first
+ * @param dependencies the reads and writes it makes, all optional
+ * @param dependencies.run the function that runs `gh` for the row's labels
+ * @param dependencies.moveStatus moves the row's Status view
+ * @param dependencies.branch the branch the worktree holds
+ * @param dependencies.worktree the worktree the claim records
+ * @param dependencies.blockedBy the raw `--blocked-by=#N` value
+ * @param dependencies.drained the roles the drain holds back now
+ * @param dependencies.instance what the asking session's instance holds or has held
+ * @param dependencies.instance.spare whether the instance is a spare
+ * @param dependencies.instance.rows the rows the instance holds or has held
+ * @param dependencies.adoptedBranch the branch of the tree `--adopt` resumes, whose open pull request is the row's own work
+ * @param dependencies.persistent whether the roster marks the session a persistent seat
+ * @param dependencies.tracker the tracker the row lives in
+ * @param dependencies.testsFirst whether the project requires tests to be written first
  *
  * It also writes `started`, so a row pulled with no prior dispatch goes straight from unclaimed to started, and a dispatched row goes to started without a second race window.
  */
-export function claimRow(issueNumber: number, mySession: string, deps: ClaimRowDeps = {}): ClaimOutcome {
-  return writeRowLabels(issueNumber, { mySession, extraLabels: [STARTED_LABEL] }, deps);
+export function claimRow(issueNumber: number, mySession: string, dependencies: ClaimRowDependencies = {}): ClaimOutcome {
+  return writeRowLabels(issueNumber, { mySession, extraLabels: [STARTED_LABEL] }, dependencies);
 }
 
 /**
@@ -202,55 +194,49 @@ export function claimRow(issueNumber: number, mySession: string, deps: ClaimRowD
  * @param claim who claims and with which labels
  * @param claim.mySession the session asking
  * @param claim.extraLabels labels written alongside `in-progress` and `session:<name>`: `[]` for a dispatch, `[STARTED_LABEL]` for a claim
- * @param deps the reads and writes it makes, all optional
- * @param deps.run the function that runs `gh`
- * @param deps.moveStatus moves the row's Status view
- * @param deps.branch the branch the worktree holds
- * @param deps.worktree the worktree the claim records
- * @param deps.blockedBy the raw `--blocked-by=#N` value
- * @param deps.drained the roles the drain holds back now
- * @param deps.instance what the asking session's instance holds or has held
- * @param deps.instance.spare whether the instance is a spare
- * @param deps.instance.rows the rows the instance holds or has held
- * @param deps.adoptedBranch the branch of the tree `--adopt` resumes
- * @param deps.persistent whether the roster marks the session a persistent seat
- * @param deps.batch answers the pre-write reads together
- * @param deps.labelBatch asks the label creates together, before the claiming write
- * @param deps.tracker the tracker the row lives in
- * @param deps.testsFirst whether the project requires tests to be written first
+ * @param dependencies the reads and writes it makes, all optional
+ * @param dependencies.run the function that runs `gh`
+ * @param dependencies.moveStatus moves the row's Status view
+ * @param dependencies.branch the branch the worktree holds
+ * @param dependencies.worktree the worktree the claim records
+ * @param dependencies.blockedBy the raw `--blocked-by=#N` value
+ * @param dependencies.drained the roles the drain holds back now
+ * @param dependencies.instance what the asking session's instance holds or has held
+ * @param dependencies.instance.spare whether the instance is a spare
+ * @param dependencies.instance.rows the rows the instance holds or has held
+ * @param dependencies.adoptedBranch the branch of the tree `--adopt` resumes
+ * @param dependencies.persistent whether the roster marks the session a persistent seat
+ * @param dependencies.batch answers the pre-write reads together
+ * @param dependencies.labelBatch asks the label creates together, before the claiming write
+ * @param dependencies.tracker the tracker the row lives in
+ * @param dependencies.testsFirst whether the project requires tests to be written first
  */
-function writeRowLabels(issueNumber: number, { mySession, extraLabels }: { mySession: string; extraLabels: string[]; }, deps: WriteRowDeps = {}): ClaimOutcome {
-  const settings = withClaimDefaults(deps);
-  const repo = settings.tracker?.repo ?? REPO;
-  const gate = claimGate({ issueNumber, mySession, persistent: settings.persistent, repo });
+function writeRowLabels(issueNumber: number, { mySession, extraLabels }: ClaimLabelsRequest, dependencies: WriteRowDependencies = {}): ClaimOutcome {
+  const settings = withClaimDefaults(dependencies);
+  const repository = settings.tracker?.repo ?? REPO;
+  const gate = claimGate({ issueNumber, mySession, persistent: settings.persistent, repo: repository });
   if ("refusal" in gate) return gate.refusal;
 
   const { drained, instance, adoptedBranch, blockedBy, testsFirst } = settings;
-  const facts = { issueNumber, mySession, before: gate.before, drained, instance, adoptedBranch, blockedBy, repo, testsFirst };
+  const facts = { issueNumber, mySession, before: gate.before, drained, instance, adoptedBranch, blockedBy, repo: repository, testsFirst };
   const checked = readWithFirstWaveTogether((together) => preWriteChecks(facts, readsOnce(leakGuarded(together))), { run: claimGh, batch: settings.batch });
   if (checked.refusal) return checked.refusal;
-  return labelAndComplete(issueNumber, { ...settings, ...checked, mySession, extraLabels, repo });
+  return labelAndComplete(issueNumber, { ...settings, ...checked, mySession, extraLabels, repo: repository });
 }
 
 function withClaimDefaults({ run = defaultRun, moveStatus = moveProjectStatus, branch, worktree, blockedBy, drained = [],
   instance = { spare: false, rows: [] }, adoptedBranch, persistent = false,
   batch = defaultBatchFor(run),
-  labelBatch = defaultBatchFor(run), tracker, testsFirst = readTestsFirstFlag() }: WriteRowDeps) {
+  labelBatch = defaultBatchFor(run), tracker, testsFirst = readTestsFirstFlag() }: WriteRowDependencies) {
   return { moveStatus, branch, worktree, blockedBy, drained, instance, adoptedBranch, persistent, batch, labelBatch, tracker, testsFirst };
 }
 
 function leakGuarded(run: RowsRun): RowsRun {
-  return (args) => {
-    assertNoLeakInArgv(CODE_HOST_COMMAND, args);
-    return run(args);
+  return (arguments_) => {
+    assertNoLeakInArgv(CODE_HOST_COMMAND, arguments_);
+    return run(arguments_);
   };
 }
-
-/** What the writes of a claim that passed its checks are made from. */
-type ClaimWrites = {
-  moveStatus: typeof moveProjectStatus; mySession: string; extraLabels: string[]; labelBatch?: typeof runBatch; repo: string;
-  blockedByNote: Parameters<typeof postBlockedByNoteIfAny>[1]; branch?: string; worktree?: string; scope?: string | null; tracker?: Tracker;
-};
 
 function labelAndComplete(issueNumber: number, writes: ClaimWrites): ClaimOutcome {
   const { mySession, extraLabels, labelBatch, repo } = writes;
@@ -263,7 +249,7 @@ function labelAndComplete(issueNumber: number, writes: ClaimWrites): ClaimOutcom
   });
 }
 
-function claimGate({ issueNumber, mySession, persistent, repo }: { issueNumber: number; mySession: string; persistent: boolean; repo: string; }): { refusal: { claimed: false; reason: string; }; } | { before: IssueClaim; } {
+function claimGate({ issueNumber, mySession, persistent, repo }: ClaimGateRequest): ClaimGate {
   const before = fetchLabels(issueNumber, { repo });
   const decision = decideClaim(before.labels, mySession, standInFor(issueNumber, before));
   if (!decision.proceed) return { refusal: { claimed: false, reason: decision.reason } };
@@ -294,27 +280,27 @@ function defaultBatchFor(run: typeof defaultRun): typeof runBatch | undefined {
  * @param writes.landed the writes so far, appended as they succeed
  * @param writes.tracker the tracker the row lives in
  */
-function completeClaim(issueNumber: number, writes: ClaimWrites & { sessionLabel: string; landed: string[]; }): ClaimOutcome {
-  const repo = writes.tracker?.repo ?? REPO;
-  const raced = backOffFromRace(issueNumber, writes, repo);
+function completeClaim(issueNumber: number, writes: CompletingClaimWrites): ClaimOutcome {
+  const repository = writes.tracker?.repo ?? REPO;
+  const raced = backOffFromRace(issueNumber, writes, repository);
   if (raced !== null) return raced;
-  recordClaimOnRow(issueNumber, writes, repo);
+  recordClaimOnRow(issueNumber, writes, repository);
   return moveRowToInProgress(issueNumber, writes);
 }
 
-function backOffFromRace(issueNumber: number, { mySession, sessionLabel, extraLabels, landed }: ClaimWrites & { sessionLabel: string; landed: string[]; }, repo: string): ClaimOutcome | null {
-  const after = fetchLabels(issueNumber, { repo });
+function backOffFromRace(issueNumber: number, { mySession, sessionLabel, extraLabels, landed }: CompletingClaimWrites, repository: string): ClaimOutcome | null {
+  const after = fetchLabels(issueNumber, { repo: repository });
   const otherSessions = claimStatus(after.labels).sessions.filter((s) => s !== mySession);
   if (otherSessions.length === 0) return null;
-  rows().editRowLabels({ repo, number: issueNumber, remove: [sessionLabel, ...extraLabels], add: [], run: claimGh });
+  rows().editRowLabels({ repo: repository, number: issueNumber, remove: [sessionLabel, ...extraLabels], add: [], run: claimGh });
   landed.push(`backed off: removed labels ${[sessionLabel, ...extraLabels].join(", ")}`);
   return { claimed: false, reason: `lost a race to ${otherSessions.join(", ")} -- backed off` };
 }
 
-function recordClaimOnRow(issueNumber: number, { mySession, blockedByNote, branch, worktree, scope, landed }: ClaimWrites & { landed: string[]; }, repo: string) {
-  postBlockedByNoteIfAny(issueNumber, blockedByNote, repo);
+function recordClaimOnRow(issueNumber: number, { mySession, blockedByNote, branch, worktree, scope, landed }: RecordingClaimWrites, repository: string) {
+  postBlockedByNoteIfAny(issueNumber, blockedByNote, repository);
   if (blockedByNote) landed.push("posted the exception note (--blocked-by, or the chairman row's B4 yield)");
-  postClaimRecord(issueNumber, { session: mySession, branch, worktree, scope }, repo);
+  postClaimRecord(issueNumber, { session: mySession, branch, worktree, scope }, repository);
   landed.push(`posted the claim record (branch ${branch ?? "none"}, worktree ${worktree ?? "none"})`);
 }
 
@@ -359,27 +345,17 @@ export function claimWithWorktree(issueNumber: number, mySession: string, option
   return createWorktreeAndClaim(issueNumber, mySession, { ...settings, worktree: tree, run });
 }
 
-type WorktreeClaimOptions = {
-  branch: string; worktree: string; adopt?: string; run?: typeof defaultRun; exists?: (path: string) => boolean;
-  owner?: (worktree: string) => string | null; stamp?: (worktree: string, session: string) => void;
-  claim?: typeof claimRow; claimDeps?: Parameters<typeof claimRow>[2]; clone?: string; release?: typeof declineRow;
-  exec?: typeof defaultExec;
-};
-
-type WorktreeClaim = ReturnType<typeof withWorktreeDefaults>;
 
 function withWorktreeDefaults({ branch, worktree, adopt, run: ranIn = defaultRun, exists = existsSync,
-  owner = worktreeOwner, stamp = stampWorktree, claim = claimRow, claimDeps = {}, clone, release = declineRow, exec = defaultExec }: WorktreeClaimOptions) {
-  return { branch, worktree, adopt, ranIn, exists, owner, stamp, claim, claimDeps, clone, release, exec };
+  owner = worktreeOwner, stamp = stampWorktree, claim = claimRow, claimDeps: claimDependencies = {}, clone, release = declineRow, exec = defaultExec }: WorktreeClaimOptions) {
+  return { branch, worktree, adopt, ranIn, exists, owner, stamp, claim, claimDeps: claimDependencies, clone, release, exec };
 }
 
 function runInClone(ranIn: typeof defaultRun, clone: string | undefined): typeof defaultRun {
-  return clone === undefined ? ranIn : (cmd, args) => ranIn(cmd, cmd === "git" ? ["-C", clone, ...args] : args);
+  return clone === undefined ? ranIn : (command, arguments_) => ranIn(command, command === "git" ? ["-C", clone, ...arguments_] : arguments_);
 }
 
-type NewTreeClaim = WorktreeClaim & { run: typeof defaultRun; landed: string[]; };
-
-function createWorktreeAndClaim(issueNumber: number, mySession: string, settings: WorktreeClaim & { run: typeof defaultRun; }): ClaimOutcome {
+function createWorktreeAndClaim(issueNumber: number, mySession: string, settings: WorktreeClaim & WorktreeClaimRun): ClaimOutcome {
   const landed: string[] = [];
   return withLandedWrites(issueNumber, landed, () => claimInNewTree(issueNumber, mySession, { ...settings, landed }));
 }
@@ -389,9 +365,9 @@ function claimInNewTree(issueNumber: number, mySession: string, settings: NewTre
   const taken = addWorktree(issueNumber, settings);
   stamp(worktree, mySession);
   landed.push(`stamped ${worktree} as ${mySession}'s`);
-  const keepBranch = taken.how === "adopted";
-  const result = claimOrTakeBack(issueNumber, mySession, { ...settings, keepBranch });
-  if (!result.claimed) return { claimed: false, reason: `${result.reason} -- and ${undoCreatedWorktree({ branch, worktree, keepBranch }, run)}` };
+  const shouldKeepBranch = taken.how === "adopted";
+  const result = claimOrTakeBack(issueNumber, mySession, { ...settings, keepBranch: shouldKeepBranch });
+  if (!result.claimed) return { claimed: false, reason: `${result.reason} -- and ${undoCreatedWorktree({ branch, worktree, keepBranch: shouldKeepBranch }, run)}` };
   const install = installLockedDependencies(worktree, { exec, exists });
   const made = taken.how === "replaced" ? { ...result, replacedTip: taken.tip } : result;
   return withInstallNote(made, install);
@@ -404,20 +380,20 @@ function withInstallNote<T extends ClaimOutcome>(made: T, install: string | null
 function addWorktree(issueNumber: number, { branch, worktree, run, landed }: NewTreeClaim): ReturnType<typeof branchTaking> {
   run("git", ["fetch", "--quiet", "origin"]);
   const taken = branchTaking(branch, issueNumber, run);
-  const adopted = taken.how === "adopted";
-  run("git", adopted ? ["worktree", "add", worktree, branch] : ["worktree", "add", taken.how === "replaced" ? "-B" : "-b", branch, worktree, "origin/main"]);
-  landed.push(adopted
+  const isAdopted = taken.how === "adopted";
+  run("git", isAdopted ? ["worktree", "add", worktree, branch] : ["worktree", "add", taken.how === "replaced" ? "-B" : "-b", branch, worktree, "origin/main"]);
+  landed.push(isAdopted
     ? `created worktree ${worktree} on the row's own existing branch ${branch}, adopted with its commits`
     : `created worktree ${worktree} on ${taken.how === "replaced" ? "recreated" : "new"} branch ${branch} from origin/main`);
   return taken;
 }
 
-function claimOrTakeBack(issueNumber: number, mySession: string, { branch, worktree, ranIn, run, claim, claimDeps, release, landed, keepBranch }: NewTreeClaim & { keepBranch: boolean; }): ClaimOutcome {
+function claimOrTakeBack(issueNumber: number, mySession: string, { branch, worktree, ranIn, run, claim, claimDeps, release, landed, keepBranch }: NewTreeClaim & KeptBranch): ClaimOutcome {
   try {
     return claim(issueNumber, mySession, { run: ranIn, ...claimDeps, branch, worktree });
-  } catch (cause) {
-    if (claimDeps.tracker === undefined) throw cause;
-    throw takenBack(cause, { issueNumber, mySession, branch, worktree, run, tracker: claimDeps.tracker, release, landed, keepBranch });
+  } catch (error) {
+    if (claimDeps.tracker === undefined) throw error;
+    throw takenBack(error, { issueNumber, mySession, branch, worktree, run, tracker: claimDeps.tracker, release, landed, keepBranch });
   }
 }
 
@@ -435,12 +411,12 @@ function claimOrTakeBack(issueNumber: number, mySession: string, { branch, workt
  * @param settings.claim the claim to make
  * @param settings.claimDeps the claim's own inputs
  */
-function adoptWorktree(issueNumber: number, mySession: string, settings: WorktreeClaim & { adopt: string; }): ClaimOutcome {
+function adoptWorktree(issueNumber: number, mySession: string, settings: WorktreeClaim & AdoptedTree): ClaimOutcome {
   const landed: string[] = [];
   return withLandedWrites(issueNumber, landed, () => claimAdoptedTree(issueNumber, mySession, { ...settings, landed }));
 }
 
-function claimAdoptedTree(issueNumber: number, mySession: string, { branch, worktree, adopt, ranIn, stamp, claim, claimDeps, landed }: WorktreeClaim & { adopt: string; landed: string[]; }): ClaimOutcome {
+function claimAdoptedTree(issueNumber: number, mySession: string, { branch, worktree, adopt, ranIn, stamp, claim, claimDeps, landed }: AdoptedTreeClaim): ClaimOutcome {
   stamp(worktree, mySession);
   landed.push(`re-stamped ${worktree} from ${adopt} to ${mySession}`);
   const result = claim(issueNumber, mySession, { run: ranIn, ...claimDeps, branch, worktree, adoptedBranch: branch });
@@ -453,15 +429,15 @@ function claimAdoptedTree(issueNumber: number, mySession: string, { branch, work
  * Marks a row taken the moment it is handed to a session, so a second dispatch in the same window sees it on the board rather than reading it unclaimed. It writes `in-progress` and the session label only: `started` is not set, so `check` can report "dispatched but not started".
  * @param issueNumber the row
  * @param mySession the session the row is handed to
- * @param deps the reads and writes it makes, all optional
- * @param deps.run the function that runs commands
- * @param deps.moveStatus moves the row's Status view
- * @param deps.tracker the tracker the row lives in
+ * @param dependencies the reads and writes it makes, all optional
+ * @param dependencies.run the function that runs commands
+ * @param dependencies.moveStatus moves the row's Status view
+ * @param dependencies.tracker the tracker the row lives in
  */
-export function dispatchRow(issueNumber: number, mySession: string, deps: { run?: typeof defaultRun; moveStatus?: typeof moveProjectStatus; tracker?: Tracker; } = {}) {
-  return writeRowLabels(issueNumber, { mySession, extraLabels: [] }, deps);
+export function dispatchRow(issueNumber: number, mySession: string, dependencies: DispatchDependencies = {}) {
+  return writeRowLabels(issueNumber, { mySession, extraLabels: [] }, dependencies);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  main();
+  await main();
 }

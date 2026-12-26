@@ -4,12 +4,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BoardLoad, KEPT_MINUTES } from "./board-load.ts";
-import type { UsageSeams } from "./usage.ts";
+import type { UsageSeams } from "./usage.types.ts";
+
+/** The text of a process's `io` file that has written `bytes`. */
+const ioOf = (bytes: number): string => `read_bytes: 0\nwrite_bytes: ${bytes}\n`;
 
 /** A board's load over a machine whose board has written `host.threads` bytes itself and all of the disk's `host.disk`. */
 function measured() {
   const host = { at: 0, threads: 0, disk: 0, readable: true };
-  const ioOf = (bytes: number): string => `read_bytes: 0\nwrite_bytes: ${bytes}\n`;
   const read = async (path: string): Promise<string> => {
     if (!host.readable) throw new Error("ENOENT");
     if (path === "/proc/diskstats") return ` 8 0 sda 0 0 0 0 0 0 ${host.disk / 512} 0 0 0 0\n`;
@@ -17,7 +19,7 @@ function measured() {
     if (path.endsWith("cgroup.procs")) return "1\n";
     return ioOf(path.includes("/task/") ? host.threads : host.disk);
   };
-  const seams: UsageSeams = { pid: 1, now: () => host.at, list: async (dir) => (dir === "/sys/block" ? ["sda"] : ["1"]), exists: async () => true, read };
+  const seams: UsageSeams = { pid: 1, now: () => host.at, list: async (directory) => ([directory === "/sys/block" ? "sda" : "1"]), exists: async () => true, read };
   return { host, load: new BoardLoad(seams) };
 }
 

@@ -19,7 +19,8 @@ import { join } from "node:path";
 import { escalationItem } from "../decisions/escalation.ts";
 import { TEXT_CHARS, TITLE_CHARS } from "../board-routes/tracker-write-route.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
-import { isSeverity, SEVERITIES, type Severity } from "./drain-order.ts";
+import { isSeverity, SEVERITIES } from "./drain-order.ts";
+import type { Step, FoundRead, RunFileRead, Unreadable, EntryRead, CodedError, MarksRead } from "./found.types.ts";
 
 /** The file's name in a ticket's folder. */
 export const FOUND_FILE = "found-on-path.json";
@@ -39,28 +40,16 @@ const KEY = /^[A-Za-z0-9]+-\d+$/;
 /** The shape of a repository: `owner/name`, or a clone key. */
 const REPOSITORY = /^[\w.-]+(\/[\w.-]+)?$/;
 
-/** What a finding waits on: the pull request at `after` to be merged, or to be in the installed release. */
-export type Step = Readonly<{ after: string; needs: "merged" | "installed" }>;
-
-/** One finding as the board files it. */
-export type Finding = Readonly<{ title: string; description: string; existing: string | null; escalation: string | null; severity?: Severity; step?: Step; repository?: string }>;
-
-/** What a read of one run's file found: its findings, a line for each thing it had to skip or drop, and `unread` when there is a file that could not be read at all. */
-export type FoundRead = Readonly<{ findings: readonly Finding[]; skipped: readonly string[]; unread?: true }>;
-
 /**
- * The findings in the run `key`'s file in `dir`, its ticket's folder: none for a folder with no file; a file that is no regular file, is over {@link FILE_BYTES} or cannot be read is one skip, with the reason.
- * @param dir the ticket's folder
+ * The findings in the run `key`'s file in `directory`, its ticket's folder: none for a folder with no file; a file that is no regular file, is over {@link FILE_BYTES} or cannot be read is one skip, with the reason.
+ * @param directory the ticket's folder
  * @param key the run's ticket key
  */
-export function readFindings(dir: string, key: string): FoundRead {
-  const read = readRunFile(join(dir, FOUND_FILE), "findings");
+export function readFindings(directory: string, key: string): FoundRead {
+  const read = readRunFile(join(directory, FOUND_FILE), "findings");
   if (read === null) return { findings: [], skipped: [] };
   return "skip" in read ? { findings: [], skipped: [read.skip], unread: true } : parseFindings(read.text, key);
 }
-
-/** What a read of a run's file is: its text, or the line that says why it is skipped. */
-export type RunFileRead = Readonly<{ text: string }> | Readonly<{ skip: string }>;
 
 /**
  * The text of the run's file at `path`: null for a folder with no file; a file that is no regular file, is over {@link FILE_BYTES} or cannot be read is one skip, with the reason, saying that its `what` are not read.
@@ -107,9 +96,6 @@ export function writtenAt(path: string): number | null {
   }
 }
 
-/** Why a file could not be read: the error's code, or its name when it has none. */
-type Unreadable = Readonly<{ unreadable: string }>;
-
 /**
  * The size of the file at `path` when it is a regular file, "not-regular" when it is another kind of file, null when there is none (the folder or the file is missing), or why it cannot be looked at.
  * @param path the file's path
@@ -118,8 +104,8 @@ function regularFileSize(path: string): number | "not-regular" | Unreadable | nu
   try {
     const stat = lstatSync(path);
     return stat.isFile() ? stat.size : "not-regular";
-  } catch (err) {
-    return unreadableOrMissing(err);
+  } catch (error) {
+    return unreadableOrMissing(error);
   }
 }
 
@@ -130,18 +116,18 @@ function regularFileSize(path: string): number | "not-regular" | Unreadable | nu
 function textOf(path: string): string | Unreadable {
   try {
     return readFileSync(path, "utf8");
-  } catch (err) {
-    return { unreadable: unreadableOrMissing(err)?.unreadable ?? "ENOENT" };
+  } catch (error) {
+    return { unreadable: unreadableOrMissing(error)?.unreadable ?? "ENOENT" };
   }
 }
 
 /**
- * Why the error `err` is no more than a missing file (null), or what it is (an unreadable file).
- * @param err what the file system threw
+ * Why the error `error` is no more than a missing file (null), or what it is (an unreadable file).
+ * @param error what the file system threw
  */
-function unreadableOrMissing(err: unknown): Unreadable | null {
-  const code = (err as { code?: unknown }).code;
-  return code === "ENOENT" || code === "ENOTDIR" ? null : { unreadable: typeof code === "string" ? code : String(err) };
+function unreadableOrMissing(error: unknown): Unreadable | null {
+  const code = (error as CodedError).code;
+  return code === "ENOENT" || code === "ENOTDIR" ? null : { unreadable: typeof code === "string" ? code : String(error) };
 }
 
 /**
@@ -156,9 +142,6 @@ export function parsedArray(text: string): unknown[] | null {
     return null;
   }
 }
-
-/** One entry of the file as read: the finding, or null when it was dropped, and a line for each thing in it that was not read. */
-type EntryRead = Readonly<{ finding: Finding | null; skips: readonly string[] }>;
 
 /**
  * The finding `entry` is, the `number`th of the run `key`'s file, or why it is dropped. PURE.
@@ -178,7 +161,7 @@ function readOne(entry: unknown, key: string, number: number): EntryRead {
  * The optional marks of an entry that can be read, and why each other one cannot. PURE.
  * @param fields the entry's fields
  */
-function marksOf(fields: Readonly<Record<string, unknown>>): Readonly<{ read: Pick<Finding, "severity" | "step" | "repository">; unread: readonly string[] }> {
+function marksOf(fields: Readonly<Record<string, unknown>>): MarksRead {
   const { severity = null, step = null, repository = null } = fields;
   return {
     read: { ...(isSeverity(severity) ? { severity } : {}), ...(isStep(step) ? { step: { after: step.after, needs: step.needs } } : {}), ...(isRepository(repository) ? { repository } : {}) },
@@ -218,8 +201,8 @@ function refusalOf(entry: unknown, key: string): string | null {
  * @param title the field
  */
 function titleRefusal(title: unknown): string | null {
-  const ok = typeof title === "string" && title.trim() !== "" && !/[\r\n]/.test(title) && title.length <= TITLE_CHARS;
-  return ok ? null : `has no title of one line of at most ${TITLE_CHARS} characters`;
+  const isOk = typeof title === "string" && title.trim() !== "" && !/[\r\n]/.test(title) && title.length <= TITLE_CHARS;
+  return isOk ? null : `has no title of one line of at most ${TITLE_CHARS} characters`;
 }
 
 /**
@@ -227,8 +210,8 @@ function titleRefusal(title: unknown): string | null {
  * @param description the field
  */
 function descriptionRefusal(description: unknown): string | null {
-  const ok = typeof description === "string" && description.trim() !== "" && description.length <= DESCRIPTION_CHARS;
-  return ok ? null : `has no description of at most ${DESCRIPTION_CHARS} characters`;
+  const isOk = typeof description === "string" && description.trim() !== "" && description.length <= DESCRIPTION_CHARS;
+  return isOk ? null : `has no description of at most ${DESCRIPTION_CHARS} characters`;
 }
 
 /**
@@ -238,8 +221,8 @@ function descriptionRefusal(description: unknown): string | null {
  */
 function existingRefusal(existing: unknown, key: string): string | null {
   if (existing === null) return null;
-  const ok = typeof existing === "string" && KEY.test(existing) && existing.toUpperCase() !== key.toUpperCase();
-  return ok ? null : "names an existing ticket that is no key of another ticket, such as A11-9";
+  const isOk = typeof existing === "string" && KEY.test(existing) && existing.toUpperCase() !== key.toUpperCase();
+  return isOk ? null : "names an existing ticket that is no key of another ticket, such as A11-9";
 }
 
 /**

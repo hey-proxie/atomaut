@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";
 import type { FakeRowPull } from "./code-host-rows.ts";
 import { notFound, trunkRunsKey } from "./code-host-queue.ts";
+import type { MaybeStderr } from "./code-host-queue.types.ts";
 
 const refused = (): string => {
   throw new Error("the fake acts on its own state: no run is made");
@@ -95,7 +96,7 @@ test("the runs of a workflow by event filter answer as seeded, null for an answe
   assert.deepEqual(read("ci.yml", "event=push"), runs);
   assert.equal(read("ci.yml", "event=schedule"), null);
   assert.throws(() => read("trunk.yml", null), /HTTP 403/);
-  assert.throws(() => read("other.yml", null), (error: unknown) => /\(HTTP 404\)/.test(String((error as Error).message)) && (error as { stderr?: string }).stderr === notFound("x").stderr);
+  assert.throws(() => read("other.yml", null), (error: unknown) => /\(HTTP 404\)/.test(String((error as Error).message)) && (error as MaybeStderr).stderr === notFound("x").stderr);
 });
 
 test("a check run's annotations, the pull request a commit came from and a workflow's other runs are seeded, and what is not seeded is none -- an annotation list, no pull request, no runs", () => {

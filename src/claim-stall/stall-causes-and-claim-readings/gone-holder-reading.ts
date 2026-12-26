@@ -2,7 +2,8 @@
 
 import { listingIsComplete } from "../../agents/herdr-agents.ts";
 import { GONE_CONFIRM_MS } from "./stall-constants.ts";
-import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.ts";
+import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.types.ts";
+import type { AgentStatusFields, GoneContext } from "./gone-holder-reading.types.ts";
 
 /**
  * (#3048) A claim whose holder is GONE, on a row with an OPEN pull request of its own: {@link goneReading}'s reading (a `vacating` one, or the
@@ -16,11 +17,11 @@ import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.ts";
  * incidental brake and not the design. A MERGED pull request is not this reading's (it keeps `pr-owned`, so `mergedReading` is not pre-empted).
  * `gh pr list` always returns the number, though `IdlePr` marks it optional. Repository keys are added only when a pull request is in another repository, so a home-only release keeps its shape.
  * @param facts what the claim record, the row and the holder's pull requests say
- * @param ctx the reading's context: the clock, the nudge and the herdr listing
+ * @param context the reading's context: the clock, the nudge and the herdr listing
  */
-export function goneWithOpenPrReading(facts: ClaimFacts, ctx: ReadingContext): Reading | null {
+export function goneWithOpenPrReading(facts: ClaimFacts, context: ReadingContext): Reading | null {
   if (facts.mergedPr !== null) return null;
-  const gone = goneReading(facts, ctx);
+  const gone = goneReading(facts, context);
   if (gone === null || gone.kind !== "release") return gone;
   const own = facts.ownPrs ?? [];
   return { ...gone, openPrs: (own.map((pr) => pr.number) as number[]), ...(own.some((pr) => pr.repoKey) ? { openPrRepoKeys: own.map((pr) => pr.repoKey || undefined) } : {}) };
@@ -31,12 +32,12 @@ export function goneWithOpenPrReading(facts: ClaimFacts, ctx: ReadingContext): R
  * back to finish it, nudged or not (#2623: workspace closed by hand, row left `session:worker-2623` with nothing
  * behind it, and nothing but the multi-hour stall clock would ever have caught it).
  *
- * `null` when nothing is learned this tick: herdr could not be asked (`ctx.agents` is `null`, NEVER read as gone from
+ * `null` when nothing is learned this tick: herdr could not be asked (`context.agents` is `null`, NEVER read as gone from
  * silence), the session IS listed (definitive -- presence is positive evidence even in a listing that is otherwise
  * partial), or the listing is partial and nothing was seen before either (nothing to hold onto or advance).
  *
  * `vacating` is the interim, unreported state: first found absent from a COMPLETE listing, or still absent from one
- * on a later tick, but not yet {@link GONE_CONFIRM_MS} since the FIRST such tick. `ctx.goneSince` carries that first
+ * on a later tick, but not yet {@link GONE_CONFIRM_MS} since the FIRST such tick. `context.goneSince` carries that first
  * tick forward (`nextStallState` writes it down, the same file the nudge memory lives in); a listing that is only
  * PARTIAL neither starts this clock nor resets it -- {@link listingIsComplete}'s own doc says why one complete
  * listing already needs a second to confirm a death, and this needs a wall-clock window of them for the same reason:
@@ -50,19 +51,18 @@ export function goneWithOpenPrReading(facts: ClaimFacts, ctx: ReadingContext): R
  * A holder listed WITH an agent is presence again, and resets the clock like any reappearance.
  *
  * @param facts what the claim record says about the holder's session
- * @param ctx the reading's context
- * @param ctx.now the tick's time
- * @param ctx.agents the herdr listing's agents, or null when it could not be read
- * @param ctx.goneSince the first tick the holder was seen gone, or null
+ * @param context the reading's context
+ * @param context.now the tick's time
+ * @param context.agents the herdr listing's agents, or null when it could not be read
+ * @param context.goneSince the first tick the holder was seen gone, or null
  */
-export function goneReading(facts: ClaimFacts, ctx: { now: number; agents?: { label: string; status: string; }[] | null; goneSince?: number | null; }): Reading | null {
-  const agents = ctx.agents ?? null;
-  if (agents === null) return null;
-  if (agents.some((a) => a.label === facts.session && !holdsNoAgent(a))) return null;
-  const goneSince = ctx.goneSince ?? null;
+export function goneReading(facts: ClaimFacts, context: GoneContext): Reading | null {
+  const agents = context.agents ?? null;
+  if ((agents === null) || agents.some((a) => a.label === facts.session && !hasNoAgent(a))) return null;
+  const goneSince = context.goneSince ?? null;
   if (!listingIsComplete(agents)) return goneSince === null ? null : { kind: "vacating", since: goneSince };
-  const since = goneSince ?? ctx.now;
-  if (ctx.now - since >= GONE_CONFIRM_MS) {
+  const since = goneSince ?? context.now;
+  if (context.now - since >= GONE_CONFIRM_MS) {
     return { kind: "release", why: "gone", lastMoveAt: null, idleMs: null, nudgedAt: null, since };
   }
   return { kind: "vacating", since };
@@ -73,6 +73,6 @@ export function goneReading(facts: ClaimFacts, ctx: { now: number; agents?: { la
  * @param agent the listed agent
  * @param agent.status the status herdr reports for it
  */
-function holdsNoAgent(agent: { status?: string; }) {
+function hasNoAgent(agent: AgentStatusFields) {
   return agent.status === "unknown";
 }

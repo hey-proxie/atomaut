@@ -1,39 +1,39 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, Locator, Page } from "playwright-core";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
-import { boxOf, drawn, hitProblems, LANDSCAPE, openAt, PHONE, TABLET } from "./layout.ts";
+import type { Locator, Page } from "playwright-core";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
+import { boxOf, isDrawn, hitProblems, LANDSCAPE, openAt, PHONE, TABLET } from "./layout.ts";
 import { bell, expectStuckUnderBar, HIT_TARGET, openScreen, projectChip, rows, runRows, scopeDialog, searchButton, TAB_BAR, tabBar, TOP_BAR, topBar } from "./screens.ts";
+import type { SharedSite } from "../site.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 describe("the breakpoints and the shell", () => {
   it("keeps the 248px sidebar beside the page at 1180px, with no top bar or tab bar", async () => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: LANDSCAPE }, { ready: rows });
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: LANDSCAPE }, { ready: rows });
     const sidebar = await boxOf(topBar(page));
     const main = await boxOf(page.getByRole("main"));
     expect([sidebar.x, sidebar.y, sidebar.width]).toEqual([0, 0, 248]);
     expect(sidebar.height).toBeGreaterThanOrEqual(LANDSCAPE.height);
     expect([main.x, main.y]).toEqual([248, 0]);
-    expect(await drawn(tabBar(page))).toBe(false);
-    expect(await drawn(page.locator(".topbar-brand"))).toBe(false);
-    expect(await drawn(page.locator(".filter-group-projects"))).toBe(true);
-    expect(await drawn(page.getByRole("group", { name: "Scope" }))).toBe(false);
+    expect(await isDrawn(tabBar(page))).toBe(false);
+    expect(await isDrawn(page.locator(".topbar-brand"))).toBe(false);
+    expect(await isDrawn(page.locator(".filter-group-projects"))).toBe(true);
+    expect(await isDrawn(page.getByRole("group", { name: "Scope" }))).toBe(false);
     await context.close();
   });
 
   it("hides the sidebar at 820px for a sticky 57px top bar of the mark, the tabs, the instance chip, the search icon and the bell, over a page padded 20px", async () => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/runs", size: TABLET }, { ready: runRows });
-    for (const hidden of [".main-nav", ".brand-name", ".loop-line", ".sidebar > .nav-link"]) expect(await drawn(page.locator(hidden))).toBe(false);
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/runs", size: TABLET }, { ready: runRows });
+    for (const hidden of [".main-nav", ".brand-name", ".loop-line", ".sidebar > .nav-link"]) expect(await isDrawn(page.locator(hidden))).toBe(false);
     const bar = await boxOf(topBar(page));
     expect([bar.x, bar.y, bar.width, bar.height]).toEqual([0, 0, TABLET.width, TOP_BAR]);
     expect(await topBar(page).evaluate((element) => getComputedStyle(element).position)).toBe("sticky");
@@ -42,13 +42,14 @@ describe("the breakpoints and the shell", () => {
     expect(await page.getByRole("main").evaluate((main) => [getComputedStyle(main).paddingLeft, getComputedStyle(main).paddingRight])).toEqual(["20px", "20px"]);
     await page.mouse.wheel(0, 600);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-    expect((await boxOf(topBar(page))).y).toBe(0);
+    const topBox = await boxOf(topBar(page));
+    expect(topBox.y).toBe(0);
     await context.close();
   });
 
   it("puts the tabs in a fixed bottom bar at 390px, 64px tall, with the 3 running on Runs, and keeps the last row clear of it", async () => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/runs", size: PHONE }, { ready: runRows });
-    expect(await drawn(page.locator(".topbar-wordmark"))).toBe(false);
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/runs", size: PHONE }, { ready: runRows });
+    expect(await isDrawn(page.locator(".topbar-wordmark"))).toBe(false);
     const bar = await boxOf(tabBar(page));
     expect([bar.x, bar.y, bar.width, bar.height]).toEqual([0, PHONE.height - TAB_BAR, PHONE.width, TAB_BAR]);
     expect(await tabBar(page).evaluate((element) => getComputedStyle(element).position)).toBe("fixed");
@@ -59,7 +60,7 @@ describe("the breakpoints and the shell", () => {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const last = await page.getByRole("main").evaluate((main) => {
       const children = [...main.querySelectorAll(".shell-page > *")].filter((element) => element.getBoundingClientRect().height > 0);
-      return children[children.length - 1]?.getBoundingClientRect().bottom ?? 0;
+      return children.at(-1)?.getBoundingClientRect().bottom ?? 0;
     });
     expect(last).toBeLessThanOrEqual(PHONE.height - TAB_BAR);
     await context.close();
@@ -81,29 +82,30 @@ describe("a sheet or a modal at 390px", () => {
     ["the notification centre", (page: Page) => bell(page).click(), "Notifications"],
     ["the search palette", (page: Page) => searchButton(page).click(), "Search tickets"],
   ] as const)("hides the tab bar at 390px while %s is open, and nothing covers the dialog's controls", async (_what, show, dialog) => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: PHONE }, { ready: rows });
-    expect(await drawn(tabBar(page))).toBe(true);
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: PHONE }, { ready: rows });
+    expect(await isDrawn(tabBar(page))).toBe(true);
     await show(page);
     await page.getByRole("dialog", { name: dialog }).waitFor();
-    expect(await drawn(tabBar(page))).toBe(false);
+    expect(await isDrawn(tabBar(page))).toBe(false);
     expect(await hitProblems(page, "[role=dialog]")).toEqual([]);
     await context.close();
   });
 });
 
+const field = (page: Page) => page.getByPlaceholder("Filter by key, title or project");
+
 describe("touch and input", () => {
   it("draws a text field 16px on a phone, and 13px wider than a tablet", async () => {
-    const field = (page: Page) => page.getByPlaceholder("Filter by key, title or project");
-    const phone = await openAt(browser, { origin: site.origin, route: "/tickets", size: PHONE }, { ready: rows });
+    const phone = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: PHONE }, { ready: rows });
     expect(await field(phone.page).evaluate((input) => getComputedStyle(input).fontSize)).toBe("16px");
     await phone.context.close();
-    const wide = await openAt(browser, { origin: site.origin, route: "/tickets", size: LANDSCAPE }, { ready: rows });
+    const wide = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: LANDSCAPE }, { ready: rows });
     expect(await field(wide.page).evaluate((input) => getComputedStyle(input).fontSize)).toBe("13px");
     await wide.context.close();
   });
 
   it("draws the focus ring on the top bar, the tab bar, the chips and a page's buttons at 390px: 2px solid, 1px off", async () => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: PHONE }, { ready: rows });
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: PHONE }, { ready: rows });
     for (const selector of [".topbar-brand", ".tabs .tab", ".scope-chip", ".bell", ".tickets-header .ghost", ".switcher select"]) {
       const ring = await page.locator(selector).first().evaluate((element: HTMLElement) => {
         element.focus({ focusVisible: true } as FocusOptions);
@@ -116,18 +118,19 @@ describe("touch and input", () => {
   });
 
   it("shows a search row's actions without a hover on a touch screen", async () => {
-    const { page, context } = await openScreen(browser, site.origin, { name: "search" });
+    const { page, context } = await openScreen(shared.browser, shared.site.origin, { name: "search" });
     expect(await page.evaluate(() => matchMedia("(hover: none)").matches)).toBe(true);
     const actions = page.locator(".search-row .search-actions");
     expect(await actions.count()).toBeGreaterThan(1);
-    for (const shown of await actions.evaluateAll((elements) => elements.map((element) => getComputedStyle(element).display))) expect(shown).not.toBe("none");
+    const shownDisplays = await actions.evaluateAll((elements) => elements.map((element) => getComputedStyle(element).display));
+    for (const shown of shownDisplays) expect(shown).not.toBe("none");
     await context.close();
   });
 });
 
 describe("the sidebar's content at 1024px and below", () => {
   it("opens the Project chip's centred dialog at 820px, with the Projects, the Goals with counts and Done, keeps the focus in it and closes on Escape", async () => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: TABLET }, { ready: rows });
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: TABLET }, { ready: rows });
     await projectChip(page).click();
     const dialog = scopeDialog(page);
     await dialog.waitFor();
@@ -148,7 +151,7 @@ describe("the sidebar's content at 1024px and below", () => {
   });
 
   it("is a bottom sheet at 390px, and choosing atomaut and Done lists agent-org's tickets as the sidebar does", async () => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: PHONE }, { ready: rows });
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: PHONE }, { ready: rows });
     await projectChip(page).click();
     const box = await boxOf(scopeDialog(page));
     expect([box.x + box.width, box.y + box.height]).toEqual([PHONE.width, PHONE.height]);
@@ -161,9 +164,9 @@ describe("the sidebar's content at 1024px and below", () => {
   });
 
   it("moves the whole UI to the other connection from the top bar's instance chip at 820px", async () => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: TABLET }, { ready: rows });
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: TABLET }, { ready: rows });
     const asked: string[] = [];
-    page.on("request", (request) => asked.push(new URL(request.url()).pathname));
+    page.on("request", (request) => { asked.push(new URL(request.url()).pathname); });
     const chip = await boxOf(page.locator(".switcher"));
     expect(chip.y + chip.height / 2).toBeCloseTo(TOP_BAR / 2, -1);
     expect(chip.height).toBe(HIT_TARGET);
@@ -175,7 +178,7 @@ describe("the sidebar's content at 1024px and below", () => {
   });
 
   it("opens the search palette from the top bar's search icon at 820px", async () => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: TABLET }, { ready: rows });
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: TABLET }, { ready: rows });
     const icon = await boxOf(searchButton(page));
     expect([icon.width, icon.height]).toEqual([HIT_TARGET, HIT_TARGET]);
     await searchButton(page).click();
@@ -184,7 +187,7 @@ describe("the sidebar's content at 1024px and below", () => {
   });
 
   it("filters the runs from the sticky status strip at 390px, which leaves out a status with no runs and scrolls sideways", async () => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/runs", size: PHONE }, { ready: runRows });
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/runs", size: PHONE }, { ready: runRows });
     const strip = page.getByRole("navigation", { name: "Run status" });
     const pills = await strip.locator("button").evaluateAll((buttons) => buttons.filter((button) => button.checkVisibility()).map((button) => button.textContent ?? ""));
     expect(pills.length).toBeGreaterThan(3);
@@ -201,7 +204,7 @@ describe("the sidebar's content at 1024px and below", () => {
 });
 
 async function assertCentredInTopBar(control: Locator): Promise<void> {
-  expect(await drawn(control)).toBe(true);
+  expect(await isDrawn(control)).toBe(true);
   const box = await boxOf(control);
   expect(box.y + box.height / 2).toBeCloseTo(28, -1);
 }

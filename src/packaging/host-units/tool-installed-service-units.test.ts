@@ -15,7 +15,7 @@ import { shippedUnits, SHIPPED_DIR, TOOL_ENTRIES, toolForm } from "../../host-un
 import { unclassifiedEntries, hostVariableAsRun } from "../../host-units.ts";
 import { LONG_RUNNING_TEMPLATES } from "../../host/host-config.ts";
 import { readUnitsDeclaration, renderTemplate, templateValues } from "../../host/host-config.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 testEach("HEY-249: a trace unit is the kernel's first choice and weighs less than the board", [
   { name: "trace-ingest.service.in" }, { name: "trace-publish.service.in" }, { name: "trace-weekly.service.in" },
@@ -47,8 +47,11 @@ testEach("#3515: installed as the tool, the trace pages' service runs publish.ts
   testCase.check(installedAsTool("trace-publish.service.in"));
 });
 
+const read = (name: string) => readFileSync(join(SHIPPED_DIR, name), "utf8");
+
+const render = (text: string) => text.replaceAll("@@checkout@@", "/p").replaceAll("@@binDir@@", "/b").replaceAll("@@home@@", "/h").replaceAll("@@workersDir@@", "/w");
+
 test("agent-org#498: the trace store's ingest unit declares its account and compile cache, its timer fires every five minutes, and the tool form runs freshness.ts from the tool", () => {
-  const read = (name: string) => readFileSync(join(SHIPPED_DIR, name), "utf8");
   const service = read("trace-ingest.service.in");
   const timer = read("trace-ingest.timer.in");
   const ACCOUNT = /^Environment=GH_CONFIG_DIR=@@workersDir@@\/gh$/m;
@@ -75,13 +78,11 @@ test("agent-org#498: the trace store's ingest unit declares its account and comp
 });
 
 test("a11ign#4879: the daily confidence reading's pair ships, its service names ATOMAUT_HOST and the lines every service needs, and its timer is daily and persistent", () => {
-  const read = (name: string) => readFileSync(join(SHIPPED_DIR, name), "utf8");
   const service = read("confidence-post.service.in");
   const timer = read("confidence-post.timer.in");
-  const render = (text: string) => text.replaceAll("@@checkout@@", "/p").replaceAll("@@binDir@@", "/b").replaceAll("@@home@@", "/h").replaceAll("@@workersDir@@", "/w");
 
   assert.ok(TOOL_ENTRIES.includes("confidence-post.service.in") && TOOL_ENTRIES.includes("confidence-post.timer.in"));
-  const listed = shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set() });
+  const listed = shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set() });
   assert.ok(listed.includes("a11ign-confidence-post.service") && listed.includes("a11ign-confidence-post.timer"), `the pair is shipped (${listed.join(", ")})`);
   assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: null }), [], "and nothing in the host directory is classified nowhere");
 
@@ -129,11 +130,11 @@ test("#4071: the OTel receiver's unit is listed where this guard looks -- classi
   assert.ok(TOOL_ENTRIES.includes("otel-receiver.service.in"));
   assert.ok(LONG_RUNNING_TEMPLATES.includes("otel-receiver.service.in"), "`enable --now` on the SERVICE is what starts it: no timer does");
   assert.ok(!TOOL_ENTRIES.includes("otel-receiver.timer.in"));
-  const listed = shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set() });
+  const listed = shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set() });
   assert.ok(listed.includes("a11ign-otel-receiver.service"), "and `host:check` / `host:install` see it");
   assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: null }), [], "and nothing in the host directory is classified nowhere");
 
-  const stray = tmpDir("otel-shipped-");
+  const stray = temporaryDirectory("otel-shipped-");
   for (const name of TOOL_ENTRIES) if (existsSync(join(SHIPPED_DIR, name))) copyFileSync(join(SHIPPED_DIR, name), join(stray, name));
   mkdirSync(join(stray, "monitoring"));
   assert.deepEqual(unclassifiedEntries({ shippedDir: stray, projectUnitsDir: null }), []);

@@ -34,6 +34,8 @@ import {
   BODY, CLAIM_DEPS, FIRST_REPO, ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS, fakeGithub, heldKeyedRow, noGh,
 } from "./row-claim/two-tracker-fake.ts";
 import { memoryClaimGit } from "./row-claim/claim-git-memory.test.support.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { Act, ClaimAttempt, ClaimTreeDependencies, LogWriter, MoveRecord, NotOnBoardRecord, ReasonRecord, RefusalRecord, SeenRecord, StatusMovedRecord, StatusReasonRecord } from "./row-claim.types.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 
 test("POSITIVE: a claim and a decline in a declared keyed tracker, named as ADR 0040 decision 2 names them, are not refused", () => {
@@ -90,7 +92,7 @@ test("`claim` in a keyed tracker labels THAT tracker's issue, comments there and
     "the claim creates the labels the tracker's repository does not have yet, so no vocabulary declaration is needed for them");
   const comments = gh.second().comments;
   assert.equal(comments.length, 1);
-  assert.match(comments[0], new RegExp(CLAIM_RECORD_MARKER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.match(comments[0], new RegExp(RegExp.escape(CLAIM_RECORD_MARKER)));
   assert.match(comments[0], /agent\/x-agent-org-575/);
 
   assert.deepEqual(gh.moves, [{ owner: PROJECT_OWNER, projectNumber: SECOND_BOARD, url: `https://github.com/${SECOND_REPO}/issues/${ROW}`, status: "In progress" }],
@@ -108,12 +110,12 @@ test("every read the keyed claim makes about the ROW goes to the tracker's repos
 test("CONTROL: the same claim with NO tracker is the first tracker's -- its issue is labelled, the tracker's is not, and the Status move names no tracker", () => {
   const gh = fakeGithub();
   const moves: object[] = [];
-  const result = claimRow(ROW, "worker-575", { ...CLAIM_DEPS, moveStatus: (_n: number, status: string, opts?: object) => { moves.push({ status, opts: opts ?? {} }); return { moved: true as const }; } });
+  const result = claimRow(ROW, "worker-575", { ...CLAIM_DEPS, moveStatus: (_n: number, status: string, options: object = {}) => { moves.push({ status, opts: options }); return { moved: true as const }; } });
   assert.equal(result.claimed, true);
   assert.ok(gh.first().labels.includes("in-progress") && gh.first().labels.includes("session:worker-575"));
   assert.deepEqual(gh.second().labels, ["ready"], "the other tracker's same-numbered issue is untouched");
   assert.equal(moves.length, 1);
-  assert.equal("tracker" in ((moves[0] as { opts: object }).opts), false, "a first-tracker claim asks moveStatus exactly what it always asked");
+  assert.equal("tracker" in ((moves[0] as MoveRecord).opts), false, "a first-tracker claim asks moveStatus exactly what it always asked");
 });
 
 test("a keyed tracker whose row cannot be read is NOT read as the first tracker's: the claim throws naming the repository and writes nothing", () => {
@@ -150,18 +152,18 @@ test("a decline in a keyed tracker by a session that does not hold THAT tracker'
   const gh = fakeGithub({ first: ["in-progress", "started", "session:worker-575"], second: ["in-progress", "started", `session:${SESSION}`] });
   const result = declineRow(ROW, "worker-575", { run: noGh as never, tracker: TRACKER });
   assert.equal(result.declined, false);
-  assert.match((result as { reason: string }).reason, new RegExp(`held by ${SESSION}, not worker-575`));
+  assert.match((result as ReasonRecord).reason, new RegExp(`held by ${SESSION}, not worker-575`));
   assert.deepEqual(gh.writes, []);
 });
 
 test("CONTROL: a decline with NO tracker releases the first tracker's issue and moves its card with no tracker named", () => {
   const gh = fakeGithub({ first: ["in-progress", "started", "was-ready", "session:worker-575"], second: ["in-progress", "session:worker-agent-org-575"] });
   const moves: object[] = [];
-  const result = declineRow(ROW, "worker-575", { run: noGh as never, moveStatus: (_n: number, status: string, opts?: object) => { moves.push({ status, opts: opts ?? {} }); return { moved: true as const }; } });
+  const result = declineRow(ROW, "worker-575", { run: noGh as never, moveStatus: (_n: number, status: string, options: object = {}) => { moves.push({ status, opts: options }); return { moved: true as const }; } });
   assert.equal(result.declined, true);
   assert.deepEqual(gh.first().labels, ["ready"]);
   assert.deepEqual(gh.second().labels, ["in-progress", "session:worker-agent-org-575"]);
-  assert.equal("tracker" in ((moves[0] as { opts: object }).opts), false);
+  assert.equal("tracker" in ((moves[0] as MoveRecord).opts), false);
 });
 
 test("agent-org#1568: a claim of a `backlog` row leaves exactly `in-progress` as its state, and keeps the lane and fleet labels it holds", () => {
@@ -181,7 +183,7 @@ test("agent-org#1568: a release of a row claimed from `backlog` puts `backlog` b
 test("`moveProjectStatus` for a tracker on another board is one Status move on THAT board with no snapshot; for the first board it is the snapshot's, as before", () => {
   const gh = fakeGithub();
   let snapshots = 0;
-  const snapshot = ((act: () => unknown) => { snapshots += 1; return act(); }) as never;
+  const snapshot = ((act: Act<unknown>) => { snapshots += 1; return act(); }) as never;
   const moved = moveProjectStatus(ROW, "In progress", { snapshot, tracker: TRACKER, log: () => {} });
   assert.deepEqual(moved, { moved: true });
   assert.equal(snapshots, 0, "no snapshot is taken for another tracker's board");
@@ -203,7 +205,7 @@ test("a failed move on a keyed tracker's board is reported as the half-applied c
   gh.world.failures.set("setProjectStatus", new Error("HTTP 502"));
   const moved = moveProjectStatus(ROW, "In progress", { tracker: TRACKER, log: () => {} });
   assert.equal(moved.moved, false);
-  assert.match((moved as { reason: string }).reason, /could not move #575's Status to "In progress" -- HTTP 502/);
+  assert.match((moved as ReasonRecord).reason, /could not move #575's Status to "In progress" -- HTTP 502/);
 });
 
 test("the printed line names a keyed row `<key>#<n>` as `check` does, and the first tracker's line is the line it always was", () => {
@@ -228,7 +230,7 @@ test("`dispatch` in a keyed tracker writes `in-progress` and `session:` on THAT 
   const gh = fakeGithub();
   const result = dispatchRow(ROW, SESSION, { run: noGh as never, tracker: TRACKER, moveStatus: () => ({ moved: true as const }) });
   assert.equal(result.claimed, true);
-  assert.deepEqual([...gh.second().labels].sort(), ["in-progress", `session:${SESSION}`, "was-ready"].sort(), "dispatched, not started");
+  assert.deepEqual([...gh.second().labels].toSorted(compareCodeUnits), ["in-progress", `session:${SESSION}`, "was-ready"].toSorted(compareCodeUnits), "dispatched, not started");
   assert.deepEqual(gh.first().labels, ["ready"]);
   assert.deepEqual(gh.writes.filter((call) => call.repo !== SECOND_REPO), [], "no write named the first tracker's repository");
 });
@@ -238,11 +240,11 @@ test("a tracker that declares NO board is claimed with its labels alone: no `gh 
   const noBoard = { key: "agent-org", repo: SECOND_REPO } as Tracker;
   const said: string[] = [];
   const result = claimRow(ROW, SESSION, { tracker: noBoard, ...CLAIM_DEPS,
-    moveStatus: (n: number, status: string, opts?: object) => moveProjectStatus(n, status, { ...opts, log: (line) => said.push(line) }) });
+    moveStatus: (n: number, status: string, options?: object) => moveProjectStatus(n, status, { ...options, log: (line) => { said.push(line); } }) });
   assert.equal(result.claimed, true, "the labels are the claim, and they landed");
-  assert.equal((result as { statusMoved: boolean }).statusMoved, false);
-  assert.equal((result as { notOnBoard: boolean }).notOnBoard, true, "a known, permitted gap: the CLI exits clean on it");
-  assert.match((result as { statusReason: string }).statusReason, new RegExp(`^${NO_BOARD_DECLARED} \`agent-org\``));
+  assert.equal((result as StatusMovedRecord).statusMoved, false);
+  assert.equal((result as NotOnBoardRecord).notOnBoard, true, "a known, permitted gap: the CLI exits clean on it");
+  assert.match((result as StatusReasonRecord).statusReason, new RegExp(`^${NO_BOARD_DECLARED} \`agent-org\``));
   assert.ok(gh.second().labels.includes("in-progress") && gh.second().labels.includes(`session:${SESSION}`));
   assert.deepEqual(gh.moves, [], "no board call of any kind, so no board of the first tracker's either");
   assert.deepEqual(gh.first().labels, ["ready"]);
@@ -267,6 +269,10 @@ test("the conflict log keeps a keyed row's `check` and `conflict` under the trac
 const memory = memoryClaimGit();
 const git = memory.git;
 
+const cloneOf = (key: string) => (key === "agent-org" ? { clone: "/home/agent/repos/agent-org" } : { refusal: `/host.json declares no absolute \`clones.${key}\` path` });
+
+const stamp = () => {};
+
 function withTwoCheckouts(run: (fx: ReturnType<typeof twoCheckouts>) => void): void {
   const fx = twoCheckouts();
   try {
@@ -281,17 +287,17 @@ function withTwoCheckouts(run: (fx: ReturnType<typeof twoCheckouts>) => void): v
  * The first tracker's origin holds a branch ending `-575` of another repository's row, which the row-branch rule must not read as this row's.
  */
 function twoCheckouts() {
-  const dir = mkdtempSync(resolve(tmpdir(), "row-claim-clone-"));
+  const directory = mkdtempSync(resolve(tmpdir(), "row-claim-clone-"));
   const make = (name: string, extraBranch?: string) => {
-    const checkout = resolve(dir, name);
+    const checkout = resolve(directory, name);
     memory.clone(checkout, { "f.txt": `${name}\n` });
     if (extraBranch) git(checkout, "push", "--quiet", "origin", `main:refs/heads/${extraBranch}`);
     return checkout;
   };
-  return { dir, keyed: make("agent-org"), primary: make("a11y-witness", "agent/someone-elses-575") };
+  return { dir: directory, keyed: make("agent-org"), primary: make("a11y-witness", "agent/someone-elses-575") };
 }
 
-function errorFrom(run: () => void): Error | null {
+function errorFrom(run: ClaimAttempt): Error | null {
   try {
     run();
     return null;
@@ -300,7 +306,7 @@ function errorFrom(run: () => void): Error | null {
   }
 }
 
-function withPostFailureCleared(gh: ReturnType<typeof fakeGithub>, run: () => unknown): unknown {
+function withPostFailureCleared(gh: ReturnType<typeof fakeGithub>, run: Act<unknown>): unknown {
   try {
     return run();
   } finally {
@@ -308,36 +314,35 @@ function withPostFailureCleared(gh: ReturnType<typeof fakeGithub>, run: () => un
   }
 }
 
-function withLogFile(run: (log: string) => void): void {
-  const dir = mkdtempSync(resolve(tmpdir(), "row-claim-log-"));
-  const log = resolve(dir, "log.jsonl");
+function withLogFile(run: LogWriter): void {
+  const directory = mkdtempSync(resolve(tmpdir(), "row-claim-log-"));
+  const log = resolve(directory, "log.jsonl");
   try {
     run(log);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
 test("a keyed claim's worktree is made FROM THE TRACKER'S CLONE, not from the directory the process runs in, and #2014's row-branch rule asks THAT origin", () => {
   withTwoCheckouts((fx) => {
-    const inPrimary = (cmd: string, args: string[]) => {
-      if (cmd !== "git") throw new Error(`no ${cmd} here`);
-      return git(fx.primary, ...args);
+    const inPrimary = (command: string, arguments_: string[]) => {
+      if (command !== "git") throw new Error(`no ${command} here`);
+      return git(fx.primary, ...arguments_);
     };
-    const claim = ((_n: number, _s: string, deps: { worktree?: string }) => ({ claimed: true, statusMoved: true, seen: deps.worktree })) as never;
-    const stamp = () => {};
+    const claim = ((_n: number, _s: string, dependencies: ClaimTreeDependencies) => ({ claimed: true, statusMoved: true, seen: dependencies.worktree })) as never;
 
     const control = claimWithWorktree(ROW, SESSION, { branch: "agent/x-agent-org-575", worktree: "../wt-agent-org-575", run: inPrimary, claim, stamp,
       exists: () => false });
     assert.equal(control.claimed, false);
-    assert.match((control as { reason: string }).reason, /origin already holds a branch for row #?575|someone-elses-575/, "the control is refused by the OTHER repository's branch");
+    assert.match((control as ReasonRecord).reason, /origin already holds a branch for row #?575|someone-elses-575/, "the control is refused by the OTHER repository's branch");
 
     const tree = resolve(fx.dir, "wt-agent-org-575");
     const result = claimWithWorktree(ROW, SESSION, { branch: "agent/x-agent-org-575", worktree: "../wt-agent-org-575", run: inPrimary, claim, stamp,
       claimDeps: { tracker: TRACKER }, clone: fx.keyed });
     assert.equal(result.claimed, true, `the keyed claim is not refused by the first tracker's branch: ${JSON.stringify(result)}`);
-    assert.equal((result as { seen?: string }).seen, tree, "the claim is handed (and records) the absolute path the tree was made at");
-    assert.match(git(fx.keyed, "worktree", "list", "--porcelain"), new RegExp(`worktree ${tree}\\n`), "the tree is a worktree of the KEYED clone");
+    assert.equal((result as SeenRecord).seen, tree, "the claim is handed (and records) the absolute path the tree was made at");
+    assert.match(git(fx.keyed, "worktree", "list", "--porcelain"), new RegExp(String.raw`worktree ${tree}\n`), "the tree is a worktree of the KEYED clone");
     assert.match(git(fx.keyed, "branch", "--list", "agent/x-agent-org-575"), /agent\/x-agent-org-575/);
     assert.doesNotMatch(git(fx.primary, "worktree", "list", "--porcelain"), /wt-agent-org-575/, "and not of the checkout the process ran in");
     assert.equal(git(fx.primary, "branch", "--list", "agent/x-agent-org-575").trim(), "", "whose branch list never saw the name");
@@ -345,9 +350,8 @@ test("a keyed claim's worktree is made FROM THE TRACKER'S CLONE, not from the di
 });
 
 test("`claimCloneFor`: a keyed claim that makes a tree needs `clones.<key>` and is REFUSED BEFORE ANY WRITE without it; the first tracker and a tree-less claim need none", () => {
-  const cloneOf = (key: string) => (key === "agent-org" ? { clone: "/home/agent/repos/agent-org" } : { refusal: `/host.json declares no absolute \`clones.${key}\` path` });
   assert.deepEqual(claimCloneFor("agent-org", { branch: "b", worktree: "../wt-agent-org-575" }, { cloneOf }), { clone: "/home/agent/repos/agent-org" });
-  const none = claimCloneFor("lab", { branch: "b", worktree: "../wt-lab-1" }, { cloneOf }) as { refusal: string };
+  const none = claimCloneFor("lab", { branch: "b", worktree: "../wt-lab-1" }, { cloneOf }) as RefusalRecord;
   assert.match(none.refusal, /clones\.lab/);
   assert.match(none.refusal, /Nothing was written/);
   assert.equal(claimCloneFor("", { branch: "b", worktree: "../wt-575" }, { cloneOf }), null, "the first tracker keeps the process's own checkout");
@@ -357,10 +361,10 @@ test("`claimCloneFor`: a keyed claim that makes a tree needs `clones.<key>` and 
 test("a keyed claim that throws AFTER its labels landed is undone in the same call: the labels taken back, the tree and branch removed, and the error says so", () => {
   withTwoCheckouts((fx) => {
     const gh = fakeGithub();
-    const run = (cmd: string, args: string[]) => (cmd === "git" ? git(fx.keyed, ...args.filter((a, at) => !(a === "-C" || args[at - 1] === "-C"))) : noGh(cmd));
-    const claim = ((issueNumber: number, mySession: string, deps: object) => {
+    const run = (command: string, arguments_: string[]) => (command === "git" ? git(fx.keyed, ...arguments_.filter((a, at) => !(a === "-C" || arguments_[at - 1] === "-C"))) : noGh(command));
+    const claim = ((issueNumber: number, mySession: string, dependencies: object) => {
       gh.world.failures.set("postRowComment", new Error("HTTP 502 posting the claim record"));
-      return withPostFailureCleared(gh, () => claimRow(issueNumber, mySession, { ...deps, ...CLAIM_DEPS } as never));
+      return withPostFailureCleared(gh, () => claimRow(issueNumber, mySession, { ...dependencies, ...CLAIM_DEPS } as never));
     }) as never;
     const thrown = errorFrom(() => {
       claimWithWorktree(ROW, SESSION, { branch: "agent/x-agent-org-575", worktree: "../wt-agent-org-575", run, claim, stamp: () => {},
@@ -380,7 +384,7 @@ test("a keyed claim that throws AFTER its labels landed is undone in the same ca
 
 test("CONTROL: the first tracker's claim that throws leaves what it made for `decline`, exactly as before -- the rollback is the keyed claim's alone", () => {
   withTwoCheckouts((fx) => {
-    const run = (cmd: string, args: string[]) => git(fx.keyed, ...(cmd === "git" ? args : []));
+    const run = (command: string, arguments_: string[]) => git(fx.keyed, ...(command === "git" ? arguments_ : []));
     const claim = (() => { throw Object.assign(new Error("boom"), { landed: ["labels"] }); }) as never;
     assert.throws(() => claimWithWorktree(ROW, "worker-575", { branch: "agent/x-575", worktree: resolve(fx.dir, "wt-575"), run: run as never, claim, stamp: () => {} }),
       (error: Error) => /boom/.test(error.message) && !/UNDONE/.test(error.message));
@@ -401,7 +405,7 @@ test("#1281: a claim on a row whose `Waiting-for:` is unmet is refused before an
   const open = withReferenced("open", { second: ["ready"], bodies: { second: WAITING_BODY } });
   const refused = claimRow(ROW, SESSION, { tracker: TRACKER, ...CLAIM_DEPS });
   assert.equal(refused.claimed, false);
-  assert.match((refused as { reason: string }).reason, /Waiting-for: merged #1055/);
+  assert.match((refused as ReasonRecord).reason, /Waiting-for: merged #1055/);
   assert.deepEqual(open.writes, [], "nothing was written");
   assert.deepEqual(open.second().labels, ["ready"]);
 

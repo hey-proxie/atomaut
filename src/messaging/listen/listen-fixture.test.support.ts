@@ -9,9 +9,10 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after } from "node:test";
+import type { QueuePort } from "../converse.types.ts";
+import type { Handled } from "../inbound.types.ts";
+import type { Accepted } from "./listen-fixture.test.support.types.ts";
 
-import type { QueuePort } from "../converse.ts";
-import type { Handled } from "../inbound.ts";
 
 /** The listener's own imports read the project's declaration, so it must be findable before the first of them runs. */
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
@@ -42,7 +43,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** A new empty directory that holds no project; it goes with `scratch` when the file ends. */
 export const directoryWithoutProject = () => mkdtempSync(join(scratch, "no-project-"));
-let nextDir = 0;
+const directoryCounter = { next: 0 };
 
 /**
  * @param id the update's id
@@ -62,9 +63,7 @@ const refused = async () => { throw new Error("no row is read for an update that
 export const queueWillNotLoad = async () => { throw new Error("the queue would not load"); };
 /** A GitHub that has no request the chairman's updates could answer, so `answers` calls a plain message not-an-answer and a press unresolvable. */
 export const github = { readRow: refused, comment: refused, removeLabel: refused, addLabel: refused };
-export const env = { GH_CONFIG_DIR: "/nowhere" };
-
-type Accepted = Extract<Handled, { action: "forward" }>["accepted"];
+export const environment = { GH_CONFIG_DIR: "/nowhere" };
 
 /**
  * @param inbound the core that accepts the update
@@ -100,8 +99,8 @@ export function core() {
 
 /** @returns a number no earlier call returned, for a folder of this test's own */
 export function nextDirectory(): number {
-  nextDir += 1;
-  return nextDir;
+  directoryCounter.next += 1;
+  return directoryCounter.next;
 }
 
 const STANCE: QueuePort["STANCE"] = { DECISION: "decision", FYI: "fyi", UNDECLARED: "undeclared", ORDER: "order" };

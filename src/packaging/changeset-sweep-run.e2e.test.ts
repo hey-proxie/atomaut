@@ -16,19 +16,15 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
-import { sandboxGitEnv } from "../lib/git-sandbox.ts";
+import { sandboxGitEnvironment } from "../lib/git-sandbox.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { Commit, Fixture, FixtureCopy, Shape, SweepRun } from "./changeset-sweep-run.e2e.types.ts";
 
 const ROOT = resolve(fileURLToPath(import.meta.url), "..", "..", "..");
 const GONE_SCRIPT = join(ROOT, "scripts", "changeset-sweep-gone.ts");
 const SWEEP_STEP: string = parse(readFileSync(join(ROOT, ".github", "workflows", "changeset-sweep.yml"), "utf8")).jobs.sweep.steps.find((step: any) => step.env?.GH_TOKEN !== undefined).run;
 const STUB_GH = `#!/bin/sh\nprintf '%s\\n' "$*" >> "$GH_LOG"\ncase "$*" in *"pulls?state=open"*) printf '%s' "$OPEN_PR" ;; esac\n`;
 const IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@localhost", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@localhost", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
-
-interface Fixture { scratch: string; remote: string; checkout: string; mainBefore: string }
-interface Shape { released?: boolean; prunedOnMain?: boolean; consumedExtras?: string[]; releaseAlsoDeletesReadme?: boolean }
-
-/** A commit on `ref` as `git fast-import` reads one: `from` is the mark it follows, and a file of null is deleted. */
-interface Commit { ref: string; from?: number; mark?: number; message: string; files: Record<string, string | null> }
 
 const dataOf = (text: string): string => `data ${Buffer.byteLength(text)}\n${text}\n`;
 
@@ -40,7 +36,7 @@ const dataOf = (text: string): string => `data ${Buffer.byteLength(text)}\n${tex
  */
 const release = (tag: string, from: number, deletes: string[]): Commit => ({ ref: `refs/tags/${tag}`, from, message: `Release ${tag}`, files: Object.fromEntries(deletes.map((path) => [path, null])) });
 
-const histories = new Map<string, () => Fixture>();
+const histories = new Map<string, FixtureCopy>();
 
 /** A copy of the history of `shape`, which is built the first time it is asked for. */
 function fixture(shape: Shape = {}): Fixture {
@@ -87,12 +83,12 @@ function streamOf({ ref, from, mark, message, files }: Commit, at: number): stri
 
 /**
  * @param cwd the directory to run git in
- * @param args git's arguments
+ * @param commandArguments git's arguments
  * @param input what git reads on its standard input
  * @returns what git printed
  */
-function git(cwd: string, args: string[], input?: string): string {
-  return execFileSync("git", args, { cwd, input, encoding: "utf8", env: { ...sandboxGitEnv(), PATH: process.env.PATH, HOME: cwd, ...IDENTITY } });
+function git(cwd: string, commandArguments: string[], input?: string): string {
+  return execFileSync("git", commandArguments, { cwd, input, encoding: "utf8", env: { ...sandboxGitEnvironment(), PATH: process.env.PATH, HOME: cwd, ...IDENTITY } });
 }
 
 /**
@@ -101,16 +97,16 @@ function git(cwd: string, args: string[], input?: string): string {
  * @param openPullRequest what the stand-in `gh` answers to "which sweep pull request is open", empty for none
  * @returns the step's exit status and output, and the arguments `gh` was called with
  */
-function sweep(fx: Fixture, openPullRequest = ""): { status: number | null; output: string; ghCalls: string[] } {
+function sweep(fx: Fixture, openPullRequest = ""): SweepRun {
   const bin = join(fx.scratch, "bin");
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, "gh"), STUB_GH);
   chmodSync(join(bin, "gh"), 0o755);
   writeFileSync(join(fx.scratch, "sweep.sh"), SWEEP_STEP);
   const log = join(fx.scratch, "gh.log");
-  const env = { ...sandboxGitEnv(), ...IDENTITY, PATH: `${bin}:${process.env.PATH}`, HOME: fx.scratch, GH_TOKEN: "token", TMPDIR: fx.scratch, REPO: "o/r", GH_LOG: log, OPEN_PR: openPullRequest,
+  const environment = { ...sandboxGitEnvironment(), ...IDENTITY, PATH: `${bin}:${process.env.PATH}`, HOME: fx.scratch, GH_TOKEN: "token", TMPDIR: fx.scratch, REPO: "o/r", GH_LOG: log, OPEN_PR: openPullRequest,
     GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${join(fx.scratch, "host")}/.insteadOf`, GIT_CONFIG_VALUE_0: "https://github.com/" };
-  const ran = spawnSync("bash", [join(fx.scratch, "sweep.sh")], { cwd: fx.checkout, env, encoding: "utf8" });
+  const ran = spawnSync("bash", [join(fx.scratch, "sweep.sh")], { cwd: fx.checkout, env: environment, encoding: "utf8" });
   return { status: ran.status, output: ran.stdout + ran.stderr, ghCalls: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [] };
 }
 
@@ -130,13 +126,13 @@ test("it deletes what the NEWEST release consumed and is still on main, keeps wh
   assert.match(branch, /^automation\/changeset-sweep-\d{4}-\d{2}-\d{2}$/);
   assert.equal(pushedBranches(fx).length, 1);
   const acceptancePath = `.acceptance/${branch.replace("/", "~")}.md`;
-  assert.deepEqual(git(fx.remote, ["diff", "--name-status", "main", branch]).split("\n").filter(Boolean).sort(),
+  assert.deepEqual(git(fx.remote, ["diff", "--name-status", "main", branch]).split("\n").filter(Boolean).toSorted(compareCodeUnits),
     [`A\t${acceptancePath}`, "D\t.changeset/a.md", "D\t.changeset/b.md", "D\t.changeset/x.md"]);
-  assert.deepEqual(git(fx.remote, ["ls-tree", "--name-only", branch, ".changeset/"]).split("\n").filter(Boolean).sort(), [".changeset/README.md", ".changeset/c.md", ".changeset/config.json"]);
+  assert.deepEqual(git(fx.remote, ["ls-tree", "--name-only", branch, ".changeset/"]).split("\n").filter(Boolean).toSorted(compareCodeUnits), [".changeset/README.md", ".changeset/c.md", ".changeset/config.json"]);
   assert.equal(git(fx.remote, ["rev-parse", "main"]).trim(), fx.mainBefore, "main is not written");
   const post = ran.ghCalls.filter((call) => call.includes("--method POST"));
   assert.equal(post.length, 1);
-  assert.match(post[0], new RegExp(`title=chore\\(changesets\\): sweep 3 changesets that v1\\.10\\.0 consumed -f head=${branch} -f base=main`));
+  assert.match(post[0], new RegExp(String.raw`title=chore\(changesets\): sweep 3 changesets that v1\.10\.0 consumed -f head=${branch} -f base=main`));
 });
 
 test("the pull request's acceptance file lists exactly what was deleted, ends in an `## Acceptance` block with the one command, and that command passes on the branch and fails once a swept file is back", () => {
@@ -145,7 +141,7 @@ test("the pull request's acceptance file lists exactly what was deleted, ends in
   const [branch] = pushedBranches(fx);
   const acceptancePath = `.acceptance/${branch.replace("/", "~")}.md`;
   const text = readFileSync(join(fx.checkout, acceptancePath), "utf8");
-  assert.deepEqual(text.split("## Swept\n\n")[1].split("\n\n## Acceptance")[0].split("\n"), ["- `.changeset/a.md`", "- `.changeset/b.md`", "- `.changeset/x.md`"]);
+  assert.deepEqual(text.split("## Swept\n\n", 2)[1].split("\n\n## Acceptance", 1)[0].split("\n"), ["- `.changeset/a.md`", "- `.changeset/b.md`", "- `.changeset/x.md`"]);
   assert.ok(text.endsWith(`## Acceptance\n\n\`\`\`bash\nnode scripts/changeset-sweep-gone.ts --file=${acceptancePath}\n\`\`\`\n`), "the last section is the one command");
   const gone = spawnSync(process.execPath, [GONE_SCRIPT, `--file=${acceptancePath}`], { cwd: fx.checkout, encoding: "utf8" });
   assert.equal(gone.status, 0, gone.stdout);

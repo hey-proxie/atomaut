@@ -12,18 +12,18 @@
 import { type Socket } from "node:net";
 import { join } from "node:path";
 
-import { askOn, type PlayEnd, playOn, type Request, streamOf, tryConnect } from "./helper-socket.ts";
-import { exitOf, type Processes, type Sleep } from "./seams.ts";
-
-export type { PlayEnd } from "./helper-socket.ts";
+import { askOn, playOn, streamOf, tryConnect } from "./helper-socket.ts";
+import type { Play, PlayEnd, Request } from "./helper-socket.types.ts";
+import type { HelperPorts, HelperStatus, PlayOptions } from "./helper-client.types.ts";
+import { exitOf } from "./seams.ts";
 
 export const HELPER_PROTOCOL_VERSION = 3;
 export const HELPER_APP = "VoiceHelper.app";
 export const HELPER_SOCKET = "helper.sock";
 /** Where `helper/build.sh` installs the app for the user whose home is `home`: a path that does not change with an atomaut update. */
 export const helperAppAt = (home: string): string => join(home, "Library", "Application Support", "agent-org", HELPER_APP);
-/** Where the helper of the plugin whose state folder is `stateDir` listens. */
-export const helperSocketAt = (stateDir: string): string => join(stateDir, "voice", HELPER_SOCKET);
+/** Where the helper of the plugin whose state folder is `stateDirectory` listens. */
+export const helperSocketAt = (stateDirectory: string): string => join(stateDirectory, "voice", HELPER_SOCKET);
 /** macOS's `sockaddr_un` holds 104 bytes, the last for the terminator. */
 const MAX_SOCKET_PATH_BYTES = 103;
 /** macOS's own `open`, by its path: a launchd agent's PATH is short. */
@@ -31,17 +31,6 @@ const OPEN = "/usr/bin/open";
 const CONNECT_POLL_MS = 100;
 /** How many polls a freshly started helper is given to open its socket: ten seconds. */
 const CONNECT_POLLS = 100;
-
-export type Microphone = "granted" | "denied" | "undetermined";
-/** `input` is the name of the input the helper last recorded from (the system's default input), null before its first capture. */
-export type HelperStatus = Readonly<{ version: number; microphone: Microphone; playing: boolean; input?: string | null }>;
-
-export type HelperPorts = Readonly<{
-  app: string; socket: string; processes: Processes; sleep: Sleep; exists: (path: string) => boolean;
-}>;
-
-/** What a play is told: `signal` cuts it, and `onPlaying` is called once the helper has the request, which is when the speech queue should record it. */
-export type PlayOptions = Readonly<{ signal: AbortSignal; onPlaying?: () => void }>;
 
 /** An error with `message` that restarting cannot mend: a helper that is not built, or one of another protocol. It carries `refusal: true`, which is how the messaging contract says so. */
 const refusal = (message: string): Error => Object.assign(new Error(`voice: ${message}`), { refusal: true });
@@ -83,7 +72,7 @@ export class HelperClient {
   }
 
   /** `play` on a connection of its own. A cut also tells the helper to stop: a closed connection alone would let it play out what it has. */
-  async #play(play: Parameters<typeof playOn>[1]): Promise<PlayEnd> {
+  async #play(play: Play): Promise<PlayEnd> {
     return playOn(await this.#started(), play, () => { void this.stop().catch(() => undefined); });
   }
 

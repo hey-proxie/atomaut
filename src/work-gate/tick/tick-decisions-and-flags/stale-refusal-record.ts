@@ -5,14 +5,11 @@
 import { REVIEW_STATE, reviewStateOf } from "../../pr-state.ts";
 import { patchUnchangedSince, refusalCommitOf, reviewBlocked } from "../../causes/pr-reviews.ts";
 import { githubTicketAdapter, TRACKER } from "../../../ticket-port/github-adapter.ts";
-import type { TicketPort } from "../../../ticket-port/port.ts";
-import { defaultRun, repoNow } from "../../reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "../../reads/read-memo-and-exit.ts";
+import type { RecordedOrSaidInput, RecordStaleRefusalInput, StaleRefusalOptions, StaleRefusalPort, StampedNumbersInput, StampedRefusalInput } from "./stale-refusal-record.types.ts";
 
 /** agent-org#489: where the switch for `withStaleRefusals` is read; `off` restores the order as it was. */
 export const REVIEW_BLOCKED_SWITCH_ENV = "A11IGN_PR_REVIEW_BLOCKED_BY_GATE";
-
-/** What `withStaleRefusals` is given for one repository: the ticket port's one write, the record on the pull request. */
-export type StaleRefusalPort = Pick<TicketPort, "postDecision">;
 
 /**
  * The token a record carries, so the next tick's read of the pull request's own comments finds it and says nothing twice.
@@ -25,7 +22,7 @@ const staleRefusalMarker = (oid: string) => `stale-refusal: ${oid}`;
  * @param pr the pull request as read, with its comments
  * @param oid the commit the refusal was made at
  */
-const staleRefusalRecorded = (pr: any, oid: string): boolean =>
+const isStaleRefusalRecorded = (pr: any, oid: string): boolean =>
   Array.isArray(pr?.comments) && pr.comments.some((c: any) => String(c?.body ?? "").includes(staleRefusalMarker(oid)));
 
 /**
@@ -55,19 +52,17 @@ const staleRefusalRecorded = (pr: any, oid: string): boolean =>
  * @param opts.env the tick's environment, which holds the `A11IGN_PR_REVIEW_BLOCKED_BY_GATE` switch
  * @param opts.log where a line about the record is said, stderr by default
  * @param opts.now the clock the record's `runId` is made from, injected so a test moves time
- * @param opts.scope the repository the pull requests belong to, `repoNow()` by default
+ * @param opts.scope the repository the pull requests belong to, `repositoryNow()` by default
  * @returns `prs` itself when the switch is off or none is stale, else the same list with `staleRefusal` stamped on the ones whose record is on the pull request
  */
 export function withStaleRefusals(prs: any[], required: string[] | null, { portFor = (scope: string): StaleRefusalPort => githubTicketAdapter({ run: defaultRun, scope }),
-    env = process.env, log = (line: string) => { process.stderr.write(line); }, now = Date.now(), scope = repoNow() }: {
-  portFor?: (scope: string) => StaleRefusalPort; env?: Record<string, string | undefined>; log?: (line: string) => void; now?: number; scope?: string;
-} = {}): any[] {
-  if (env[REVIEW_BLOCKED_SWITCH_ENV] === "off") return prs;
+    env: environment = process.env, log = (line: string) => { process.stderr.write(line); }, now = Date.now(), scope = repositoryNow() }: StaleRefusalOptions = {}): any[] {
+  if (environment[REVIEW_BLOCKED_SWITCH_ENV] === "off") return prs;
   const stamped = stampedNumbersOf({ prs, required, portFor, scope, now, log });
   return stamped.size === 0 ? prs : prs.map((pr) => (stamped.has(Number(pr?.number)) ? { ...pr, staleRefusal: stamped.get(Number(pr.number)) } : pr));
 }
 
-function stampedNumbersOf({ prs, required, portFor, scope, now, log }: { prs: any[]; required: string[] | null; portFor: (scope: string) => StaleRefusalPort; scope: string; now: number; log: (line: string) => void; }): Map<number, string> {
+function stampedNumbersOf({ prs, required, portFor, scope, now, log }: StampedNumbersInput): Map<number, string> {
   const byNumber = new Map(prs.map((pr) => [Number(pr?.number), pr]));
   const stamped = new Map<number, string>();
   for (const { number } of reviewBlocked(prs, required)) {
@@ -77,24 +72,24 @@ function stampedNumbersOf({ prs, required, portFor, scope, now, log }: { prs: an
   return stamped;
 }
 
-function stampedRefusalOf({ number, pr, portFor, scope, now, log }: { number: number; pr: any; portFor: (scope: string) => StaleRefusalPort; scope: string; now: number; log: (line: string) => void; }): string | null {
+function stampedRefusalOf({ number, pr, portFor, scope, now, log }: StampedRefusalInput): string | null {
   const oid = staleRefusalOf(pr);
   if (oid === null) return null;
-  if (staleRefusalRecorded(pr, oid)) return oid;
-  return recordedOrSaid({ number, pr, oid, portFor, scope, now, log }) ? oid : null;
+  if (isStaleRefusalRecorded(pr, oid)) return oid;
+  return isRecordedOrSaid({ number, pr, oid, portFor, scope, now, log }) ? oid : null;
 }
 
-function recordedOrSaid({ number, pr, oid, portFor, scope, now, log }: { number: number; pr: any; oid: string; portFor: (scope: string) => StaleRefusalPort; scope: string; now: number; log: (line: string) => void; }): boolean {
+function isRecordedOrSaid({ number, pr, oid, portFor, scope, now, log }: RecordedOrSaidInput): boolean {
   try {
     log(`pr-review-blocked: #${number} was refused at ${oid.slice(0, 8)}, the head is ${recordStaleRefusal({ pr, number, oid, portFor, scope, now }).slice(0, 8)} -- recorded on it, no order.\n`);
     return true;
-  } catch (err) {
-    log(`pr-review-blocked: COULD NOT RECORD the stale refusal on #${number} (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)}) -- it stays in the order.\n`);
+  } catch (error) {
+    log(`pr-review-blocked: COULD NOT RECORD the stale refusal on #${number} (${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 120)}) -- it stays in the order.\n`);
     return false;
   }
 }
 
-function recordStaleRefusal({ pr, number, oid, portFor, scope, now }: { pr: any; number: number; oid: string; portFor: (scope: string) => StaleRefusalPort; scope: string; now: number; }): string {
+function recordStaleRefusal({ pr, number, oid, portFor, scope, now }: RecordStaleRefusalInput): string {
   const head = String(pr.headRefOid);
   portFor(scope).postDecision({ tracker: TRACKER, scope, id: number }, { role: "work-gate", runId: `tick-${now}`, kind: "pr-review-blocked", text:
     `**work-gate, pr-review-blocked:** the review holding this pull request (\`CHANGES_REQUESTED\`) was posted at \`${oid.slice(0, 8)}\`, and the head is now \`${head.slice(0, 8)}\`, `

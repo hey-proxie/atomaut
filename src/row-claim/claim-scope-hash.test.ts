@@ -21,18 +21,19 @@ const SCOPED = [
   "## Done-when", "", "1. merged", "",
   "## Open-check", "", "```", "true", "```", "",
 ].join("\n");
-const withReplaced = (from: string, to: string, body = SCOPED) => {
-  assert.ok(body.includes(from), `the fixture carries ${JSON.stringify(from)}`);
-  return body.replace(from, to);
+const withReplaced = (from: string, to: string) => {
+  assert.ok(SCOPED.includes(from), `the fixture carries ${JSON.stringify(from)}`);
+  return SCOPED.replace(from, () => to);
 };
 
 test("`scopeHash`: the same two sections give the same hash, however the whitespace and line endings fall -- the positive control for the rest", () => {
   const hash = scopeHash(SCOPED);
   assert.match(hash, /^[0-9a-f]{12}$/, "a short hex hash");
   assert.equal(scopeHash(SCOPED), hash, "and it is deterministic");
-  assert.equal(scopeHash(SCOPED.replace(/\n/g, "\r\n")), hash, "CRLF is the same row");
+  assert.equal(scopeHash(SCOPED.replaceAll('\n', "\r\n")), hash, "CRLF is the same row");
   assert.equal(scopeHash(withReplaced("npx rstest run src/row-claim.test.ts", "  npx   rstest  run  src/row-claim.test.ts  ")), hash, "runs of spaces are the same Acceptance");
-  assert.equal(scopeHash(SCOPED.replace(/\n\n/g, "\n\n\n")), hash, "blank lines are not scope");
+  const extraBlank = "\n".repeat(3);
+  assert.equal(scopeHash(SCOPED.replaceAll('\n\n', () => extraBlank)), hash, "blank lines are not scope");
 });
 
 test("`scopeHash`: a Region that gained a path is a different hash, and so is an Acceptance that changed", () => {

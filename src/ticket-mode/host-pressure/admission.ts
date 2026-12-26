@@ -18,26 +18,20 @@
 import type { WaitOn } from "../board-view/view-types-and-filters.ts";
 import { gigabytes, BYTES_PER_GB, reserveOf, reserveWords } from "../jobserver/budget.ts";
 import { floorOf, shortReason } from "../jobserver/floor.ts";
-import { freeMemory, freeTokens, heldFirm, type Ledger } from "../jobserver/ledger.ts";
-import { expectedPeak, type Expected, type Peaks } from "./peaks.ts";
-import type { HostSample, Resource, Sample } from "./sample.ts";
+import { freeMemory, freeTokens, heldFirm } from "../jobserver/ledger.ts";
+import type { Ledger } from "../jobserver/index.types.ts";
+import { expectedPeak } from "./peaks.ts";
+import type { Expected, Peaks } from "./peaks.types.ts";
+import type { HostSample, Resource } from "./sample.types.ts";
 import { serviceMemory, unleasedServices } from "./services.ts";
-import type { PressureState } from "./state.ts";
+import type { PressureState } from "./state.types.ts";
+import type { HostView, Candidate, Claim, UnderWay, Admission, Need, Free, ReadHost, Standing } from "./admission.types.ts";
+import type { PressedWait, FigureOf } from "./admission.types.ts";
 
-/** The host as the jobserver last looked at it, with what it holds and has learnt, and how many runs are live (what `board_status` says holds the tokens; admission reads the runs it is given in {@link UnderWay}). */
-export type HostView = Readonly<{ sample: Sample; state: PressureState | null; ledger: Ledger; peaks: Peaks; runs?: number }>;
 
-/** What a start is: the role the board starts it as, and the keys its kind's peaks are kept under. */
-export type Candidate = Readonly<{ role: string; keys: readonly string[] }>;
 
-/** What a start decided on at `at` will take and a sample read before then does not show. */
-export type Claim = Readonly<{ memoryBytes: number; tokens: number; at: number }>;
 
-/** What the board has under way beside what the host's sample shows: its live runs, the claims of the starts since, and whether a reviewer is reviewing. A reviewer's scope says nothing of that: it stands while a finished one waits in its pane (HEY-290). */
-export type UnderWay = Readonly<{ runs: number; claims: readonly Claim[]; reviewing?: boolean }>;
 
-/** A start, with what it claims; or why it waits, in full for its card and `brief` for a list, and `on` what of the host. */
-export type Admission = Readonly<{ start: true; claim: Omit<Claim, "at"> }> | Readonly<{ wait: string; brief: string; on?: WaitOn }>;
 
 /** What a kind with no history is taken to need: a reviewer less than a run that writes code. */
 const DEFAULT_BYTES = 1.5 * BYTES_PER_GB;
@@ -48,18 +42,14 @@ const DEFAULT_CORES = 1;
  * The roles that install, build and test, so a kind of theirs with no history is taken to need more: the smaller of {@link HEAVY_DEFAULT_BYTES} and a share of the host's memory, never less than the figure above. The update that
  * first learnt held memory dropped every sample (HEY-290), and several of them must not start at once on the small figure. A worker was measured to hold 8.1 GB.
  */
-const HEAVY_ROLES: readonly string[] = ["worker", "round", "talk", "reviewer"];
+const HEAVY_ROLES: ReadonlySet<string> = new Set(["worker", "round", "talk", "reviewer"]);
 const HEAVY_DEFAULT_BYTES = 9 * BYTES_PER_GB;
 const HEAVY_DEFAULT_HOST_SHARE = 8;
 
-/** What a start needs, and where the figure comes from. */
-type Need = Readonly<{ memoryBytes: number; tokens: number; source: string }>;
 
 /** The roles whose work is short, which the reserve is kept for: a review, a run that plans, a new-ticket, check or publish run, and a stand-off's deciding round (HEY-284). */
-const SHORT_ROLES: readonly string[] = ["reviewer", "plan", "writer", "verifier", "publish", "decide"];
+const SHORT_ROLES: ReadonlySet<string> = new Set(["reviewer", "plan", "writer", "verifier", "publish", "decide"]);
 
-/** What is free for a start: its memory and CPU tokens. */
-type Free = Readonly<{ memoryBytes: number; tokens: number }>;
 
 /** Whether `candidate` starts on `host` beside what is `underWay`. PURE. */
 export function admit(candidate: Candidate, host: HostView, underWay: UnderWay): Admission {
@@ -76,52 +66,51 @@ export function admit(candidate: Candidate, host: HostView, underWay: UnderWay):
 const PRESSED: readonly (readonly [Resource, WaitOn])[] = [["cpu", "load"], ["memory", "memory"], ["io", "disk"]];
 
 /** The `on` of a wait on a host under pressure, by what its state says is `pressedOn`: none when it names no resource. PURE. */
-function pressedWait({ pressedOn = [] }: PressureState): Readonly<{ on?: WaitOn }> {
+function pressedWait({ pressedOn = [] }: PressureState): Readonly<PressedWait> {
   const pressed = PRESSED.find(([resource]) => pressedOn.includes(resource));
   return pressed === undefined ? {} : { on: pressed[1] };
 }
 
-/** A host that can be read. */
-type ReadHost = HostView & Readonly<{ sample: HostSample }>;
 
-/** Where a start stands on the host: what it needs and claims, what is free to it, what it may borrow (null when nothing), and whether it is short work or the idle board's one. */
-type Standing = Readonly<{ need: Need; claim: Free; free: Free; room: Free | null; short: boolean; idle: boolean }>;
 
 /** Where `candidate` stands on `host`, beside what is `underWay`. A long start sees what is free less the reserve, unless it is the idle board's one; short work sees all of it. PURE. */
 function standingOf(candidate: Candidate, host: ReadHost, underWay: UnderWay): Standing {
   const { sample, state } = host;
   const all = freeFor(host.ledger, sample, underWay);
   const need = needOf(candidate, host.peaks, sample);
-  const idle = isIdleStart(candidate, host, underWay);
-  const short = SHORT_ROLES.includes(candidate.role);
-  const seesAll = short || (idle && host.ledger.length === 0);
-  const free = seesAll ? all : lessReserve(all, sample);
-  const claim = idle ? { memoryBytes: Math.min(need.memoryBytes, free.memoryBytes), tokens: Math.min(need.tokens, Math.max(1, free.tokens)) } : need;
-  return { need, claim, free, short, idle, room: state?.state === "calm" ? borrowable(candidate, sample, underWay) : null };
+  const isIdle = isIdleStart(candidate, host, underWay);
+  const isShort = SHORT_ROLES.has(candidate.role);
+  const isSeesAll = isShort || (isIdle && host.ledger.length === 0);
+  const free = isSeesAll ? all : lessReserve(all, sample);
+  const claim = isIdle ? { memoryBytes: Math.min(need.memoryBytes, free.memoryBytes), tokens: Math.min(need.tokens, Math.max(1, free.tokens)) } : need;
+  return { need, claim, free, short: isShort, idle: isIdle, room: state?.state === "calm" ? borrowable(candidate, sample, underWay) : null };
 }
 
 /** What a start of the `role` may borrow on the calm host of `sample`, beside what is `underWay`: short work all that measured use leaves idle, the only start of a board with nothing under way that less the reserve, any other start nothing. PURE. */
 function borrowable({ role }: Candidate, sample: HostSample, underWay: UnderWay): Free | null {
-  if (SHORT_ROLES.includes(role)) return idleRoom(sample, underWay);
-  return nothingUnderWay(underWay) ? lessReserve(idleRoom(sample, underWay), sample) : null;
+  if (SHORT_ROLES.has(role)) return idleRoom(sample, underWay);
+  return isNothingUnderWay(underWay) ? lessReserve(idleRoom(sample, underWay), sample) : null;
 }
 
 /** Whether the start of `candidate` is the idle board's one: nothing is `underWay`, and with a lease held in the `ledger` the host is calm by its `state` and memory of its `sample` is free beyond the reserve. A reviewer never is. PURE. */
 function isIdleStart(candidate: Candidate, { sample, state, ledger }: ReadHost, underWay: UnderWay): boolean {
-  if (candidate.role === "reviewer" || !nothingUnderWay(underWay)) return false;
+  if (candidate.role === "reviewer" || !isNothingUnderWay(underWay)) return false;
   return ledger.length === 0 || (state?.state === "calm" && lessReserve(freeFor(ledger, sample, underWay), sample).memoryBytes > 0);
 }
 
 /** Why a start waits on the host of `sample`, judged `state`, with the leases of `ledger`, or null when its `claim` fits what is `free` or the `room` it may borrow, which `short` work is told of; `need` is what it asks and `idle` says it is the idle board's one, which asks no CPU. PURE. */
 function shortfall({ need, claim, free, room, short, idle }: Standing, { sample, state, ledger }: ReadHost): Admission | null {
   const notes = (figure: string): string => (short ? noRoom(room, figure, state) : keptNote(sample));
-  if (!fits(claim.memoryBytes, free.memoryBytes, room?.memoryBytes)) return shortOfMemory(need, free.memoryBytes, servicesNote(serviceMemory(unleasedServices(ledger, sample.services))) + notes(`${gigabytes(room?.memoryBytes ?? 0)} unused`));
-  if (!idle && !fits(claim.tokens, free.tokens, room?.tokens)) return shortOfCpu(need, free.tokens, notes(`load ${sample.load.toFixed(1)} of ${sample.cores} cores`));
+  if (!doesFit(claim.memoryBytes, free.memoryBytes, room?.memoryBytes)) {
+    const servicesHeld = servicesNote(serviceMemory(unleasedServices(ledger, sample.services)));
+    return shortOfMemory(need, free.memoryBytes, servicesHeld + notes(`${gigabytes(room?.memoryBytes ?? 0)} unused`));
+  }
+  if (!idle && !doesFit(claim.tokens, free.tokens, room?.tokens)) return shortOfCpu(need, free.tokens, notes(`load ${sample.load.toFixed(1)} of ${sample.cores} cores`));
   return null;
 }
 
 /** Whether a start that claims `own` fits what is `free`, or, when the host lends any, the `idle` room measured use leaves. PURE. */
-const fits = (own: number, free: number, idle: number | undefined): boolean => own <= free || (idle !== undefined && own <= idle);
+const doesFit = (own: number, free: number, idle: number | undefined): boolean => own <= free || (idle !== undefined && own <= idle);
 
 /** What `free` is once the host of `sample` has kept its reserve for short work. PURE. */
 function lessReserve(free: Free, sample: HostSample): Free {
@@ -146,10 +135,10 @@ const noRoom = (room: Free | null, figure: string, state: PressureState | null):
   `; none idle to borrow (${room === null ? `the host is ${state?.state ?? "not judged yet"}` : figure})`;
 
 /** Whether nothing under way could end and make room: no live run in `runs`, no claim in `claims`, and no reviewer the board is `reviewing` with. A lease is not asked about here: see {@link isIdleStart}. PURE. */
-const nothingUnderWay = ({ runs, claims, reviewing }: UnderWay): boolean => reviewing !== true && runs === 0 && claims.length === 0;
+const isNothingUnderWay = ({ runs, claims, reviewing }: UnderWay): boolean => reviewing !== true && runs === 0 && claims.length === 0;
 
 /** The sum of `figure` over the `claims`. PURE. */
-const claimedOf = (claims: readonly Claim[], figure: (claim: Claim) => number): number => claims.reduce((sum, claim) => sum + figure(claim), 0);
+const claimedOf = (claims: readonly Claim[], figure: FigureOf): number => claims.reduce((sum, claim) => sum + figure(claim), 0);
 
 /** The memory and CPU tokens that neither `ledger`, the live `runs` nor the `claims` under way hold on the host of `sample`. The cores an elastic lease has on loan are free to a start, its memory is not (HEY-291). PURE. */
 function freeFor(ledger: Ledger, sample: HostSample, { runs, claims }: UnderWay): Free {
@@ -169,7 +158,7 @@ function needOf({ role, keys }: Candidate, peaks: Peaks, sample: HostSample): Ne
 /** What a kind of the `role` with no history is taken to need on a host of `totalBytes`. PURE. */
 function defaultBytes(role: string, { totalBytes }: HostSample): number {
   const least = role === "reviewer" ? REVIEWER_BYTES : DEFAULT_BYTES;
-  return HEAVY_ROLES.includes(role) ? Math.max(least, Math.min(HEAVY_DEFAULT_BYTES, Math.floor(totalBytes / HEAVY_DEFAULT_HOST_SHARE))) : least;
+  return HEAVY_ROLES.has(role) ? Math.max(least, Math.min(HEAVY_DEFAULT_BYTES, Math.floor(totalBytes / HEAVY_DEFAULT_HOST_SHARE))) : least;
 }
 
 /** Where the figure of a `role` run learnt from `samples` earlier ones comes from. PURE. */

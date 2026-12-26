@@ -5,22 +5,21 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createStackSettleReader, MAX_LIST_PAGES, pullsArgs, timelineArgs } from "./stack-settles.ts";
+import { createStackSettleReader, MAX_LIST_PAGES, pullsArguments, timelineArguments } from "./stack-settles.ts";
+import type { Event, StackSettleReader, Who } from "./stack-settles.types.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
-import type { AsyncGh } from "../gh.ts";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import type { AsyncGh } from "../index.types.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const SINCE = Date.parse("2026-11-02T10:00:00Z");
 const iso = (time: string): string => `2026-11-02T${time}:00Z`;
 
-type Event = Record<string, unknown>;
-type Who = Readonly<{ login: string; type: "Bot" | "User" }>;
 const ARM: Who = { login: "arm-bot[bot]", type: "Bot" };
 const DAN: Who = { login: "DanBeckDev", type: "User" };
 const MERGE_QUEUE: Who = { login: "github-merge-queue[bot]", type: "Bot" };
 const by = (event: string, actor: Who, time: string): Event => ({ event, actor, created_at: iso(time) });
-const stacked = (time = "09:00"): Event => by("added_to_stack", { login: "a11ign-workers[bot]", type: "Bot" }, time);
+const stacked = (): Event => by("added_to_stack", { login: "a11ign-workers[bot]", type: "Bot" }, "09:00");
 const pull = (number: number, over: Record<string, unknown> = {}): Record<string, unknown> =>
   ({ number, html_url: `https://github.com/${REPOSITORY}/pull/${number}`, state: "open", merged_at: null, updated_at: iso("12:30"), ...over });
 
@@ -32,9 +31,9 @@ const pull = (number: number, over: Record<string, unknown> = {}): Record<string
  */
 function world(lists: Record<number, readonly Record<string, unknown>[]>, timelines: Record<number, readonly Event[]>) {
   const calls: string[][] = [];
-  const gh: AsyncGh = async (args) => {
-    calls.push(args);
-    return answerFor(lists, timelines, args[1]);
+  const gh: AsyncGh = async (arguments_) => {
+    calls.push(arguments_);
+    return answerFor(lists, timelines, arguments_[1]);
   };
   return { gh, calls, timelineCalls: () => calls.filter(([, path]) => path.includes("/timeline")).map(([, path]) => path) };
 }
@@ -115,7 +114,7 @@ test("HEY-23: the list is paged newest-updated first only until a page reaches `
   const fresh = Array.from({ length: 100 }, (_, index) => pull(3000 + index, { state: "closed" }));
   const { gh, calls } = world({ 1: fresh, 2: [pull(2999, { state: "closed", updated_at: iso("08:00") })], 3: [] }, {});
   assert.deepEqual(await createStackSettleReader(gh)(REPOSITORY, SINCE), []);
-  assert.deepEqual(calls.map(([, path]) => path), [pullsArgs(REPOSITORY, 1)[1], pullsArgs(REPOSITORY, 2)[1]], "page 3 is not asked for");
+  assert.deepEqual(calls.map(([, path]) => path), [pullsArguments(REPOSITORY, 1)[1], pullsArguments(REPOSITORY, 2)[1]], "page 3 is not asked for");
 });
 
 test("HEY-23: a list that never reaches `since` in the pages the plugin reads is null, never 'none'", async () => {
@@ -125,25 +124,38 @@ test("HEY-23: a list that never reaches `since` in the pages the plugin reads is
   assert.equal(calls.length, MAX_LIST_PAGES);
 });
 
+/**
+ * How many settles a read answers, or undefined when it is null.
+ * @param read the read of the settles
+ */
+const countOf = async (read: StackSettleReader): Promise<number | undefined> => {
+  const settles = await read(REPOSITORY, SINCE);
+  return settles?.length;
+};
+
+/** The read of the settles of the repository, from {@link SINCE}, through `gh`. */
+const readWith = (gh: AsyncGh) => createStackSettleReader(gh)(REPOSITORY, SINCE);
+
 test("HEY-23: a timeline is read again only when its pull request was updated", async () => {
   let updated = iso("12:30");
   const lists = { get 1() { return [pull(2001, { updated_at: updated })]; } };
   const { gh, timelineCalls } = world(lists, { 2001: [stacked(), by("added_to_merge_queue", ARM, "12:10")] });
   const read = createStackSettleReader(gh);
-  assert.equal((await read(REPOSITORY, SINCE))?.length, 1);
-  assert.equal((await read(REPOSITORY, SINCE))?.length, 1);
+  assert.equal(await countOf(read), 1);
+  assert.equal(await countOf(read), 1);
   assert.equal(timelineCalls().length, 1, "the second read took the timeline from memory");
   updated = iso("13:30");
-  assert.equal((await read(REPOSITORY, SINCE))?.length, 1);
+  assert.equal(await countOf(read), 1);
   assert.equal(timelineCalls().length, 2, "an updated pull request is read again");
 });
 
 test("HEY-23: a refused page, a refused timeline and an answer that is no list are null, never 'none'", async () => {
-  assert.equal(await createStackSettleReader(world({}, {}).gh)(REPOSITORY, SINCE), null, "no page");
-  assert.equal(await createStackSettleReader(world({ 1: [pull(2001)] }, {}).gh)(REPOSITORY, SINCE), null, "no timeline");
-  assert.equal(await createStackSettleReader(async () => "{\"message\":\"Not Found\"}")(REPOSITORY, SINCE), null, "an object");
-  assert.equal(await createStackSettleReader(async () => "not json")(REPOSITORY, SINCE), null, "no JSON");
-  assert.equal(await createStackSettleReader(world({ 1: [{ number: 5 }] }, {}).gh)(REPOSITORY, SINCE), null, "a pull request with no time");
+  assert.equal(await readWith(world({}, {}).gh), null, "no page");
+  const withoutTimeline = world({ 1: [pull(2001)] }, {});
+  assert.equal(await readWith(withoutTimeline.gh), null, "no timeline");
+  assert.equal(await readWith(async () => "{\"message\":\"Not Found\"}"), null, "an object");
+  assert.equal(await readWith(async () => "not json"), null, "no JSON");
+  assert.equal(await readWith(world({ 1: [{ number: 5 }] }, {}).gh), null, "a pull request with no time");
 });
 
 test("HEY-23: a repository that is no owner/name, and a time that is no time, are not asked about", async () => {
@@ -151,7 +163,7 @@ test("HEY-23: a repository that is no owner/name, and a time that is no time, ar
   const read = createStackSettleReader(gh);
   assert.equal(await read("agent-org", SINCE), null);
   assert.equal(await read("a11ign/agent-org; rm -rf", SINCE), null);
-  assert.equal(await read(REPOSITORY, Number.NaN), null);
+  assert.equal(await read(REPOSITORY, NaN), null);
   assert.deepEqual(calls, []);
 });
 
@@ -162,17 +174,18 @@ test("HEY-23: the read changes nothing on the code host: every call is a `gh api
   });
   await createStackSettleReader(gh)(REPOSITORY, SINCE);
   assert.ok(calls.length >= 3);
-  for (const args of calls) assert.match(args.join(" "), /^api repos\/[^ ]+\/(pulls|issues\/\d+\/timeline)\?[^ ]+$/, `a plain GET of one path: ${args.join(" ")}`);
-  assert.deepEqual(calls.map((args) => args[1]).filter((path) => path.includes("/timeline")), [timelineArgs(REPOSITORY, 2001, 1)[1], timelineArgs(REPOSITORY, 2002, 1)[1]]);
+  for (const arguments_ of calls) assert.match(arguments_.join(" "), /^api repos\/[^ ]+\/(pulls|issues\/\d+\/timeline)\?[^ ]+$/, `a plain GET of one path: ${arguments_.join(" ")}`);
+  assert.deepEqual(calls.map((arguments_) => arguments_[1]).filter((path) => path.includes("/timeline")), [timelineArguments(REPOSITORY, 2001, 1)[1], timelineArguments(REPOSITORY, 2002, 1)[1]]);
 });
 
 test("HEY-23: the GitHub code host serves the read through its own gh, as the one `gh api` GET of the repository's pull requests and of each timeline", async () => {
   const asked: string[][] = [];
   const answers: Record<string, unknown> = {
-    [pullsArgs(REPOSITORY, 1)[1]]: [pull(2001)],
-    [timelineArgs(REPOSITORY, 2001, 1)[1]]: [stacked(), by("added_to_merge_queue", ARM, "12:10")],
+    [pullsArguments(REPOSITORY, 1)[1]]: [pull(2001)],
+    [timelineArguments(REPOSITORY, 2001, 1)[1]]: [stacked(), by("added_to_merge_queue", ARM, "12:10")],
   };
-  const host = createCodeHost(fakePluginDeps({ execAsync: async (_file, args) => { asked.push([...args]); return { status: 0, stdout: JSON.stringify(answers[args.at(-1) ?? ""] ?? []), stderr: "" }; } }));
-  assert.deepEqual((await host.readStackSettles!(REPOSITORY, SINCE))?.map(({ number, actor, bot }) => [number, actor, bot]), [[2001, "arm-bot[bot]", true]]);
-  assert.deepEqual(asked.map((args) => args.at(-1)), [pullsArgs(REPOSITORY, 1)[1], timelineArgs(REPOSITORY, 2001, 1)[1]]);
+  const host = createCodeHost(fakePluginDependencies({ execAsync: async (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: JSON.stringify(answers[arguments_.at(-1) ?? ""] ?? []), stderr: "" }; } }));
+  const settles = await host.readStackSettles!(REPOSITORY, SINCE);
+  assert.deepEqual(settles?.map(({ number, actor, bot }) => [number, actor, bot]), [[2001, "arm-bot[bot]", true]]);
+  assert.deepEqual(asked.map((arguments_) => arguments_.at(-1)), [pullsArguments(REPOSITORY, 1)[1], timelineArguments(REPOSITORY, 2001, 1)[1]]);
 });

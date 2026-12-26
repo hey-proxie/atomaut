@@ -25,13 +25,9 @@ import { parseRollup, rollupPathOf, perHourCallers, NO_CALLER, perHour } from ".
  * One ledger line as `plugins/github/wrapper/gh` writes it (nine fields), for a hand-made ledger.
  * @param time the call's time in ISO form, as the ledger writes it
  * @param caller the command line of the process that made the call
- * @param over the resource, cost or command to write in place of the defaults
- * @param over.resource the resource the call used, in place of `graphql?`
- * @param over.cost the call's cost in points, or empty
- * @param over.command the gh command, in place of `pr list`
  */
-const written = (time: string, caller: string, over: { resource?: string; cost?: number | ""; command?: string } = {}) =>
-  [time, ACCOUNT, over.resource ?? "graphql?", over.cost ?? "", "0", over.command ?? "pr list", "-", caller, "-"].join("\t");
+const written = (time: string, caller: string) =>
+  [time, ACCOUNT, "graphql?", "", "0", "pr list", "-", caller, "-"].join("\t");
 
 /**
  * `gh-ledger.ts <ledger> --per-hour [--top n]`, its entry run in this process.
@@ -47,17 +43,17 @@ const readHours = async (ledger: string, ...flags: string[]) => {
 test("#4148 residual: a unit started under the crash-exit preload arrives at the ledger WITH its script's name, though preload and path are over 160 characters", () => {
   const rig = host();
   const base = join(rig.root, "units");
-  const dir = join(base, "u".repeat(Math.max(1, 110 - base.length - 1)));
-  mkdirSync(join(dir, "src", "lib"), { recursive: true });
-  const preload = join(dir, "src", "lib", "crash-exit.ts");
+  const directory = join(base, "u".repeat(Math.max(1, 110 - base.length - 1)));
+  mkdirSync(join(directory, "src", "lib"), { recursive: true });
+  const preload = join(directory, "src", "lib", "crash-exit.ts");
   writeFileSync(preload, "export {};\n");
-  writeFileSync(join(dir, "src", "work-gate.ts"), 'import { spawnSync } from "node:child_process";\nconst r = spawnSync("sh", [process.env.WRAPPER_UNDER_TEST ?? "", "pr", "list"], { stdio: "ignore" });\nprocess.exit(r.status ?? 1);\n');
+  writeFileSync(join(directory, "src", "work-gate.ts"), 'import { spawnSync } from "node:child_process";\nconst r = spawnSync("sh", [process.env.WRAPPER_UNDER_TEST ?? "", "pr", "list"], { stdio: "ignore" });\nprocess.exit(r.status ?? 1);\n');
   const argv = [process.execPath, "--import", pathToFileURL(preload).href, "src/work-gate.ts"];
   const whole = argv.join(" ");
   const bare = [process.execPath, "src/work-gate.ts"].join(" ");
   assert.ok(whole.length > 160 && whole.indexOf("work-gate.ts") >= 160, `POSITIVE CONTROL: the preload must push the name past the cut, or this proves nothing (${whole.indexOf("work-gate.ts")} of ${whole.length})`);
   assert.ok(bare.length < 160, "POSITIVE CONTROL: without its preload the same unit fits, so the preload is what lost the name");
-  const spawned = spawnSync(argv[0], argv.slice(1), { cwd: dir, env: { ...rig.env, WRAPPER_UNDER_TEST: WRAPPER }, encoding: "utf8" });
+  const spawned = spawnSync(argv[0], argv.slice(1), { cwd: directory, env: { ...rig.env, WRAPPER_UNDER_TEST: WRAPPER }, encoding: "utf8" });
   assert.equal(spawned.status, 0, spawned.stderr);
   const [entry, ...rest] = parseLedger(readFileSync(rig.ledger, "utf8"));
   assert.equal(rest.length, 0, "one call, one line");
@@ -102,12 +98,13 @@ test("#4148 residual: a six-field rollup line is read as it always was, kept six
   const rig = host();
   const old = `2026-10-10T17\t${ACCOUNT}\tgraphql\t400\t0\t400\n2026-10-10T17\t${ACCOUNT}\tcore\t7\t0\t0\n`;
   writeFileSync(rollupPathOf(rig.ledger), `${old}2026-10-10T17\t${ACCOUNT}\tgraphql\t40\t0\t40\twork-tick.ts\n`);
-  assert.deepEqual(parseRollup(readFileSync(rollupPathOf(rig.ledger), "utf8")).map((r) => r.caller), [undefined, undefined, "work-tick.ts"]);
+  const rollupText = readFileSync(rollupPathOf(rig.ledger), "utf8");
+  assert.deepEqual(parseRollup(rollupText).map((r) => r.caller), [undefined, undefined, "work-tick.ts"]);
   writeFileSync(rig.ledger, `${written("2026-10-10T17:30:00Z", "node /x/src/work-tick.ts")}\n${written("2026-10-10T17:31:00Z", "node /x/src/work-tick.ts")}\n`);
   const result = rig.run({ A11Y_GH_LEDGER_MAX_BYTES: "1", A11Y_GH_LEDGER_NOW: "2026-10-10T17:40:00Z", LEDGER_CALLER: "node /x/src/work-tick.ts" }, "", "pr", "list");
   assert.equal(result.status, 0, result.stderr);
   const lines = readFileSync(rollupPathOf(rig.ledger), "utf8").split("\n").filter(Boolean).map((line) => line.split("\t"));
-  assert.deepEqual(lines.filter((f) => f.length === 6).map((f) => f.slice(2).join(" ")).sort(), ["core 7 0 0", "graphql 400 0 400"], "the six-field lines are kept as they were");
+  assert.deepEqual(lines.filter((f) => f.length === 6).map((f) => f.slice(2).join(" ")).toSorted((a, b) => a.localeCompare(b)), ["core 7 0 0", "graphql 400 0 400"], "the six-field lines are kept as they were");
   assert.deepEqual(lines.filter((f) => f.length === 7).map((f) => f.slice(2).join(" ")), ["graphql 43 0 43 work-tick.ts"], "and the caller's own row adds to its own row only");
   const rollup = parseRollup(readFileSync(rollupPathOf(rig.ledger), "utf8"));
   const [hour] = perHourCallers([], rollup, { account: ACCOUNT, resource: "graphql" });

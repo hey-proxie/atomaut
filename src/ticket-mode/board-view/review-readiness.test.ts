@@ -2,13 +2,16 @@
 // no-token: gh -- pure functions, and a fake storage
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { selectable, type ViewEntry, type PullHead } from "./view-types-and-filters.ts";
-import { runActions, runStatus, isWatched, publishable } from "./pull-status-and-notes.ts";
+import { isSelectable, type ViewEntry, type PullHead } from "./view-types-and-filters.ts";
+import { runActions, runStatus, isWatched, isPublishable } from "./pull-status-and-notes.ts";
 import { isPullReadyToMerge, isReadyToMerge, mergeWaitLine } from "./pull-readiness.ts";
 import { checkNote, reasonOf } from "./run-reason.ts";
 import { reviewLinesOf, unlistedPulls } from "../queue-view/board-view.ts";
-import { claimWarning, pullReviewText, type PullRead } from "./pull-review-state.ts";
+import { claimWarning, pullReviewText } from "./pull-review-state.ts";
+import type { PullRead } from "./pull-review-state.types.ts";
 import { GREEN_HEAD, TICKETS, run, read } from "./view-entries-fixture.ts";
+
+const waiting = (checkHeads: ViewEntry["checkHeads"]) => reviewedRun({ approved: false, review: "none", red: ["gate", "refusalOwners"] }, { checkHeads }).entry;
 
 /**
  * A reviewed run on one open pull request: the card's status, its reason line and its outcome.
@@ -21,12 +24,13 @@ function reviewedRun(head: Partial<PullHead> | null, fields: Partial<ViewEntry> 
   return { entry, url, status: runStatus(entry), line: reasonOf(entry).line, kind: entry.outcome?.kind };
 }
 
+
 test("A11-179: a reviewed run whose pull request has no approval at its head is Awaiting review, and says review: none yet, with its outcome still reviewed", () => {
   const unreviewed = reviewedRun({ approved: false, review: "none" });
   assert.deepEqual([unreviewed.status, unreviewed.line, unreviewed.kind], ["awaiting-review", "review: none yet at 58848c34", "reviewed"]);
   const changes = reviewedRun({ approved: false, review: "changes-requested" });
   assert.deepEqual([changes.status, changes.line], ["awaiting-review", "changes requested at 58848c34"]);
-  assert.equal(publishable(unreviewed.entry), false, "a person cannot tick Publish on it");
+  assert.equal(isPublishable(unreviewed.entry), false, "a person cannot tick Publish on it");
   assert.equal(isWatched(unreviewed.entry), true, "and it is read again until it merges, or it could never become ready");
 });
 
@@ -34,7 +38,7 @@ test("a review comment at the head is named where no review is, and the run stil
   const commentReview = { author: "ci-bot", at: 1 };
   const commented = reviewedRun({ approved: false, review: "none", commentReview });
   assert.deepEqual([commented.status, commented.line, commented.kind], ["awaiting-review", "review comment by ci-bot at 58848c34, awaiting approval", "reviewed"]);
-  assert.deepEqual([isPullReadyToMerge(commented.entry, commented.url), isReadyToMerge(commented.entry), publishable(commented.entry)], [false, false, false], "not ready, whatever the comment says");
+  assert.deepEqual([isPullReadyToMerge(commented.entry, commented.url), isReadyToMerge(commented.entry), isPublishable(commented.entry)], [false, false, false], "not ready, whatever the comment says");
   assert.equal(reviewedRun({ approved: false, review: "none", commentReview, red: ["gate"] }).line, "review comment by ci-bot at 58848c34, awaiting approval; checks red: gate", "one clause, then the checks");
   assert.equal(reviewedRun({ approved: false, review: "none" }).line, "review: none yet at 58848c34", "without one the card says what it said");
   assert.equal(reviewedRun({ approved: false, review: "changes-requested", commentReview }).line, "changes requested at 58848c34", "changes requested outranks it");
@@ -55,7 +59,7 @@ test("A11-179: a reviewed run whose pull request is approved but has a required 
 
 test("A11-179: a reviewed run whose pull request is approved at its head with every required check green is Ready to merge, with nothing it waits on", () => {
   const ready = reviewedRun({});
-  assert.deepEqual([ready.status, ready.line, ready.kind, publishable(ready.entry), isReadyToMerge(ready.entry), mergeWaitLine(ready.entry)], ["ready-to-merge", null, "reviewed", true, true, null]);
+  assert.deepEqual([ready.status, ready.line, ready.kind, isPublishable(ready.entry), isReadyToMerge(ready.entry), mergeWaitLine(ready.entry)], ["ready-to-merge", null, "reviewed", true, true, null]);
 });
 
 test("A11-179: a pull request the watch has not read for readiness, or whose host does not say, is not proven ready: not read yet", () => {
@@ -80,7 +84,6 @@ test("A11-179: every open pull request of a reviewed run has to be ready, and ea
 
 test("A11-179: a check red that the board named not this run's is marked so in the red clause, only at the head it was named for, and the card's note names where and who owns it", () => {
   const url = "https://github.com/a11ign/a11ign/pull/5717";
-  const waiting = (checkHeads: ViewEntry["checkHeads"]) => reviewedRun({ approved: false, review: "none", red: ["gate", "refusalOwners"] }, { checkHeads }).entry;
   const named = waiting({ [url]: { head: "58848c34a1b2", step: "not-ours", note: "refusalOwners is red on main / not this run's; owned by A11-127", notOurs: { refusalOwners: "A11-127" } } });
   assert.equal(reasonOf(named).line, "review: none yet at 58848c34; checks red: gate, refusalOwners (not this run's)");
   assert.equal(checkNote(named), "refusalOwners is red on main / not this run's; owned by A11-127", "the note says where it is red and which ticket owns it");
@@ -170,8 +173,8 @@ test("A11-119: the Pull requests section lists the pull requests the pool has re
 
 test("A11-134: a ticket the server says holds an open decision cannot be selected, and an ordinary one can", () => {
   const held = { ...TICKETS[0], needsDecision: { kind: "decision", reason: "held" } };
-  assert.equal(selectable(held, []), false);
-  assert.equal(selectable(TICKETS[0], []), true);
+  assert.equal(isSelectable(held, []), false);
+  assert.equal(isSelectable(TICKETS[0], []), true);
 });
 
 test("a finished run offers Talk to it when it ended with something to say, and not when it concluded, was stopped, completed or canceled", () => {

@@ -3,8 +3,8 @@
  */
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import type { HostConfig } from "../shipped-unit-texts-and-declarations.ts";
-import type { Finding } from "./finding-types.ts";
+import type { Finding } from "./index.types.ts";
+import type { SeatWrapperNotesOptions } from "./seat-wrapper-notes.types.ts";
 import { seatWrapperDirectory } from "./identity-files-findings.ts";
 
 /**
@@ -12,12 +12,12 @@ import { seatWrapperDirectory } from "./identity-files-findings.ts";
  * the PATH in a person's dotfile, which `host:install` must not edit. A wrapper that is installed and shadowed is the vacuous form of this
  * guard (every comparison of its bytes is clean and no seat is switched), so the resolution itself is read. `resolve` is `null` for "could not
  * be asked", which is its own reading and never "resolved to something else".
- * @param [deps] @returns {Finding[]}
- * @param deps.host the HostConfig
- * @param deps.seatDir the string
- * @param deps.resolve `resolve` is `null` for "could not be asked", which is its own reading and never "resolved to something else".
+ * @param [options] @returns {Finding[]}
+ * @param options.host the HostConfig
+ * @param options.seatDir the string
+ * @param options.resolve `resolve` is `null` for "could not be asked", which is its own reading and never "resolved to something else".
  */
-export function seatWrapperNotes({ host, seatDir, resolve = zshResolvesClaude }: { host?: HostConfig; seatDir?: string; resolve?: () => string | null; } = {}): Finding[] {
+export function seatWrapperNotes({ host, seatDir, resolve = zshResolvesClaude }: SeatWrapperNotesOptions = {}): Finding[] {
   const target = join(seatDir ?? seatWrapperDirectory({ host }), "claude");
   const found = resolve();
   if (found === target) return [];

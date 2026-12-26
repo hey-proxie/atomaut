@@ -5,8 +5,11 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { PANE_FIXTURES, type PaneFixture, paneFixture, PRIVATE_ADDRESS } from "../fixtures/pane/pane-fixtures.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
-import { type PaneRead, type PaneRouteDeps, paneRoute } from "./pane-route.ts";
-import { type PaneTail, PaneReadFailure } from "./pool-pane-read.ts";
+import { paneRoute } from "./pane-route.ts";
+import type { PaneRead, PaneRouteDependencies as PaneRouteDependencies } from "./pane-route.types.ts";
+import { PaneReadFailure } from "./pool-pane-read.ts";
+import type { PaneTail } from "./pool-pane-read.types.ts";
+import type { ErrorBody } from "./pane-route.types.ts";
 
 const NOW = Date.parse("2026-12-04T21:01:10Z");
 
@@ -17,7 +20,7 @@ const tailOf = (fixture: PaneFixture): PaneTail => ({ key: "A11-467", phase: "ru
  * @param query the request's query string
  * @param pane the pool's pane read, when it has one
  */
-const ask = (query: string, pane?: PaneRouteDeps["pane"]) => paneRoute({ now: () => NOW, pane }, { method: "GET", path: "/api/pane", query: new URLSearchParams(query) });
+const ask = (query: string, pane?: PaneRouteDependencies["pane"]) => paneRoute({ now: () => NOW, pane }, { method: "GET", path: "/api/pane", query: new URLSearchParams(query) });
 
 testEach("a bad key or line count is a 400 that says what is allowed, and asks the pool nothing", [
   { name: "no key", query: "", error: /^key must be a ticket's key/ },
@@ -30,7 +33,7 @@ testEach("a bad key or line count is a 400 that says what is allowed, and asks t
   const asked: string[] = [];
   const answer = await ask(query, async (key) => { asked.push(key); return null; });
   assert.equal(answer?.[0], 400);
-  assert.match((answer?.[1] as { error: string }).error, error);
+  assert.match((answer?.[1] as ErrorBody).error, error);
   assert.deepEqual(asked, []);
 });
 
@@ -62,16 +65,24 @@ test("lines default to 40", async () => {
   assert.deepEqual(asked, [40]);
 });
 
+const promptOf = async (fixture: PaneFixture) => {
+  const reply = await ask("key=A11-467", async () => tailOf(fixture));
+  return (reply?.[1] as PaneRead).prompt;
+};
+const pane = async () => tailOf("idle");
+
 test("the trust pane reads as a trust prompt; the safety pane as a safety prompt; an idle or working pane as none", async () => {
-  const promptOf = async (fixture: PaneFixture) => ((await ask("key=A11-467", async () => tailOf(fixture)))?.[1] as PaneRead).prompt;
-  assert.equal((await promptOf("trust"))?.kind, "trust");
-  assert.equal((await promptOf("safety-rm"))?.kind, "safety");
+  const trust = await promptOf("trust");
+  assert.equal(trust?.kind, "trust");
+  const safety = await promptOf("safety-rm");
+  assert.equal(safety?.kind, "safety");
   assert.equal(await promptOf("idle"), null);
   assert.equal(await promptOf("working-with-lan-address"), null);
 });
 
 test("the leak pane's text holds [redacted: …] and not the address, and the record counts it", async () => {
-  const read = (await ask("key=A11-467", async () => tailOf("working-with-lan-address")))?.[1] as PaneRead;
+  const reply = await ask("key=A11-467", async () => tailOf("working-with-lan-address"));
+  const read = reply?.[1] as PaneRead;
   assert.ok(!read.text?.includes(PRIVATE_ADDRESS));
   assert.match(read.text ?? "", /\[redacted: private LAN IPv4 address\]/);
   assert.deepEqual(read.redactions, [{ name: "private LAN IPv4 address", count: 1 }]);
@@ -83,7 +94,6 @@ test("a run with no pane answers no text with the pool's why, nothing redacted a
 });
 
 test("the route answers only GET /api/pane: a POST, or another path, gets no answer", async () => {
-  const pane = async () => tailOf("idle");
   assert.equal(await paneRoute({ now: () => NOW, pane }, { method: "POST", path: "/api/pane", query: new URLSearchParams("key=A11-467") }), undefined);
   assert.equal(await paneRoute({ now: () => NOW, pane }, { method: "GET", path: "/api/panes", query: new URLSearchParams("key=A11-467") }), undefined);
 });

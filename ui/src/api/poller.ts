@@ -1,25 +1,23 @@
-import { failedToSend, type Answer } from "./answer.ts";
+import { failedToSend } from "./answer.ts";
+import type { Answer } from "./answer.types.ts";
 import { nextDelay } from "./poll-schedule.ts";
+import type { InFlight, Poller, PollerOptions, PollRunOptions } from "./poller.types.ts";
+
+const isHidden = (): boolean => document.visibilityState === "hidden";
 
 /**
- * What a poll needs: a read that takes the signal to drop it by, and where each answer goes. `repeat: false` makes it a one-shot read: a success schedules no
- * further read (a failure still backs off and tries again), and only `refresh` reads again.
+ * One read of the poller: its answer, or the failure to send as an answer, so a rejected read never stops the poller.
+ * @param read the read to make
+ * @param signal the signal that aborts the read
  */
-export type PollerOptions<T> = Readonly<{
-  read: (signal: AbortSignal) => Promise<Answer<T>>;
-  onAnswer: (answer: Answer<T>) => void;
-  repeat?: boolean;
-  /** The longest wait before a read, asked each time one is scheduled: the backoff after failures never goes beyond it. None by default, so the wait is `nextDelay`'s alone. */
-  maxWaitMs?: () => number;
-}>;
-
-/**
- * A running poll: `refresh` reads now ("Check now", "Retry"), forgets the failures in a row so a failure it meets waits 2s, and resolves to that answer, or to the answer of the read already in flight, or to null when the read is dropped,
- * and `stop` ends the poll, dropping a read still in flight.
- */
-export type Poller<T> = Readonly<{ refresh: () => Promise<Answer<T> | null>; stop: () => void }>;
-
-const hidden = (): boolean => document.visibilityState === "hidden";
+async function readAnswer<T>(read: PollerOptions<T>["read"], signal: AbortSignal): Promise<Answer<T>> {
+  const pending = read(signal);
+  try {
+    return await pending;
+  } catch (error) {
+    return failedToSend(error);
+  }
+}
 
 /**
  * Read, then wait and read again: after a success the wait is 5s, after the n-th failure in a row it is 2s doubling to 60s (or to `maxWaitMs`, when it names less: the page waiting out an update tries every 5s), and a success starts over. The next
@@ -36,14 +34,12 @@ const hidden = (): boolean => document.visibilityState === "hidden";
 export function startPolling<T>({ read, onAnswer, repeat = true, maxWaitMs }: PollerOptions<T>): Poller<T> {
   const run = new PollRun({ read, onAnswer, repeat, maxWaitMs });
   run.listenForWake();
-  if (!hidden()) void run.readNow();
+  if (!isHidden()) void run.readNow();
   return {
     refresh: () => run.refresh(),
     stop: () => run.stop(),
   };
 }
-
-type InFlight<T> = Readonly<{ controller: AbortController; answer: Promise<Answer<T> | null> }>;
 
 class PollRun<T> {
   private readonly read: PollerOptions<T>["read"];
@@ -55,9 +51,9 @@ class PollRun<T> {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private inFlight: InFlight<T> | undefined;
   private readonly wakeUp = (): void => this.readAfterWaking();
-  private readonly onVisibility = (): void => (hidden() ? this.cancelTimer() : this.wakeUp());
+  private readonly onVisibility = (): void => (isHidden() ? this.cancelTimer() : this.wakeUp());
 
-  constructor({ read, onAnswer, repeat, maxWaitMs }: PollerOptions<T> & Readonly<{ repeat: boolean }>) {
+  constructor({ read, onAnswer, repeat, maxWaitMs }: PollRunOptions<T>) {
     this.read = read;
     this.onAnswer = onAnswer;
     this.repeat = repeat;
@@ -97,7 +93,7 @@ class PollRun<T> {
 
   private scheduleNext(): void {
     this.cancelTimer();
-    if (hidden()) return;
+    if (isHidden()) return;
     const { maxWaitMs } = this;
     const wait = Math.min(nextDelay(this.failuresInARow), maxWaitMs?.() ?? Infinity);
     this.timer = setTimeout(() => this.readNow(), wait);
@@ -105,7 +101,7 @@ class PollRun<T> {
 
   private async settle(controller: AbortController): Promise<Answer<T> | null> {
     const { read, onAnswer, repeat } = this;
-    const answer = await read(controller.signal).catch(failedToSend);
+    const answer = await readAnswer(read, controller.signal);
     if (controller.signal.aborted) return null;
     this.inFlight = undefined;
     this.failuresInARow = answer.ok ? 0 : this.failuresInARow + 1;
@@ -116,7 +112,7 @@ class PollRun<T> {
   }
 
   private readAfterWaking(): void {
-    if (hidden() || this.settled) return;
+    if (isHidden() || this.settled) return;
     this.failuresInARow = 0;
     void this.readNow();
   }

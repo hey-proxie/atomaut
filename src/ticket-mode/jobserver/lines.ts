@@ -3,14 +3,15 @@
 import type { Socket } from "node:net";
 import { attempt } from "../../lib/attempt.ts";
 import { isRecord } from "../../lib/is-record.ts";
+import type { OnLine } from "./lines.types.ts";
+import type { Message } from "./index.types.ts";
 
 /** The longest line either side takes: a request is a few hundred bytes. */
 const LINE_LIMIT = 64 * 1024;
 
-export type Message = Record<string, unknown>;
 
 /** Call `onLine` with each JSON object the lines of `socket` hold; null for a line that is none. A line past {@link LINE_LIMIT} ends the connection. */
-export function readLines(socket: Socket, onLine: (message: Message | null) => void): void {
+export function readLines(socket: Socket, onLine: OnLine): void {
   let buffered = "";
   socket.setEncoding("utf8");
   socket.on("data", (chunk: string) => {

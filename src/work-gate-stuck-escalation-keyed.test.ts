@@ -22,6 +22,7 @@ import assert from "node:assert/strict";
 import { escalateStuck, stuckRowOf, stuckSubjectOf, ESCALATION_LABEL } from "./wake/merge-queue-wait.ts";
 import { MAX_DELIVERIES } from "./wake/fyi-delivery-and-limits.ts";
 import { answerOrders, rowsOwingAnswers } from "./work-gate/causes/rows-answers.ts";
+import type { AnswerOrder, OpenRow } from "./work-gate-stuck-escalation-keyed.types.ts";
 
 const SHA = "0123abcd";
 const MERGED = `worker-3075/trunk-red/pr-agent-org#56/${SHA}`;
@@ -34,9 +35,9 @@ const NAMED_ROWS = [56, 1317];
 afterEach(() => forgetActivation());
 /**
  * The `run` the tick is handed: the rows are the fake's, so nothing may reach it.
- * @param args the arguments of the command that would have run
+ * @param commandArguments the arguments of the command that would have run
  */
-const noRun = (args: string[]): string => { throw new Error(`the fake code host answers every read; nothing may run ${args.join(" ")}`); };
+const noRun = (commandArguments: string[]): string => { throw new Error(`the fake code host answers every read; nothing may run ${commandArguments.join(" ")}`); };
 
 const declared = (key: string): string | null => (key === "agent-org" ? "a11ign/agent-org" : null);
 
@@ -57,18 +58,18 @@ function assertKeyFiledAsCeoRow(key: string) {
  * @param options.open the rows already waiting on ceo, each with its number and title
  * @param options.repoOf the repository a declared key names, or `null` for a key the declaration does not list
  */
-function escalate(keys: string[], { open = [] as { number: number, title: string }[], repoOf = declared } = {}) {
+function escalate(keys: string[], { open = [] as OpenRow[], repoOf: repositoryOf = declared } = {}) {
   const { world, held } = hostHolding(open);
-  const before = JSON.stringify([...world.rows.values()]);
+  const before = JSON.stringify(world.rows.values().toArray());
   const log: string[] = [];
-  const labelled = escalateStuck(keys.map((k) => `${k}: delivered ${MAX_DELIVERIES} times`), noRun, { log: (line: string) => log.push(line), repoOf });
+  const labelled = escalateStuck(keys.map((k) => `${k}: delivered ${MAX_DELIVERIES} times`), { run: noRun, log: (line: string) => { log.push(line); }, repoOf: repositoryOf });
   const edits = NAMED_ROWS.filter((number) => world.rows.get(number)!.labels.includes(ESCALATION_LABEL));
-  const filed = [...world.rows.values()].filter((row) => !held.has(row.number));
-  return { world, filed, edits, written: JSON.stringify([...world.rows.values()]) !== before, log: log.join(""), labelled };
+  const filed = world.rows.values().filter((row) => !held.has(row.number)).toArray();
+  return { world, filed, edits, written: JSON.stringify(world.rows.values().toArray()) !== before, log: log.join(""), labelled };
 }
 
 /** A fake code host holding the named rows open and unlabelled, and `open` as the rows already waiting on ceo; the next row it files is #3101. */
-function hostHolding(open: { number: number, title: string }[] = []) {
+function hostHolding(open: OpenRow[] = []) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   world.nextNumber = FILED;
@@ -87,7 +88,7 @@ test("a stuck red of a declared code repository is FILED as an answer:ceo row, w
 test("the filed row reaches ceo as an answer-owed order (the reader side)", () => {
   const [filed] = escalate([MERGED]).filed;
   const row = { number: 3101, state: "OPEN", labels: [{ name: filed.labels[0] }], title: filed.title };
-  const orders = answerOrders(rowsOwingAnswers({ openRows: [row], openPrs: [], closedRows: [] })) as { session: string, causeKey: string }[];
+  const orders = answerOrders(rowsOwingAnswers({ openRows: [row], openPrs: [], closedRows: [] })) as AnswerOrder[];
   assert.deepEqual(orders.map((o) => [o.session, o.causeKey]), [["ceo", "ceo/answer-owed/row-3101"]]);
 
   const unlabelled = { ...row, labels: [] };
@@ -131,11 +132,11 @@ test("a refused read is reported and NOT recorded, so the next tick tries again"
   const recorded: string[] = [];
   const log: string[] = [];
   hostHolding().world.failures.set("readRowsByLabel", new Error("HTTP 502"));
-  escalateStuck([`${MERGED}: x`], noRun, { log: (line: string) => log.push(line), repoOf: declared, record: (k: string) => recorded.push(k) });
+  escalateStuck([`${MERGED}: x`], { run: noRun, log: (line: string) => { log.push(line); }, repoOf: declared, record: (k: string) => { recorded.push(k); } });
   assert.match(log.join(""), /COULD NOT ESCALATE agent-org#56: HTTP 502/);
   assert.deepEqual<string[]>(recorded, []);
   hostHolding();
-  escalateStuck([`${MERGED}: x`], noRun, { log: () => {}, repoOf: declared, record: (k: string) => recorded.push(k) });
+  escalateStuck([`${MERGED}: x`], { run: noRun, log: () => {}, repoOf: declared, record: (k: string) => { recorded.push(k); } });
   assert.deepEqual(recorded, [MERGED], "CONTROL: a code host that answers records the key");
 });
 

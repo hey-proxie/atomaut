@@ -5,9 +5,12 @@ import { rmSync } from "node:fs";
 import { after, describe, test } from "node:test";
 
 import { acceptUpdate, chatsSeen, DROP_REASON } from "./inbound.ts";
-import { CHAIRMAN, CHANNEL_ID, GITHUB_TOKEN, GROUP_ID, harness, message, PASSWORD_LINE, scratchDir, STRANGER_ID, update } from "./inbound-fixture.ts";
+import { CHAIRMAN, CHANNEL_ID, GITHUB_TOKEN, GROUP_ID, harness, message, PASSWORD_LINE, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
 
-after(() => rmSync(scratchDir(), { recursive: true, force: true }));
+after(() => rmSync(scratchDirectory(), { recursive: true, force: true }));
+
+/** The escape character that starts a terminal colour code. */
+const ESCAPE = "\u{1b}";
 
 function assertPostOnlyNoted(updateId: number, text: string) {
   const run = harness();
@@ -132,7 +135,7 @@ describe("a chat notice is recorded once and never acted on (a11ign/a11ign#4743)
 
   test("a title is a stranger's text: control characters go, the length is Telegram's, and a non-string is null", () => {
     const titles = ([
-      ["line one\nline two\u001b[31m", "line one line two [31m"], ["x".repeat(500), "x".repeat(128)], [42, null], [{ evil: 1 }, null], ["   ", null], [undefined, null],
+      ["line one\nline two" + ESCAPE + "[31m", "line one line two [31m"], ["x".repeat(500), "x".repeat(128)], [42, null], [{ evil: 1 }, null], [" ".repeat(3), null], [undefined, null],
     ]);
     for (const [index, [title, expected]] of titles.entries()) assert.equal(titleRemembered(160 + index, title), expected, JSON.stringify(title)?.slice(0, 40));
   });

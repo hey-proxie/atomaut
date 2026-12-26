@@ -2,8 +2,9 @@
  * The findings for installed units this repository no longer ships, each with the origin that says why it is an orphan.
  */
 import { readdirSync } from "node:fs";
-import { INSTALLED_DIR, SHIPPED_DIR, isUnit, shippedUnitNames, type ShippedDeps, unitPrefix } from "../shipped-unit-texts-and-declarations.ts";
-import type { Finding, OrphanOrigin } from "./finding-types.ts";
+import { INSTALLED_DIR, SHIPPED_DIR, shippedUnitNames, unitPrefix, isUnit } from "../shipped-unit-texts-and-declarations.ts";
+import type { Finding, OrphanOrigin } from "./index.types.ts";
+import type { OrphanedUnitsDependencies, UnknownOriginInput } from "./orphaned-units-findings.types.ts";
 import { defaultGit, orphanOrigin } from "./orphan-origin-git.ts";
 
 /**
@@ -41,18 +42,15 @@ import { defaultGit, orphanOrigin } from "./orphan-origin-git.ts";
  * daily board dispatch, firing at 07:10 every morning. The remedy it named deletes them, and nothing
  * would have reported the loss except an edition that never arrived. `git log --diff-filter=D` is what
  * separates the two, so the report says which it found rather than assuming the safe-looking one.
- * @param deps the shipped units, and the folders and `git` the orphans are read from
+ * @param dependencies the shipped units, and the folders and `git` the orphans are read from
  */
-export function orphanedUnits(deps: ShippedDeps & {
-    shippedDir?: string; installedDir?: string; readDir?: typeof readdirSync;
-    git?: (args: string[]) => string;
-} = {}): Finding[] {
-  const { shippedDir = SHIPPED_DIR, installedDir = INSTALLED_DIR, readDir = readdirSync, git = defaultGit } = deps;
-  const shipped = new Set(shippedUnitNames(deps));
-  return installedFileNames(installedDir, readDir)
-    .filter((n) => isOwnUnitFile(n, unitPrefix(deps)) && !shipped.has(n))
-    .sort()
-    .map((unit) => orphanFinding(unit, orphanOrigin(unit, { shippedDir, git })));
+export function orphanedUnits(dependencies: OrphanedUnitsDependencies = {}): Finding[] {
+  const { shippedDir: shippedDirectory = SHIPPED_DIR, installedDir: installedDirectory = INSTALLED_DIR, readDir: readDirectory = readdirSync, git = defaultGit } = dependencies;
+  const shipped = new Set(shippedUnitNames(dependencies));
+  return installedFileNames(installedDirectory, readDirectory)
+    .filter((n) => isOwnUnitFile(n, unitPrefix(dependencies)) && !shipped.has(n))
+    .toSorted((a, b) => (a < b ? -1 : Number(a > b)))
+    .map((unit) => orphanFinding(unit, orphanOrigin(unit, { shippedDir: shippedDirectory, git })));
 }
 
 function isOwnUnitFile(name: string, prefix: string): boolean {
@@ -61,12 +59,12 @@ function isOwnUnitFile(name: string, prefix: string): boolean {
 
 /**
  * A missing directory counts as an empty one here: nothing is installed, so nothing is orphaned. The missing-unit half of the check already reports the absence.
- * @param installedDir the folder the installed units sit in
- * @param readDir the function that lists a folder, `readdirSync` in production
+ * @param installedDirectory the folder the installed units sit in
+ * @param readDirectory the function that lists a folder, `readdirSync` in production
  */
-function installedFileNames(installedDir: string, readDir: typeof readdirSync): string[] {
+function installedFileNames(installedDirectory: string, readDirectory: typeof readdirSync): string[] {
   try {
-    return readDir(installedDir).map(String);
+    return readDirectory(installedDirectory).map(String);
   } catch {
     return [];
   }
@@ -135,7 +133,7 @@ function unmergedRefFinding(unit: string, sha: string): Finding {
  * `git log --all --diff-filter=A`, an addition question, where it used to be read off a deletion one.
  * @param unit @param {boolean} never @returns {Finding}
  */
-function unknownOriginFinding(unit: string, { never }: { never: boolean; }): Finding {
+function unknownOriginFinding(unit: string, { never }: UnknownOriginInput): Finding {
   return { unit, removesUnit: true,
     problem: never ? "ORPHANED -- NEVER SHIPPED HERE" : "ORPHANED -- HISTORY UNREADABLE",
     detail: `installed on this host and NOT SHIPPED by this repository -- and ${never ? NEVER_SHIPPED_READING : HISTORY_UNREADABLE_READING}. `

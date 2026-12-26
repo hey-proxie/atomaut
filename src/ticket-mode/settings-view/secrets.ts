@@ -1,16 +1,19 @@
 // @ts-check
-import { closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, renameSync, rmSync, type Stats, writeSync } from "node:fs";
+import { closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
+import type { Stats } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { createSecret, type Secret } from "../../messaging/providers/secret.ts";
-import { type PluginCliDeps, planContextOf, writePlan } from "../../plugins/cli.ts";
+import type { Secret } from "../../messaging/providers/secret.types.ts";
+import { createSecret } from "../../messaging/providers/secret.ts";
+import { planContextOf, writePlan } from "../../plugins/cli.ts";
 import { blockOf } from "../../plugins/concerns.ts";
-import { messagingReport, type Plan, planConfig, type PlanContext } from "../../plugins/manage.ts";
-import type { CatalogPlugin } from "../../plugins/manifest.ts";
-import { isPlace, pointerOf, secretPlace, type SecretPlace } from "../../plugins/secret-place.ts";
-import type { BlockReport } from "../providers/providers.ts";
+import { messagingReport, planConfig } from "../../plugins/manage.ts";
+import type { Plan, PlanContext } from "../../plugins/manage.types.ts";
+import { isPlace, pointerOf, secretPlace } from "../../plugins/secret-place.ts";
+import type { SecretPlace } from "../../plugins/secret-place.types.ts";
 import { previewEdit } from "./settings-edit.ts";
-import type { Json } from "../board-routes/local-http.ts";
+import type { Json } from "../board-routes/local-http.types.ts";
+import type { PointerPlanOptions, PointerWrite, PluginTarget, SecretDependencies, SecretPut, SecretRequest, Stored } from "./secrets.types.ts";
 
 /**
  * A sentence with the value cut out of it, and nothing else changed. `Secret.scrub` also redacts every token-shaped string, which would cut paths and names a person needs out of
@@ -23,7 +26,7 @@ export const withoutValue = (value: Secret) => (text: string): string => text.sp
 export class SecretRefusal extends Error {}
 
 /** One line of printable ASCII with no space, quote or backslash: what an API token is, and what `security -i` reads inside double quotes as it is. */
-const TOKEN = /^[\x21\x23-\x5b\x5d-\x7e]+$/;
+const TOKEN = /^[\u{21}\u{23}-\u{5b}\u{5d}-\u{7e}]+$/u;
 /** The longest value taken. Longer is no token. */
 export const TOKEN_MAX = 4096;
 /** A Keychain service or account name, as `security -i` reads it inside double quotes. */
@@ -31,27 +34,6 @@ const PLAIN_NAME = /^[A-Za-z0-9._-]+$/;
 /** The file names a secret is written to: the ones the bundled manifests and onboard use (`linear.key`, `telegram-token`, `bot.token`). Any other name in those folders is atomaut's own file. */
 const SECRET_FILE_NAME = /(\.key|[.-]token)$/;
 const SECRET_MODE = 0o600;
-
-/** What the page asks: store `value` as `setting` of the plugin `name`. `base` is the hash of the plugin's file as the page read it, for a save that also points the setting at the place. */
-export type SecretRequest = Readonly<{ name: string; setting: string; value: Secret; base: string }>;
-
-/** What a store did: the sentence that says it, in words that name the place and never the value, and, when the setting was written too, when that is in force and the file kept. */
-export type Stored = Readonly<{ said: string; inForce: readonly string[]; backup: string | null }>;
-
-/** What `security -i` did with the command it was given on its standard input. */
-export type SecurityRun = (input: string) => Promise<Readonly<{ status: number | null; stdout: string; stderr: string }>>;
-
-export type SecretDeps = Pick<PluginCliDeps, "hostPath" | "projectPath" | "catalog" | "outgoing"> & Readonly<{
-  home: string;
-  /** `~/.atomaut`, or `ATOMAUT_HOME`. */
-  agentOrgHome: string;
-  platform: string;
-  /** The account name a Keychain item is filed under. */
-  user: string | undefined;
-  /** The uid a secret file must be owned by to be replaced: the running user's. */
-  uid: number;
-  security: SecurityRun;
-}>;
 
 /**
  * Throws a refusal. Every refusal is worded without the value: the shape of a wrong value is described, never quoted.
@@ -87,17 +69,17 @@ const placeWords = (found: SecretPlace, absolute: string): string => (found.kind
  * The value is never answered, logged or kept anywhere else. The request never names a path: the place is decided again here on the files as they are now.
  * Saving the field is the person's confirmation of the one key it names, which the field said it would set.
  * @param request what the page asks to store
- * @param deps the files, catalog and security command the store uses
+ * @param dependencies the files, catalog and security command the store uses
  */
-export async function storeSecret(request: SecretRequest, deps: SecretDeps): Promise<Stored> {
-  const context = await planContextOf(deps);
-  const { plugin, found, place } = secretTargetOf(request, context, deps);
-  const plan = await pointerPlan({ request, plugin, found, place, context, deps });
-  await putSecret({ found, place, value: request.value, deps });
+export async function storeSecret(request: SecretRequest, dependencies: SecretDependencies): Promise<Stored> {
+  const context = await planContextOf(dependencies);
+  const { plugin, found, place } = secretTargetOf(request, context, dependencies);
+  const plan = await pointerPlan({ request, plugin, found, place, context, dependencies });
+  await putSecret({ found, place, value: request.value, dependencies });
   const stored = `stored ${request.setting} of ${plugin.name} in ${placeWords(found, place)}`;
   if (plan === null) return { said: stored, inForce: [], backup: null };
   const { key } = pointerOf(plugin, request.setting, place);
-  const written = await writePointer({ plan, key, base: request.base, deps, failure: `${stored}, but ${key} was not pointed at it, so ${plugin.name} does not read it yet` });
+  const written = await writePointer({ plan, key, base: request.base, dependencies, failure: `${stored}, but ${key} was not pointed at it, so ${plugin.name} does not read it yet` });
   return { said: `${stored}, and pointed ${key} at it`, ...written };
 }
 
@@ -105,61 +87,61 @@ export async function storeSecret(request: SecretRequest, deps: SecretDeps): Pro
  * The plugin the request names, and where its secret is stored: refused when the plugin is not installed or its setting has no place.
  * @param request what the page asks to store
  * @param context the plan context the files are read in
- * @param deps the platform and home folder the place is read for
+ * @param dependencies the platform and home folder the place is read for
  */
-function secretTargetOf(request: SecretRequest, context: PlanContext, deps: SecretDeps) {
+function secretTargetOf(request: SecretRequest, context: PlanContext, dependencies: SecretDependencies) {
   const { plugin, report } = targetOf(request.name, context);
   if (report.provider !== plugin.name || report.from !== "block") refuse(`${plugin.name} is not installed: install it first, then set its secret`);
-  const found = secretPlace(plugin, request.setting, { report, platform: deps.platform });
+  const found = secretPlace(plugin, request.setting, { report, platform: dependencies.platform });
   if (!isPlace(found)) return refuse(found.why);
-  return { plugin, found, place: found.kind === "path" ? absolutePlace(found.place, deps.home) : found.place };
+  return { plugin, found, place: found.kind === "path" ? absolutePlace(found.place, dependencies.home) : found.place };
 }
 
 /**
  * Writes the pointer to the secret's place into the plugin's file. A write that fails is refused after `failure`, saying the setting was not pointed.
- * @param options the plan, the key, the file's base, the deps, and the sentence the refusal begins with
+ * @param options the plan, the key, the file's base, the dependencies, and the sentence the refusal begins with
  * @param options.plan the change that points the setting at the place
  * @param options.key the setting that is pointed
  * @param options.base the hash of the file as the page read it
- * @param options.deps the files the plan is written with
+ * @param options.dependencies the files the plan is written with
  * @param options.failure the sentence the refusal begins with
  */
-async function writePointer(options: { plan: Plan; key: string; base: string; deps: SecretDeps; failure: string; }) {
-  const { plan, key, base, deps, failure } = options;
+async function writePointer(options: PointerWrite) {
+  const { plan, key, base, dependencies, failure } = options;
   try {
-    return await writePlan(plan, { ...deps, log: () => undefined, error: () => undefined }, { confirmed: [key], base });
+    return await writePlan(plan, { ...dependencies, log: () => undefined, error: () => undefined }, { confirmed: [key], base });
   } catch (error) {
-    return refuse(`${failure}: ${error instanceof Error ? error.message : String(error)}`);
+    return refuse(`${failure}: ${Error.isError(error) ? error.message : String(error)}`);
   }
 }
 
 /**
  * Puts the value in the place: a mode-600 file, or the Keychain.
- * @param options the place and the value, and the deps the store uses
+ * @param options the place and the value, and the dependencies the store uses
  * @param options.found where the secret is stored
  * @param options.place the place, as an absolute path or a Keychain service name
  * @param options.value the secret to store
- * @param options.deps the files and security command the store uses
+ * @param options.dependencies the files and security command the store uses
  */
-async function putSecret(options: { found: SecretPlace; place: string; value: Secret; deps: SecretDeps; }): Promise<void> {
-  const { found, place, value, deps } = options;
-  if (found.kind === "keychain") return storeInKeychain(place, value, deps);
-  refuseUnsafeFile(place, deps);
+async function putSecret(options: SecretPut): Promise<void> {
+  const { found, place, value, dependencies } = options;
+  if (found.kind === "keychain") return storeInKeychain(place, value, dependencies);
+  refuseUnsafeFile(place, dependencies);
   writeSecretFile(place, value);
 }
 
 /**
  * Refuses a file the page may not write: outside the secret folders, not named as a secret file, or one already there that is not this user's mode-600 regular file.
  * @param path the file the secret would be written to
- * @param deps the home folder and user the folders are read from
+ * @param dependencies the home folder and user the folders are read from
  */
-function refuseUnsafeFile(path: string, deps: SecretDeps): void {
-  const folders = [join(deps.home, ".config", "agent-org"), resolve(deps.agentOrgHome)];
+function refuseUnsafeFile(path: string, dependencies: SecretDependencies): void {
+  const folders = [join(dependencies.home, ".config", "agent-org"), resolve(dependencies.agentOrgHome)];
   if (!folders.includes(dirname(path))) refuse(`${path} is not directly in ${folders.join(" or ")}, the only folders this page writes a secret to: set it with its command`);
   if (!SECRET_FILE_NAME.test(basename(path))) refuse(`${path} is not named as a secret file (*.key, *.token or *-token), so this page does not write it: set it with its command`);
   const stats = statOrNull(path);
   if (stats === null) return;
-  refuseUnsafeStats(path, stats, deps);
+  refuseUnsafeStats(path, stats, dependencies);
 }
 
 function statOrNull(path: string): Stats | null {
@@ -170,10 +152,10 @@ function statOrNull(path: string): Stats | null {
   }
 }
 
-function refuseUnsafeStats(path: string, stats: Stats, deps: SecretDeps): void {
+function refuseUnsafeStats(path: string, stats: Stats, dependencies: SecretDependencies): void {
   if (stats.isSymbolicLink()) refuse(`${path} is a symbolic link, and a secret is written to the file itself`);
   if (!stats.isFile()) refuse(`${path} is not a regular file`);
-  if (stats.uid !== deps.uid) refuse(`${path} is owned by uid ${stats.uid}, not the running user (uid ${deps.uid})`);
+  if (stats.uid !== dependencies.uid) refuse(`${path} is owned by uid ${stats.uid}, not the running user (uid ${dependencies.uid})`);
   if ((stats.mode & 0o777) !== SECRET_MODE) refuse(`${path} has mode ${(stats.mode & 0o777).toString(8).padStart(4, "0")}, not 0600, so it is not replaced: fix its mode or remove it`);
 }
 
@@ -233,34 +215,34 @@ function commitSecret(descriptor: number, temporary: string, path: string): void
  * Any message that could carry the value (the program's stderr) has it cut out before it leaves.
  * @param service the Keychain service name
  * @param value the secret to store
- * @param deps the platform, account name and security command the store uses
+ * @param dependencies the platform, account name and security command the store uses
  */
-async function storeInKeychain(service: string, value: Secret, deps: SecretDeps): Promise<void> {
-  if (deps.platform !== "darwin") refuse("the macOS Keychain is only on a Mac");
+async function storeInKeychain(service: string, value: Secret, dependencies: SecretDependencies): Promise<void> {
+  if (dependencies.platform !== "darwin") refuse("the macOS Keychain is only on a Mac");
   if (!PLAIN_NAME.test(service)) refuse(`${service} is not a Keychain service name this page writes: use letters, digits, ".", "_" and "-"`);
-  const account = PLAIN_NAME.test(deps.user ?? "") ? deps.user : "agent-org";
-  const ran = await deps.security(`add-generic-password -U -a "${account}" -s "${service}" -w "${value.reveal()}"\n`);
-  if (ran.status !== 0) refuse(`the macOS Keychain did not take it: ${withoutValue(value)((ran.stderr || ran.stdout).trim().split("\n")[0] || `exit ${ran.status}`)}`);
+  const account = PLAIN_NAME.test(dependencies.user ?? "") ? dependencies.user : "agent-org";
+  const ran = await dependencies.security(`add-generic-password -U -a "${account}" -s "${service}" -w "${value.reveal()}"\n`);
+  if (ran.status !== 0) refuse(`the macOS Keychain did not take it: ${withoutValue(value)((ran.stderr || ran.stdout).trim().split("\n", 1)[0] || `exit ${ran.status}`)}`);
 }
 
 /**
  * The change that points the setting at the place, when the file names none yet, planned and previewed so a plan the CLI or the readers refuse, or a file changed since the page read
  * it, refuses before anything is stored. Null when the setting already names the place.
  * The plugin reads the place only once the setting names it, so the setting is pointed at it after the value is stored.
- * @param options what the page asks to store, the plugin, where the secret is stored, the plan context and the deps
+ * @param options what the page asks to store, the plugin, where the secret is stored, the plan context and the dependencies
  * @param options.request what the page asks to store
  * @param options.plugin the plugin the secret is for
  * @param options.found where the secret is stored
  * @param options.place the place, as an absolute path or a Keychain service name
  * @param options.context the plan context the files are read in
- * @param options.deps the files the plan is previewed against
+ * @param options.dependencies the files the plan is previewed against
  */
-async function pointerPlan(options: { request: SecretRequest; plugin: CatalogPlugin; found: SecretPlace; place: string; context: PlanContext; deps: SecretDeps; }): Promise<Plan | null> {
-  const { request, plugin, found, place, context, deps } = options;
+async function pointerPlan(options: PointerPlanOptions): Promise<Plan | null> {
+  const { request, plugin, found, place, context, dependencies } = options;
   if (found.held) return null;
   const pointer = pointerOf(plugin, request.setting, place);
   const plan = planConfig(request.name, { sets: [`${pointer.setting}=${JSON.stringify(pointer.value)}`], unsets: [] }, context);
-  const preview = await previewEdit({ hostPath: deps.hostPath, projectPath: deps.projectPath, plugins: true }, plan.file ?? "host.json", plan.changes);
+  const preview = await previewEdit({ hostPath: dependencies.hostPath, projectPath: dependencies.projectPath, plugins: true }, plan.file ?? "host.json", plan.changes);
   if (preview.base !== request.base) refuse("the file changed since you looked: read it again");
   return plan;
 }
@@ -270,7 +252,7 @@ async function pointerPlan(options: { request: SecretRequest; plugin: CatalogPlu
  * @param name the plugin's name
  * @param context the plan context the files are read in
  */
-function targetOf(name: string, context: PlanContext): Readonly<{ plugin: CatalogPlugin; report: BlockReport }> {
+function targetOf(name: string, context: PlanContext): PluginTarget {
   const plugin = context.catalog.plugins.find((candidate) => candidate.name === name && candidate.where !== "fake");
   if (plugin === undefined) return refuse(`no plugin is named ${name}`);
   const block = blockOf(plugin.concern);

@@ -1,12 +1,7 @@
 // @ts-check
 /** Pure. */
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
-
-/**
- * How a pull request answers a `needs-human` run's question: a reviewer approved it at its head, its head moved on from the one the run ended at, or the requested changes the run stopped on were lifted without a push and
- * the pull requests merge (A11-258).
- */
-export type PullAnswer = "approved" | "answered" | "cleared";
+import type { PullAnswer } from "./pull-answer.types.ts";
 
 /**
  * Whether the pull requests of a finished `needs-human` run answer its question, from the heads the pool read: `approved` when every open pull
@@ -21,11 +16,11 @@ export function pullAnswer(entry: ViewEntry): PullAnswer | null {
   const open = openPulls(entry);
   if (open.length === 0) return null;
   if (open.every(({ url }) => entry.pullHeads?.[url]?.approved === true)) return "approved";
-  if (headMoved(entry)) return "answered";
+  if (isHeadMoved(entry)) return "answered";
   return liftedBlocks(entry).length > 0 ? "cleared" : null;
 }
 
-const headMoved = (entry: ViewEntry): boolean => openPulls(entry).some(({ url }) => {
+const isHeadMoved = (entry: ViewEntry): boolean => openPulls(entry).some(({ url }) => {
   const now = entry.pullHeads?.[url]?.head;
   const then = entry.outcomeHeads?.[url];
   return now !== undefined && then !== undefined && now !== then;

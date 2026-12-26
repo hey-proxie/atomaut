@@ -12,8 +12,10 @@ import { withoutOldHistory } from "../queue-store/history.ts";
 import { FEEDBACK_MS, startFeedbackSweeps } from "../server.ts";
 import { ciDaysPath, loadLedger } from "./ledger.ts";
 import { ciLedgerSweep } from "./ledger-sweep.ts";
+import type { ScheduledSweep, SweepUse } from "./ledger-sweep.types.ts";
 import { GONE_TICKETS_MAX, recordRuns, runsOf } from "./store.ts";
 
+const idle = () => undefined;
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-10-29T12:00:00Z");
 
@@ -24,19 +26,16 @@ const run = (id: number): BranchCiRun => ({
 
 const emptyQueue = (): Queue => ({ entries: [], max: 1 }) as unknown as Queue;
 
-/** What a test works with: the ledger's path, a queue it may replace, the log's lines, and the sweep over them. */
-type State = Readonly<{ path: string; hold: (queue: Queue) => void; said: string[]; sweep: () => void; queue: () => Queue }>;
-
 /** Run `use` over a state directory of its own. */
-function inState(use: (state: State) => void): void {
-  const stateDir = mkdtempSync(join(tmpdir(), "ci-sweep-"));
+function inState(use: SweepUse): void {
+  const stateDirectory = mkdtempSync(join(tmpdir(), "ci-sweep-"));
   let queue = emptyQueue();
   const said: string[] = [];
-  const path = ciDaysPath(stateDir);
+  const path = ciDaysPath(stateDirectory);
   try {
-    use({ path, said, queue: () => queue, hold: (next) => { queue = next; }, sweep: ciLedgerSweep({ path, queue: () => queue, now: () => NOW, say: (line) => said.push(line) }) });
+    use({ path, said, queue: () => queue, hold: (next) => { queue = next; }, sweep: ciLedgerSweep({ path, queue: () => queue, now: () => NOW, say: (line) => { said.push(line); } }) });
   } finally {
-    rmSync(stateDir, { recursive: true, force: true });
+    rmSync(stateDirectory, { recursive: true, force: true });
   }
 }
 
@@ -125,10 +124,9 @@ test("a ledger that cannot be read is left as it is, said once for each reason, 
 
 test("the server schedules the sweep on the feedback cadence", () => {
   inState(({ path }) => {
-    const scheduled: { run: () => void; ms: number }[] = [];
-    const idle = () => undefined;
+    const scheduled: ScheduledSweep[] = [];
     const sweep = ciLedgerSweep({ path, queue: emptyQueue, now: () => NOW });
-    startFeedbackSweeps({ watchFeedback: idle, releaseReviewers: idle, retargetStacked: idle, rebaseStacked: idle, reviewNewHeads: idle } as never, (run, ms) => scheduled.push({ run, ms }), { ciLedger: sweep });
+    startFeedbackSweeps({ watchFeedback: idle, releaseReviewers: idle, retargetStacked: idle, rebaseStacked: idle, reviewNewHeads: idle } as never, (run, ms) => { scheduled.push({ run, ms }); }, { ciLedger: sweep });
     assert.equal(existsSync(path), false);
     scheduled.at(-1)!.run();
     assert.deepEqual([scheduled.at(-1)!.ms, existsSync(path)], [FEEDBACK_MS, true]);

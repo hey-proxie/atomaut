@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { classifyText, VERDICT } from "./classify.ts";
-import type { InboundEvent } from "./providers/provider-contract.ts";
+import type { Acceptance, AcceptedUpdateSite, ButtonData, ChairmanChat, ChairmanIds, ChatSeen, ContentDescription, ContentDropSite, EventCheck, EventContent, Facts, Handled, ChairmanSite, IdentifiedUpdate, IdentityDropSite, InboundBook, InboundBookSite, InboundPorts, LocatedFactsSite, LocatedPayload, UpdateCheck, VerdictLine, VerdictRecord } from "./inbound.types.ts";
+import type { InboundEvent } from "./providers/provider-contract.types.ts";
 
 const BRAND = Symbol("chairman-accepted-update");
 /** What was minted, and for whom. */
-const MINTED: WeakMap<object, { userId: number; chatId: number; }> = new WeakMap();
+const MINTED: WeakMap<object, ChairmanIds> = new WeakMap();
 
 /** The reasons an update is dropped on identity or shape. Distinct, so a ledger reader can tell a stranger from an edit. */
 export const DROP_REASON = Object.freeze({
@@ -61,9 +62,6 @@ const TITLE_LIMIT = 128;
 /** The ledger line's `direction`. Not `in`: it is no message, so nothing that counts or dedupes inbound messages sees it. */
 const CHAT_SEEN = "chat-seen";
 
-/** A chat the bot was put in, as the ledger holds it. `title` is the chat's name, which is not a secret, and null when there is none. */
-export type ChatSeen = { chatId: number; type: string; title: string | null };
-
 /**
  * The check the chairman-attributed writer makes: this module minted it, after classifying it, for THIS chairman.
  *
@@ -75,7 +73,7 @@ export type ChatSeen = { chatId: number; type: string; title: string | null };
   * @param chairman.userId the chairman's user id
   * @param chairman.chatId the chairman's chat id
  */
-export function isAccepted(value: unknown, chairman: { userId: number; chatId: number; }): boolean {
+export function isAccepted(value: unknown, chairman: ChairmanIds): boolean {
   const { userId, chatId } = checkedChairman({ chairman });
   if (!isObject(value)) return false;
   const minted = MINTED.get(value);
@@ -91,10 +89,8 @@ function isObject(value: unknown): value is Record<string, any> {
  *   be `null === undefined`-shaped and an update with no sender could be accepted by accident.
   * @param need what is checked
   * @param need.chairman the ids the caller is configured with
-  * @param need.chairman.userId the chairman's user id
-  * @param need.chairman.chatId the chairman's chat id
  */
-function checkedChairman({ chairman }: { chairman: { userId: number; chatId: number; }; }) {
+function checkedChairman({ chairman }: ChairmanSite) {
   if (!isObject(chairman) || safeId(chairman.userId) === null || safeId(chairman.chatId) === null) {
     throw new TypeError("acceptUpdate: chairman.userId and chairman.chatId must both be integers");
   }
@@ -109,22 +105,6 @@ function safeId(value: unknown): number | null {
   return Number.isSafeInteger(value) ? value as number : null;
 }
 
-/** What the ledger may say about an update. Never the text. */
-export type Facts = {
-  updateId: number | null; userId: number | null; chatId: number | null; chatType: string | null; kind: string | null;
-  length: number | null; sha256: string | null;
-  /** The provider's declared identity, on an `InboundEvent`'s line only. */
-  from?: string | null;
-};
-export type Acceptance = { ok: true; accepted: Readonly<Record<string, any>>; facts: Facts } | { ok: false; reason: string; facts: Facts };
-
-export type Handled =
-  | { action: "replayed"; updateId: number }
-  | { action: "ignore"; reason: string; chatId: number | null; chatType: string | null }
-  | { action: "noted"; chatId: number; recorded: boolean }
-  | { action: "forward"; accepted: Readonly<Record<string, any>> }
-  | { action: "reply"; reason: string; text: string; chatId: number; deleteMessage: { chatId: number; messageId: number | null } | null };
-
 /**
  * `ledger` is `createLedger(...)` from ./ledger.ts (its `append` and `read`). Its `now` stamps the lines, so a test owns the clock. `identity` is the
  * provider's, which `accept` checks an `InboundEvent` against; with none, every event is dropped.
@@ -135,18 +115,10 @@ export type Handled =
   * A secret's line holds no hash, since a hash of a bare password is a dictionary away from the password.
   * @param need what the inbound listener is built from
   * @param need.ledger the ledger the lines are appended to
-  * @param need.ledger.append appends one line
-  * @param need.ledger.read reads every line
   * @param need.chairman the ids the chairman is configured with
-  * @param need.chairman.userId the chairman's user id
-  * @param need.chairman.chatId the chairman's chat id
   * @param need.identity the provider's declared identity, if any
  */
-export function createInbound({ ledger, chairman, identity }: {
-        ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[]; };
-        chairman: { userId: number; chatId: number; };
-        identity?: Readonly<{ from: string }>;
-    }) {
+export function createInbound({ ledger, chairman, identity }: InboundPorts) {
   checkedChairman({ chairman });
   const book = inboundBook({ ledger, chairman, identity, lines: ledger.read() });
   return {
@@ -155,18 +127,7 @@ export function createInbound({ ledger, chairman, identity }: {
   };
 }
 
-type InboundLedger = Parameters<typeof createInbound>[0]["ledger"];
-
-type InboundBook = {
-  ledger: InboundLedger;
-  chairman: { userId: number; chatId: number; };
-  declared: string | null;
-  seen: Set<unknown>;
-  heard: Set<unknown>;
-  knownChats: Set<unknown>;
-};
-
-function inboundBook({ ledger, chairman, identity, lines }: { ledger: InboundLedger; chairman: { userId: number; chatId: number; }; identity: Readonly<{ from: string }> | undefined; lines: Record<string, any>[] }): InboundBook {
+function inboundBook({ ledger, chairman, identity, lines }: InboundBookSite): InboundBook {
   const taken = lines.filter((line) => line.direction === "in" && Number.isSafeInteger(line.updateId));
   return {
     ledger, chairman,
@@ -202,13 +163,13 @@ function classified(book: InboundBook, accepted: Readonly<Record<string, any>>, 
     record(book, facts, { verdict: VERDICT.forward, reason: null });
     return { action: "forward", accepted: mint(accepted, book.chairman) };
   }
-  const secret = result.verdict === VERDICT.drop || result.verdict === VERDICT.withhold;
-  record(book, facts, { verdict: result.verdict, reason: result.reason, hashed: !secret });
-  const deleteMessage = secret && accepted.from === undefined ? { chatId: accepted.chatId, messageId: accepted.messageId } : null;
+  const isSecret = result.verdict === VERDICT.drop || result.verdict === VERDICT.withhold;
+  record(book, facts, { verdict: result.verdict, reason: result.reason, hashed: !isSecret });
+  const deleteMessage = isSecret && accepted.from === undefined ? { chatId: accepted.chatId, messageId: accepted.messageId } : null;
   return { action: "reply", reason: result.reason, text: result.reply, chatId: accepted.chatId, deleteMessage };
 }
 
-function record(book: InboundBook, facts: Facts, { verdict, reason, hashed = true }: { verdict: string; reason: string | null; hashed?: boolean; }) {
+function record(book: InboundBook, facts: Facts, { verdict, reason, hashed = true }: VerdictRecord) {
   book.ledger.append(inboundLine({ ...facts, verdict, reason, hashed }));
   if (facts.updateId !== null) (facts.from === undefined ? book.seen : book.heard).add(facts.updateId);
 }
@@ -219,12 +180,12 @@ function dropped(book: InboundBook, facts: Facts, reason: string): Handled {
 }
 
 function noted(book: InboundBook, chat: ChatSeen): Handled {
-  const recorded = !book.knownChats.has(chat.chatId);
-  if (recorded) {
+  const isRecorded = !book.knownChats.has(chat.chatId);
+  if (isRecorded) {
     book.ledger.append({ direction: CHAT_SEEN, chatId: chat.chatId, type: chat.type, title: chat.title });
     book.knownChats.add(chat.chatId);
   }
-  return { action: "noted", chatId: chat.chatId, recorded };
+  return { action: "noted", chatId: chat.chatId, recorded: isRecorded };
 }
 
 /**
@@ -243,7 +204,7 @@ function noted(book: InboundBook, chat: ChatSeen): Handled {
   * @param need.reason why it was dropped or withheld, if it was
   * @param need.hashed whether the hash is kept
  */
-function inboundLine({ updateId, userId, chatId, chatType, kind, length, sha256, from, verdict, reason, hashed }: Facts & { verdict: string; reason: string | null; hashed: boolean; }) {
+function inboundLine({ updateId, userId, chatId, chatType, kind, length, sha256, from, verdict, reason, hashed }: VerdictLine) {
   return { direction: "in", updateId, verdict, reason, kind, userId, chatId, chatType, length, sha256: hashed ? sha256 : null, ...(from === undefined ? {} : { from }) };
 }
 
@@ -253,7 +214,7 @@ function inboundLine({ updateId, userId, chatId, chatType, kind, length, sha256,
  * checked. The line's `from` is the DECLARED identity, never the event's, since what a drop claimed to be is a stranger's text. A button press gets no
  * `messageId`, so it can point at no message the organisation sent.
  */
-function acceptEvent(event: unknown, { declared, chairman }: { declared: string | null; chairman: { userId: number; chatId: number; }; }): Acceptance {
+function acceptEvent(event: unknown, { declared, chairman }: EventCheck): Acceptance {
   const content = eventContent(event);
   const updateId = isObject(event) ? safeId(event.id) : null;
   const facts: Facts = { updateId, userId: null, chatId: null, chatType: null, kind: content?.kind ?? null, from: declared, ...describeContent(content?.words) };
@@ -266,7 +227,7 @@ function acceptEvent(event: unknown, { declared, chairman }: { declared: string 
 }
 
 /** The kind of `event` and its words (a message's text, a button's data), or null when it is not a well-formed event. */
-function eventContent(event: unknown): { kind: "message" | "button"; words: string; } | null {
+function eventContent(event: unknown): EventContent | null {
   if (!isObject(event) || typeof event.from !== "string") return null;
   if (event.kind !== "message" && event.kind !== "button") return null;
   const words = event.kind === "message" ? event.text : event.data;
@@ -287,7 +248,7 @@ function eventContent(event: unknown): { kind: "message" | "button"; words: stri
   * @param options.chairman.userId the chairman's user id
   * @param options.chairman.chatId the chairman's chat id
  */
-export function acceptUpdate(update: unknown, options: { chairman: { userId: number; chatId: number; }; }): Acceptance {
+export function acceptUpdate(update: unknown, options: UpdateCheck): Acceptance {
   const chairman = checkedChairman(options);
   const updateId = isObject(update) ? safeId(update.update_id) : null;
   const located = locatePayload(update);
@@ -296,7 +257,7 @@ export function acceptUpdate(update: unknown, options: { chairman: { userId: num
   return identifiedUpdate({ updateId, chairman, facts, kind: located.kind, payload: located.payload });
 }
 
-function identifiedUpdate({ updateId, chairman, facts, kind, payload }: { updateId: number | null; chairman: { userId: number; chatId: number; }; facts: Facts; kind: string; payload: Record<string, any>; }): Acceptance {
+function identifiedUpdate({ updateId, chairman, facts, kind, payload }: IdentifiedUpdate): Acceptance {
   const message = kind === "button" ? payload.message : payload;
   const chat = isObject(message) ? message.chat : undefined;
   Object.assign(facts, locatedFacts({ kind, payload, sender: payload.from, chat }));
@@ -305,7 +266,7 @@ function identifiedUpdate({ updateId, chairman, facts, kind, payload }: { update
   return { ok: true, accepted: acceptedUpdateOf({ kind, updateId, chairman, message, payload }), facts };
 }
 
-function locatedFacts({ kind, payload, sender, chat }: { kind: string; payload: Record<string, any>; sender: unknown; chat: unknown; }) {
+function locatedFacts({ kind, payload, sender, chat }: LocatedFactsSite) {
   return {
     userId: isObject(sender) ? safeId(sender.id) : null,
     chatId: isObject(chat) ? safeId(chat.id) : null,
@@ -314,7 +275,7 @@ function locatedFacts({ kind, payload, sender, chat }: { kind: string; payload: 
   };
 }
 
-function acceptedUpdateOf({ kind, updateId, chairman, message, payload }: { kind: string; updateId: number | null; chairman: { userId: number; chatId: number; }; message: Record<string, any>; payload: Record<string, any>; }) {
+function acceptedUpdateOf({ kind, updateId, chairman, message, payload }: AcceptedUpdateSite) {
   const content = kind === "button" ? { data: payload.data, callbackQueryId: payload.id } : { text: payload.text };
   return Object.freeze({
     kind, updateId, userId: chairman.userId, chatId: chairman.chatId, messageId: safeId(message.message_id), replyToMessageId: replyTarget(kind, message), ...content,
@@ -330,23 +291,21 @@ function acceptedUpdateOf({ kind, updateId, chairman, message, payload }: { kind
   * @param need.payload the payload of the update
   * @param need.kind whether a message or a button press
   * @param need.chairman the ids the chairman is configured with
-  * @param need.chairman.userId the chairman's user id
-  * @param need.chairman.chatId the chairman's chat id
  */
-function identityDrop({ sender, chat, message, payload, kind, chairman }: { sender: unknown; chat: unknown; message: unknown; payload: Record<string, any>; kind: string; chairman: { userId: number; chatId: number; }; }): string | null {
+function identityDrop({ sender, chat, message, payload, kind, chairman }: IdentityDropSite): string | null {
   if (!isObject(sender) || safeId(sender.id) === null) return DROP_REASON.noSender;
   if (sender.id !== chairman.userId) return DROP_REASON.wrongUser;
   if (!isObject(chat)) return DROP_REASON.malformed;
   const wrongChat = chatDrop(chat, chairman);
   if (wrongChat !== null) return wrongChat;
   if (!isObject(message)) return DROP_REASON.malformed;
-  if (FORWARD_FIELDS.some((field) => field in message)) return DROP_REASON.forwarded;
+  if (FORWARD_FIELDS.some((field) => Object.hasOwn(message, field))) return DROP_REASON.forwarded;
   return contentDrop({ kind, message, payload });
 }
 
-function contentDrop({ kind, message, payload }: { kind: string; message: Record<string, any>; payload: Record<string, any>; }): string | null {
-  const notText = kind === "message" && (typeof message.text !== "string" || message.text === "");
-  if (notText) return DROP_REASON.notText;
+function contentDrop({ kind, message, payload }: ContentDropSite): string | null {
+  const isNotText = kind === "message" && (typeof message.text !== "string" || message.text === "");
+  if (isNotText) return DROP_REASON.notText;
   const isMalformedButton = kind === "button" && (typeof payload.data !== "string" || payload.data === "" || typeof payload.id !== "string");
   if (isMalformedButton) return DROP_REASON.malformed;
   return null;
@@ -359,7 +318,7 @@ function contentDrop({ kind, message, payload }: { kind: string; message: Record
   * @param chairman.userId the chairman's user id
   * @param chairman.chatId the chairman's chat id
  */
-function chatDrop(chat: Record<string, any>, chairman: { userId: number; chatId: number; }): string | null {
+function chatDrop(chat: Record<string, any>, chairman: ChairmanIds): string | null {
   if (chat.type !== "private") return DROP_REASON.notPrivateChat;
   return chat.id === chairman.chatId ? null : DROP_REASON.wrongChat;
 }
@@ -378,7 +337,7 @@ function replyTarget(kind: string, message: Record<string, any>): number | null 
  * What the ledger may hold about it: never the text.
  * @param content the text or data to describe
  */
-function describeContent(content: unknown): { length: number | null; sha256: string | null; } {
+function describeContent(content: unknown): ContentDescription {
   if (typeof content !== "string") return { length: null, sha256: null };
   return { length: content.length, sha256: createHash("sha256").update(content, "utf8").digest("hex") };
 }
@@ -389,7 +348,7 @@ function describeContent(content: unknown): { length: number | null; sha256: str
   * An update carries one payload: zero is nothing to act on, and two is not something the provider sends, so neither is guessed at.
   * @param update the update as the provider sent it
  */
-function locatePayload(update: unknown): { drop: string; } | { kind: "message" | "button"; payload: Record<string, any>; } {
+function locatePayload(update: unknown): LocatedPayload {
   if (!isObject(update)) return { drop: DROP_REASON.malformed };
   if (safeId(update.update_id) === null) return { drop: DROP_REASON.malformed };
   const payloads = Object.keys(update).filter((key) => key !== "update_id");
@@ -408,7 +367,7 @@ function locatePayload(update: unknown): { drop: string; } | { kind: "message" |
   * @param target.userId the chairman's user id
   * @param target.chatId the chairman's chat id
  */
-function mint(fields: Record<string, unknown>, { userId, chatId }: { userId: number; chatId: number; }): Readonly<Record<string, any>> {
+function mint(fields: Record<string, unknown>, { userId, chatId }: ChairmanIds): Readonly<Record<string, any>> {
   const value = { ...fields };
   Object.defineProperty(value, BRAND, { value: true, enumerable: false });
   MINTED.set(value, { userId, chatId });
@@ -426,7 +385,7 @@ export function chatsSeen(lines: Record<string, any>[]): ChatSeen[] {
     if (line.direction !== CHAT_SEEN || safeId(line.chatId) === null || typeof line.type !== "string") continue;
     if (!found.has(line.chatId)) found.set(line.chatId, { chatId: line.chatId, type: line.type, title: typeof line.title === "string" ? line.title : null });
   }
-  return [...found.values()];
+  return found.values().toArray();
 }
 
 /**
@@ -438,7 +397,7 @@ export function chatsSeen(lines: Record<string, any>[]): ChatSeen[] {
   * @param need what the notice is read against
   * @param need.chatId the chairman's own chat id
  */
-function chatNotice(update: unknown, { chatId: chairmanChatId }: { chatId: number; }): ChatSeen | null {
+function chatNotice(update: unknown, { chatId: chairmanChatId }: ChairmanChat): ChatSeen | null {
   if (!isObject(update) || safeId(update.update_id) === null) return null;
   const types = Object.keys(update).filter((key) => key !== "update_id");
   if (types.length !== 1 || !CHAT_NOTICE_TYPES.has(types[0])) return null;
@@ -456,7 +415,7 @@ function chatNotice(update: unknown, { chatId: chairmanChatId }: { chatId: numbe
  */
 function safeTitle(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const text = value.replace(/\p{Cc}/gu, " ").trim().slice(0, TITLE_LIMIT);
+  const text = value.replaceAll(/\p{Cc}/gu, " ").trim().slice(0, TITLE_LIMIT);
   return text === "" ? null : text;
 }
 
@@ -465,7 +424,7 @@ function safeTitle(value: unknown): string | null {
   * Button data is read back from Telegram, so it is the chat's and not the organisation's: a press the organisation never drew must reach nothing.
   * @param data the button's callback data
  */
-export function parseButtonData(data: unknown): { kind: "option"; id: string; } | { kind: "action"; name: string; } | null {
+export function parseButtonData(data: unknown): ButtonData {
   if (typeof data !== "string") return null;
   if (data.startsWith(OPTION_PREFIX)) {
     const id = data.slice(OPTION_PREFIX.length);

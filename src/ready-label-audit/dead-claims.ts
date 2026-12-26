@@ -5,12 +5,9 @@
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { ghRun, trackerRepo, codeRepo, pullPages, listUntilShort, rowName } from "./tracker-walk.ts";
-import type { LabelledIssue } from "./tracker-walk.ts";
-
-type ClaimActivity = { hasOpenPr: Map<number, boolean>; lastPushMinutes: Map<number, number>; claimedMinutes: Map<number, number>; lastCommentMinutes?: Map<number, number>; };
-
-export type StaleClaim = { number: number; title: string; sessions: string[]; minutes: number | null; claimedMinutesAgo: number | null; };
+import { ghRun, trackerRepository, codeRepository, pullPages, listUntilShort, rowName } from "./tracker-walk.ts";
+import type { LabelledIssue } from "./index.types.ts";
+import type { BranchAgesRead, ClaimActivity, DeadClaimFacts, MinuteOf, StaleClaim } from "./dead-claims.types.ts";
 
 /**
  * The line names the criterion it applied, so a reader can tell a changed rule from a changed row. It is pure, so the string can be tested without spawning `gh`.
@@ -20,7 +17,7 @@ export type StaleClaim = { number: number; title: string; sessions: string[]; mi
  * @param given.sessions the `session:` labels that hold the row
  * @param given.minutes minutes since the newest push to the row's branch, or null when there is no branch
  */
-export function formatDeadClaimLine({ number, title, sessions, minutes }: { number: number; title: string; sessions: string[]; minutes: number | null; }) {
+export function formatDeadClaimLine({ number, title, sessions, minutes }: DeadClaimFacts) {
   const held = sessions.length > 0 ? sessions.join(", ") : "nobody (no session label)";
   const age = minutes === null ? "no branch at all" : `last push ${minutes} min ago`;
   return `DEAD-CLAIM  ${rowName(number)} "${title}" -- held by ${held}, no open PR, ${age}, `
@@ -38,15 +35,15 @@ export function formatDeadClaimLine({ number, title, sessions, minutes }: { numb
  * @param given the reads' seams, supplied by the caller
  * @param given.branchAgesOf reads the minutes since each row's newest branch push, from the branches' ages
  */
-export function fetchClaimActivity(numbers: number[], { branchAgesOf }: { branchAgesOf: (numbers: number[]) => Map<number, number>; }): ClaimActivity {
+export function fetchClaimActivity(numbers: number[], { branchAgesOf }: BranchAgesRead): ClaimActivity {
   if (numbers.length === 0) {
     return { hasOpenPr: new Map<number, boolean>(), lastPushMinutes: new Map<number, number>(), claimedMinutes: new Map<number, number>(), lastCommentMinutes: new Map<number, number>() };
   }
-  const hasOpenPr = openPrRowsOf(numbers);
+  const openPrRows = openPrRowsOf(numbers);
   const lastPushMinutes = branchAgesOf(numbers);
   const claimedMinutes = minutesOfEach(numbers, claimMinuteOf);
   const lastCommentMinutes = minutesOfEach(numbers, commentMinuteOf);
-  return { hasOpenPr, lastPushMinutes, claimedMinutes, lastCommentMinutes };
+  return { hasOpenPr: openPrRows, lastPushMinutes, claimedMinutes, lastCommentMinutes };
 }
 
 /**
@@ -54,14 +51,14 @@ export function fetchClaimActivity(numbers: number[], { branchAgesOf }: { branch
  * @param numbers the row numbers to look for
  */
 function openPrRowsOf(numbers: number[]): Map<number, boolean> {
-  const hasOpenPr: Map<number, boolean> = new Map();
-  const prs = listUntilShort({ what: "open PRs", repo: codeRepo(), list: pullPages({ state: "open", fields: ["number", "body", "headRefName"] }) });
+  const openPrRows: Map<number, boolean> = new Map();
+  const prs = listUntilShort({ what: "open PRs", repository: codeRepository(), list: pullPages({ state: "open", fields: ["number", "body", "headRefName"] }) });
   for (const rowNumber of numbers) {
-    if (prs.some((pr) => new RegExp(`[Cc]loses:?\\s+#${rowNumber}(?![0-9])`).test(pr.body ?? ""))) {
-      hasOpenPr.set(rowNumber, true);
+    if (prs.some((pr) => new RegExp(String.raw`[Cc]loses:?\s+#${rowNumber}(?![0-9])`).test(pr.body ?? ""))) {
+      openPrRows.set(rowNumber, true);
     }
   }
-  return hasOpenPr;
+  return openPrRows;
 }
 
 /**
@@ -69,7 +66,7 @@ function openPrRowsOf(numbers: number[]): Map<number, boolean> {
  * @param numbers the row numbers to read
  * @param minuteOf reads one row's minutes, or null when it cannot
  */
-function minutesOfEach(numbers: number[], minuteOf: (number: number) => number | null): Map<number, number> {
+function minutesOfEach(numbers: number[], minuteOf: MinuteOf): Map<number, number> {
   const minutes: Map<number, number> = new Map();
   for (const rowNumber of numbers) {
     const minute = minuteOf(rowNumber);
@@ -84,7 +81,7 @@ function minutesOfEach(numbers: number[], minuteOf: (number: number) => number |
  */
 function claimMinuteOf(number: number): number | null {
   try {
-    const at = hostRows().newestLabeledAtOf({ repo: trackerRepo(), number, label: CLAIM_LABEL, run: ghRun() });
+    const at = hostRows().newestLabeledAtOf({ repo: trackerRepository(), number, label: CLAIM_LABEL, run: ghRun() });
     return at ? Math.floor((Date.now() - Date.parse(at)) / 60000) : null;
   } catch {
     return null;
@@ -97,7 +94,7 @@ function claimMinuteOf(number: number): number | null {
  */
 function commentMinuteOf(number: number): number | null {
   try {
-    const at = hostRows().newestCommentAtOf({ repo: trackerRepo(), number, run: ghRun() });
+    const at = hostRows().newestCommentAtOf({ repo: trackerRepository(), number, run: ghRun() });
     return at ? Math.floor((Date.now() - Date.parse(at)) / 60000) : null;
   } catch {
     return null;
@@ -120,7 +117,7 @@ function commentMinuteOf(number: number): number | null {
  * @param activity.lastCommentMinutes minutes since each row's newest comment; optional, and absent reads as no comment seen, never as fresh
  * @param staleAfterMinutes how old a signal must be before it stops counting as live
  */
-export function claimsNobodyIsWorking(issues: { number: number; title: string; labels: string[]; }[], activity: ClaimActivity, staleAfterMinutes: number = 240): StaleClaim[] {
+export function claimsNobodyIsWorking(issues: LabelledIssue[], activity: ClaimActivity, staleAfterMinutes: number = 240): StaleClaim[] {
   const stale: StaleClaim[] = [];
   for (const issue of issues) {
     const claim = staleClaimOf(issue, activity, staleAfterMinutes);
@@ -136,8 +133,7 @@ export function claimsNobodyIsWorking(issues: { number: number; title: string; l
  * @param staleAfterMinutes how old a signal must be before it stops counting as live
  */
 function staleClaimOf(issue: LabelledIssue, activity: ClaimActivity, staleAfterMinutes: number): StaleClaim | null {
-  if (!issue.labels.includes(CLAIM_LABEL)) return null;
-  if (isClaimStillWorked(issue.number, activity, staleAfterMinutes)) return null;
+  if (!issue.labels.includes(CLAIM_LABEL) || isClaimStillWorked(issue.number, activity, staleAfterMinutes)) return null;
   return { number: issue.number, title: issue.title,
     sessions: issue.labels.filter((label) => label.startsWith(SESSION_PREFIX)),
     minutes: activity.lastPushMinutes.get(issue.number) ?? null, claimedMinutesAgo: activity.claimedMinutes.get(issue.number) ?? null };

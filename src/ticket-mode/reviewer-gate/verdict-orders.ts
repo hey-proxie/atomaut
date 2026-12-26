@@ -9,21 +9,14 @@ import { HOME_SETTINGS, settingsFileFromCheckout } from "../../project/project-c
 import { newestPerName, withoutSupersededRuns } from "../../ci/newest-check-run.ts";
 import { equivalentHeads } from "../../review/review-verdict.ts";
 import { subjectMention } from "../../review/review-attribution.ts";
+import type { ReviewHeads, VerdictPromptOptions } from "./verdict-orders.types.ts";
 
 export const conclusionOf = (c: any) => String(c?.conclusion ?? c?.state ?? "").toUpperCase();
-
-/**
- * `head8` is the head a reviewer would be reading; `key` is what the ORDER is keyed on -- the first eight characters of the PATCH id
- * (#3045), so an update-branch, a rebase or an amend, which make a new head with the same work, keep the key. It is `head8` only when
- * the patch could not be read. `all` is every full head whose patch equals the current head's, current first (`equivalentHeads`). `wait` is
- * `reviewWait`'s: `running` is a head whose checks an update-branch restarted, kept in the question because it adds no work.
- */
-export type ReviewHeads = {head8: string, key: string, all: string[], wait: "settled" | "running"};
 
 /** The reviewer's role file, relative to the project's settings root. */
 const REVIEWER_ROLE_FILE = ".agent-org/roles/reviewer.md";
 
-/** The fields a reviewer reads a pull request by: its head, its reviews and author, the rollup `settledGreenOf` reads, and the body whose `Partial: step N of M` line names the plan step it finishes (A11-175). */
+/** The fields a reviewer reads a pull request by: its head, its reviews and author, the rollup `isSettledGreenOf` reads, and the body whose `Partial: step N of M` line names the plan step it finishes (A11-175). */
 export const REVIEW_PULL_FIELDS = "headRefOid,reviews,author,isCrossRepository,isDraft,statusCheckRollup,body";
 
 /**
@@ -49,7 +42,7 @@ const requiredNames = (required: readonly string[] | null): string[] | null => (
  * @param pr the pull request
  * @param required the names of the checks the branch requires, or null when they were not read
  */
-export function settledGreenOf(pr: any, required: readonly string[] | null = null): boolean {
+export function isSettledGreenOf(pr: any, required: readonly string[] | null = null): boolean {
   const names = requiredNames(required);
   const rollup = newestChecksOf(pr);
   if (names === null) return checksSettledGreen(rollup) === true;
@@ -73,15 +66,14 @@ export function settledGreenOf(pr: any, required: readonly string[] | null = nul
  * @param rollup the checks, ALREADY narrowed to the newest run per name
  */
 export function checksSettledGreen(rollup: any[] | null | undefined): boolean | null {
-  if (!Array.isArray(rollup) || rollup.length === 0) return null;
-  if (rollup.some(stillRunning)) return null;
-  const bad = ["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"];
-  return !rollup.some((c) => bad.includes(conclusionOf(c)));
+  if (!Array.isArray(rollup) || rollup.length === 0 || rollup.some(stillRunning)) return null;
+  const bad = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"]);
+  return rollup.every((c) => !bad.has(conclusionOf(c)));
 }
 
 export function stillRunning(check: any) {
   const status = String(check?.status ?? "").toUpperCase();
-  return status === "IN_PROGRESS" || status === "QUEUED" || status === "PENDING";
+  return ["IN_PROGRESS", "QUEUED", "PENDING"].includes(status);
 }
 
 /**
@@ -136,7 +128,7 @@ export function reviewHeadsOf(pr: any, head: string, wait: "settled" | "running"
  * @param options whether the row-review skill is named in the order
  * @param options.rowReviewSkill whether the order names the row-review skill
  */
-export function awaitingVerdictPrompt(pr: any, { head8, key, all, wait }: ReviewHeads, { rowReviewSkill = false }: { rowReviewSkill?: boolean; } = {}) {
+export function awaitingVerdictPrompt(pr: any, { head8, key, all, wait }: ReviewHeads, { rowReviewSkill = false }: VerdictPromptOptions = {}) {
   const state = pr.isDraft ? "Draft" : "Ready (not a draft)";
   const checks = wait === "settled" ? "has settled green checks and no verdict at that head"
     : "has no verdict at that head, and its checks are re-running on a head that adds no work to the one before it";
@@ -162,6 +154,6 @@ function sameAtHeadsNote(key: string, all: string[]): string {
  * @param pr the pull request
  */
 export function reviewerRoleFile(pr: any): string {
-  const keyed = pr.repoKey !== undefined && pr.repoKey !== "";
-  return keyed ? join(HOME_SETTINGS, REVIEWER_ROLE_FILE) : settingsFileFromCheckout(REVIEWER_ROLE_FILE);
+  const isKeyed = pr.repoKey !== undefined && pr.repoKey !== "";
+  return isKeyed ? join(HOME_SETTINGS, REVIEWER_ROLE_FILE) : settingsFileFromCheckout(REVIEWER_ROLE_FILE);
 }

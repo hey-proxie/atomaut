@@ -4,23 +4,25 @@
  * HEY-138: each queued run held because its repository moved is one needs-you item, and no more.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { statSync, utimesSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
-import type { Connection } from "../remote-access/connections.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
-import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { syncStalls } from "../stalls/sweep.ts";
 import { dropMoveRecord, saveMoveRecord } from "./move-record.ts";
-import { movedSignals, syncRepoMoves } from "./moved-signals.ts";
+import { movedSignals, syncRepositoryMoves } from "./moved-signals.ts";
+import type { Connection } from "../remote-access/connections.types.ts";
+import type { HeldQueue } from "./moved-signals.types.ts";
+import assert from "node:assert/strict";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 16, 8);
-const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: NOW - 2 * DAY, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
+const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: NOW - 2 * DAY, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
 const OWNER: Connection = { name: "atomaut", kind: "https", origin: "https://atomaut.example", keyFile: "/k", repos: ["hey-proxie/atomaut"] };
+const read = () => ({ connections: [OWNER], refusal: null, migrated: null });
 const REASON = "agent-org is held: its origin a11ign/agent-org now redirects to hey-proxie/atomaut; move its tickets to the board that owns hey-proxie/atomaut, or point the clone's origin at it";
 
 const runOf = (key: string, over: Partial<Entry> = {}): Entry =>
@@ -28,14 +30,13 @@ const runOf = (key: string, over: Partial<Entry> = {}): Entry =>
 
 /** A board over a queue of two held runs and a running one, whose holds a test changes. */
 function boardOf() {
-  const stateDir = tmpDir("repo-moves-");
-  const queue: { repoHolds: Queue["repoHolds"]; entries: Entry[]; max: number; paused: boolean } = {
+  const stateDirectory = temporaryDirectory("repo-moves-");
+  const queue: HeldQueue = {
     entries: [runOf("X-1"), runOf("X-2"), runOf("X-3", { phase: "running", startedAt: NOW })], repoHolds: { "agent-org": TRANSFER }, max: 3, paused: false,
   };
-  const ctx = { settings: { stateDir, stallTimeoutHours: { run: 1, pull: 1 } }, store: { get: () => queue }, now: () => NOW } as unknown as PoolContext;
-  const read = () => ({ connections: [OWNER], refusal: null, migrated: null });
-  const later = () => ({ sync: () => syncRepoMoves({ ...ctx, now: () => NOW + DAY }, read) });
-  return { queue, ctx, stateDir, later, sync: () => syncRepoMoves(ctx, read), signals: () => loadSignals(stateDir) };
+  const context = { settings: { stateDir: stateDirectory, stallTimeoutHours: { run: 1, pull: 1 } }, store: { get: () => queue }, now: () => NOW } as unknown as PoolContext;
+  const later = () => ({ sync: () => syncRepositoryMoves({ ...context, now: () => NOW + DAY }, read) });
+  return { queue, ctx: context, stateDir: stateDirectory, later, sync: () => syncRepositoryMoves(context, read), signals: () => loadSignals(stateDirectory) };
 }
 
 test("HEY-138: two held queued runs and a running one give one item for each queued run, naming the call that moves it", async () => {

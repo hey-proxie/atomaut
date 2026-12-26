@@ -12,7 +12,7 @@ import { main } from "../gh-ledger.ts";
 
 const ISSUE_CLOSERS = '{ repository(owner: "a11ign", name: "agent-org") { issue(number: 7) { closedByPullRequestsReferences(first: 20) { nodes { number state mergedAt } } } } }';
 
-const commandsOf = (ledger: string) => parseLedger(readFileSync(ledger, "utf8")).map((e) => e.command);
+const commandsOf = (ledger: string) => parseLedger(readFileSync(ledger, "utf8")).map((entry) => entry.command);
 
 test("agent-org#1618: the wrapper names the read an `api graphql` call made, in the command field, and the reader takes the name off it", () => {
   const rig = host();
@@ -31,7 +31,7 @@ test("agent-org#1618: the wrapper names the read an `api graphql` call made, in 
     "pr list",
   ]);
   const entries = parseLedger(readFileSync(rig.ledger, "utf8"));
-  assert.deepEqual(entries.map((e) => e.query), ["repository.issue.closedByPullRequestsReferences", "ClosedRows", "repositoryOwner.projectV2.items", "viewer", undefined], "`pr list` carries no query key");
+  assert.deepEqual(entries.map((entry) => entry.query), ["repository.issue.closedByPullRequestsReferences", "ClosedRows", "repositoryOwner.projectV2.items", "viewer", undefined], "`pr list` carries no query key");
   assert.equal(entries[0].resource, "graphql", "naming the read leaves the call priced as the pool's");
 });
 
@@ -58,6 +58,8 @@ test("agent-org#1618: `--by-query` is the command that prints the table for a wi
   assert.equal(all.status, 0, all.stderr);
   assert.match(all.stdout, /1 graphql calls, 1 points/);
   assert.match(all.stdout, /repository\.issue\.closedByPullRequestsReferences\n$/);
-  assert.match((await run("--since", "2999-01-01T00:00:00Z")).stdout, /no graphql calls/, "the window bounds the table");
-  assert.equal((await run("--since", "not a time")).status, 2);
+  const windowed = await run("--since", "2999-01-01T00:00:00Z");
+  assert.match(windowed.stdout, /no graphql calls/, "the window bounds the table");
+  const invalid = await run("--since", "not a time");
+  assert.equal(invalid.status, 2);
 });

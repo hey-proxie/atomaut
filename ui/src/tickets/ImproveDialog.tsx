@@ -1,13 +1,9 @@
-import type { ReadinessView } from "../../../src/ticket-mode/readiness/readiness.ts";
-import type { ConfigView, TicketView } from "../api/types.ts";
 import { NewTicketDialog } from "../new-ticket/NewTicketDialog.tsx";
 import { manualOptionsOf } from "../new-ticket/new-ticket-model.ts";
 import { useNewTicketRequest } from "../new-ticket/use-new-ticket-request.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { improveRequest } from "./readiness-model.ts";
-
-/** What "Improve with the writer" was pressed on: the ticket and its score. */
-export type Improving = Readonly<{ ticket: TicketView; view: Extract<ReadinessView, { state: "scored" }> }>;
+import type { ImproveDialogProps } from "./ImproveDialog.types.ts";
 
 /**
  * The New ticket dialog, filled in with the ticket a low readiness score was pressed on, its score and its reasons (A11-443). The person reads the request and sends it, or changes it first;
@@ -17,7 +13,7 @@ export type Improving = Readonly<{ ticket: TicketView; view: Extract<ReadinessVi
  * @param props.config the instance's config
  * @param props.onClose closes the dialog
  */
-export function ImproveDialog({ improving, config, onClose }: Readonly<{ improving: Improving; config: ConfigView; onClose: () => void }>) {
+export function ImproveDialog({ improving, config, onClose }: ImproveDialogProps) {
   const { allTickets, unreachable, connection, writers } = useShell();
   const request = useNewTicketRequest((view) => {
     const run = view.runs.at(-1);

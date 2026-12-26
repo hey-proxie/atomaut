@@ -10,6 +10,8 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { REPO, ROOT, gh } from "./board-data.ts";
 import { rows } from "../plugins/rows.ts";
 import { editionDay } from "./board-discussion.ts";
+import type { GhRun } from "./board-data.types.ts";
+import type { EditionGapInput, LivenessVerdict, MissedDay, MissedWindowInput, RecentWorkflowRun, ScheduleNeverFiredInput, WorkflowRunEvent, WorkflowRunStamp } from "./board-schedule-liveness.types.ts";
 
 const ISSUE = "20";
 const REPORT_WORKFLOW = "board-report.yml";
@@ -84,8 +86,8 @@ function main() {
   refuseUnknownFlags(["--post", "--issue"],
     { entry: import.meta.url, command: "pnpm run board:liveness" });
   const argv = process.argv.slice(2);
-  const issue = argv.find((a) => a.startsWith("--issue="))?.split("=")[1] ?? ISSUE;
-  if (neverFiredNow()) {
+  const issue = argv.find((a) => a.startsWith("--issue="))?.split("=", 2)[1] ?? ISSUE;
+  if (isNeverFiredNow()) {
     reportNeverFired(argv, issue);
     process.exit(EXIT.STOPPED);
   }
@@ -93,7 +95,7 @@ function main() {
   reportEditionLiveness(argv, issue);
 }
 
-function neverFiredNow(): boolean {
+function isNeverFiredNow(): boolean {
   return scheduleNeverFired({
     events: workflowRunEvents(REPORT_WORKFLOW), createdAt: workflowCreatedAt(REPORT_WORKFLOW), now: new Date(),
   }) === true;
@@ -115,7 +117,7 @@ function reportMissedSummaryWindow(argv: string[], issue: string) {
   }
 }
 
-function announce(verdict: { code: number; headline: string; detail: string; }, argv: string[], issue: string) {
+function announce(verdict: LivenessVerdict, argv: string[], issue: string) {
   console.error(`${verdict.headline}\n  ${verdict.detail}`);
   if (argv.includes("--post")) postOnce(issue, verdict);
 }
@@ -131,7 +133,7 @@ function summaryMissedThisMorning(): boolean | null {
   });
 }
 
-function summaryMissingVerdict(): { code: number; headline: string; detail: string; } {
+function summaryMissingVerdict(): LivenessVerdict {
   return { code: EXIT.STOPPED,
     headline: `${SUMMARY_WORKFLOW} did not run this morning`,
     detail: `Its four daily crons should have produced a scheduled run before ${SUMMARY_DEADLINE_HOUR}:00 `
@@ -155,7 +157,7 @@ function reportEditionLiveness(argv: string[], issue: string) {
   process.exit(verdict.code);
 }
 
-function printVerdict(verdict: { code: number; headline: string; detail: string; }, argv: string[], issue: string) {
+function printVerdict(verdict: LivenessVerdict, argv: string[], issue: string) {
   const say = verdict.code === EXIT.ALIVE ? console.log : console.error;
   say(`${verdict.headline}${verdict.detail ? `\n  ${verdict.detail}` : ""}`);
   const silence = watchdogSilenceLine(hoursSincePreviousRun(gh, new Date()));
@@ -171,7 +173,7 @@ function printVerdict(verdict: { code: number; headline: string; detail: string;
  * @param verdict.headline its headline
  * @param verdict.detail its detail
  */
-function postOnce(issue: string, verdict: { code: number; headline: string; detail: string; }) {
+function postOnce(issue: string, verdict: LivenessVerdict) {
   const marker = `board editions: ${verdict.headline}`;
   const existing = rows().commentBodiesOfIssue({ repo: REPO, number: issue, run: gh });
   if (existing.some((body) => body.includes(marker))) {
@@ -205,12 +207,12 @@ function commentBodies(issue: string) {
  * @param input.now the time of this check
  * @param input.hasSummary whether a summary was written for a day
  */
-export function livenessVerdict({ lastDay, now, hasSummary }: { lastDay: string | null; now: Date; hasSummary: (day: string) => boolean; }): { code: number; headline: string; detail: string; } {
-  const missed = missedDays({ lastDay, now, hasSummary });
-  const withSummary = missed.filter((m) => m.summary);
+export function livenessVerdict({ lastDay, now, hasSummary }: EditionGapInput): LivenessVerdict {
   if (lastDay && daysSince(lastDay, now) < STALE_AFTER_DAYS) {
     return { code: EXIT.ALIVE, headline: `the last edition is ${lastDay}`, detail: "" };
   }
+  const missed = missedDays({ lastDay, now, hasSummary });
+  const withSummary = missed.filter((m) => m.summary);
   const since = sinceText(lastDay, now);
   if (withSummary.length === 0) {
     return pipelineRefusedVerdict(since);
@@ -225,14 +227,14 @@ function sinceText(lastDay: string | null, now: Date): string {
   return `no board edition since ${lastDay} (${daysSince(lastDay, now)} days)`;
 }
 
-function pipelineRefusedVerdict(since: string): { code: number; headline: string; detail: string; } {
+function pipelineRefusedVerdict(since: string): LivenessVerdict {
   return { code: EXIT.ALIVE, headline: since,
     detail: "and no summary was written for any of those days, so the 08:00 gate refused exactly as it "
       + "is designed to. This is the pipeline working, not the schedule dying -- the missing thing is "
       + "the summary, which `board-summary-check.ts` already warns about at 07:15 on the morning of the edition (the board moved it off 21:00 on 2026-09-08, `2a1bdd92`: a summary written the evening before is a forecast about a night that has not happened)." };
 }
 
-function stoppedAfterSummaryVerdict(since: string, withSummary: { day: string; summary: boolean; }[]): { code: number; headline: string; detail: string; } {
+function stoppedAfterSummaryVerdict(since: string, withSummary: MissedDay[]): LivenessVerdict {
   return { code: EXIT.STOPPED, headline: since,
     detail: `and a summary WAS written for ${withSummary.length} of those days `
       + `(${withSummary.map((m) => m.day).join(", ")}), so the gate had no reason to refuse. Something is `
@@ -262,7 +264,7 @@ export function daysSince(day: string, now: Date): number {
  * @param input.now the time to count to
  * @param input.hasSummary whether a summary was written for a day
  */
-export function missedDays({ lastDay, now, hasSummary }: { lastDay: string | null; now: Date; hasSummary: (day: string) => boolean; }): { day: string; summary: boolean; }[] {
+export function missedDays({ lastDay, now, hasSummary }: EditionGapInput): MissedDay[] {
   const out = [];
   const start = lastDay ? Date.parse(`${lastDay}T00:00:00Z`) + DAY_MS : now.getTime() - STALE_AFTER_DAYS * DAY_MS;
   for (let timestamp = start; timestamp < now.getTime(); timestamp += DAY_MS) {
@@ -282,7 +284,9 @@ export function missedDays({ lastDay, now, hasSummary }: { lastDay: string | nul
  */
 export function newestEditionDay(bodies: string[]): string | null {
   const days = bodies.map((body) => body.match(EDITION_HEADING)?.[1]).filter((d) => typeof d === "string");
-  return days.length > 0 ? (days.sort().at(-1) ?? null) : null;
+  let newest: string | null = null;
+  for (const day of days) if (newest === null || day > newest) newest = day;
+  return newest;
 }
 
 /**
@@ -339,11 +343,11 @@ function watchdogWarningLine(rounded: number): string {
  * It reads index 1, not 0, because the newest run is this one, which is reporting on itself.
  * @param run runs a `gh` command and returns its output
  * @param now the time the silence is measured to
- * @param env the process environment, which names the workflow when running in Actions
+ * @param environment the process environment, which names the workflow when running in Actions
  * @returns the hours since the previous run, or null when that cannot be had
  */
-export function hoursSincePreviousRun(run: (args: string[]) => string, now: Date, env = process.env): number | null {
-  const workflow = hostWorkflowFile(env);
+export function hoursSincePreviousRun(run: GhRun, now: Date, environment = process.env): number | null {
+  const workflow = hostWorkflowFile(environment);
   if (!workflow) return null;
   const runs = recentRunsOrNull(workflow, run);
   const previous = Array.isArray(runs) ? runs[1]?.createdAt : null;
@@ -352,7 +356,7 @@ export function hoursSincePreviousRun(run: (args: string[]) => string, now: Date
   return Number.isFinite(hours) ? hours : null;
 }
 
-function recentRunsOrNull(workflow: string, run: (args: string[]) => string): { createdAt?: string; }[] | null {
+function recentRunsOrNull(workflow: string, run: GhRun): RecentWorkflowRun[] | null {
   try {
     return rows().workflowRunListOf({ repo: REPO, workflow, fields: "createdAt", limit: 2, run });
   } catch {
@@ -368,12 +372,12 @@ function recentRunsOrNull(workflow: string, run: (args: string[]) => string): { 
  * `gh run list --workflow` takes. Reading it is the whole point: a name read from the run cannot name a
  * workflow that no longer exists, which is the defect this row is about.
  * The first `@` is cut, not the last, because a branch name may contain one, and cutting at the last would turn a valid run into unknown. A reusable workflow resolves to the called file, which is right here because the reported run is that one.
- * @param env the process environment, which holds `GITHUB_WORKFLOW_REF` when running in Actions
+ * @param environment the process environment, which holds `GITHUB_WORKFLOW_REF` when running in Actions
  */
-export function hostWorkflowFile(env: NodeJS.ProcessEnv): string | null {
-  const ref = env?.GITHUB_WORKFLOW_REF;
+export function hostWorkflowFile(environment: NodeJS.ProcessEnv): string | null {
+  const ref = environment?.GITHUB_WORKFLOW_REF;
   if (typeof ref !== "string" || ref.trim() === "") return null;
-  const path = ref.split("@")[0];
+  const path = ref.split("@", 1)[0];
   const file = path.slice(path.lastIndexOf("/") + 1);
   return /^[\w.-]+\.ya?ml$/.test(file) ? file : null;
 }
@@ -390,12 +394,9 @@ export function hostWorkflowFile(env: NodeJS.ProcessEnv): string | null {
  * @param input.now the time of this check
  * @param input.graceHours how long a new workflow is given before silence counts
  */
-export function scheduleNeverFired({ events, createdAt, now, graceHours = GRACE_HOURS }: {
-        events: (string | { event: string; status?: string; conclusion?: string | null; })[] | null;
-        createdAt: string | null; now: Date; graceHours?: number;
-    }): boolean | null {
+export function scheduleNeverFired({ events, createdAt, now, graceHours = GRACE_HOURS }: ScheduleNeverFiredInput): boolean | null {
   if (events === null || createdAt === null) return null;
-  const fired = events.some((r) => (typeof r === "string" ? r : r.event) === "schedule"
+  const fired = events.some((r: string | WorkflowRunEvent) => (typeof r === "string" ? r : r.event) === "schedule"
     && (typeof r === "string" || (r.conclusion ?? null) !== null));
   if (fired) return false;
   const hoursSinceCreated = (now.getTime() - Date.parse(createdAt)) / 3_600_000;
@@ -439,8 +440,8 @@ export function workflowCreatedAt(workflowFile: string): string | null {
 export function scheduledRunDays(workflowFile: string): string[] | null {
   try {
     return rows().workflowRunListOf({ repo: REPO, workflow: workflowFile, fields: "event,createdAt", limit: 100, run: gh })
-      .filter((r: { event: string; }) => r.event === "schedule")
-      .map((r: { createdAt: string; }) => editionDay(new Date(r.createdAt)));
+      .filter((r: WorkflowRunEvent) => r.event === "schedule")
+      .map((r: WorkflowRunStamp) => editionDay(new Date(r.createdAt)));
   } catch {
     return null;
   }
@@ -469,9 +470,8 @@ export function scheduledRunDays(workflowFile: string): string[] | null {
  * @param input.afterHour `afterHour`: the London hour by which a run must have happened.
  * @returns true = it should have run today and did not
  */
-export function missedTodaysWindow({ runDays, today, londonHour, afterHour }: { runDays: string[] | null; today: string; londonHour: number; afterHour: number; }): boolean | null {
-  if (runDays === null) return null;
-  if (londonHour < afterHour) return null;
+export function missedTodaysWindow({ runDays, today, londonHour, afterHour }: MissedWindowInput): boolean | null {
+  if ((runDays === null) || (londonHour < afterHour)) return null;
   return !runDays.includes(today);
 }
 

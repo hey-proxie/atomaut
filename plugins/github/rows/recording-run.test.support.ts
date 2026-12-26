@@ -1,9 +1,11 @@
-export function recording(answer: unknown | Error | ((args: string[]) => unknown)) {
+import type { AnswerFunction, RecordedAnswer } from "./recording-run.test.support.types.ts";
+
+export function recording(answer: RecordedAnswer) {
   const asked: string[][] = [];
-  const run = (args: string[]): string => {
-    asked.push(args);
-    const given = typeof answer === "function" ? (answer as (args: string[]) => unknown)(args) : answer;
-    if (given instanceof Error) throw given;
+  const run = (arguments_: string[]): string => {
+    asked.push(arguments_);
+    const given = typeof answer === "function" ? (answer as AnswerFunction)(arguments_) : answer;
+    if (Error.isError(given)) throw given;
     return typeof given === "string" ? given : JSON.stringify(given);
   };
   return { run, asked };

@@ -1,10 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { HERE, OTHER, queueingConfig, standFetch, ticket, type Failure, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
-import { ready, type RunFields } from "../../test/runs/runs-stand.ts";
-import type { QueueView, TicketView } from "../api/types.ts";
-import type { Page } from "../shell/routes.ts";
+import { HERE, OTHER, queueingConfig, standFetch, ticket } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
+import { ready } from "../../test/runs/runs-stand.ts";
+import type { RunFields } from "../../test/runs/runs-stand.types.ts";
+import type { QueueView } from "../api/types.ts";
+import type { Page } from "../shell/routes.types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
+import type { SearchAnswer, SearchingOptions, SearchingResult } from "./search-harness.types.ts";
 
 beforeEach(() => {
   localStorage.clear();
@@ -25,12 +28,12 @@ export const running = (key: string, title: string): RunFields => ({ ticket: { k
 export const readyRun = (key: string, title: string): RunFields => ready({ key, title, startedAgo: 60_000 });
 
 /**
- * An instance whose tracker searches: `search` answers the words asked, and the queue holds `runs`. Every word asked is kept in `asked`.
+ * An instance whose tracker searches: `search` answers the words asked, and the queue holds the `runs` of the options. Every word asked is kept in `asked`.
  * @param search answers the words asked
- * @param runs the runs the queue holds
- * @param more the instance's other answers, which replace the defaults
+ * @param options the runs the queue holds, and the instance's other answers, which replace the defaults
  */
-export function searching(search: (text: string) => readonly TicketView[] | Failure, runs: readonly RunFields[] = [], more: InstanceAnswers = {}): Readonly<{ instance: InstanceAnswers; asked: string[] }> {
+export function searching(search: SearchAnswer, options: SearchingOptions = {}): SearchingResult {
+  const { runs = [], more = {} } = options;
   const asked: string[] = [];
   const instance: InstanceAnswers = {
     config: queueingConfig({ search: true } as never), tickets: [], queue: { entries: runs, paused: false } as unknown as QueueView, writer: { runs: [] },
@@ -59,7 +62,7 @@ export async function shellOn(instance: InstanceAnswers, page: Page = "runs") {
 }
 
 export const pressCtrlK = () => fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
-export const pressCmdK = () => fireEvent.keyDown(document.body, { key: "k", metaKey: true });
+export const pressCommandK = () => fireEvent.keyDown(document.body, { key: "k", metaKey: true });
 export const palette = () => screen.getByRole("dialog", { name: "Search tickets" });
 export const input = () => within(palette()).getByRole("combobox", { name: "Search tickets" });
 export const type = (text: string) => fireEvent.change(input(), { target: { value: text } });

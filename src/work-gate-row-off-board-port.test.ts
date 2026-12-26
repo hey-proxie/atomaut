@@ -7,11 +7,13 @@
  * An epic is boarded by `row-file --board` at Backlog (#4456), not by the gate.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { ROW_OFF_BOARD_SWITCH_ENV, settleOffBoardRows } from "./work-gate/tick.ts";
-import { rowOffBoardOrders, type BoardFacts } from "./work-gate/causes/rows-off-board.ts";
-import type { Decision, ItemRef, StateChange, TicketPort } from "./ticket-port/port.ts";
+import { rowOffBoardOrders } from "./work-gate/causes/rows-off-board.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
+import type { ChangedRow, FakePortOptions, KeyedOrder, WrittenDecision } from "./work-gate-row-off-board-port.types.ts";
+import type { BoardFacts } from "./work-gate/rows-off-board.types.ts";
+import type { TicketPort } from "./ticket-port/port.types.ts";
+import assert from "node:assert/strict";
 
 const HOME = "a11ign/a11ign";
 const NOW = Date.parse("2026-10-10T12:00:00Z");
@@ -41,20 +43,19 @@ const openRow = (number: number, labels: string[], milestone: string | null = "v
  * One tick: the facts settled through the fake port, and the orders `decide` would make from what is left.
  * @param facts the facts read this tick, or `null` when the board could not be read
  * @param openRows the open rows, as `readOpenRows` returns them
- * @param given the fake port, the environment, and the clock
+ * @param given the fake port and the environment
  * @param given.port the fake port the writes go through
- * @param given.env the environment: only the value `off` turns the switch off, and any other value, or none, is the cutover
- * @param given.now the time of this tick, in ms
+ * @param given.environment the environment: only the value `off` turns the switch off, and any other value, or none, is the cutover
  */
-function tick(facts: BoardFacts[] | null, openRows: any[], { port = fakePort(), env = {}, now = NOW }: { port?: ReturnType<typeof fakePort>; env?: Record<string, string | undefined>; now?: number } = {}) {
+function tick(facts: BoardFacts[] | null, openRows: any[], { port = fakePort(), environment = {} }: { port?: ReturnType<typeof fakePort>; environment?: Record<string, string | undefined> } = {}) {
   const said: string[] = [];
-  const settled = settleOffBoardRows(facts, { openRows, portFor: port.portFor, env, log: (line) => said.push(line), now, scope: HOME });
-  return { settled, orders: rowOffBoardOrders(settled, now), said, ...port };
+  const settled = settleOffBoardRows(facts, { openRows, portFor: port.portFor, env: environment, log: (line) => { said.push(line); }, now: NOW, scope: HOME });
+  return { settled, orders: rowOffBoardOrders(settled, NOW), said, ...port };
 }
 
-function fakePort({ failChange = [], failComment = false }: { failChange?: number[]; failComment?: boolean } = {}) {
-  const changes: { ref: ItemRef; change: StateChange; }[] = [];
-  const comments: { ref: ItemRef; decision: Decision; }[] = [];
+function fakePort({ failChange = [], failComment = false }: FakePortOptions = {}) {
+  const changes: ChangedRow[] = [];
+  const comments: WrittenDecision[] = [];
   const scopesAsked: string[] = [];
   const portFor = (scope: string): TicketPort => {
     scopesAsked.push(scope);
@@ -75,6 +76,12 @@ function fakePort({ failChange = [], failComment = false }: { failChange?: numbe
   };
   return { portFor, changes, comments, scopesAsked };
 }
+
+/**
+ * The cause keys of the orders that say a row has NO item on the board.
+ * @param orders the orders a tick made
+ */
+const keyOfOff = (orders: KeyedOrder[]) => orders.filter((o) => /have NO item on Project/.test(o.prompt)).map((o) => o.causeKey);
 
 test("a ready row off the board is boarded at Ready by the gate and produces no order", () => {
   const { orders, settled, changes, comments, said } = tick([offBoard(4001)], [openRow(4001, ["ready", "lane:any"])]);
@@ -122,7 +129,7 @@ test("the board write goes through a fake port, not a direct gh spawn", () => {
 test("negative control: with the switch off, the ready row produces today's order", () => {
   const facts = [offBoard(4001, "a ready row")];
   const rows = [openRow(4001, ["ready"])];
-  const off = tick(facts, rows, { env: { [ROW_OFF_BOARD_SWITCH_ENV]: "off" } });
+  const off = tick(facts, rows, { environment: { [ROW_OFF_BOARD_SWITCH_ENV]: "off" } });
   assert.deepEqual([off.changes.length, off.comments.length, off.scopesAsked.length], [0, 0, 0], "no write and no port asked");
   assert.deepEqual(off.settled, facts, "the facts come back untouched");
   assert.equal(off.orders.length, 1);
@@ -131,7 +138,7 @@ test("negative control: with the switch off, the ready row produces today's orde
   const on = tick(facts, rows);
   assert.equal(on.changes.length, 1);
   assert.deepEqual(on.orders, []);
-  assert.equal(tick(facts, rows, { env: { [ROW_OFF_BOARD_SWITCH_ENV]: "on" } }).changes.length, 1);
+  assert.equal(tick(facts, rows, { environment: { [ROW_OFF_BOARD_SWITCH_ENV]: "on" } }).changes.length, 1);
 });
 
 test("every doubt is a wake: a failed write, two state labels, an epic, a parked row and a row not in the open rows are left in the order", () => {
@@ -148,7 +155,7 @@ test("every doubt is a wake: a failed write, two state labels, an epic, a parked
   assert.deepEqual(changes.map((c) => c.ref.id), [4006], "only the one that was a lookup and could be written");
   assert.deepEqual(comments.map((c) => c.ref.id), [4006], "and nothing is said on a row that was not boarded");
   assert.equal(orders.length, 1);
-  for (const n of [4001, 4002, 4003, 4004, 4005]) assert.match(orders[0].prompt, new RegExp(`#${n}\\b`), `#${n} is named`);
+  for (const n of [4001, 4002, 4003, 4004, 4005]) assert.match(orders[0].prompt, new RegExp(String.raw`#${n}\b`), `#${n} is named`);
   assert.doesNotMatch(orders[0].prompt, /#4006\b/);
   assert.match(said.join(""), /COULD NOT BOARD #4001 at Ready \(HTTP 502/);
 });
@@ -199,7 +206,6 @@ test("the unlabelled remainder keeps its cause key when the rows boarded beside 
   const rows = [openRow(4001, ["ready"], null), openRow(4002, ["lane:any"])];
   const first = tick([offBoard(4001), unlabelled], rows);
   const second = tick([unlabelled], rows);
-  const keyOfOff = (orders: { causeKey: string; prompt: string; }[]) => orders.filter((o) => /have NO item on Project/.test(o.prompt)).map((o) => o.causeKey);
   assert.deepEqual(keyOfOff(first.orders), ["product-manager/row-off-board/4002"], "keyed on the rows still off the board, not on the ones just boarded");
   assert.deepEqual(keyOfOff(second.orders), keyOfOff(first.orders), "the same key, so the wake ledger's dedupe does not ask again");
   assert.equal(second.orders.length, 1, "and the next tick has no order for the boarded row");

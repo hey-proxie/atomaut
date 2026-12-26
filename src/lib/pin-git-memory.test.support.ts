@@ -3,24 +3,25 @@
  */
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import { differing, filesOfTree, type MemoryRepository, type Snapshot } from "./memory-repository.test.support.ts";
-import type { ChangedPath, PinGit } from "./pin-git.ts";
+import { differing, filesOfTree, type MemoryRepository } from "./memory-repository.test.support.ts";
+import type { ChangedPath, PinGit } from "./pin-git.types.ts";
+import type { ExtractRequest, SnapshotPair } from "./pin-git-memory.types.ts";
 
-export function memoryPinGit(repository: MemoryRepository): PinGit {
-  const inside = (dir: string): MemoryRepository => insideOf(repository, dir);
+export function memoryPinGit(memory: MemoryRepository): PinGit {
+  const inside = (directory: string): MemoryRepository => insideOf(memory, directory);
   return {
-    topLevelOf: (dir) => realpathSync(inside(dir).dir),
-    mergeBaseWithOriginMain: (repo) => inside(repo).mergeBase("HEAD", "origin/main"),
-    commitOf: (repo, ref) => inside(repo).resolve(ref),
-    changedPaths: (repo, ref) => changedPaths(inside(repo), ref),
-    untracked: (repo) => [...filesOfTree(inside(repo).dir).keys()].filter((path) => !inside(repo).files("HEAD").has(path)).sort(),
+    topLevelOf: (directory) => realpathSync(inside(directory).dir),
+    mergeBaseWithOriginMain: (repository) => inside(repository).mergeBase("HEAD", "origin/main"),
+    commitOf: (repository, ref) => inside(repository).resolve(ref),
+    changedPaths: (repository, ref) => changedPaths(inside(repository), ref),
+    untracked: (repository) => filesOfTree(inside(repository).dir).keys().filter((path) => !inside(repository).files("HEAD").has(path)).toArray().toSorted((a, b) => (a < b ? -1 : Number(a > b))),
     extract: (into, { repo, ref, paths }) => extract(inside(repo), { into, ref, paths }),
   };
 }
 
-/** `repository` when `dir` is inside it; throws as git does otherwise. */
-function insideOf(repository: MemoryRepository, dir: string): MemoryRepository {
-  const [top, at] = [realpathSync(repository.dir), realpathSync(dir)];
+/** `repository` when `directory` is inside it; throws as git does otherwise. */
+function insideOf(repository: MemoryRepository, directory: string): MemoryRepository {
+  const [top, at] = [realpathSync(repository.dir), realpathSync(directory)];
   if (at !== top && !at.startsWith(`${top}${sep}`)) throw new Error("fatal: not a git repository (or any of the parent directories): .git");
   return repository;
 }
@@ -32,12 +33,12 @@ function changedPaths(repository: MemoryRepository, ref: string): ChangedPath[] 
   return differing(before, after).map((path) => ({ status: statusOf(path, { before, after }), path }));
 }
 
-function statusOf(path: string, { before, after }: { before: Snapshot; after: Snapshot }): string {
+function statusOf(path: string, { before, after }: SnapshotPair): string {
   if (!before.has(path)) return "A";
   return after.has(path) ? "M" : "D";
 }
 
-function extract(repository: MemoryRepository, { into, ref, paths }: { into: string; ref: string; paths: string[] }): void {
+function extract(repository: MemoryRepository, { into, ref, paths }: ExtractRequest): void {
   const held = [...repository.files(ref)];
   for (const wanted of paths) writeEach(into, under(held, wanted));
 }

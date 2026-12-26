@@ -2,14 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { defaultSchema } from "../plugins/schema.ts";
+import type { Row } from "./readme-keys.types.ts";
 
 /** The schema the page and the readers use: core's entries and the bundled plugins' settings (A11-159). */
 const SCHEMA = defaultSchema();
 
 /** A key cell links to the schema's file. GitHub cannot link to an entry by key, so the file is the link and the key is the search term. */
 const SCHEMA_LINK = /^\[`([^`]+)`\]\(\.\.\/\.\.\/src\/ticket-mode\/config-schema\/config-schema\.ts\)$/;
-
-type Row = Readonly<{ line: number; cells: readonly string[] }>;
 
 /**
  * Every way the key table breaks its rule: a link to the schema per row, a key the schema describes, and no key in two rows.
@@ -88,8 +87,8 @@ const TABLE_KEYS = [
  * @param markdown the text of the Configuration page
  */
 function missingRowProblems(markdown: string): string[] {
-  const keysInTable = keyTableRows(markdown).map((row) => SCHEMA_LINK.exec(row.cells[0] ?? "")?.[1]);
-  return TABLE_KEYS.filter((key) => !keysInTable.includes(key)).map((key) => `docs/guide/configuration.md: ${key} has no row in the key table`);
+  const keysInTable = new Set(keyTableRows(markdown).map((row) => SCHEMA_LINK.exec(row.cells[0] ?? "")?.[1]));
+  return TABLE_KEYS.filter((key) => !keysInTable.has(key)).map((key) => `docs/guide/configuration.md: ${key} has no row in the key table`);
 }
 
 /** The key table moved from the README to the Configuration page (A11-441); its links are relative to that page, two folders below the root. */
@@ -110,10 +109,13 @@ test("a row that describes its key in the table is named by its line", () => {
   assert.deepEqual(keyTableProblems(table.join("\n")), ["docs/guide/configuration.md:3: tickets.max carries text beyond its key cell"]);
 });
 
+const table = (...rows: string[]) => ["| key | |", "| --- | --- |", ...rows].join("\n");
+const link = (key: string) => `| [\`${key}\`](../../src/ticket-mode/config-schema/config-schema.ts) | |`;
+
 test("a key cell that is not a schema link, an unknown key and a repeated key each name their row", () => {
-  const table = (...rows: string[]) => ["| key | |", "| --- | --- |", ...rows].join("\n");
-  const link = (key: string) => `| [\`${key}\`](../../src/ticket-mode/config-schema/config-schema.ts) | |`;
   assert.deepEqual(keyTableProblems(table("| `tickets.max` | |")), ["docs/guide/configuration.md:3: the key cell is not a link to ../../src/ticket-mode/config-schema/config-schema.ts: `tickets.max`"]);
-  assert.deepEqual(keyTableProblems(table(link("tickets.nope"))), ["docs/guide/configuration.md:3: tickets.nope is not a key the schema describes"]);
-  assert.deepEqual(keyTableProblems(table(link("tickets.max"), link("tickets.max"))), ["docs/guide/configuration.md:4: tickets.max is already in a row"]);
+  const unknown = keyTableProblems(table(link("tickets.nope")));
+  assert.deepEqual(unknown, ["docs/guide/configuration.md:3: tickets.nope is not a key the schema describes"]);
+  const repeated = keyTableProblems(table(link("tickets.max"), link("tickets.max")));
+  assert.deepEqual(repeated, ["docs/guide/configuration.md:4: tickets.max is already in a row"]);
 });

@@ -50,6 +50,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 
 
 import { BRANCH, NOOP_RECORD_GONE, NO_STATUS, RECORD, WT, releaseBoard } from "./claim-stalled-fixture.ts";
+import type { AdoptOver, ClaimDependencies, ReasonOf, ReasonOver, RuleOver } from "./release-decline.types.ts";
 
 
 
@@ -89,8 +90,9 @@ test("#3407 releasing a nothing-claim POSTS the release record, so a later claim
   assert.deepEqual(release([]), [], "CONTROL: a row that recorded nothing at all still has no record to supersede, and none is posted");
 });
 
+const dirty = () => ({ removed: false as const, reason: `${WT} has uncommitted change(s) -- refusing to remove it: ?? new-file.mjs`, files: ["?? new-file.mjs"] });
+
 test("#2470 (7a) a DIRTY tree is neither removed nor refused into a stuck claim", () => {
-  const dirty = () => ({ removed: false as const, reason: `${WT} has uncommitted change(s) -- refusing to remove it: ?? new-file.mjs`, files: ["?? new-file.mjs"] });
   const stuck = declineRow(2416, "worker-7", { run: releaseBoard().run as never, fetchComments: () => RECORD, moveStatus: NO_STATUS as never,
     removeWorktree: dirty as never });
   assert.equal(stuck.declined, false, "CONTROL: without the flag a dirty tree refuses the whole decline, so the claim can never be released");
@@ -104,13 +106,13 @@ test("#2470 (7a) a DIRTY tree is neither removed nor refused into a stuck claim"
 test("#2470 (7b) the respawn's claim ADOPTS the kept tree: nothing is created, nothing is removed, and it is re-stamped to the new instance", () => {
   const order: string[] = [];
   const stamped: [string, string][] = [];
-  const claims: { worktree?: string; branch?: string; adoptedBranch?: string }[] = [];
-  const adopt = (over: { owner?: string | null; head?: string; exists?: boolean; claimed?: boolean } = {}) => claimWithWorktree(2416, "worker-2416", {
+  const claims: ClaimDependencies[] = [];
+  const adopt = (over: AdoptOver = {}) => claimWithWorktree(2416, "worker-2416", {
     branch: BRANCH, worktree: WT, adopt: "worker-7",
-    run: ((cmd: string, args: string[]) => { order.push(`${cmd} ${args.join(" ")}`); return args.includes("symbolic-ref") ? `${over.head ?? BRANCH}\n` : ""; }) as never,
+    run: ((command: string, arguments_: string[]) => { order.push(`${command} ${arguments_.join(" ")}`); return arguments_.includes("symbolic-ref") ? `${over.head ?? BRANCH}\n` : ""; }) as never,
     exists: () => over.exists ?? true, owner: () => (over.owner === undefined ? "worker-7" : over.owner),
     stamp: (w: string, sess: string) => { stamped.push([w, sess]); },
-    claim: ((_n: number, _s: string, deps: { worktree?: string; branch?: string; adoptedBranch?: string }) => { claims.push(deps); return over.claimed === false ? { claimed: false, reason: "B2 refused" } : { claimed: true, statusMoved: true }; }) as never });
+    claim: ((_n: number, _s: string, dependencies: ClaimDependencies) => { claims.push(dependencies); return over.claimed === false ? { claimed: false, reason: "B2 refused" } : { claimed: true, statusMoved: true }; }) as never });
   const won = adopt();
   assert.equal(won.claimed, true);
   assert.deepEqual(stamped, [[WT, "worker-2416"]], "the tree becomes the new instance's");
@@ -122,13 +124,13 @@ test("#2470 (7b) the respawn's claim ADOPTS the kept tree: nothing is created, n
   order.length = 0; stamped.length = 0;
   const lost = adopt({ claimed: false });
   assert.equal(lost.claimed, false);
-  assert.match((lost as { reason: string }).reason, /left in place, with its work, and re-stamped `worker-7`/);
+  assert.match((lost as ReasonOf).reason, /left in place, with its work, and re-stamped `worker-7`/);
   assert.deepEqual(stamped, [[WT, "worker-2416"], [WT, "worker-7"]]);
   assert.equal(order.some((c) => /worktree remove|branch -D/.test(c)), false, "unlike a tree the claim just made, this one is never torn down on a lost race");
 });
 
 test("#2470 (7b) a worktree stamped by a DIFFERENT session -- or by nobody, or on another branch -- is STILL REFUSED (the #1432 guard stays)", () => {
-  const reason = (over: { owner?: string | null; exists?: boolean; head?: string | null }) => worktreeTargetReason(
+  const reason = (over: ReasonOver) => worktreeTargetReason(
     { branch: BRANCH, worktree: WT, issueNumber: 2416, adopt: "worker-7" },
     { exists: () => over.exists ?? true, owner: () => (over.owner === undefined ? "worker-7" : over.owner),
       run: (() => { if (over.head === null) throw new Error("detached"); return `${over.head ?? BRANCH}\n`; }) as never });
@@ -151,7 +153,7 @@ test("#2470 (7b) `--adopt` is refused without both --branch and --worktree, and 
 });
 
 test("#2748 `implicitAdoptSession` -- the ruling: fires ONLY for the claimant's own tree AND a CONFIRMED-gone predecessor", () => {
-  const rule = (over: { exists?: boolean; owner?: string | null; gone?: boolean | null } = {}) => implicitAdoptSession({
+  const rule = (over: RuleOver = {}) => implicitAdoptSession({
     worktree: WT, mySession: "worker-2623",
     exists: () => over.exists ?? true,
     owner: () => (over.owner === undefined ? "worker-2623" : over.owner),
@@ -183,12 +185,12 @@ function assertPredecessorRecordRoundTrips(ledgerPath: string) {
 }
 
 test("#2748 `predecessorGoneReading`/`recordPredecessorGone`: what actually makes production reachable, not #2747 -- reviewer-2754's blocker", () => {
-  const dir = mkdtempSync(join(tmpdir(), "a11y-2748-"));
-  const ledgerPath = join(dir, "wake-ledger");
+  const directory = mkdtempSync(join(tmpdir(), "a11y-2748-"));
+  const ledgerPath = join(directory, "wake-ledger");
   try {
     assertPredecessorRecordRoundTrips(ledgerPath);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -209,12 +211,12 @@ function assertDeclineWritesTheRecord(ledgerPath: string) {
 }
 
 test("#2748 a `--keep-worktree` decline writes the record `adoptFor` reads back -- the real path, end to end, not a fake `predecessorGone`", () => {
-  const dir = mkdtempSync(join(tmpdir(), "a11y-2748-decline-"));
-  const ledgerPath = join(dir, "wake-ledger");
+  const directory = mkdtempSync(join(tmpdir(), "a11y-2748-decline-"));
+  const ledgerPath = join(directory, "wake-ledger");
   try {
     assertDeclineWritesTheRecord(ledgerPath);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -236,12 +238,12 @@ function assertLiveDeclineWritesNothing(ledgerPath: string) {
 }
 
 test("#2748 reviewer-2754's second verdict: a `--keep-worktree` decline WITHOUT `--predecessor-gone` never writes the record -- a live session's own release is not proof of death", () => {
-  const dir = mkdtempSync(join(tmpdir(), "a11y-2748-live-decline-"));
-  const ledgerPath = join(dir, "wake-ledger");
+  const directory = mkdtempSync(join(tmpdir(), "a11y-2748-live-decline-"));
+  const ledgerPath = join(directory, "wake-ledger");
   try {
     assertLiveDeclineWritesNothing(ledgerPath);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -253,7 +255,7 @@ test("#2748 reproduces the #2623 incident: a same-session-name reclaim of a stam
       predecessorGone: () => gone });
     const result = claimWithWorktree(2416, "worker-2623", {
       branch: BRANCH, worktree: WT, adopt,
-      run: ((cmd: string, args: string[]) => { order.push(`${cmd} ${args.join(" ")}`); return args.includes("symbolic-ref") ? `${BRANCH}\n` : ""; }) as never,
+      run: ((command: string, arguments_: string[]) => { order.push(`${command} ${arguments_.join(" ")}`); return arguments_.includes("symbolic-ref") ? `${BRANCH}\n` : ""; }) as never,
       exists: () => true, owner: () => "worker-2623",
       stamp: (w: string, sess: string) => { stamped.push([w, sess]); },
       claim: (() => ({ claimed: true, statusMoved: true })) as never,
@@ -269,7 +271,7 @@ test("#2748 reproduces the #2623 incident: a same-session-name reclaim of a stam
   function assertRefusedWhenNotConfirmedGone(gone: boolean | null) {
     const refused = claimAs(gone);
     assert.equal(refused.result.claimed, false, `liveness=${gone}: the ordinary #1432 refusal stays`);
-    assert.match((refused.result as { reason: string }).reason, /ALREADY EXISTS, stamped by `worker-2623`/,
+    assert.match((refused.result as ReasonOf).reason, /ALREADY EXISTS, stamped by `worker-2623`/,
       "the incident's own refusal text -- unchanged when the predecessor is not CONFIRMED gone");
   }
 

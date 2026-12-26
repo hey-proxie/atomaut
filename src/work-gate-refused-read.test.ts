@@ -14,13 +14,15 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultRun, inRepo } from "./work-gate/reads/read-memo-and-exit.ts";
+import { defaultRun, inRepository } from "./work-gate/reads/read-memo-and-exit.ts";
 import { readCommitShas, readFailingChecks, withPatchIds } from "./work-gate/causes/pr-reviews.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import type { FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
-import { answeringPrograms, type StandIn } from "./lib/stand-in-programs.test.support.ts";
+import { answeringPrograms } from "./lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "./lib/stand-in-programs.test.support.types.ts";
 import { inProcess } from "./lib/in-process-command.test.support.ts";
+import type { EnrichedPr, ReadBody } from "./work-gate-refused-read.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -36,13 +38,13 @@ function assertStaleShaSilent(status: string) {
 function assertRefusalToldOncePerTick(refusal: Error, says: string) {
   const { asked } = hostWhere(refusal);
   let result: object[] = [];
-  const told = toldDuring(() => { result = inRepo("a11ign/lab", () => withPatchIds([reviewedAtStaleHeads()], undefined, null)); });
+  const told = toldDuring(() => { result = inRepository("a11ign/lab", () => withPatchIds([reviewedAtStaleHeads()], undefined, null)); });
   assert.equal(told.length, 1, `${says}: two heads were refused and ONE line was told: ${told.join("|")}`);
   assert.match(told[0], /^REFUSED READ in a11ign\/lab: `gh api repos\/a11ign\/lab\/compare\/main\.\.\.<sha>` answered /);
   assert.ok(told[0].includes(says), told[0]);
   assert.deepEqual(Object.keys(enriched(result[0]) ?? {}), [HEAD], `${says}: still read at the head`);
   assert.equal(asked().length, 3);
-  assert.deepEqual(toldDuring(() => inRepo("a11ign/lab", () => withPatchIds([reviewedAtStaleHeads()], undefined, null))), [],
+  assert.deepEqual(toldDuring(() => inRepository("a11ign/lab", () => withPatchIds([reviewedAtStaleHeads()], undefined, null))), [],
     `${says}: told once, so the same fault in the same tick is not told again`);
 }
 
@@ -69,13 +71,13 @@ function hostWhere(refusal: Error) {
 }
 
 /** What `read` wrote to this process's stderr, line by line. */
-function toldDuring(read: () => void): string[] {
+function toldDuring(read: ReadBody): string[] {
   const told: string[] = [];
   readTelling(read, told);
   return told;
 }
 
-function readTelling(read: () => void, told: string[]) {
+function readTelling(read: ReadBody, told: string[]) {
   const restore = redirectStderr(told);
   try {
     read();
@@ -86,12 +88,12 @@ function readTelling(read: () => void, told: string[]) {
 
 function redirectStderr(told: string[]) {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { told.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { told.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
 
-const enriched = (pr: object) => (pr as { patchIds?: Record<string, string> }).patchIds;
+const enriched = (pr: object) => (pr as EnrichedPr).patchIds;
 
 /** A `gh`, the `file` asked for, that answers the head's compare by its `args` and 404s everything else. */
 const onlyTheHeadCompares: StandIn = ({ file, args }) => {
@@ -102,9 +104,9 @@ const onlyTheHeadCompares: StandIn = ({ file, args }) => {
 /** The two readers over the REAL `defaultRun`, then a read that is not of a sha. */
 function readWithTheRealRunner(): void {
   forgetActivation();
-  inRepo("o/r", () => {
+  inRepository("o/r", () => {
     const [read] = withPatchIds([reviewedAtStaleHeads()], defaultRun, null);
-    process.stdout.write(`${JSON.stringify(Object.keys((read as { patchIds?: Record<string, string> }).patchIds ?? {}))}\n`);
+    process.stdout.write(`${JSON.stringify(Object.keys((read as EnrichedPr).patchIds ?? {}))}\n`);
     readCommitShas(4, defaultRun);
     readALabelThatIsNotThere();
   });
@@ -149,7 +151,7 @@ test("(3) a refusal that is not a stale sha (403, 502, a timeout) is ONE line na
 test("(4) a 404 of a read that is not of a sha is a fault: told, and the answer is `null` rather than empty", () => {
   const { world } = hostWhere(ghRefusal("gh: Not Found (HTTP 404)"));
   world.failures.set("commitShasOf", ghRefusal("gh: Not Found (HTTP 404)"));
-  const told = toldDuring(() => assert.equal(inRepo("o/gone", () => readCommitShas(9)), null));
+  const told = toldDuring(() => assert.equal(inRepository("o/gone", () => readCommitShas(9)), null));
   assert.equal(told.length, 1);
   assert.match(told[0], /^REFUSED READ in o\/gone: `gh api repos\/o\/gone\/pulls\/9\/commits` answered HTTP 404/);
 });

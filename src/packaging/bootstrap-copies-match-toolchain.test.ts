@@ -33,12 +33,15 @@ import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   INSTALLED, LIB, ROOT, STEMS, TICK_ENTRIES, TOOLCHAIN, VERSION, call, closureOf, copiedStemsIn, declaredRange, fixtures, inProcess, put, satisfies, scratch,
-  type Context, type Module,
+  type Context,
 } from "./bootstrap-copies/copy-check-fixture.ts";
-import { alteredCopy, assertReplacementReported, changedFilesProbes, compare, copyModule, toolchainModule, type Probes } from "./bootstrap-copies/compare-copies.test.support.ts";
+import type { Module } from "./bootstrap-copies/copy-check-fixture.types.ts";
+import type { ExtraEnvironmentOf, ModuleCall, PathOf, PnpmInvocation, ProbeTable, RefusalCase, RefusalCommand, StubbedExit, SuiteStartVerdict, WorktreeResolutionReading } from "./bootstrap-copies-match-toolchain.types.ts";
+import type { Restore } from "./board-snapshot/drift-report.types.ts";
+import { alteredCopy, assertReplacementReported, changedFilesProbes, compare, copyModule, toolchainModule } from "./bootstrap-copies/compare-copies.test.support.ts";
 
 /** The stems whose probes run git, compared in `bootstrap-copies-match-toolchain.e2e.test.ts`. */
-const RUNS_GIT = ["changed-files"];
+const RUNS_GIT = new Set(["changed-files"]);
 
 /**
  * `refuseUnknownFlags` exits the process on refusal: capture the exit code and stderr instead of dying.
@@ -48,7 +51,7 @@ const RUNS_GIT = ["changed-files"];
  * @param options.argv the arguments the command was run with
  * @param options.entryMatches whether the running script counts as the entry point
  */
-function refusal({ module, known, argv, entryMatches }: { module: Module; known: string[]; argv: string[]; entryMatches: boolean }) {
+function refusal({ module, known, argv, entryMatches }: RefusalCase) {
   const lines: string[] = [];
   const script = process.argv[1] ? realpathSync(process.argv[1]) : fileURLToPath(import.meta.url);
   const entry = entryMatches ? pathToFileURL(script).href : "file:///not-this-script";
@@ -57,17 +60,17 @@ function refusal({ module, known, argv, entryMatches }: { module: Module; known:
   return { exitCode: stub.exitCode(), lines };
 }
 
-function runUntilExit(module: Module, command: { known: string[]; argv: string[]; entry: string }, restore: () => void): void {
+function runUntilExit(module: Module, command: RefusalCommand, restore: Restore): void {
   try {
     call(module, "refuseUnknownFlags", command.known, { entry: command.entry, argv: command.argv, command: "probe" });
   } catch (error) {
-    if (!(error instanceof Error) || error.message !== "exit") throw error;
+    if (!(Error.isError(error)) || error.message !== "exit") throw error;
   } finally {
     restore();
   }
 }
 
-function stubExitAndConsole(lines: string[]): { restore: () => void; exitCode: () => unknown } {
+function stubExitAndConsole(lines: string[]): StubbedExit {
   const realExit = process.exit;
   const realError = console.error;
   let exitCode: unknown = "no exit";
@@ -81,6 +84,14 @@ function stubExitAndConsole(lines: string[]): { restore: () => void; exitCode: (
     exitCode: () => exitCode,
   };
 }
+
+const withPath = (path: string, extra: Record<string, string> = {}) => ({ env: { PATH: path, ...extra } });
+const at = (context: Context, file: string) => join(context.imports, file);
+const real = (name: string) => (m: Module, context: Context) => call(m, "worktreeResolution", context.kinds[name]);
+const header = (name: string) => `#!/usr/bin/env node\n// COPIED FROM \`pkg/${name}.ts\` at abc1234 (#1): a test copy.\n// ==== end of copy header ====\nexport {};\n`;
+
+const scenario = (path: PathOf, extra: ExtraEnvironmentOf = () => ({})) =>
+  (run: ModuleCall) => (m: Module, context: Context) => inProcess(withPath(path(context), extra(context)), () => run(m));
 
 const KNOWN = ["--role=", "--list", "-v", "--verbose"];
 const ARGVS = [[], ["--list"], ["--role=x", "-v"], ["--lst"], ["--rolee=x", "-q"], ["--", "--list"], ["a", "-e"]];
@@ -108,16 +119,16 @@ const FAKE_FS = {
       "/wt/node_modules/@a11ign/b-copy": "/real/wt/node_modules/.store/b",
       "/wt/node_modules/@a11ign/c-foreign": "/elsewhere/packages/c",
     };
-    if (path in known) return known[path];
+    if (Object.hasOwn(known, path)) return known[path];
     throw new Error(`ENOENT ${path}`);
   },
 };
 const OWN_ONLY_FS = { ...FAKE_FS, list: () => ["a-own"] };
 
 /** What each stem is probed with. A function exported by a copy and named in no table is reported by `compare`, never passed over. */
-const PROBE_TABLES: Record<string, () => Probes> = {
+const PROBE_TABLES: Record<string, ProbeTable> = {
   "cli-flags": () => ({
-    nameOf: ["--role=x", "--list", "-v", "plain", "--a=b=c", ""].map((arg) => (m: Module) => call(m, "nameOf", arg)),
+    nameOf: ["--role=x", "--list", "-v", "plain", "--a=b=c", ""].map((argument) => (m: Module) => call(m, "nameOf", argument)),
     flagValue: [[["--role=x"], "role"], [["--role", "x"], "role"], [["--list"], "role"], [["--role="], "role"], [["--role=a", "--role=b"], "role"]]
       .map(([argv, name]) => (m: Module) => call(m, "flagValue", argv, name)),
     unknownFlags: ARGVS.map((argv) => (m: Module) => call(m, "unknownFlags", argv, KNOWN)),
@@ -129,60 +140,56 @@ const PROBE_TABLES: Record<string, () => Probes> = {
       (m) => call(m, "refuseUnknownFlags", KNOWN, { entry: "", argv: [] }),
     ],
   }),
-  "git-env": () => {
-    const env = { PATH: "/usr/bin", HOME: "/h", GIT_DIR: "/x", GIT_WORK_TREE: "/y", GIT_FUTURE_VAR: "1", NOT_GIT: "2" };
+  "git-environment": () => {
+    const environment = { PATH: "/usr/bin", HOME: "/h", GIT_DIR: "/x", GIT_WORK_TREE: "/y", GIT_FUTURE_VAR: "1", NOT_GIT: "2" };
     return {
       KNOWN_GIT_REDIRECT_VARS: [(m) => m.KNOWN_GIT_REDIRECT_VARS],
       sandboxGitEnv: [
-        (m) => inProcess({ env }, () => call(m, "sandboxGitEnv")),
-        (m) => inProcess({ env }, () => call(m, "sandboxGitEnv", { GIT_AUTHOR_NAME: "a", EXTRA: "b" })),
+        (m) => inProcess({ env: environment }, () => call(m, "sandboxGitEnv")),
+        (m) => inProcess({ env: environment }, () => call(m, "sandboxGitEnv", { GIT_AUTHOR_NAME: "a", EXTRA: "b" })),
         (m) => inProcess({ env: {} }, () => call(m, "sandboxGitEnv", {})),
       ],
     };
   },
   "npm-cli-executable": () => {
-    const withPath = (path: string, extra: Record<string, string> = {}) => ({ env: { PATH: path, ...extra } });
     const names = ["npm", "npx"] as const;
-    const scenario = (path: (ctx: Context) => string, extra: (ctx: Context) => Record<string, string> = () => ({})) =>
-      (run: (m: Module) => unknown) => (m: Module, ctx: Context) => inProcess(withPath(path(ctx), extra(ctx)), () => run(m));
-    const onBin = scenario((ctx) => ctx.bin);
-    const onNothing = scenario((ctx) => join(ctx.dir, "empty"));
+    const onBin = scenario((context) => context.bin);
+    const onNothing = scenario((context) => join(context.dir, "empty"));
     return {
       npmCliScriptCandidates: names.flatMap((name) => [onBin((m) => call(m, "npmCliScriptCandidates", name)), onNothing((m) => call(m, "npmCliScriptCandidates", name))]),
       resolveNpmCliScript: names.flatMap((name) => [onBin((m) => call(m, "resolveNpmCliScript", name)), onNothing((m) => call(m, "resolveNpmCliScript", name))]),
       npmCliInvocation: names.map((name) => onNothing((m) => call(m, "npmCliInvocation", name, ["install", "--x"]))),
       pnpmCliInvocation: [
-        scenario((ctx) => join(ctx.dir, "empty"), (ctx) => ({ npm_execpath: join(ctx.dir, "pnpm.cjs") }))((m) => call(m, "pnpmCliInvocation", ["run", "t"])),
-        scenario((ctx) => join(ctx.dir, "empty"), (ctx) => ({ npm_execpath: join(ctx.dir, "not-pnpm.js") }))((m) => call(m, "pnpmCliInvocation", ["run", "t"])),
+        scenario((context) => join(context.dir, "empty"), (context) => ({ npm_execpath: join(context.dir, "pnpm.cjs") }))((m) => call(m, "pnpmCliInvocation", ["run", "t"])),
+        scenario((context) => join(context.dir, "empty"), (context) => ({ npm_execpath: join(context.dir, "not-pnpm.js") }))((m) => call(m, "pnpmCliInvocation", ["run", "t"])),
         onBin((m) => call(m, "pnpmCliInvocation", ["run", "t"])),
         onNothing((m) => call(m, "pnpmCliInvocation", ["run", "t"])),
-        scenario((ctx) => ctx.cmd)((m) => call(m, "pnpmCliInvocation", ["run", "t"])),
-        scenario((ctx) => ctx.cmdWithScript)((m) => call(m, "pnpmCliInvocation", ["run", "t"])),
+        scenario((context) => context.cmd)((m) => call(m, "pnpmCliInvocation", ["run", "t"])),
+        scenario((context) => context.cmdWithScript)((m) => call(m, "pnpmCliInvocation", ["run", "t"])),
       ],
     };
   },
   "changed-files": changedFilesProbes,
   "local-import-closure": () => {
-    const at = (ctx: Context, file: string) => join(ctx.imports, file);
     return {
       stripComments: COMMENT_TEXTS.map((text) => (m: Module) => call(m, "stripComments", text)),
       localImports: [
-        (m, ctx) => call(m, "localImports", at(ctx, "a.ts")),
-        (m, ctx) => call(m, "localImports", at(ctx, "b.ts")),
-        (m, ctx) => call(m, "localImports", at(ctx, "no-such-file.ts")),
-        (m, ctx) => call(m, "localImports", at(ctx, "after-glob.ts")),
+        (m, context) => call(m, "localImports", at(context, "a.ts")),
+        (m, context) => call(m, "localImports", at(context, "b.ts")),
+        (m, context) => call(m, "localImports", at(context, "no-such-file.ts")),
+        (m, context) => call(m, "localImports", at(context, "after-glob.ts")),
       ],
       importedNamesFor: [
-        (m, ctx) => call(m, "importedNamesFor", at(ctx, "a.ts"), at(ctx, "b.ts")),
-        (m, ctx) => call(m, "importedNamesFor", at(ctx, "a.ts"), at(ctx, "c.ts")),
-        (m, ctx) => call(m, "importedNamesFor", at(ctx, "a.ts"), at(ctx, "d.mjs")),
-        (m, ctx) => call(m, "importedNamesFor", at(ctx, "a.ts"), at(ctx, "e.js")),
-        (m, ctx) => call(m, "importedNamesFor", at(ctx, "a.ts"), at(ctx, "sub/index.ts")),
-        (m, ctx) => call(m, "importedNamesFor", at(ctx, "a.ts"), at(ctx, "nowhere.ts")),
-        (m, ctx) => call(m, "importedNamesFor", at(ctx, "b.ts"), at(ctx, "a.ts")),
-        (m, ctx) => call(m, "importedNamesFor", at(ctx, "after-glob.ts"), at(ctx, "b.ts")),
+        (m, context) => call(m, "importedNamesFor", at(context, "a.ts"), at(context, "b.ts")),
+        (m, context) => call(m, "importedNamesFor", at(context, "a.ts"), at(context, "c.ts")),
+        (m, context) => call(m, "importedNamesFor", at(context, "a.ts"), at(context, "d.mjs")),
+        (m, context) => call(m, "importedNamesFor", at(context, "a.ts"), at(context, "e.js")),
+        (m, context) => call(m, "importedNamesFor", at(context, "a.ts"), at(context, "sub/index.ts")),
+        (m, context) => call(m, "importedNamesFor", at(context, "a.ts"), at(context, "nowhere.ts")),
+        (m, context) => call(m, "importedNamesFor", at(context, "b.ts"), at(context, "a.ts")),
+        (m, context) => call(m, "importedNamesFor", at(context, "after-glob.ts"), at(context, "b.ts")),
         ...["only-mjs.mjs", "only-js.js", "ts-and-mjs.ts", "ts-and-mjs.mjs", "mjs-and-js.mjs", "mjs-and-js.js"]
-          .map((file) => (m: Module, ctx: Context) => call(m, "importedNamesFor", at(ctx, "a.ts"), at(ctx, file))),
+          .map((file) => (m: Module, context: Context) => call(m, "importedNamesFor", at(context, "a.ts"), at(context, file))),
       ],
     };
   },
@@ -194,8 +201,7 @@ const PROBE_TABLES: Record<string, () => Probes> = {
     isJsxFile: ["a.ts", "a.tsx", "a.jsx", "a.mjs", "A.TSX", "dir.tsx/a.ts"].map((file) => (m: Module) => call(m, "isJsxFile", file)),
   }),
   "worktree-resolution": () => {
-    const real = (name: string) => (m: Module, ctx: Context) => call(m, "worktreeResolution", ctx.kinds[name]);
-    const verdicts = (env: Record<string, string>, deps: typeof FAKE_FS) => (m: Module) => call(m, "suiteStartVerdict", "/wt", { env, ...deps });
+    const verdicts = (environment: Record<string, string>, dependencies: typeof FAKE_FS) => (m: Module) => call(m, "suiteStartVerdict", "/wt", { env: environment, ...dependencies });
     const kindNames = ["allOwn", "stale", "foreign", "dangling", "bare"];
     return {
       RESOLUTION: [(m) => m.RESOLUTION],
@@ -208,12 +214,12 @@ const PROBE_TABLES: Record<string, () => Probes> = {
         (m) => call(m, "resolvedScopeEntries", "/wt", FAKE_FS),
         (m) => call(m, "resolvedScopeEntries", "/wt-without", FAKE_FS),
         (m) => call(m, "resolvedScopeEntries", "/wt-unresolvable", { ...FAKE_FS, realpath: () => { throw new Error("ENOENT"); } }),
-        ...kindNames.map((name) => (m: Module, ctx: Context) => call(m, "resolvedScopeEntries", ctx.kinds[name])),
+        ...kindNames.map((name) => (m: Module, context: Context) => call(m, "resolvedScopeEntries", context.kinds[name])),
       ],
       worktreeResolution: [
         (m) => call(m, "worktreeResolution", "/wt", FAKE_FS), (m) => call(m, "worktreeResolution", "/wt", OWN_ONLY_FS), (m) => call(m, "worktreeResolution", "/wt-without", FAKE_FS),
         ...kindNames.map(real),
-        (m, ctx) => call(m, "worktreeResolution", ctx.kinds.unscoped),
+        (m, context) => call(m, "worktreeResolution", context.kinds.unscoped),
       ],
       resolutionLine: [
         (m) => call(m, "resolutionLine", "/wt", call(m, "worktreeResolution", "/wt", FAKE_FS)),
@@ -256,23 +262,24 @@ test("the stems are derived from the tick's closure and every one is reached", (
 
 test("positive control: the derivation returns the headed file the entry reaches, and neither an unheaded one it reaches nor a headed one it does not", () => {
   const root = scratch("derive");
-  const lib = join(root, "lib");
-  const header = (name: string) => `#!/usr/bin/env node\n// COPIED FROM \`pkg/${name}.ts\` at abc1234 (#1): a test copy.\n// ==== end of copy header ====\nexport {};\n`;
+  const library = join(root, "lib");
   put(join(root, "entry.ts"), 'import "./lib/reached-copy.ts";\nimport "./lib/reached-plain.ts";\n// import "./lib/in-a-comment.ts";\n');
-  put(join(lib, "reached-copy.ts"), `${header("reached-copy")}import "./second-hop-copy.ts";\n`);
-  put(join(lib, "second-hop-copy.ts"), header("second-hop-copy"));
-  put(join(lib, "reached-plain.ts"), "export {};\n");
-  put(join(lib, "unreached-copy.ts"), header("unreached-copy"));
-  put(join(lib, "in-a-comment.ts"), header("in-a-comment"));
-  assert.deepEqual(copiedStemsIn(closureOf([join(root, "entry.ts")]), lib), ["reached-copy", "second-hop-copy"]);
+  put(join(library, "reached-copy.ts"), `${header("reached-copy")}import "./second-hop-copy.ts";\n`);
+  put(join(library, "second-hop-copy.ts"), header("second-hop-copy"));
+  put(join(library, "reached-plain.ts"), "export {};\n");
+  put(join(library, "unreached-copy.ts"), header("unreached-copy"));
+  put(join(library, "in-a-comment.ts"), header("in-a-comment"));
+  const entryClosure = closureOf([join(root, "entry.ts")]);
+  assert.deepEqual(copiedStemsIn(entryClosure, library), ["reached-copy", "second-hop-copy"]);
 });
 
 test("the stems and the toolchain version this run compares are named, and each has a probe table", () => {
   console.log(`bootstrap-copies: comparing ${STEMS.length} copies [${STEMS.join(", ")}] with ${TOOLCHAIN}@${VERSION} (declared ${declaredRange()})`);
-  assert.ok(STEMS.every((stem) => stem in PROBE_TABLES), `no probe table for [${STEMS.filter((stem) => !(stem in PROBE_TABLES))}]: add one to PROBE_TABLES, the stem is compared by its exported names only until then`);
+  assert.ok(STEMS.every((stem) => Object.hasOwn(PROBE_TABLES, stem)), `no probe table for [${STEMS.filter((stem) => !Object.hasOwn(PROBE_TABLES, stem))}]: add one to PROBE_TABLES, the stem is compared by its exported names only until then`);
 });
 
-for (const stem of STEMS.filter((name) => !RUNS_GIT.includes(name))) {
+const gitFreeStems = STEMS.filter((name) => !RUNS_GIT.has(name));
+for (const stem of gitFreeStems) {
   test(`src/lib/${stem}.ts behaves like ${TOOLCHAIN}/lib/${stem} at ${VERSION}`, async () => {
     const probes = PROBE_TABLES[stem]?.() ?? {};
     const reference = await toolchainModule(stem);
@@ -285,7 +292,8 @@ for (const stem of STEMS.filter((name) => !RUNS_GIT.includes(name))) {
   });
 }
 
-for (const stem of STEMS.filter((name) => name in PROBE_TABLES && !RUNS_GIT.includes(name))) {
+const probedGitFreeStems = STEMS.filter((name) => Object.hasOwn(PROBE_TABLES, name) && !RUNS_GIT.has(name));
+for (const stem of probedGitFreeStems) {
   test(`positive control: the comparison for ${stem} passes a copy altered only in a comment and reports an extra export`, async () => {
     const probes = PROBE_TABLES[stem]();
     const reference = await toolchainModule(stem);
@@ -307,27 +315,28 @@ for (const stem of STEMS.filter((name) => name in PROBE_TABLES && !RUNS_GIT.incl
 }
 
 test("the fixtures are observable: the comparisons do not pass on two silent or empty answers", async () => {
-  const ctx = fixtures();
+  const context = fixtures();
   const flags = await toolchainModule("cli-flags");
   const refused = refusal({ module: flags, known: KNOWN, argv: ["--lst"], entryMatches: true });
   assert.equal(refused.exitCode, 2, "the toolchain's refusal must exit 2 for the refusal probes to compare anything");
   assert.match(refused.lines.join("\n"), /did you mean --list/);
   assert.equal(refusal({ module: flags, known: KNOWN, argv: ["--lst"], entryMatches: false }).exitCode, "no exit");
 
-  const git = await toolchainModule("git-env");
+  const git = await toolchainModule("git-environment");
   assert.ok(!Object.keys(inProcess({ env: { GIT_DIR: "/x", KEEP: "1" } }, () => call(git, "sandboxGitEnv") as Record<string, string>)).includes("GIT_DIR"));
 
   const npm = await toolchainModule("npm-cli-executable");
-  const candidates = inProcess({ env: { PATH: ctx.bin } }, () => call(npm, "npmCliScriptCandidates", "npm") as string[]);
-  assert.equal(candidates.at(-1), join(ctx.bin, "npm-cli.js"), "the PATH-derived candidate must be the fixture's, or the PATH probes compare the node install's alone");
-  assert.equal((inProcess({ env: { PATH: ctx.cmdWithScript } }, () => call(npm, "pnpmCliInvocation", ["x"]) as { args: string[] })).args.length, 2);
+  const candidates = inProcess({ env: { PATH: context.bin } }, () => call(npm, "npmCliScriptCandidates", "npm") as string[]);
+  assert.equal(candidates.at(-1), join(context.bin, "npm-cli.js"), "the PATH-derived candidate must be the fixture's, or the PATH probes compare the node install's alone");
+  assert.equal((inProcess({ env: { PATH: context.cmdWithScript } }, () => call(npm, "pnpmCliInvocation", ["x"]) as PnpmInvocation)).args.length, 2);
 
   const closure = await toolchainModule("local-import-closure");
-  assert.deepEqual((call(closure, "localImports", join(ctx.imports, "a.ts")) as string[]).map((file) => relative(ctx.imports, file)),
-    ["b.ts", "c.ts", "d.mjs", "e.js", "sub", "b.ts", "c.ts", "d.mjs", "only-mjs.mjs", "only-js.js", "ts-and-mjs.ts", "mjs-and-js.mjs"]);  assert.deepEqual(call(closure, "importedNamesFor", join(ctx.imports, "a.ts"), join(ctx.imports, "only-mjs.mjs")), ["fromMjs"]);
-  assert.deepEqual(call(closure, "importedNamesFor", join(ctx.imports, "a.ts"), join(ctx.imports, "b.ts")), ["b", "y", "z"]);
-  assert.deepEqual((call(closure, "localImports", join(ctx.imports, "after-glob.ts")) as string[]).map((file) => relative(ctx.imports, file)), ["b.ts"]);
-  assert.deepEqual(call(closure, "importedNamesFor", join(ctx.imports, "after-glob.ts"), join(ctx.imports, "b.ts")), ["b"]);
+  assert.deepEqual((call(closure, "localImports", join(context.imports, "a.ts")) as string[]).map((file) => relative(context.imports, file)),
+    ["b.ts", "c.ts", "d.mjs", "e.js", "sub", "b.ts", "c.ts", "d.mjs", "only-mjs.mjs", "only-js.js", "ts-and-mjs.ts", "mjs-and-js.mjs"]);
+  assert.deepEqual(call(closure, "importedNamesFor", join(context.imports, "a.ts"), join(context.imports, "only-mjs.mjs")), ["fromMjs"]);
+  assert.deepEqual(call(closure, "importedNamesFor", join(context.imports, "a.ts"), join(context.imports, "b.ts")), ["b", "y", "z"]);
+  assert.deepEqual((call(closure, "localImports", join(context.imports, "after-glob.ts")) as string[]).map((file) => relative(context.imports, file)), ["b.ts"]);
+  assert.deepEqual(call(closure, "importedNamesFor", join(context.imports, "after-glob.ts"), join(context.imports, "b.ts")), ["b"]);
 
   const blanking = await toolchainModule("blank-comments");
   assert.ok((call(blanking, "blankComments", GLOB_IN_A_STRING_TEXT) as string).split("\n").includes('import "./x.ts";'), "the toolchain's blankComments must keep the import after a `/*` in a string, or the new text probes compare two blanked answers");
@@ -335,8 +344,8 @@ test("the fixtures are observable: the comparisons do not pass on two silent or 
   assert.equal(call(blanking, "isJsxFile", "a.ts"), false);
 
   const resolution = await toolchainModule("worktree-resolution");
-  const kindOf = (name: string) => (call(resolution, "worktreeResolution", ctx.kinds[name]) as { kind: string }).kind;
+  const kindOf = (name: string) => (call(resolution, "worktreeResolution", context.kinds[name]) as WorktreeResolutionReading).kind;
   assert.deepEqual(["allOwn", "stale", "foreign", "dangling", "bare"].map(kindOf),
     ["own-packages", "stale-copy", "other-checkout", "nothing-linked", "nothing-linked"]);
-  assert.equal((call(resolution, "suiteStartVerdict", "/wt", { env: {}, ...FAKE_FS }) as { action: string }).action, "refuse");
+  assert.equal((call(resolution, "suiteStartVerdict", "/wt", { env: {}, ...FAKE_FS }) as SuiteStartVerdict).action, "refuse");
 });

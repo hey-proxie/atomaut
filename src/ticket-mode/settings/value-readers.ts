@@ -1,6 +1,6 @@
 /** Readers of one value of a host file: each returns the value, or its default, and refuses the host file by the name and place of the value when the value has the wrong shape. */
 import { isAbsolute } from "node:path";
-import type { BlockReport, Setting } from "../providers/providers.ts";
+import type { BlockReport, Setting } from "../providers/setting-reads.types.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 
 export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -20,7 +20,7 @@ export const settingOf = (report: BlockReport, name: string): Setting => report.
 
 export function positiveInteger(value: unknown, field: string, fallback: number): number {
   if (value === undefined) return fallback;
-  if (!Number.isInteger(value) || (value as number) < 1) throw new TicketSettingsRefusal(field, `must be a whole number of 1 or more, not ${JSON.stringify(value)}`);
+  if (!Number.isSafeInteger(value) || (value as number) < 1) throw new TicketSettingsRefusal(field, `must be a whole number of 1 or more, not ${JSON.stringify(value)}`);
   return value as number;
 }
 
@@ -64,6 +64,6 @@ export function word(value: unknown, field: string, fallback: string): string {
 /** A whole number of 0 or more read from the host file as `value`, named `field` when refused, or `fallback` when the key is absent: for a setting where 0 is "off". */
 export function nonNegativeInteger(value: unknown, field: string, fallback: number): number {
   if (value === undefined) return fallback;
-  if (!Number.isInteger(value) || (value as number) < 0) throw new TicketSettingsRefusal(field, `must be a whole number of 0 or more, not ${JSON.stringify(value)}`);
+  if (!Number.isSafeInteger(value) || (value as number) < 0) throw new TicketSettingsRefusal(field, `must be a whole number of 0 or more, not ${JSON.stringify(value)}`);
   return value as number;
 }

@@ -1,8 +1,10 @@
 /**
  * TEST SUPPORT: the questions of `WorktreeGit`, answered from the in-memory data.
  */
-import { MAIN, ancestorsOf, filesAt, headOf, ignoredByRules, standingTree, unlinked, type MemoryState, type MemoryTree } from "./worktree-git-memory-state.ts";
-import type { LineChanges, MergeStatus, RepositoryReads, TreeReads } from "./worktree-git.ts";
+import { MAIN, ancestorsOf, filesAt, headOf, isIgnoredByRules, standingTree, isUnlinked } from "./worktree-git-memory-state.ts";
+import type { MergeStatus } from "./worktree-git.ts";
+import type { LineChanges, RepositoryReads, TreeReads, MemoryTree, MemoryState } from "./index.types.ts";
+import type { TreeRead } from "./worktree-git-memory-reads.types.ts";
 
 export function memoryReads(state: MemoryState): RepositoryReads & TreeReads {
   return { ...repositoryReads(state), ...registerReads(state), ...statusReads(state), ...headReads(state) };
@@ -10,22 +12,22 @@ export function memoryReads(state: MemoryState): RepositoryReads & TreeReads {
 
 function registerReads(state: MemoryState): Pick<RepositoryReads, "registrations" | "commitMergeStatus"> {
   return {
-    registrations: () => [...state.trees.values()].map((tree) => ({
+    registrations: () => state.trees.values().map((tree) => ({
       path: tree.path, branch: tree.branch, head: headOf(state, tree) ?? "", locked: tree.locked ?? null,
-      prunable: tree.locked === undefined && unlinked(state, tree),
-    })),
+      prunable: tree.locked === undefined && isUnlinked(state, tree),
+    })).toArray(),
     commitMergeStatus: (commit) => mergedInto(state, commit),
   };
 }
 
 function repositoryReads(state: MemoryState): Omit<RepositoryReads, "registrations" | "commitMergeStatus"> {
   return {
-    worktrees: () => [...state.trees.values()].map(({ path, branch }) => ({ path, branch, detached: branch === null })),
+    worktrees: () => state.trees.values().map(({ path, branch }) => ({ path, branch, detached: branch === null })).toArray(),
     mainLine: () => mainLine(state),
     branchMergeStatus: (branch) => branchMergeStatus(state, branch),
     equivalentOnMain: (branch) => equivalentOnMain(state, branch),
     commitsAhead: (branch) => counted(commitsBeyondMain(state, branch)),
-    isIgnoredBy: (authority, path) => (state.trees.has(authority) && !path.startsWith("..") ? ignoredByRules(state, path) : "unknown"),
+    isIgnoredBy: (authority, path) => (state.trees.has(authority) && !path.startsWith("..") ? isIgnoredByRules(state, path) : "unknown"),
   };
 }
 
@@ -63,13 +65,13 @@ function equivalentOnMain(state: MemoryState, branch: string): boolean[] | "unkn
 }
 
 function statusReads(state: MemoryState): Pick<TreeReads, "statusOf" | "changedFileCount" | "lineChanges"> {
-  const asked = <T>(path: string, answer: (tree: MemoryTree) => T): T | "unknown" => {
+  const asked = <T>(path: string, answer: TreeRead<T>): T | "unknown" => {
     const tree = standingTree(state, path);
     return tree === undefined ? "unknown" : answer(tree);
   };
   return {
-    statusOf: (path) => asked(path, (tree) => [...tree.changes].map(([file, { untracked, intentToAdd }]) => ({ path: file, untracked, intentToAdd }))),
-    changedFileCount: (path) => asked(path, (tree) => [...tree.changes.values()].filter((change) => !change.untracked).length),
+    statusOf: (path) => asked(path, (tree) => tree.changes.entries().map(([file, { untracked, intentToAdd }]) => ({ path: file, untracked, intentToAdd })).toArray()),
+    changedFileCount: (path) => asked(path, (tree) => tree.changes.values().filter((change) => !change.untracked).toArray().length),
     lineChanges: (path) => asked(path, (tree) => linesChanged(state, tree)),
   };
 }

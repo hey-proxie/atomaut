@@ -6,7 +6,7 @@
  * A WRONG "NO" STOPS A REPOSITORY'S WORK, so only a refusal GitHub words as one, seen twice in a row, is `false`. A timeout, a network or server error, a rate limit, `Repository not found`, a failed login and a broken
  * checkout are all `null`, "could not ask". The push check's `isAccessRefusal` is not reused: it matches any `remote:` line, so a server error would read as a "no".
  */
-import type { PluginDeps } from "../../../src/plugins/manifest.ts";
+import type { PushFrom, PushRunner } from "./push-access.types.ts";
 
 /** How long one dry run may take. */
 const PUSH_TIMEOUT_MS = 30_000;
@@ -19,12 +19,6 @@ const REFUSALS = [/Permission to \S+ denied/i, /Write access to repository not g
 
 /** A refusal that only says to come back later, whatever else it says. */
 const RATE_LIMITED = /rate limit/i;
-
-/** Where the dry run is made from: a checkout on this host, and its `origin` address, which says whether to go over SSH. */
-type PushFrom = Readonly<{ checkout: string; origin: string }>;
-
-/** What the question needs of the plugin's dependencies. */
-type Run = PluginDeps["execAsync"];
 
 /**
  * The address to ask about `repository` at, in the form `origin` is written in. Never the remote's name, whose address may be the old one. PURE.
@@ -42,7 +36,7 @@ const pushAddress = (repository: string, origin: string): string =>
  * @param from where the dry run is made from
  * @param run the plugin's runner
  */
-export async function canPushTo(repository: string, from: PushFrom, run: Run): Promise<boolean | null> {
+export async function canPushTo(repository: string, from: PushFrom, run: PushRunner): Promise<boolean | null> {
   const first = await dryRun(repository, from, run);
   return first === false ? dryRun(repository, from, run) : first;
 }
@@ -54,9 +48,9 @@ export async function canPushTo(repository: string, from: PushFrom, run: Run): P
  * @param from where the dry run is made from
  * @param run the plugin's runner
  */
-async function dryRun(repository: string, from: PushFrom, run: Run): Promise<boolean | null> {
-  const args = ["-C", from.checkout, "push", "--dry-run", "--no-verify", pushAddress(repository, from.origin), PROBE_REF];
-  const result = await run("git", args, { timeoutMs: PUSH_TIMEOUT_MS, env: { GIT_TERMINAL_PROMPT: "0", ATOMAUT_GH_ROLE: "workers" } });
+async function dryRun(repository: string, from: PushFrom, run: PushRunner): Promise<boolean | null> {
+  const arguments_ = ["-C", from.checkout, "push", "--dry-run", "--no-verify", pushAddress(repository, from.origin), PROBE_REF];
+  const result = await run("git", arguments_, { timeoutMs: PUSH_TIMEOUT_MS, env: { GIT_TERMINAL_PROMPT: "0", ATOMAUT_GH_ROLE: "workers" } });
   if (result.status === 0) return true;
   const said = `${result.stderr}\n${result.stdout}`;
   return !RATE_LIMITED.test(said) && REFUSALS.some((refusal) => refusal.test(said)) ? false : null;

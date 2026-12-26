@@ -4,8 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkReleaseAge, excludeListOf, isExcluded, lockEntriesOf, newEntries, RELEASE_AGE_MINUTES, registryPublishedAt, verdictLines, type PublishedAt } from "./release-age.ts";
+import { checkReleaseAge, excludeListOf, exemptingPattern, lockEntriesOf, newEntries, RELEASE_AGE_MINUTES, registryPublishedAt, verdictLines } from "./release-age.ts";
 import { runCli } from "./release-age-cli.ts";
+import type { CliRun, FakeRegistry, PublishedAt, WorkspaceAt } from "./release-age.types.ts";
 
 const fixture = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 const BASE = fixture("base-lock.yaml");
@@ -48,9 +49,11 @@ test("a tarball entry and a @jsr entry are listed as not checked, never held and
   assert.ok(!asked.includes("vendored@1.0.0") && !asked.includes("@jsr/std__path@1.0.0"));
 });
 
+/** A registry that cannot be reached: its read fails with a network code on the cause. */
+const failingRegistry: PublishedAt = async () => { throw new Error("fetch failed", { cause: { code: "ETIMEDOUT" } }); };
+
 test("a registry error answers unreadable with the network code, never a pass", async () => {
-  const published: PublishedAt = async () => { throw Object.assign(new Error("fetch failed"), { cause: { code: "ETIMEDOUT" } }); };
-  const verdict = await checkReleaseAge({ base: BASE, head: HEAD, published, now: NOW });
+  const verdict = await checkReleaseAge({ base: BASE, head: HEAD, published: failingRegistry, now: NOW });
   assert.deepEqual(verdict, { kind: "unreadable", reason: "minimatch@11.0.18: fetch failed", code: "ETIMEDOUT" });
   assert.match(verdictLines(verdict)[0], /ETIMEDOUT/);
 });
@@ -83,8 +86,16 @@ test("a failed read is not kept, and a packument older than five minutes is read
   assert.equal(reads, 3);
 });
 
-const cli = (times: Record<string, string>, argv: string[]): Promise<{ code: number; said: string[] }> => runWith(registry(times).published, argv);
-const cliDown = (argv: string[]): Promise<{ code: number; said: string[] }> => runWith(async () => { throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }); }, argv);
+const cli = (times: Record<string, string>, argv: string[]): Promise<CliRun> => runWith(registry(times).published, argv);
+const cliDown = (argv: string[]): Promise<CliRun> => runWith(async () => { throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }); }, argv);
+
+/**
+ * The text of the fixture lockfiles at a revision: `base` or `head`, and nothing for any other file.
+ * @param rev the revision, `base` or `head`
+ * @param path the file's path in the revision
+ * @param _checkout the checkout, unused by the fixtures
+ */
+const showFixture = (rev: string, path: string, _checkout: string): string | null => (path === "pnpm-lock.yaml" ? (rev === "base" ? BASE : HEAD) : null);
 
 /**
  * Run the CLI over the fixture lockfiles, `base` for the base revision and `head` for the head one, with `published` as the registry.
@@ -92,10 +103,9 @@ const cliDown = (argv: string[]): Promise<{ code: number; said: string[] }> => r
  * @param argv the CLI's arguments
  * @returns its exit code and the lines it said
  */
-async function runWith(published: PublishedAt, argv: string[]): Promise<{ code: number; said: string[] }> {
+async function runWith(published: PublishedAt, argv: string[]): Promise<CliRun> {
   const said: string[] = [];
-  const show = (rev: string, path: string, _checkout: string): string | null => (path === "pnpm-lock.yaml" ? (rev === "base" ? BASE : HEAD) : null);
-  const code = await runCli({ argv, show, published, now: () => NOW, say: (line) => said.push(line) });
+  const code = await runCli({ argv, show: showFixture, published, now: () => NOW, say: (line) => { said.push(line); } });
   return { code, said };
 }
 
@@ -103,8 +113,10 @@ test("the CLI exits 1 when something is held, 0 when nothing is, and 2 when the 
   const young = { "minimatch@11.0.18": iso(HOUR), "@scope/aged@3.1.0": iso(HOUR * 48) };
   const old = { "minimatch@11.0.18": iso(HOUR * 48), "@scope/aged@3.1.0": iso(HOUR * 48) };
   const flags = ["--base", "base", "--head", "head", "--lockfile", "pnpm-lock.yaml"];
-  assert.equal((await cli(young, flags)).code, 1);
-  assert.equal((await cli(old, flags)).code, 0);
+  const heldRun = await cli(young, flags);
+  assert.equal(heldRun.code, 1);
+  const clearRun = await cli(old, flags);
+  assert.equal(clearRun.code, 0);
   const down = await cliDown(flags);
   assert.equal(down.code, 2);
   assert.match(down.said.join("\n"), /ECONNRESET/);
@@ -119,7 +131,8 @@ test("the CLI checks each --lockfile, and a lockfile a revision lacks counts as 
 });
 
 test("the CLI refuses arguments it does not know", async () => {
-  assert.equal((await cli({}, ["--base", "base"])).code, 64);
+  const refused = await cli({}, ["--base", "base"]);
+  assert.equal(refused.code, 64);
 });
 
 const WORKSPACE_EXCLUDING_OWN = "packages:\n  - '.'\nminimumReleaseAgeExclude:\n  - '@hey-proxie/*'\n";
@@ -146,17 +159,23 @@ test("without an exclude list the same fresh own entry is held", async () => {
   assert.deepEqual(verdict.excluded, []);
 });
 
+/**
+ * A registry lockfile entry of the given name and version, for the exclude-pattern tests.
+ * @param name the package's name
+ * @param version the entry's version
+ */
+const registryEntry = (name: string, version = "1.2.3") => ({ key: `${name}@${version}`, name, version, source: "registry" as const });
+
 test("isExcluded understands a bare name, a scope glob, one version and a version list, and nothing else", () => {
-  const entry = (name: string, version = "1.2.3") => ({ key: `${name}@${version}`, name, version, source: "registry" as const });
-  assert.equal(isExcluded(entry("minimatch"), ["minimatch"]), "minimatch");
-  assert.equal(isExcluded(entry("@hey-proxie/x"), ["@hey-proxie/*"]), "@hey-proxie/*");
-  assert.equal(isExcluded(entry("@scope/pkg"), ["@scope/pkg@1.2.3"]), "@scope/pkg@1.2.3");
-  assert.equal(isExcluded(entry("pkg"), ["pkg@1.2.2 || 1.2.3"]), "pkg@1.2.2 || 1.2.3");
-  assert.equal(isExcluded(entry("pkg", "1.2.4"), ["pkg@1.2.2 || 1.2.3"]), undefined);
-  assert.equal(isExcluded(entry("@hey-proxie-evil/x"), ["@hey-proxie/*"]), undefined);
-  assert.equal(isExcluded(entry("@hey-proxie/x/y"), ["@hey-proxie/*"]), "@hey-proxie/*", "a glob's * is any run of characters, as in pnpm's own matcher");
-  assert.equal(isExcluded(entry("minimatch"), ["minimatch2", "mini", "(minimatch)", "", "^minimatch$"]), undefined);
-  assert.equal(isExcluded(entry("x"), ["*"]), "*");
+  assert.equal(exemptingPattern(registryEntry("minimatch"), ["minimatch"]), "minimatch");
+  assert.equal(exemptingPattern(registryEntry("@hey-proxie/x"), ["@hey-proxie/*"]), "@hey-proxie/*");
+  assert.equal(exemptingPattern(registryEntry("@scope/pkg"), ["@scope/pkg@1.2.3"]), "@scope/pkg@1.2.3");
+  assert.equal(exemptingPattern(registryEntry("pkg"), ["pkg@1.2.2 || 1.2.3"]), "pkg@1.2.2 || 1.2.3");
+  assert.equal(exemptingPattern(registryEntry("pkg", "1.2.4"), ["pkg@1.2.2 || 1.2.3"]), undefined);
+  assert.equal(exemptingPattern(registryEntry("@hey-proxie-evil/x"), ["@hey-proxie/*"]), undefined);
+  assert.equal(exemptingPattern(registryEntry("@hey-proxie/x/y"), ["@hey-proxie/*"]), "@hey-proxie/*", "a glob's * is any run of characters, as in pnpm's own matcher");
+  assert.equal(exemptingPattern(registryEntry("minimatch"), ["minimatch2", "mini", "(minimatch)", "", "^minimatch$"]), undefined);
+  assert.equal(exemptingPattern(registryEntry("x"), ["*"]), "*");
 });
 
 test("excludeListOf reads the list, and an absent file, an absent key, another shape or a mixed list exempts nothing", () => {
@@ -173,8 +192,8 @@ test("excludeListOf reads the list, and an absent file, an absent key, another s
  * Run the CLI with the root lockfile at base empty and at head holding a fresh own entry, the registry saying it is an hour old, and `workspace` giving each revision's `pnpm-workspace.yaml`.
  * @param workspace the text of the workspace file at a revision, or none
  */
-async function ownEntryExit(workspace: (rev: string) => string | null): Promise<number> {
-  const show = (rev: string, path: string): string | null => (path === "pnpm-lock.yaml" ? (rev === "base" ? lockOf() : lockOf("@hey-proxie/toolchain@0.18.1")) : path === "pnpm-workspace.yaml" ? workspace(rev) : null);
+async function ownEntryExit(workspace: WorkspaceAt): Promise<number> {
+  const show = (rev: string, path: string): string | null => (path === "pnpm-lock.yaml" ? (rev === "base" ? lockOf() : lockOf("@hey-proxie/toolchain@0.18.1")) : (path === "pnpm-workspace.yaml" ? workspace(rev) : null));
   return runCli({ argv: ["--base", "base", "--head", "head", "--lockfile", "pnpm-lock.yaml"], show, published: registry({ "@hey-proxie/toolchain@0.18.1": iso(HOUR) }).published, now: () => NOW, say: () => undefined });
 }
 
@@ -186,15 +205,34 @@ test("the CLI holds a fresh own entry when the exclude list is only in the head 
   assert.equal(await ownEntryExit((rev) => (rev === "head" ? WORKSPACE_EXCLUDING_OWN : null)), 1);
 });
 
+/**
+ * The text of `ui/` files at a revision: its lockfile with a fresh own entry at head, and its workspace file.
+ * @param rev the revision, `base` or `head`
+ * @param path the file's path in the revision
+ */
+const uiShow = (rev: string, path: string): string | null => {
+  if (path === "ui/pnpm-lock.yaml") return rev === "base" ? lockOf() : lockOf("@hey-proxie/toolchain@0.18.1");
+  return path === "ui/pnpm-workspace.yaml" ? WORKSPACE_EXCLUDING_OWN : null;
+};
+
+/**
+ * The text of the root files at a revision, with the root workspace file excluding the fresh own entry.
+ * @param rev the revision, `base` or `head`
+ * @param path the file's path in the revision
+ */
+const rootShow = (rev: string, path: string): string | null => (path === "pnpm-lock.yaml" ? (rev === "base" ? lockOf() : lockOf("@hey-proxie/toolchain@0.18.1")) : (path === "ui/pnpm-workspace.yaml" ? WORKSPACE_EXCLUDING_OWN : null));
+
+/**
+ * Runs the CLI over one lockfile of the `ui/` folder, with the fresh own entry held by the registry.
+ * @param lockfile the lockfile's path
+ * @returns the exit code
+ */
+const runUiLockfile = (lockfile: string): Promise<number> => runCli({ argv: ["--base", "base", "--head", "head", "--lockfile", lockfile], show: uiShow, published: registry({ "@hey-proxie/toolchain@0.18.1": iso(HOUR) }).published, now: () => NOW, say: () => undefined });
+
 test("the CLI reads ui/pnpm-lock.yaml's list from ui/pnpm-workspace.yaml, not the root's", async () => {
-  const show = (rev: string, path: string): string | null => {
-    if (path === "ui/pnpm-lock.yaml") return rev === "base" ? lockOf() : lockOf("@hey-proxie/toolchain@0.18.1");
-    return path === "ui/pnpm-workspace.yaml" ? WORKSPACE_EXCLUDING_OWN : null;
-  };
-  const run = (lockfile: string) => runCli({ argv: ["--base", "base", "--head", "head", "--lockfile", lockfile], show, published: registry({ "@hey-proxie/toolchain@0.18.1": iso(HOUR) }).published, now: () => NOW, say: () => undefined });
-  assert.equal(await run("ui/pnpm-lock.yaml"), 0);
-  const rootShow = (rev: string, path: string): string | null => (path === "pnpm-lock.yaml" ? (rev === "base" ? lockOf() : lockOf("@hey-proxie/toolchain@0.18.1")) : path === "ui/pnpm-workspace.yaml" ? WORKSPACE_EXCLUDING_OWN : null);
-  assert.equal(await runCli({ argv: ["--base", "base", "--head", "head", "--lockfile", "pnpm-lock.yaml"], show: rootShow, published: registry({ "@hey-proxie/toolchain@0.18.1": iso(HOUR) }).published, now: () => NOW, say: () => undefined }), 1);
+  assert.equal(await runUiLockfile("ui/pnpm-lock.yaml"), 0);
+  const rootCode = await runCli({ argv: ["--base", "base", "--head", "head", "--lockfile", "pnpm-lock.yaml"], show: rootShow, published: registry({ "@hey-proxie/toolchain@0.18.1": iso(HOUR) }).published, now: () => NOW, say: () => undefined });
+  assert.equal(rootCode, 1);
 });
 
 /**
@@ -202,7 +240,7 @@ test("the CLI reads ui/pnpm-lock.yaml's list from ui/pnpm-workspace.yaml, not th
  * @param times the ISO publish time of each name@version
  * @returns the lookup, and the names it was asked
  */
-function registry(times: Record<string, string>): { published: PublishedAt; asked: string[] } {
+function registry(times: Record<string, string>): FakeRegistry {
   const asked: string[] = [];
   return { asked, published: async (name, version) => { asked.push(`${name}@${version}`); return times[`${name}@${version}`] ?? null; } };
 }

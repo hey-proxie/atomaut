@@ -21,7 +21,8 @@ test("HEY-82: `needs-decision` over a standing block at an equal patch is refuse
   const { status, calls, kept, stderr } = runDoor({ head: FIRST, verdict: "needs-decision", opener: ASKS, reviews: [reviewAt({ commit: FIRST, state: "CHANGES_REQUESTED", when: "2026-10-03T10:02:16Z" })] });
   assert.equal(status, EXIT_SECOND_REVIEW, stderr);
   assert.deepEqual(posted(calls), []);
-  assert.match(kept ?? "", /needs a decision/);
+  assert.ok(kept !== null, "the refused verdict is kept beside the door");
+  assert.match(kept, /needs a decision/);
 });
 
 test("HEY-82: a verdict the door does not know is still a malformed call", () => {

@@ -5,8 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { BLOCKED_FILE, blockedFileIn } from "./blocked-file.ts";
+import type { UnusableBlockedRead } from "./blocked-file.types.ts";
 
 const HEAD = "a".repeat(40);
 const GOOD = { head: HEAD, fault: "environment", command: "pnpm test", reason: "The sandbox is read-only." };
@@ -15,7 +16,7 @@ const readOf = (over: Readonly<Record<string, unknown>>) => blockedFileIn(checko
 
 /** A checkout whose file holds `text`. */
 function checkoutWith(text: string): string {
-  const tree = tmpDir("review-blocked-");
+  const tree = temporaryDirectory("review-blocked-");
   writeFileSync(join(tree, BLOCKED_FILE), text);
   return tree;
 }
@@ -29,7 +30,7 @@ test("a good file is read with when it was written, for either fault", () => {
 });
 
 test("there is none in a checkout with no file, and one for another commit, or a shortened one, is not this review's", () => {
-  assert.equal(blockedFileIn(tmpDir("review-blocked-"), HEAD), null);
+  assert.equal(blockedFileIn(temporaryDirectory("review-blocked-"), HEAD), null);
   assert.equal(readOf({ head: "b".repeat(40) }), null);
   assert.equal(readOf({ head: HEAD.slice(0, 8) }), null);
 });
@@ -38,15 +39,19 @@ test("each broken rule is named", () => {
   const broken: [Readonly<Record<string, unknown>>, RegExp][] = [
     [{ head: undefined }, /names no `head`$/], [{ fault: "worker" }, /`fault` that is not `acceptance` or `environment`$/], [{ command: " " }, /names no `command`$/], [{ reason: 7 }, /gives no `reason`$/],
   ];
-  for (const [over, why] of broken) assert.match(String((readOf(over) as { unusable?: string }).unusable), why);
+  for (const [over, why] of broken) {
+    const read = readOf(over) as UnusableBlockedRead;
+    assert.match(String(read.unusable), why);
+  }
 });
 
 test("a file that is not a JSON object, is too long, or is no plain file is unusable, and a link is never followed", () => {
   for (const text of ["not json", "[]", "null"]) assert.deepEqual(blockedFileIn(checkoutWith(text), HEAD), { unusable: "review-blocked.json is not a JSON object" });
   assert.deepEqual(readOf({ reason: "r".repeat(70_000) }), { unusable: "review-blocked.json is over 65536 bytes" });
-  const linked = tmpDir("review-blocked-");
-  symlinkSync(join(checkoutWith(JSON.stringify(GOOD)), BLOCKED_FILE), join(linked, BLOCKED_FILE));
-  const folder = tmpDir("review-blocked-");
+  const linked = temporaryDirectory("review-blocked-");
+  const target = join(checkoutWith(JSON.stringify(GOOD)), BLOCKED_FILE);
+  symlinkSync(target, join(linked, BLOCKED_FILE));
+  const folder = temporaryDirectory("review-blocked-");
   mkdirSync(join(folder, BLOCKED_FILE));
   for (const tree of [linked, folder]) assert.deepEqual(blockedFileIn(tree, HEAD), { unusable: "review-blocked.json is not a plain file" });
 });

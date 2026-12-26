@@ -7,6 +7,7 @@ import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../project/project-identity.ts";
+import type { Labels, SnapshotAsk } from "./headless-pilot.types.ts";
 
 export const CAPS = { maxTurns: 40, maxBudgetUsd: 2.5 };
 export const NAMED_ON = 4200;
@@ -18,7 +19,6 @@ const SONNET = "claude-sonnet-5-5";
 export const rowBody = (fleet = "No -- a unit test.", acceptance = "test -f accept.ok") => [
   "## Region", "", "```", "a11ign:src/x.mjs", "```", "", "## Acceptance", "", "```bash", acceptance, "```", "", "## Fleet", "", fleet, ""].join("\n");
 
-type Labels = string[];
 /**
  * A row's issue record. A row with no session label, but other labels, is not claimed.
  * @param number the row's number
@@ -55,12 +55,12 @@ export const streamOf = (subtype: string) => ["some chatter that is not json",
 
 /**
  * Where `claude` leaves a run's transcript under its config directory, written there.
- * @param configDir the Claude config directory
+ * @param configDirectory the Claude config directory
  */
-export function writeTranscript(configDir: string): void {
-  const dir = join(configDir, "projects", "-fake-cwd");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${SESSION_ID}.jsonl`), TRANSCRIPT);
+export function writeTranscript(configDirectory: string): void {
+  const directory = join(configDirectory, "projects", "-fake-cwd");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, `${SESSION_ID}.jsonl`), TRANSCRIPT);
 }
 
 /**
@@ -71,7 +71,7 @@ export function writeTranscript(configDir: string): void {
 export function seededHost(issues: Issues) {
   const ghCalls: string[][] = [];
   const host = hostHolding(issues);
-  const snapshotAsks: { repo: string; number: number; run: (args: string[]) => string }[] = [];
+  const snapshotAsks: SnapshotAsk[] = [];
   const snapshotOf = host.rows!.rowSnapshotOf;
   host.rows!.rowSnapshotOf = (request) => { snapshotAsks.push(request); return snapshotOf(request); };
   substituteCodeHost(host);
@@ -79,10 +79,10 @@ export function seededHost(issues: Issues) {
 }
 
 function stubRecording(ghCalls: string[][]) {
-  return (args: string[]) => {
-    ghCalls.push(args);
-    const isWriteCall = !(args[0] === "issue" && args[1] === "view") && !(args[0] === "api" && !args.includes("-X"));
-    if (isWriteCall) throw new Error(`STUB gh: a write reached the org: gh ${args.join(" ")}`);
+  return (arguments_: string[]) => {
+    ghCalls.push(arguments_);
+    const isWriteCall = !(arguments_[0] === "issue" && arguments_[1] === "view") && (arguments_[0] !== "api" || arguments_.includes("-X"));
+    if (isWriteCall) throw new Error(`STUB gh: a write reached the org: gh ${arguments_.join(" ")}`);
     return "";
   };
 }

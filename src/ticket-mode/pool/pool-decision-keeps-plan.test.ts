@@ -2,13 +2,14 @@
 // no-token: none -- herdr, the tracker, the code host and the clock are injected
 /** module: HEY-248 -- a decision alone does not re-plan a run that has merged a plan step: it starts its next step on the plan it has, unless the decision starts with `Re-plan` */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { PLANNER } from "./standoff/pool-standoff-fixture.ts";
 import { stampedPlan } from "../plan-claims/plan-stamp.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
-import { asksForReplan } from "../decisions/decisions-change.ts";
+import { isAskingForReplan } from "../decisions/decisions-change.ts";
+import type { PlanStep } from "./pool-decision-keeps-plan.types.ts";
+import assert from "node:assert/strict";
 
 const KEY = "NBF-1";
 const BODY = "Fit the view.\n\n## Done-when\n\n- it fits";
@@ -17,7 +18,7 @@ const withDecision = (description: string, line: string): string => `${descripti
 const MERGED = [{ step: 1, of: 3, prs: ["https://github.com/o/r/pull/1"] }];
 
 /** A queued run whose plan was stamped with `BODY`, over a tracker that now holds `now`; `steps` are the plan steps it has merged. Nothing is started. */
-async function queuedRun(now: string, steps: readonly { step: number; of: number; prs: readonly string[] }[]) {
+async function queuedRun(now: string, steps: readonly PlanStep[]) {
   const source = createFakeTracker([fakeTicket(KEY, { description: BODY })]);
   const stamp = { updatedAt: null, hash: descriptionHash(BODY), files: [PLAN_FILE], description: BODY };
   source.attach(KEY, PLAN_FILE, stampedPlan("# Fit\n\n## Approach\n\nFit it.\n\n## Paths\n\n- `nbl-ui-netbox:src/a.ts`\n", stamp));
@@ -84,12 +85,12 @@ test("HEY-365: a run with no merged step keeps its plan when the only new decisi
 });
 
 test("HEY-248: a decision asks for a re-plan only when its own words start with Re-plan, after its list mark and label", () => {
-  assert.equal(asksForReplan(["* **Decision:** Re-plan: drop step 3"]), true);
-  assert.equal(asksForReplan(["- replan, the premise is false"]), true);
-  assert.equal(asksForReplan(["REPLAN"]), true);
-  assert.equal(asksForReplan(["- **Re-plan:** drop step 3"]), true);
-  assert.equal(asksForReplan(["1. Re-plan drop step 3"]), true);
-  assert.equal(asksForReplan(["* **Decision:** the wait is over; do not re-plan step 3"]), false);
-  assert.equal(asksForReplan(["* **Decision:** replanning is not needed"]), false);
-  assert.equal(asksForReplan([]), false);
+  assert.equal(isAskingForReplan(["* **Decision:** Re-plan: drop step 3"]), true);
+  assert.equal(isAskingForReplan(["- replan, the premise is false"]), true);
+  assert.equal(isAskingForReplan(["REPLAN"]), true);
+  assert.equal(isAskingForReplan(["- **Re-plan:** drop step 3"]), true);
+  assert.equal(isAskingForReplan(["1. Re-plan drop step 3"]), true);
+  assert.equal(isAskingForReplan(["* **Decision:** the wait is over; do not re-plan step 3"]), false);
+  assert.equal(isAskingForReplan(["* **Decision:** replanning is not needed"]), false);
+  assert.equal(isAskingForReplan([]), false);
 });

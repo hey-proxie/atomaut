@@ -1,7 +1,7 @@
 /** The board's own settings read from the `tickets` block: the filing of detector items, the idle fill and the operator run, each with its defaults. */
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { DEFAULT_FILING_AFTER_HOURS, DEFAULT_FILING_DAILY_CAP, DEFAULT_IDLE_FILL, DEFAULT_OPERATOR } from "./setting-defaults.ts";
-import type { FilingSettings, IdleFillSettings, OperatorSettings } from "./settings-types.ts";
+import type { FilingSettings, IdleFillSettings, OperatorSettings } from "./index.types.ts";
 import { isObject, nonNegativeInteger, positiveInteger } from "./value-readers.ts";
 
 /**
@@ -10,8 +10,8 @@ import { isObject, nonNegativeInteger, positiveInteger } from "./value-readers.t
  * @param value the setting as the host file holds it
  */
 export function filingOf(value: unknown): FilingSettings {
-  const field = "tickets.filing";
   if (value === undefined) return Object.freeze({ afterHours: DEFAULT_FILING_AFTER_HOURS, dailyCap: DEFAULT_FILING_DAILY_CAP });
+  const field = "tickets.filing";
   if (!isObject(value) || Object.keys(value).some((key) => key !== "afterHours" && key !== "dailyCap")) throw new TicketSettingsRefusal(field, `must be { "afterHours": <hours>, "dailyCap": <tickets> }, each optional, not ${JSON.stringify(value)}`);
   return Object.freeze({ afterHours: filingHours(value.afterHours), dailyCap: nonNegativeInteger(value.dailyCap, `${field}.dailyCap`, DEFAULT_FILING_DAILY_CAP) });
 }
@@ -32,8 +32,8 @@ function filingHours(value: unknown): number {
  * @param value the setting as the host file holds it
  */
 export function idleFillOf(value: unknown): IdleFillSettings {
-  const field = "tickets.idleFill";
   if (value === undefined) return DEFAULT_IDLE_FILL;
+  const field = "tickets.idleFill";
   if (!isObject(value) || Object.keys(value).some((key) => key !== "enabled" && key !== "perDay")) throw new TicketSettingsRefusal(field, `must be { "enabled": <true|false>, "perDay": <runs> }, each optional, not ${JSON.stringify(value)}`);
   if (value.enabled !== undefined && typeof value.enabled !== "boolean") throw new TicketSettingsRefusal(`${field}.enabled`, `must be true or false, not ${JSON.stringify(value.enabled)}`);
   return Object.freeze({ enabled: value.enabled ?? DEFAULT_IDLE_FILL.enabled, perDay: positiveInteger(value.perDay, `${field}.perDay`, DEFAULT_IDLE_FILL.perDay) });
@@ -48,7 +48,7 @@ export function operatorSettingsOf(value: unknown): OperatorSettings {
   if (value === undefined) return DEFAULT_OPERATOR;
   const given = operatorBlock(value);
   return Object.freeze({
-    enabled: operatorEnabled(given.enabled),
+    enabled: isOperatorEnabled(given.enabled),
     runsPerDay: nonNegativeInteger(given.runsPerDay, "tickets.operator.runsPerDay", DEFAULT_OPERATOR.runsPerDay),
     actionsPerRun: positiveInteger(given.actionsPerRun, "tickets.operator.actionsPerRun", DEFAULT_OPERATOR.actionsPerRun),
     model: operatorModel(given.model),
@@ -63,7 +63,7 @@ function operatorBlock(value: unknown): Readonly<Record<string, unknown>> {
 }
 
 /** `tickets.operator.enabled`: the `value` as a boolean, or on when it is absent. */
-function operatorEnabled(value: unknown): boolean {
+function isOperatorEnabled(value: unknown): boolean {
   if (value === undefined) return DEFAULT_OPERATOR.enabled;
   if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.operator.enabled", `must be true or false, not ${JSON.stringify(value)}`);
   return value;

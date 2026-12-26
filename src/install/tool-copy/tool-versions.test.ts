@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { update } from "../update.ts";
+import { didUpdate } from "../update.ts";
 import { toolVersionAt } from "./tool-versions.ts";
 import { currentVersionName, withUpdateLock } from "./tool-install.ts";
 import { unitFor, type ServiceName } from "../service.ts";
@@ -17,7 +17,7 @@ import { updateFixture } from "../update/update-fixture.ts";
 function installedAtFirst(options: Parameters<typeof updateFixture>[0] = {}) {
   const rig = updateFixture(options);
   rig.release("0.1.0");
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
   rig.runFromVersion("v0.1.0");
   rig.said.length = 0;
   rig.restarted.length = 0;
@@ -29,7 +29,7 @@ function installedAtFirst(options: Parameters<typeof updateFixture>[0] = {}) {
 test("an update builds versions/<tag>, swaps current, and restarts the instance and the ui but never herdr, the terminal or the updater", () => {
   const rig = installedAtFirst({ states: { herdr: "running", instance: "running", ui: "running", terminal: "running", "auto-update": "running" } });
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
   assert.equal(lstatSync(join(rig.tool, "current")).isSymbolicLink(), true);
   assert.equal(readFileSync(join(rig.tool, "versions", "v0.2.0", "src", "bin.ts"), "utf8"), "// atomaut 0.2.0\n");
@@ -44,12 +44,12 @@ test("an update leaves the folder of the version a live run started on, and remo
   const rig = installedAtFirst({ states: { instance: "running" } });
   const old = join(rig.tool, "versions", "v0.1.0");
   rig.state.inUse = [old];
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   rig.runFromVersion("v0.2.0");
   assert.equal(existsSync(old), true, "a run that started on v0.1.0 still has its hooks and commands there");
   rig.said.length = 0;
   rig.state.inUse = [];
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   assert.equal(existsSync(old), false, "no live or parked run names it any more");
   assert.equal(existsSync(join(rig.tool, "versions", "v0.2.0")), true, "current is never pruned");
   assert.match(rig.said.join("\n"), /removed v0\.1\.0, which no run uses/);
@@ -59,11 +59,11 @@ test("the folder of the process that prunes is kept, and nothing is pruned when 
   const rig = installedAtFirst({ states: { instance: "running" } });
   const old = join(rig.tool, "versions", "v0.1.0");
   rig.state.inUse = [];
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   assert.equal(existsSync(old), true, "this process runs from v0.1.0, so the folder it is running from stays");
   rig.runFromVersion("v0.2.0");
   rig.state.inUse = null;
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   assert.equal(existsSync(old), true, "a queue that cannot be read says nothing about what is in use");
 });
 
@@ -72,20 +72,20 @@ test("HEY-280: a run that names its version folder at the old home keeps it", ()
   const old = join(rig.home, ".agent-org");
   rig.state.inUse = [join(old, "tool", "versions", "v0.1.0")];
   rig.runFromVersion("v0.2.0");
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   assert.equal(existsSync(join(rig.tool, "versions", "v0.1.0")), true, "on a host that moved before a link was left");
   symlinkSync(join(rig.home, ".atomaut"), old, "dir");
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   assert.equal(existsSync(join(rig.tool, "versions", "v0.1.0")), true, "and through the link");
   rig.state.inUse = [];
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   assert.equal(existsSync(join(rig.tool, "versions", "v0.1.0")), false, "and it goes once no run names it");
 });
 
 test("a failed build leaves current and the services untouched, and no drain record", () => {
   const rig = installedAtFirst({ states: { instance: "running", ui: "running" } });
   rig.state.failBuild = true;
-  assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps()), /atomaut stays at v0\.1\.0, not moved to v0\.2\.0, because building it failed: pnpm could not reach the registry/);
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, rig.deps()), /atomaut stays at v0\.1\.0, not moved to v0\.2\.0, because building it failed: pnpm could not reach the registry/);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
   assert.deepEqual(rig.restarted, []);
   assert.equal(existsSync(rig.drainFile), false);
@@ -96,7 +96,7 @@ test("a build killed half way leaves no folder that looks built, and the next up
   const partial = join(rig.tool, "versions", "v0.2.0.partial");
   mkdirSync(join(partial, "src"), { recursive: true });
   writeFileSync(join(partial, "src", "bin.ts"), "// half\n");
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
   assert.equal(readFileSync(join(rig.tool, "versions", "v0.2.0", "src", "bin.ts"), "utf8"), "// atomaut 0.2.0\n");
   assert.equal(existsSync(partial), false);
 });
@@ -114,7 +114,7 @@ test("the first update from a checkout builds the first folder and rewrites the 
   rig.files.set(rig.hostPath, readFileSync(rig.hostPath, "utf8"));
   rig.calls.length = 0;
 
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
 
   const entry = join(rig.tool, "current");
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
@@ -128,7 +128,7 @@ test("the first update from a checkout builds the first folder and rewrites the 
 
   rig.calls.length = 0;
   rig.restarted.length = 0;
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), false);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), false);
   assert.deepEqual([rig.calls, rig.restarted], [[], []]);
 });
 
@@ -136,7 +136,7 @@ test("a checkout's version is its package's, and a main build is main-<sha>", ()
   const rig = updateFixture({ states: { instance: "running" } });
   rig.release("0.1.0");
   rig.onMain("one more commit");
-  update({ version: undefined, channel: "main" }, rig.deps());
+  didUpdate({ version: undefined, channel: "main" }, rig.deps());
   assert.equal(currentVersionName(rig.tool), rig.mainName());
   assert.match(currentVersionName(rig.tool) ?? "", /^main-[0-9a-f]{8}$/);
   assert.equal(toolVersionAt(rig.work), "v0.1.0", "a checkout is named by its package.json's version");
@@ -149,12 +149,12 @@ test("two updates never run at once: the lock refuses a live holder by name, and
   const ran: string[] = [];
   withUpdateLock(rig.tool, () => {
     ran.push("first");
-    assert.throws(() => withUpdateLock(rig.tool, () => ran.push("second"), () => true), /another atomaut update is running \(pid \d+\)/);
+    assert.throws(() => withUpdateLock(rig.tool, () => { ran.push("second"); }, () => true), /another atomaut update is running \(pid \d+\)/);
   });
   assert.deepEqual(ran, ["first"]);
   assert.equal(existsSync(lock), false, "released when the work ends");
   writeFileSync(lock, "999999\n");
-  withUpdateLock(rig.tool, () => ran.push("taken over"), () => false);
+  withUpdateLock(rig.tool, () => { ran.push("taken over"); }, () => false);
   assert.deepEqual(ran, ["first", "taken over"]);
   assert.throws(() => withUpdateLock(rig.tool, () => { throw new Error("work failed"); }), /work failed/);
   assert.equal(existsSync(lock), false, "released when the work throws");
@@ -164,7 +164,7 @@ test("the migration registers herdr's unit, written and not started, so an insta
   const rig = updateFixture({ states: { instance: "running" } });
   rig.release("0.1.0");
   assert.equal(rig.files.has(unitFor("herdr", rig.services).path), false);
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   assert.equal(rig.files.has(unitFor("herdr", rig.services).path), true);
   assert.equal(rig.calls.some((call) => call.includes("start") && call.includes("herdr")), false, "written, never started or restarted by an update");
 });
@@ -177,7 +177,7 @@ test("an org host (one that declares a primary project) keeps its tool and its l
   const launcher = join(rig.binDir, "atomaut");
   writeFileSync(launcher, `#!/bin/sh\nexec node "${rig.checkout}/src/bin.ts" "$@"\n`, { mode: 0o755 });
   writeFileSync(rig.hostPath, `${JSON.stringify({ primary: "p", tool: rig.checkout })}\n`);
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   assert.equal(JSON.parse(readFileSync(rig.hostPath, "utf8")).tool, rig.checkout);
   assert.ok(readFileSync(launcher, "utf8").includes(rig.checkout));
 });

@@ -6,34 +6,40 @@
  */
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { update } from "../pool/pool-state.ts";
 import { type Entry, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { queuedRounds } from "../queue/queue-round-pulls.ts";
-
-/** What the pool's last look says of a round's approval: `unread` when it cannot say, which leaves the mark as it is. */
-type Approval = "approved" | "not approved" | "unread";
+import type { Approval } from "./approved-rounds.types.ts";
 
 /**
  * Mark each queued round whose every open pull request the pool's last look saw approved, and unmark one a look says is not.
  *
- * @param ctx the pool
+ * @param context the pool
  */
-export function markApprovedRounds(ctx: PoolContext): void {
-  for (const entry of queuedRounds(ctx.store.get())) bringUpToDate(ctx, entry);
+export function markApprovedRounds(context: PoolContext): void {
+  for (const entry of queuedRounds(context.store.get())) bringUpToDate(context, entry);
 }
 
-/** Writes on the round `entry` of the pool `ctx` what its last look says of its approval, when that differs from the mark. */
-function bringUpToDate(ctx: PoolContext, entry: Entry): void {
-  const approval = approvalOf(ctx, entry);
+/**
+ * Writes on the round `entry` of the pool `context` what its last look says of its approval, when that differs from the mark.
+ * @param context the pool
+ * @param entry the round's run
+ */
+function bringUpToDate(context: PoolContext, entry: Entry): void {
+  const approval = approvalOf(context, entry);
   const { key } = entry.ticket;
-  if (approval === "approved" && entry.approvedPulls !== true) update(ctx, (queue) => marked(queue, key));
-  if (approval === "not approved" && entry.approvedPulls === true) update(ctx, (queue) => unmarked(queue, key));
+  if (approval === "approved" && entry.approvedPulls !== true) update(context, (queue) => marked(queue, key));
+  if (approval === "not approved" && entry.approvedPulls === true) update(context, (queue) => unmarked(queue, key));
 }
 
-/** What the pool `ctx` last saw of the reviews of the open pull requests of the round `entry`. */
-function approvalOf(ctx: PoolContext, entry: Entry): Approval {
-  const reads = openPulls(entry).map(({ url }) => ctx.pullReads.get(url));
+/**
+ * What the pool last saw of the reviews of the open pull requests of the round `entry`.
+ * @param context the pool
+ * @param entry the round's run
+ */
+function approvalOf(context: PoolContext, entry: Entry): Approval {
+  const reads = openPulls(entry).map(({ url }) => context.pullReads.get(url));
   if (reads.some((read) => read !== undefined && read.verdict !== "approved")) return "not approved";
   return reads.length > 0 && reads.every((read) => read !== undefined) ? "approved" : "unread";
 }

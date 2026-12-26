@@ -1,6 +1,7 @@
+import type { Assertions, StorageGetter } from "./session-cache.types.ts";
 import { act, renderHook } from "@testing-library/react";
 import { draftsKey, useDrafts } from "../settings/use-drafts.ts";
-import { cacheKey, clearCached, forgetMisses, missedAtStart, readCached, writeCached } from "./session-cache.ts";
+import { cacheKey, clearCached, forgetMisses, wasMissedAtStart, readCached, writeCached } from "./session-cache.ts";
 import type { ViewConnection } from "./types.ts";
 
 const HERE: ViewConnection = { name: "here", kind: "local" };
@@ -11,7 +12,7 @@ const PERSONAL: ViewConnection = { name: "personal", kind: "ssh" };
  * @param storage the storage the tab reads while `check` runs
  * @param check the assertions to run against that storage
  */
-function whileStorageIs(storage: () => Storage, check: () => void): void {
+function whileStorageIs(storage: StorageGetter, check: Assertions): void {
   const own = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
   try {
     Object.defineProperty(globalThis, "sessionStorage", { configurable: true, get: storage });
@@ -20,6 +21,10 @@ function whileStorageIs(storage: () => Storage, check: () => void): void {
     if (own !== undefined) Object.defineProperty(globalThis, "sessionStorage", own);
   }
 }
+
+const refusedStorage = (): Storage => {
+  throw new Error("SecurityError: storage is disabled");
+};
 
 describe("the answers a tab keeps (A11-270)", () => {
   it("gives back the answer kept for a connection and a path, with when it was read", () => {
@@ -47,10 +52,7 @@ describe("the answers a tab keeps (A11-270)", () => {
   });
 
   it("works without storage where the browser refuses it: nothing is kept and nothing throws", () => {
-    const refused = () => {
-      throw new Error("SecurityError: storage is disabled");
-    };
-    whileStorageIs(refused, () => {
+    whileStorageIs(refusedStorage, () => {
       expect(() => writeCached(HERE, "/api/queue", { entries: [] })).not.toThrow();
       expect(readCached(HERE, "/api/queue")).toBeNull();
     });
@@ -85,22 +87,26 @@ describe("what a person typed comes before the answers a tab kept (A11-270)", ()
   it("a storage too full for the drafts drops the kept answers to make room, so the staged changes survive a move to another page", () => {
     writeCached(HERE, "/api/queue", { entries: ["large"] });
     const real = sessionStorage;
-    const holdsAnswers = () => Array.from({ length: real.length }, (_, index) => real.key(index) ?? "").some((key) => key.startsWith("ticket-mode.read."));
+    const hasKeptAnswers = () => {
+      const keys = Array.from({ length: real.length }, (_, index) => real.key(index) ?? "");
+      return keys.some((key) => key.startsWith("ticket-mode.read."));
+    };
     const full = {
       get length() { return real.length; },
       key: (index: number) => real.key(index),
       getItem: (key: string) => real.getItem(key),
       removeItem: (key: string) => real.removeItem(key),
       setItem: (key: string, value: string) => {
-        if (holdsAnswers()) throw new Error("QuotaExceededError");
+        if (hasKeptAnswers()) throw new Error("QuotaExceededError");
         real.setItem(key, value);
       },
     } as unknown as Storage;
     whileStorageIs(() => full, () => {
       const { result } = renderHook(() => useDrafts("here"));
       act(() => result.current.type("tickets.drafts", "typed"));
-      expect(JSON.parse(real.getItem(draftsKey("here")) ?? "{}")).toEqual({ "tickets.drafts": "typed" });
-      expect(holdsAnswers()).toBe(false);
+      const stored = real.getItem(draftsKey("here")) ?? "{}";
+    expect(JSON.parse(stored)).toEqual({ "tickets.drafts": "typed" });
+      expect(hasKeptAnswers()).toBe(false);
     });
   });
 });
@@ -111,14 +117,14 @@ describe("the reads a page load started with nothing kept (HEY-215)", () => {
   it("is a miss when a read finds nothing kept, and no miss when it finds a kept answer", () => {
     writeCached(HERE, "/api/queue", { entries: [] });
     expect(readCached(HERE, "/api/queue")).not.toBeNull();
-    expect(missedAtStart()).toBe(false);
+    expect(wasMissedAtStart()).toBe(false);
     expect(readCached(HERE, "/api/lessons")).toBeNull();
-    expect(missedAtStart()).toBe(true);
+    expect(wasMissedAtStart()).toBe(true);
   });
 
   it("is cleared by forgetMisses", () => {
     readCached(HERE, "/api/lessons");
     forgetMisses();
-    expect(missedAtStart()).toBe(false);
+    expect(wasMissedAtStart()).toBe(false);
   });
 });

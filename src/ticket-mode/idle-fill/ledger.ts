@@ -6,15 +6,10 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { utcDay } from "../board-filing/ledger.ts";
+import type { FillAddition, IdleFillLedger, LedgerStore } from "./ledger.types.ts";
 
 /** The ledger's file name, the board's to write: a run that writes it is refused by the ticket hook. */
 export const IDLE_FILL_FILE = "idle-fill.json";
-
-/** The UTC day and the tickets queued on it, one key for each run queued. */
-export type IdleFillLedger = Readonly<{ day: string; keys: readonly string[] }>;
-
-/** Where the ledger is read and written: the file in the board's state directory, or a test's memory. */
-export type LedgerStore = Readonly<{ read: () => IdleFillLedger; write: (ledger: IdleFillLedger) => void }>;
 
 /**
  * How many runs the fill queued on the UTC day of `now`. PURE.
@@ -28,7 +23,7 @@ export const queuedToday = (ledger: IdleFillLedger, now: number): number => (led
  * @param ledger the ledger as it stands
  * @param added the tickets queued and the time (ms)
  */
-export function withQueued(ledger: IdleFillLedger, added: Readonly<{ keys: readonly string[]; now: number }>): IdleFillLedger {
+export function withQueued(ledger: IdleFillLedger, added: FillAddition): IdleFillLedger {
   const day = utcDay(added.now);
   return { day, keys: [...(ledger.day === day ? ledger.keys : []), ...added.keys] };
 }
@@ -38,10 +33,10 @@ const isLedger = (value: unknown): value is IdleFillLedger => typeof value === "
 
 /**
  * The ledger kept in `stateDir`: an empty one when there is no file, and a THROW for a file that cannot be read, since read as empty it would let the fill queue past its cap. Written beside the old file and renamed over it.
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  */
-export function fileLedger(stateDir: string): LedgerStore {
-  const path = join(stateDir, IDLE_FILL_FILE);
+export function fileLedger(stateDirectory: string): LedgerStore {
+  const path = join(stateDirectory, IDLE_FILL_FILE);
   return { read: () => readLedger(path), write: (ledger) => writeLedger(path, ledger) };
 }
 

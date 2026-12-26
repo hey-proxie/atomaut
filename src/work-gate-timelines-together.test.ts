@@ -5,10 +5,7 @@ import assert from "node:assert/strict";
 import { MAX_ROW_ORDERS_PER_TICK } from "./work-gate/vocabulary.ts";
 import { answerGivenOrders } from "./work-gate/causes/rows-answers.ts";
 import { ANSWER_GIVEN_WINDOW_MS } from "./holds/waiting-condition.ts";
-
-type Call = { args: string[], repo: string | undefined };
-type Answer = { stdout: string } | { failed: true, stdout: string, stderr: string, status: number | null, code?: string };
-type Order = { session: string, cause: string, subject: string };
+import type { Answer, Call, Order } from "./work-gate-timelines-together.types.ts";
 
 const T0 = Date.parse("2026-10-05T07:14:32Z");
 const NOW = T0 + 60_000;
@@ -27,7 +24,7 @@ const answeredTimeline = (row: number) => [
 ];
 const silentTimeline = (n: number) => answeredTimeline(n).filter((event) => event.event === "labeled");
 const ndjson = (events: unknown[]) => events.map((event) => JSON.stringify(event)).join("\n");
-const rowOf = (args: string[]) => Number(/issues\/(\d+)\/timeline/.exec(args[1])?.[1]);
+const rowOf = (arguments_: string[]) => Number(/issues\/(\d+)\/timeline/.exec(arguments_[1])?.[1]);
 
 /** What `gh` answers per call; `silent` names the rows whose question was never answered. */
 const answerOf = (silent: number[] = []) => ({ args }: Call) => ndjson((silent.includes(rowOf(args)) ? silentTimeline : answeredTimeline)(rowOf(args)));
@@ -37,12 +34,11 @@ const refused = (): never => { throw Object.assign(new Error("Command failed: gh
  * The `run` a test hands the gate: one call at a time, noted, refusing the rows `refuse` names the way `execFileSync` throws.
  * @param seen the calls made so far, appended in order
  * @param refuse the rows whose read is refused
- * @param silent the rows whose question was never answered
  */
-function sequentialRun(seen: Call[], refuse: number[] = [], silent: number[] = []) {
-  return (args: string[], repo?: string) => {
-    seen.push({ args, repo });
-    return refuse.includes(rowOf(args)) ? refused() : answerOf(silent)({ args, repo });
+function sequentialRun(seen: Call[], refuse: number[] = []) {
+  return (arguments_: string[], repository?: string) => {
+    seen.push({ args: arguments_, repo: repository });
+    return refuse.includes(rowOf(arguments_)) ? refused() : answerOf()({ args: arguments_, repo: repository });
   };
 }
 

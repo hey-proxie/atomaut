@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { queueingConfig, ticket } from "../../test/fixtures.ts";
-import type { ReadinessAnswer, ReadinessView } from "../../../src/ticket-mode/readiness/readiness.ts";
+import type { ReadinessAnswer, ReadinessView } from "../../../src/ticket-mode/readiness/readiness.types.ts";
 import { answers, BACKLOG, openPage, posts, rowOf, standOf, textOf } from "./tickets-harness.tsx";
+import type { QueuedKeysBody } from "./tickets-readiness.types.ts";
 
 const LOW: ReadinessView = { state: "scored", score: 20, reasons: ["No acceptance criteria.", "No repository is named."], low: true };
 const READY: ReadinessView = { state: "scored", score: 90, reasons: [], low: false };
@@ -9,16 +10,14 @@ const READY: ReadinessView = { state: "scored", score: 90, reasons: [], low: fal
 /** An instance with tickets.readiness `on` (and a writer unless `writer` is false), whose readiness route answers `scores` for the keys asked. */
 function scoring(scores: Record<string, ReadinessView>, { on = true, writer = true } = {}) {
   const asked: string[][] = [];
-  const stand = standOf(answers(BACKLOG, {
-    config: queueingConfig({ readiness: on, writer }),
+  const stand = standOf(answers({ tickets: BACKLOG, config: queueingConfig({ readiness: on, writer }),
     post: (path, body) => {
       if (!path.endsWith("/api/readiness")) return { entries: [], paused: false };
-      const keys = (body as { keys: string[] }).keys;
+      const keys = (body as QueuedKeysBody).keys;
       asked.push(keys);
       const answer: ReadinessAnswer = { on: true, scores: Object.fromEntries(keys.flatMap((key) => (scores[key] === undefined ? [] : [[key, scores[key]]]))) };
       return answer;
-    },
-  }));
+    } }));
   return { stand, asked };
 }
 

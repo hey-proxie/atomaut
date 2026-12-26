@@ -1,28 +1,24 @@
 // @ts-check
 /** The exposure's serves of the page and the terminal: whether each is served, put back when its port is free, and removed when its service stops. */
 import { join } from "node:path";
-import { loadActive, realPluginDeps } from "../../plugins/active.ts";
-import type { Exposure } from "../../plugins/contracts/exposure.ts";
-import type { PluginDeps } from "../../plugins/manifest.ts";
+import { loadActive, realPluginDependencies } from "../../plugins/active.ts";
+import type { PluginDependencies } from "../../plugins/manifest.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-import { resolveKnownProviders } from "../../ticket-mode/providers/providers.ts";
 import { uiPortOf } from "../../ticket-mode/settings/settings.ts";
 import { hostFilePath } from "../paths.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import { terminalTarget } from "../terminal.ts";
 import { hostObject } from "./host-file-reads.ts";
 import { serviceState } from "./service-state.ts";
-import type { ServiceDeps, ServiceName } from "./service-types.ts";
+import type { ServiceName } from "./service-types.ts";
+import type { ServiceDependencies } from "./index.types.ts";
+import type { ServeCheck, Served } from "./exposure-serving.types.ts";
+import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
+import { resolveKnownProviders } from "../../ticket-mode/providers/providers.ts";
 
 /** A served service that started on loopback, and whose entry on the network was then refused: it runs, and the exposure does not reach it. */
 export class TailnetRefusal extends ServiceRefusal {}
-
-/** A service the exposure serves: `ui` or `terminal`, the port it is served on, the loopback port it listens on and the exposure proxies to, and the exposure that serves it. */
-export type Served = Readonly<{ name: "ui" | "terminal"; port: number; local: number; exposure: Exposure }>;
-
-/** What {@link reapplyServes} found at one served service's port: this board's entry already there, put back, another's (left alone), or a port it could not read or serve. */
-export type ServeCheck = Readonly<{ service: "ui" | "terminal"; state: "present" | "reapplied" | "foreign" | "refused"; port: number | null; why?: string }>;
 
 /** The services the exposure serves, in the order they are checked. */
 const SERVED_SERVICES = ["ui", "terminal"] as const;
@@ -32,33 +28,33 @@ const SERVED_SERVICES = ["ui", "terminal"] as const;
  * every terminal link dead until a person served them again (2026-10-25: twice). For each service the exposure serves that is REGISTERED AND RUNNING (a service `atomaut stop` stopped keeps its unit file, and its serve was removed on purpose): a port with this board's entry is left as it is, a free port is served again, and a
  * port another entry holds (or that is open to the internet) is reported and never touched. A host the readers refuse, an exposure that is not ready, and a serve that fails are each one `refused` check with the sentence to act on. NEVER
  * THROWS: it runs inside the instance's tick. A service that is not registered or not running, and a host on `local`, have no check.
- * @param deps the machine
+ * @param dependencies the machine
  */
-export async function reapplyServes(deps: ServiceDeps): Promise<readonly ServeCheck[]> {
+export async function reapplyServes(dependencies: ServiceDependencies): Promise<readonly ServeCheck[]> {
   const checks: ServeCheck[] = [];
   for (const name of SERVED_SERVICES) {
-    const check = await checkServe(name, deps);
+    const check = await checkServe(name, dependencies);
     if (check !== null) checks.push(check);
   }
   return checks;
 }
 
-/** The serve check of `name`, or null when there is none to make. Whatever throws while `deps` are asked is a `refused` check. */
-async function checkServe(name: "ui" | "terminal", deps: ServiceDeps): Promise<ServeCheck | null> {
+/** The serve check of `name`, or null when there is none to make. Whatever throws while `dependencies` are asked is a `refused` check. */
+async function checkServe(name: "ui" | "terminal", dependencies: ServiceDependencies): Promise<ServeCheck | null> {
   try {
-    if (serviceState(name, deps) !== "running") return null;
-    return await reapplyOne(name, deps);
-  } catch (err) {
-    return { service: name, state: "refused", port: null, why: err instanceof Error ? err.message : String(err) };
+    if (serviceState(name, dependencies) !== "running") return null;
+    return await reapplyOne(name, dependencies);
+  } catch (error) {
+    return { service: name, state: "refused", port: null, why: Error.isError(error) ? error.message : String(error) };
   }
 }
 
 /** The serve check of one running service that the exposure serves: its entry is looked at, and put back when the port is free. PRESENT is the answer for this board's own entry; a port another entry holds is `foreign` and is never touched.
  * @param name the service
- * @param deps the machine
+ * @param dependencies the machine
  */
-async function reapplyOne(name: "ui" | "terminal", deps: ServiceDeps): Promise<ServeCheck | null> {
-  const served = await servedAt(name, deps);
+async function reapplyOne(name: "ui" | "terminal", dependencies: ServiceDependencies): Promise<ServeCheck | null> {
+  const served = await servedAt(name, dependencies);
   if (served === null) return null;
   const { exposure, port, local } = served;
   const not = (why: string): ServeCheck => ({ service: name, state: "refused", port, why });
@@ -79,51 +75,51 @@ function serveFreePort(name: "ui" | "terminal", served: Served): ServeCheck {
  * Which port `name` is served on by the exposure, and the loopback port it listens on. Null when the service is not served: the instance and auto-update never are, and neither is a
  * host whose exposure serves nothing (`local`). A host file the readers refuse, or an exposure whose settings are not valid, is refused by name.
  * @param name the service
- * @param deps the machine
+ * @param dependencies the machine
  */
-export async function servedAt(name: ServiceName, deps: ServiceDeps): Promise<Served | null> {
+export async function servedAt(name: ServiceName, dependencies: ServiceDependencies): Promise<Served | null> {
   if (name !== "ui" && name !== "terminal") return null;
-  const host = hostObject(deps);
+  const host = hostObject(dependencies);
   if (host === null) return null;
-  const block = ticketsBlockOf(host, deps);
-  const exposure = await exposureOf(host, deps);
+  const block = ticketsBlockOf(host, dependencies);
+  const exposure = await exposureOf(host, dependencies);
   const ports = exposure.ports();
   if (ports === null) return null;
   return { name, port: ports[name], local: name === "ui" ? uiPortOf(block as Record<string, unknown>) : terminalTarget(host).port, exposure };
 }
 
-function ticketsBlockOf(host: Record<string, unknown>, deps: ServiceDeps): unknown {
+function ticketsBlockOf(host: Record<string, unknown>, dependencies: ServiceDependencies): unknown {
   const block = host.tickets ?? {};
   if (typeof block !== "object" || block === null || Array.isArray(block)) {
-    throw new ServiceRefusal(`the \`tickets\` block of ${hostFilePath(deps.env, deps.home, deps.read)} must be an object, so the exposure cannot be checked`);
+    throw new ServiceRefusal(`the \`tickets\` block of ${hostFilePath(dependencies.env, dependencies.home, dependencies.read)} must be an object, so the exposure cannot be checked`);
   }
   return block;
 }
 
-/** The exposure plugin a host file enables, loaded with every program it runs going through `deps.run`. REFUSES, naming it, a host file the readers refuse and a plugin the loader refuses.
+/** The exposure plugin a host file enables, loaded with every program it runs going through `dependencies.run`. REFUSES, naming it, a host file the readers refuse and a plugin the loader refuses.
  * @param host the host file's JSON object
- * @param deps the machine
+ * @param dependencies the machine
  */
-async function exposureOf(host: Record<string, unknown>, deps: ServiceDeps): Promise<Exposure> {
-  return deps.exposure !== undefined ? deps.exposure(host) : bundledExposure(host, deps);
+async function exposureOf(host: Record<string, unknown>, dependencies: ServiceDependencies): Promise<Exposure> {
+  return dependencies.exposure === undefined ? bundledExposure(host, dependencies) : dependencies.exposure(host);
 }
 
-/** The bundled exposure plugin `host` enables, loaded over `deps`, with a refusal said as the service's own. */
-async function bundledExposure(host: Record<string, unknown>, deps: ServiceDeps): Promise<Exposure> {
+/** The bundled exposure plugin `host` enables, loaded over `dependencies`, with a refusal said as the service's own. */
+async function bundledExposure(host: Record<string, unknown>, dependencies: ServiceDependencies): Promise<Exposure> {
   try {
-    const active = await loadExposurePlugin(host, deps);
+    const active = await loadExposurePlugin(host, dependencies);
     return active.exposure();
-  } catch (err) {
-    throw err instanceof Error ? new ServiceRefusal(err.message) : err;
+  } catch (error) {
+    throw Error.isError(error) ? new ServiceRefusal(error.message) : error;
   }
 }
 
-/** Loads the exposure concern of `host`'s plugins over `deps`. The person who started the service is the operator Tailscale's refusal names, so their name goes in the environment the plugin reads it from. */
-function loadExposurePlugin(host: Record<string, unknown>, deps: ServiceDeps) {
-  const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(deps.home, ".local", "state", "atomaut");
-  const exec: PluginDeps["exec"] = (file, args) => deps.run(file, [...args]);
-  const env = { ...deps.env, USER: deps.user };
-  return loadActive(resolveKnownProviders(host), defaultCatalog(), { deps: { ...realPluginDeps({ reviewing: gateHelpers(), env, stateDir, pick: "assigned" }), exec }, blocks: ["exposure"] });
+/** Loads the exposure concern of `host`'s plugins over `dependencies`. The person who started the service is the operator Tailscale's refusal names, so their name goes in the environment the plugin reads it from. */
+function loadExposurePlugin(host: Record<string, unknown>, dependencies: ServiceDependencies) {
+  const stateDirectory = typeof host.stateDir === "string" ? host.stateDir : join(dependencies.home, ".local", "state", "atomaut");
+  const exec: PluginDependencies["exec"] = (file, arguments_) => dependencies.run(file, [...arguments_]);
+  const environment = { ...dependencies.env, USER: dependencies.user };
+  return loadActive(resolveKnownProviders(host), defaultCatalog(), { deps: { ...realPluginDependencies({ reviewing: gateHelpers(), env: environment, stateDir: stateDirectory, pick: "assigned" }), exec }, blocks: ["exposure"] });
 }
 
 /**
@@ -141,8 +137,8 @@ export function removeServe(served: Served): void {
 function portStateOrRefuse(served: Served, left: string) {
   try {
     return served.exposure.portState(served.port, served.local);
-  } catch (err) {
-    throw new ServiceRefusal(`${left}: ${(err as Error).message}`);
+  } catch (error) {
+    throw new ServiceRefusal(`${left}: ${(error as Error).message}`);
   }
 }
 

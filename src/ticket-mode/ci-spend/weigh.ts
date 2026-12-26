@@ -1,24 +1,11 @@
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
-
-/** The kinds of runner a job runs on, as the weights tell them apart: `linux` is every other GitHub-hosted runner. */
-export type RunnerOs = "linux" | "windows" | "macos" | "self-hosted";
+import type { CiTotals, HeadSpend, RunnerOs, Spend } from "./weigh.types.ts";
 
 /** The runner kinds in the order a card lists them. */
 export const RUNNER_OSES: readonly RunnerOs[] = ["linux", "windows", "macos", "self-hosted"];
 
 /** What a minute on each runner kind counts as, in Linux-minute equivalents: as GitHub bills (macOS ×10, Windows ×2), and nothing for a runner GitHub does not bill. */
 export const WEIGHT: Readonly<Record<RunnerOs, number>> = { linux: 1, windows: 2, macos: 10, "self-hosted": 0 };
-
-/**
- * The jobs, minutes and weighted minutes of some work. The figure is the same for a public repository (which GitHub does not bill) and a private one, because it measures the mass of work a push starts.
- */
-export type Spend = Readonly<{ jobs: number; minutes: number; weighted: number }>;
-
-/** The work of a head, a run or a ticket: its pushes (distinct heads), its spend, and its spend by runner kind. */
-export type CiTotals = Spend & Readonly<{ pushes: number; byOs: Readonly<Record<RunnerOs, Spend>> }>;
-
-/** A head's work: the commit and its totals. A head is one push. */
-export type HeadSpend = Readonly<{ head: string }> & Spend & Readonly<{ byOs: Readonly<Record<RunnerOs, Spend>> }>;
 
 const NONE: Spend = { jobs: 0, minutes: 0, weighted: 0 };
 const noneByOs = (): Record<RunnerOs, Spend> => ({ linux: NONE, windows: NONE, macos: NONE, "self-hosted": NONE });
@@ -51,7 +38,13 @@ export const addByOs = (a: Readonly<Record<RunnerOs, Spend>>, b: Readonly<Record
 /** The totals of `runs`: a push for each distinct head, and every head's work added up. PURE. */
 export function totalsOf(runs: readonly BranchCiRun[]): CiTotals {
   const heads = spendByHead(runs);
-  return { pushes: heads.length, ...heads.reduce<Spend>((sum, head) => add(sum, head), NONE), byOs: heads.reduce((sum, head) => addByOs(sum, head.byOs), noneByOs()) };
+  let spend: Spend = NONE;
+  let byOs = noneByOs();
+  for (const head of heads) {
+    spend = add(spend, head);
+    byOs = addByOs(byOs, head.byOs);
+  }
+  return { pushes: heads.length, ...spend, byOs };
 }
 
 /**
@@ -63,7 +56,7 @@ export function spendByHead(runs: readonly BranchCiRun[]): HeadSpend[] {
   for (const run of runs) {
     addRunToHeads(heads, run);
   }
-  return [...heads.values()];
+  return heads.values().toArray();
 }
 
 function addRunToHeads(heads: Map<string, HeadSpend>, run: BranchCiRun): void {
@@ -83,7 +76,9 @@ function spendOfJobs(jobs: BranchCiRun["jobs"]): Pick<HeadSpend, "byOs"> & Spend
     const os = osOf(job.labels);
     byOs[os] = add(byOs[os], jobSpend(job, os));
   }
-  return { ...RUNNER_OSES.reduce<Spend>((sum, os) => add(sum, byOs[os]), NONE), byOs };
+  let spend: Spend = NONE;
+  for (const os of RUNNER_OSES) spend = add(spend, byOs[os]);
+  return { ...spend, byOs };
 }
 
 function jobSpend(job: BranchCiRun["jobs"][number], os: RunnerOs): Spend {
@@ -105,7 +100,7 @@ export function minutesOf(job: BranchCiRun["jobs"][number]): number {
 
 /** `runs` with only the jobs that started after `since` (epoch milliseconds). A job's own start decides, since a re-run keeps its run's creation time. PURE. */
 export const startedAfter = (runs: readonly BranchCiRun[], since: number): BranchCiRun[] =>
-  runs.map((run) => ({ ...run, jobs: run.jobs.filter(({ startedAt }) => Date.parse(startedAt ?? "") > since) }));
+  runs.map((run) => ({ ...run, jobs: run.jobs.filter(({ startedAt }) => Date.parse(String(startedAt)) > since) }));
 
 /**
  * The runs created at or after `since` (epoch milliseconds): a run's own figures count from its first start. A run whose creation time cannot be read is left out. PURE.

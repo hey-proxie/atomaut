@@ -21,12 +21,14 @@
 import { mkdirSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/dir-command.ts";
+import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/directory-command.ts";
 import { herdrPluginRows } from "../doctor/rows/herdr-rows.ts";
 import { report } from "../doctor/report.ts";
-import type { Check } from "../doctor/rows/check-row.ts";
-import { afterRun, OLD_ID, REPO, webUi, world, type Start } from "./herdr-upkeep-fixture.ts";
-import type { HerdrStatusFile, HerdrUpkeep } from "../herdr-upkeep.ts";
+import type { Check } from "../doctor/rows/check-row.types.ts";
+import { afterRun, OLD_ID, REPO, webUi, world } from "./herdr-upkeep-fixture.ts";
+import type { Start } from "./herdr-upkeep-fixture.types.ts";
+import type { ListedPlugin, MainOptions, Reading, World } from "./herdr-upkeep-rows.types.ts";
+import type { HerdrStatusFile } from "../herdr/herdr-status.types.ts";
 
 const OK = 0;
 const NOT_AS_EXPECTED = 1;
@@ -41,9 +43,6 @@ const NEWEST = RELEASES.at(-1)!;
 /** When the stand-in's last update ran. No row prints it. */
 const LAST_CHECKED = "2026-10-24T09:50:00.000Z";
 
-type World = ReturnType<typeof world>;
-type Reading = Readonly<{ before: readonly Check[]; after: readonly Check[]; upkeep: HerdrUpkeep; stand: World }>;
-
 /** The Mac as it was recorded: the web UI installed with no `--ref`, and the newest release its last update saw. An install adds the renamed entry, as herdr has since v0.4.16. */
 const macStart = (): Start => ({
   plugins: [webUi(OLD_ID, null, { commit: MAC_COMMIT })],
@@ -55,13 +54,14 @@ const macStart = (): Start => ({
 /**
  * Writes the three files into the directory `argv` names, and prints their paths.
  * @param argv the one directory to write into
- * @param out where the paths, the usage line and what did not hold are said
- * @param start what a test lays over the Mac's recorded state
+ * @param options the places the output goes and the state a test lays over the Mac's recorded state
+ * @param options.out where the paths, the usage line and what did not hold are said (the console by default)
+ * @param options.start what a test lays over the Mac's recorded state
  * @returns the exit code
  */
-export function main(argv: string[], out: Pick<Console, "log" | "error"> = console, start: Start = {}): number {
-  const dir = directoryOf(argv);
-  return dir === null ? refuse(out) : writeAndJudge(dir, runStandIn({ ...macStart(), ...start }), out);
+export function main(argv: string[], { out = console, start = {} }: MainOptions = {}): number {
+  const directory = directoryOf(argv);
+  return directory === null ? refuse(out) : writeAndJudge(directory, runStandIn({ ...macStart(), ...start }), out);
 }
 
 /** Says the usage line through `out`. @returns the exit code of a refusal */
@@ -72,13 +72,13 @@ function refuse(out: Pick<Console, "error">): number {
 
 /**
  * Writes what `reading` holds into `dir` and says the paths through `out`.
- * @param dir where the files go
+ * @param directory where the files go
  * @param reading what the run read
  * @param out where the paths and what did not hold are said
  * @returns the exit code
  */
-function writeAndJudge(dir: string, reading: Reading, out: Pick<Console, "log" | "error">): number {
-  const paths = writtenOrRefused(dir, reading, out);
+function writeAndJudge(directory: string, reading: Reading, out: Pick<Console, "log" | "error">): number {
+  const paths = writtenOrRefused(directory, reading, out);
   if (paths === null) return REFUSED;
   for (const path of paths) out.log(path);
   const wrong = shortfall(reading);
@@ -89,15 +89,15 @@ function writeAndJudge(dir: string, reading: Reading, out: Pick<Console, "log" |
 
 /**
  * The absolute paths of the files written into `dir` (made when absent), or null after saying through `out` why a file system error stopped it.
- * @param dir where the files go
+ * @param directory where the files go
  * @param reading what the run read
  * @param out where the reason is said
  */
-function writtenOrRefused(dir: string, reading: Reading, out: Pick<Console, "error">): string[] | null {
+function writtenOrRefused(directory: string, reading: Reading, out: Pick<Console, "error">): string[] | null {
   try {
-    return writeInto(resolve(dir), reading);
-  } catch (err) {
-    return sayCannotWrite(err, { command: COMMAND, dir }, out);
+    return writeInto(resolve(directory), reading);
+  } catch (error) {
+    return sayCannotWrite(error, { command: COMMAND, dir: directory }, out);
   }
 }
 
@@ -123,14 +123,14 @@ const runText = ({ upkeep, stand }: Reading): string =>
   [...upkeep.said, ...upkeep.failed.map((line) => `failed: ${line}`), "", ...stand.calls, `plugins.json lists: ${listedIds(stand).join(", ")}`].join("\n");
 
 /** The ids `plugins.json` lists on the stand-in, read through its `deps`. */
-const listedIds = ({ deps }: World): string[] => (JSON.parse(deps.pluginsJson() ?? "[]") as { plugin_id: string }[]).map((plugin) => plugin.plugin_id);
+const listedIds = ({ deps }: World): string[] => (JSON.parse(deps.pluginsJson() ?? "[]") as ListedPlugin[]).map((plugin) => plugin.plugin_id);
 
 /** What did not hold of the run, or null: the row `before` warns, `upkeep` reports no failure, and the row `after` is at the newest release with one copy. */
 function shortfall({ before, after, upkeep }: Reading): string | null {
   if (onlyOk(before)?.warning !== true) return "the row before upkeep is not a warning";
   if (upkeep.failed.length > 0) return "upkeep reported a failure";
   const ended = onlyOk(after);
-  return ended !== undefined && ended.warning !== true ? null : "the row after upkeep is not ok";
+  return ended === undefined || ended.warning === true ? "the row after upkeep is not ok" : null;
 }
 
 /** The one row of `rows` when it is ok, or undefined. */

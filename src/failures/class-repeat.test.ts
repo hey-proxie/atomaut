@@ -8,6 +8,8 @@ import {
   CLASS_REPEAT_WINDOW_MS, FAILURE_CLASSES_PATH, groupByClass, parseFailureClasses, readClassRepeat, type ClassRepeatFact,
 } from "./class-repeat.ts";
 import { SIGNALS } from "../org-health/thresholds.ts";
+import type { ClosedRowFields, FactOptions, TrackerHow } from "./class-repeat.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { classRepeatReadings, orgHealthOrders, orgHealthReadings, orgHealthTick } from "../org-health/fleet-build-readings.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
@@ -39,7 +41,7 @@ const closedAgo = (agoMs: number): string => new Date(NOW - agoMs).toISOString()
  * @param fields.agoMs how long before `NOW` the row was closed, in milliseconds
  * @param fields.over the fields that differ from the defaults
  */
-const closed = ({ number, labels, agoMs, over = {} }: { number: number; labels: string[]; agoMs: number; over?: Partial<FakeRow>; }): Partial<FakeRow> => ({ number, state: "CLOSED", closedAt: closedAgo(agoMs), labels, ...over });
+const closed = ({ number, labels, agoMs, over = {} }: ClosedRowFields): Partial<FakeRow> => ({ number, state: "CLOSED", closedAt: closedAgo(agoMs), labels, ...over });
 
 /** The runner the live tool hands the code host's operations. The fake acts on its world and never calls it. */
 const NO_GH = (): string => { throw new Error("the fake code host runs nothing"); };
@@ -52,7 +54,7 @@ const NO_GH = (): string => { throw new Error("the fake code host runs nothing")
  * @param io.index the text of the failure classes index
  * @param io.now the instant the read is made at
  */
-const factOf = (issues: Partial<FakeRow>[], { how = {}, index = INDEX, now = NOW }: { how?: any; index?: any; now?: any } = {}) =>
+const factOf = (issues: Partial<FakeRow>[], { how = {}, index = INDEX, now = NOW }: FactOptions = {}) =>
   readClassRepeat(tracker(issues, how).run, REPO, { root: "/project", read: () => index, now });
 
 /**
@@ -64,7 +66,7 @@ const factOf = (issues: Partial<FakeRow>[], { how = {}, index = INDEX, now = NOW
  * @param how.notAListing makes the listing something that is not a list of rows
  * @param how.fail the message every listing throws
  */
-function tracker(issues: Partial<FakeRow>[], { notAListing = false, fail = "" }: { notAListing?: boolean; fail?: string; } = {}) {
+function tracker(issues: Partial<FakeRow>[], { notAListing = false, fail = "" }: TrackerHow = {}) {
   const host = createFakeCodeHost();
   substituteCodeHost(host);
   const { rowsWorld: world } = host;
@@ -76,9 +78,8 @@ function tracker(issues: Partial<FakeRow>[], { notAListing = false, fail = "" }:
 /**
  * The class-repeat readings over `issues`, read through the fake tracker.
  * @param issues the rows of the tracker's world
- * @param io the options `factOf` takes
  */
-const readingsOf = (issues: Partial<FakeRow>[], io: object = {}) => classRepeatReadings({ now: NOW, classRepeat: factOf(issues, io) });
+const readingsOf = (issues: Partial<FakeRow>[]) => classRepeatReadings({ now: NOW, classRepeat: factOf(issues) });
 
 const TWO_IN_X = [closed({ number: 11, labels: ["class:x"], agoMs: 10 * MINUTE }), closed({ number: 10, labels: ["bug", "class:x"], agoMs: 3 * DAY })];
 
@@ -225,13 +226,13 @@ test("two classes repeating in one tick are two readings with their own keys", (
   const readings = readingsOf(rows);
   assert.equal(readings.length, 2);
   assert.equal(new Set(readings.map((r) => r.discriminator)).size, 2);
-  assert.deepEqual(readings.map((r) => r.discriminator).sort(), ["class-repeat/x@11", "class-repeat/z@51"]);
+  assert.deepEqual(readings.map((r) => r.discriminator ?? "").toSorted(compareCodeUnits), ["class-repeat/x@11", "class-repeat/z@51"]);
 });
 
 test("the tick: an omitted fact is silent, a tripped one is one order to ceo, an unknown one logs and orders nothing", () => {
   const lines = ([] as string[]);
   const base = { now: NOW, lastMergedAt: NOW - MINUTE, work: null, redPrs: [], refusals: {}, drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null, copies: [] };
-  const io = { log: (line: string) => lines.push(line), readAutoOff: () => undefined };
+  const io = { log: (line: string) => { lines.push(line); }, readAutoOff: () => undefined };
   assert.equal(orgHealthReadings(base).some((r) => r.signal === SIGNALS.CLASS_REPEAT), false, "a caller that does not ask gets no class-repeat reading");
   const orders = orgHealthTick({ ...base, classRepeat: factOf(TWO_IN_X) }, (io as any)).filter((o) => o.subject === SIGNALS.CLASS_REPEAT);
   assert.deepEqual(orders.map((o) => [o.session, o.cause, o.causeKey]), [["ceo", "org-health", "ceo/org-health/class-repeat/x@11"]]);
@@ -245,8 +246,9 @@ test("the index parser takes the shape of the real file and refuses anything els
   assert.deepEqual(groupByClass([], [{ number: 1, closedAt: 0, classes: ["a", "b"] }]).map((g) => g.id), ["a", "b"], "one row under two labels is an instance of each");
 });
 
+const repeat = (classKey: string) => ({ classKey, refs: ["a", "b"], newestAt: 1 });
+
 test("a ledger counter is no class: it is left out of the groups, a real event kind is grouped, and an unknown key is still a stranger (#4618)", () => {
-  const repeat = (classKey: string) => ({ classKey, refs: ["a", "b"], newestAt: 1 });
   assert.deepEqual(groupByClass([], [], [repeat("unclassified"), repeat("unidentified-caller-order")]), [], "both counters are absent");
   const index = [{ id: "hand-reroute", name: "n", guard: null, guardNote: "n" }];
   assert.deepEqual(groupByClass(index, [], [repeat("hand-reroute")]).map((g) => [g.id, g.entry?.id]), [["hand-reroute", "hand-reroute"]], "a real event kind is still grouped");
@@ -326,8 +328,10 @@ const refsOf = (fact: ClassRepeatFact, classKey = "row-not-finishable") => {
 };
 
 test("a ref listed in notOccurrences is no occurrence of its class: 3 refs with the list, 5 with it absent as today (agent-org#1551)", () => {
-  assert.deepEqual(refsOf(countedRepeats(NOT_FINISHABLE_LINES, notFinishableIndex(listed(FALSE_REFS)))), NOT_FINISHABLE_REFS.slice(0, 3), "the three real refs remain, in order");
-  assert.deepEqual(refsOf(countedRepeats(NOT_FINISHABLE_LINES, notFinishableIndex())), NOT_FINISHABLE_REFS, "absent, every ref counts, as it always did");
+  const withFalse = countedRepeats(NOT_FINISHABLE_LINES, notFinishableIndex(listed(FALSE_REFS)));
+  assert.deepEqual(refsOf(withFalse), NOT_FINISHABLE_REFS.slice(0, 3), "the three real refs remain, in order");
+  const absent = countedRepeats(NOT_FINISHABLE_LINES, notFinishableIndex());
+  assert.deepEqual(refsOf(absent), NOT_FINISHABLE_REFS, "absent, every ref counts, as it always did");
 });
 
 test("a ref listed under one class is still counted under another that carries it too: the exclusion is per class (agent-org#1551)", () => {
@@ -341,7 +345,8 @@ test("a ref listed under one class is still counted under another that carries i
 });
 
 test("a listed ref that is not in the ledger is no error and changes nothing (agent-org#1551)", () => {
-  assert.deepEqual(refsOf(countedRepeats(NOT_FINISHABLE_LINES, notFinishableIndex(listed([...FALSE_REFS, "a11ign/a11ign#9999"])))), NOT_FINISHABLE_REFS.slice(0, 3));
+  const extra = countedRepeats(NOT_FINISHABLE_LINES, notFinishableIndex(listed([...FALSE_REFS, "a11ign/a11ign#9999"])));
+  assert.deepEqual(refsOf(extra), NOT_FINISHABLE_REFS.slice(0, 3));
 });
 
 test("a notOccurrences that is not a list of { ref, reason } strings makes the whole index a stated gap (agent-org#1551)", () => {
@@ -353,13 +358,16 @@ test("a notOccurrences that is not a list of { ref, reason } strings makes the w
     [null],
   ];
   for (const notOccurrences of malformed) assert.equal(parseFailureClasses(notFinishableIndex(notOccurrences)), null, `refused: ${JSON.stringify(notOccurrences)}`);
-  assert.deepEqual(parseFailureClasses(notFinishableIndex(listed(FALSE_REFS)))?.[0].notOccurrences, listed(FALSE_REFS), "a well-formed list is read as given");
+  const parsedIndex = parseFailureClasses(notFinishableIndex(listed(FALSE_REFS)));
+  assert.deepEqual(parsedIndex?.[0].notOccurrences, listed(FALSE_REFS), "a well-formed list is read as given");
   assert.equal(parseFailureClasses(notFinishableIndex())?.[0].notOccurrences, undefined, "absent is no list at all");
   assert.ok("unreadable" in countedRepeats(NOT_FINISHABLE_LINES, notFinishableIndex(FALSE_REFS)), "read through the gate, the index is a stated gap, not 5 refs and not no repeat");
 });
 
 test("listing all but one ref of a class reads as no repeat: the order is not raised for one (agent-org#1551)", () => {
-  assert.equal(refsOf(countedRepeats(NOT_FINISHABLE_LINES, notFinishableIndex(listed(NOT_FINISHABLE_REFS.slice(1))))), undefined, "one ref left is one occurrence");
+  const leftIndex = notFinishableIndex(listed(NOT_FINISHABLE_REFS.slice(1)));
+  const oneLeft = countedRepeats(NOT_FINISHABLE_LINES, leftIndex);
+  assert.equal(refsOf(oneLeft), undefined, "one ref left is one occurrence");
   const pair = [refLine("other-kind", "2026-10-08T12:20:00Z", "a"), refLine("other-kind", "2026-10-08T12:21:00Z", "b")];
   const pairIndex = JSON.stringify({ classes: [{ id: "other-kind", name: "another kind", guard: null, guardNote: "none in force", notOccurrences: listed(["a"]) }] });
   assert.equal(refsOf(countedRepeats(pair, pairIndex), "other-kind"), undefined, "two refs with one listed is one occurrence");

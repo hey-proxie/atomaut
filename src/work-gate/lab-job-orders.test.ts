@@ -11,28 +11,29 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { readLabJobRecords } from "./lab-job-orders.ts";
 import { record, writeRecords } from "./lab-job-orders.test.support.ts";
 
 test("HEY-213: the same invocation in two directories is one record", () => {
-  const first = tmpDir("lab-job-first-");
-  const second = tmpDir("lab-job-second-");
+  const first = temporaryDirectory("lab-job-first-");
+  const second = temporaryDirectory("lab-job-second-");
   writeRecords(first, [record("inv-a"), record("inv-b")]);
   writeRecords(second, [record("inv-a"), record("inv-c")]);
   const read = readLabJobRecords({ dirs: [first, second] });
-  assert.deepEqual(read.map((r) => r.invocation).sort(), ["inv-a", "inv-b", "inv-c"]);
+  assert.deepEqual(read.map((r) => r.invocation).toSorted(compareCodeUnits), ["inv-a", "inv-b", "inv-c"]);
 });
 
 test("HEY-213: no directory at all is nothing ended", () => {
-  const missing = join(tmpDir("lab-job-none-"), "absent");
+  const missing = join(temporaryDirectory("lab-job-none-"), "absent");
   assert.deepEqual(readLabJobRecords({ dirs: [missing, `${missing}-too`] }), []);
 });
 
 /** A `list` that throws an error with `code` for the directories in `broken` and lists one record file for the rest. */
 function listing(broken: Record<string, string>) {
-  return ((dir: string) => {
-    const code = broken[dir];
+  return ((directory: string) => {
+    const code = broken[directory];
     if (code !== undefined) throw Object.assign(new Error(code), { code });
     return ["inv-a.json"];
   }) as unknown as typeof readdirSync;
@@ -40,10 +41,10 @@ function listing(broken: Record<string, string>) {
 const readOne = (() => JSON.stringify(record("inv-a"))) as unknown as typeof readFileSync;
 
 test("HEY-213: an unreadable directory among those read throws", () => {
-  const dirs = ["/first", "/second"];
-  assert.throws(() => readLabJobRecords({ dirs, list: listing({ "/first": "EACCES" }), read: readOne }), /EACCES/);
-  assert.throws(() => readLabJobRecords({ dirs, list: listing({ "/second": "EACCES" }), read: readOne }), /EACCES/);
-  assert.throws(() => readLabJobRecords({ dirs, list: listing({ "/first": "EACCES", "/second": "ENOENT" }), read: readOne }), /EACCES/);
-  assert.throws(() => readLabJobRecords({ dirs, list: listing({ "/first": "ENOENT", "/second": "EACCES" }), read: readOne }), /EACCES/);
-  assert.deepEqual(readLabJobRecords({ dirs, list: listing({ "/first": "ENOENT" }), read: readOne }).map((r) => r.invocation), ["inv-a"]);
+  const directories = ["/first", "/second"];
+  assert.throws(() => readLabJobRecords({ dirs: directories, list: listing({ "/first": "EACCES" }), read: readOne }), /EACCES/);
+  assert.throws(() => readLabJobRecords({ dirs: directories, list: listing({ "/second": "EACCES" }), read: readOne }), /EACCES/);
+  assert.throws(() => readLabJobRecords({ dirs: directories, list: listing({ "/first": "EACCES", "/second": "ENOENT" }), read: readOne }), /EACCES/);
+  assert.throws(() => readLabJobRecords({ dirs: directories, list: listing({ "/first": "ENOENT", "/second": "EACCES" }), read: readOne }), /EACCES/);
+  assert.deepEqual(readLabJobRecords({ dirs: directories, list: listing({ "/first": "ENOENT" }), read: readOne }).map((r) => r.invocation), ["inv-a"]);
 });

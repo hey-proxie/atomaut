@@ -18,8 +18,7 @@ import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { createRows } from "../index.ts";
 import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
-
-type Run = (args: string[]) => string;
+import type { ReadStep, Run } from "./rows-by-label-refusal.types.ts";
 
 const INSTALLATION_REFUSAL = "gh: API rate limit exceeded for installation ID 1";
 const ACCOUNT_REFUSAL = "gh: API rate limit exceeded for user ID 328832207";
@@ -28,19 +27,17 @@ const ACCOUNT_REFUSAL = "gh: API rate limit exceeded for user ID 328832207";
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 
 /**
- * The GraphQL pool probe's answer: the `X-Ratelimit-*` headers a real response carries, which the pool reader takes.
- * @param remaining the calls left in the pool
- * @param limit the pool's size, 5000 by default
+ * The GraphQL pool probe's answer: the `X-Ratelimit-*` headers a real response carries, which the pool reader takes, for a pool of 5000 with 4560 calls left.
  */
-const probeOf = (remaining: number, limit = 5000): string =>
-  `HTTP/2 200\nX-Ratelimit-Limit: ${limit}\nX-Ratelimit-Remaining: ${remaining}\nX-Ratelimit-Resource: graphql\n\n{"data":{"viewer":{"login":"x"}}}`;
+const probeOf = (): string =>
+  `HTTP/2 200\nX-Ratelimit-Limit: 5000\nX-Ratelimit-Remaining: 4560\nX-Ratelimit-Resource: graphql\n\n{"data":{"viewer":{"login":"x"}}}`;
 
 /** A `run` that refuses every read with `refusal` and answers the pool probe with `probe` ("" when the probe is unreadable). */
 function refusingRun(refusal: string, probe: string) {
   const asked: string[][] = [];
-  const run: Run = (args) => {
-    asked.push(args);
-    if (args.join(" ") === GRAPHQL_POOL_PROBE.join(" ")) return probe;
+  const run: Run = (arguments_) => {
+    asked.push(arguments_);
+    if (arguments_.join(" ") === GRAPHQL_POOL_PROBE.join(" ")) return probe;
     throw new Error(refusal);
   };
   return { run, asked };
@@ -55,12 +52,12 @@ const readOf = (run: Run) => (): string => run(["api", "graphql", "-f", "query=q
  */
 function refusedRead(run: Run) {
   const log: string[] = [];
-  const thrown = thrownBy(() => rows().readUnlessRefused({ what: "OPEN rows labelled ready", run, log: (line) => log.push(line), read: readOf(run) }));
+  const thrown = thrownBy(() => rows().readUnlessRefused({ what: "OPEN rows labelled ready", run, log: (line) => { log.push(line); }, read: readOf(run) }));
   return { line: log.join("\n"), thrown };
 }
 
 /** What `attempt` throws, or `null` when it throws nothing. */
-function thrownBy(attempt: () => unknown): unknown {
+function thrownBy(attempt: ReadStep): unknown {
   try {
     attempt();
     return null;
@@ -72,7 +69,7 @@ function thrownBy(attempt: () => unknown): unknown {
 beforeEach(() => rows().forgetRefusedReads());
 
 test("(a) an installation refused while its pool reads healthy is a secondary limit, with the pool's count, and not the 'does not name' wording", () => {
-  const { line } = refusedRead(refusingRun(INSTALLATION_REFUSAL, probeOf(4560)).run);
+  const { line } = refusedRead(refusingRun(INSTALLATION_REFUSAL, probeOf()).run);
   assert.match(line, /a secondary limit: the installation was refused while its pool reads 4560 of 5000 left/);
   assert.doesNotMatch(line, /which the message does not name/);
 });
@@ -84,13 +81,13 @@ test("(b) an unreadable probe keeps the UNREADABLE wording", () => {
 });
 
 test("(c) a refusal naming an account and no installation, with a healthy probe, keeps today's wording", () => {
-  const { line } = refusedRead(refusingRun(ACCOUNT_REFUSAL, probeOf(4560)).run);
+  const { line } = refusedRead(refusingRun(ACCOUNT_REFUSAL, probeOf()).run);
   assert.match(line, /not graphql's count \(the probe read 4560 of 5000 left\): the refusal came from another resource, search or secondary, which the message does not name/);
   assert.doesNotMatch(line, /a secondary limit/);
 });
 
 test("(d) a read refused for a limit is not asked again that tick, and the next tick asks", () => {
-  const { run, asked } = refusingRun(INSTALLATION_REFUSAL, probeOf(4560));
+  const { run, asked } = refusingRun(INSTALLATION_REFUSAL, probeOf());
   refusedRead(run);
   const afterFirst = asked.length;
   const again = refusedRead(run);
@@ -105,7 +102,7 @@ test("(d) a read refused for a limit is not asked again that tick, and the next 
 const SECONDARY_REFUSAL = "gh: You have exceeded a secondary rate limit. Please wait a few minutes before you try again. (HTTP 403)";
 
 test("(e) a read refused in GitHub's secondary-limit words (HTTP 403, no installation) is not asked again that tick either, and the next tick asks (moved from src/gh-secondary-burst.test.ts (c))", () => {
-  const { run, asked } = refusingRun(SECONDARY_REFUSAL, probeOf(4560));
+  const { run, asked } = refusingRun(SECONDARY_REFUSAL, probeOf());
   assert.match((refusedRead(run).thrown as Error).message, /secondary rate limit/);
   const afterFirst = asked.length;
   assert.match((refusedRead(run).thrown as Error).message, /not asked again this tick/);

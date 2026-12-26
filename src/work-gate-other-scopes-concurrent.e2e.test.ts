@@ -16,29 +16,20 @@
  */
 import { after, afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "./host/host-config.ts";
 import { BATCH_MAX_CALLS, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { askingRunFirst, standIn } from "./plugins/fakes/waves.test.support.ts";
-import { trunkRunsKey } from "./plugins/fakes/code-host-queue.ts";
-import { trunkOfCodeRepository } from "./trunk/trunk-red.ts";
-import { STATE, SHADOW_BEFORE, Call, Answer, OTHER_CODE } from "./work-gate-other-scopes-concurrent.test.support.ts";
-
-/**
- * The fake code host the reads are served by. A repository whose workflow the world does not hold answers 404 and is then never asked again, so each one is given a workflow with no run yet.
- */
-export let host = createFakeCodeHost();
+import { STATE, SHADOW_BEFORE, giveOtherWorkflowsNoRuns } from "./work-gate-other-scopes-concurrent.test.support.ts";
+import type { Call, FailedAnswer } from "./work-gate-other-scopes-concurrent.types.ts";
 
 beforeEach(() => {
-  host = askingRunFirst(createFakeCodeHost(), { newestMergedPulls: () => standIn("newestMergedPulls"), trunkRunsOf: (request) => standIn("trunkRunsOf", request.repo, request.workflow, request.eventFilter) });
-  for (const { key, code } of OTHER_CODE) {
-    const source = trunkOfCodeRepository(key, code!.repo);
-    for (const filter of source.eventFilters.length === 0 ? [null] : source.eventFilters) host.rowsWorld.tail.queue.trunkRuns.set(trunkRunsKey(code!.repo, source.workflow, filter), []);
-  }
+  const host = askingRunFirst(createFakeCodeHost(), { newestMergedPulls: () => standIn("newestMergedPulls"), trunkRunsOf: (request) => standIn("trunkRunsOf", request.repo, request.workflow, request.eventFilter) });
+  giveOtherWorkflowsNoRuns(host);
   substituteCodeHost(host);
 });
 afterEach(() => forgetActivation());
@@ -49,36 +40,32 @@ after(() => {
   else process.env[SHADOW_STATE_DIR_ENV] = SHADOW_BEFORE;
 });
 
-function forgetActivationInFreshDir() {
+function forgetActivationInFreshDirectory() {
   forgetActivation();
-  return mkdtempSync(join(tmpdir(), "batch-"));
+  return temporaryDirectory("batch-");
 }
 
-function writeBatchStub(dir: string) {
-  const log = join(dir, "log");
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\necho "start $1" >> ${log}\nsleep 0.5\necho "end $1" >> ${log}\n`
+function writeBatchStub(directory: string) {
+  const log = join(directory, "log");
+  writeFileSync(join(directory, "gh"), `#!/bin/sh\necho "start $1" >> ${log}\nsleep 0.5\necho "end $1" >> ${log}\n`
     + `if [ "$1" = bad ]; then echo "boom" >&2; exit 3; fi\necho "$1:\${GH_REPO:-none}"\n`);
-  chmodSync(join(dir, "gh"), 0o755);
+  chmodSync(join(directory, "gh"), 0o755);
 }
 
-function assertBatchRunsTogether(dir: string) {
+function assertBatchRunsTogether(directory: string) {
   const calls: Call[] = [{ args: ["one"], repo: "o/a" }, { args: ["bad"], repo: undefined }, { args: ["three"], repo: "o/c" }, { args: ["four"], repo: undefined }];
-  const answers = runBatch(calls, { ...process.env, PATH: `${dir}:${process.env.PATH}`, GH_REPO: "" });
+  const answers = runBatch(calls, { ...process.env, PATH: `${directory}:${process.env.PATH}`, GH_REPO: "" });
   assert.deepEqual(answers.map((answer) => ("failed" in answer ? "failed" : answer.stdout)), ["one:o/a\n", "failed", "three:o/c\n", "four:none\n"]);
-  const failed = answers[1] as Extract<Answer, { failed: true }>;
+  const failed = answers[1] as FailedAnswer;
   assert.equal(failed.status, 3);
   assert.equal(failed.stderr, "boom\n");
-  const events = readFileSync(join(dir, "log"), "utf8").split("\n").filter(Boolean);
+  const events = readFileSync(join(directory, "log"), "utf8").split("\n").filter(Boolean);
   assert.equal(events.slice(0, calls.length).every((event) => event.startsWith("start")), true, `all started before any ended: ${events.join(", ")}`);
   assert.ok(BATCH_MAX_CALLS >= calls.length, "the control: this batch fits in one chunk, so 'together' is not about chunking");
 }
 
 test("`runBatch` starts its calls together, answers in order, aims by GH_REPO, and reports a failure with its status and stderr", () => {
-  const dir = forgetActivationInFreshDir();
-  try {
-    writeBatchStub(dir);
-    assertBatchRunsTogether(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const directory = forgetActivationInFreshDirectory();
+  writeBatchStub(directory);
+  assertBatchRunsTogether(directory);
 });

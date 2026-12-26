@@ -2,24 +2,12 @@
  * The AST analysis behind the live default seam guard: every defaulted spawn seam of the tool's scripts, whether it is live, the carriers that reach a live seam, and every test call that reaches one uninjected.
  */
 import ts from "typescript";
-import { homeOf, linksOf, starsOf, type Home, type Linked, type Links } from "./name-homes.ts";
+import { homeOf, linksOf, starsOf } from "./name-homes.ts";
+import type { Home, Links } from "./name-homes.types.ts";
+import type { Source, FunctionLike, Functions, Module, Modules, Seam, Carrier, Finding, ReachOf, TestScan, SeamSources, TestCallFindings, CallReach, HandOnQuery, FunctionAt, NodeVisitor, FunctionSeamInput, ParameterSeamInput, DestructuredSeamsInput, BindingElementSeamInput, BodyDeclarationInput, NullishSeamsInput, NullishDeclarationInput } from "./seam-analysis.types.ts";
 
 /** The one command name this guard is about, assembled so that this guard's own text never spells a spawn of it. */
 export const GH = ["g", "h"].join("");
-
-type Source = { path: string; text: string };
-type FunctionLike = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
-type Functions = Map<string, { node: FunctionLike; exported: boolean }>;
-type Module = Linked & { file: string; sf: ts.SourceFile; fns: Functions };
-type Modules = Map<string, Module>;
-type Seam = {
-  file: string; fn: string; line: number; key: string; dflt: string;
-  shape: "destructured" | "positional" | "body-destructured" | "alias" | "nullish"; index?: number; live?: boolean;
-  /** What the default reaches: `gh` through a spawn (live when it spends it), or the machine through a live root (always live). */
-  reach: "gh" | "machine";
-};
-type Carrier = { file: string; fn: string; calls: string; key: string };
-type Finding = { test: string; line: number; fn: string; via: string };
 
 const parse = (source: Source) => ts.createSourceFile(source.path, source.text, ts.ScriptTarget.Latest, true,
   source.path.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.JS);
@@ -31,22 +19,19 @@ const isFunctionLike = (n: ts.Node): n is FunctionLike =>
 const identifierText = (n: ts.Node | undefined) => (n !== undefined && ts.isIdentifier(n) ? n.text : null);
 
 /** The calls that reach the machine itself: the real plugin deps, and the real `exec` they carry (A11-279). */
-const LIVE_ROOTS = new Set(["realPluginDeps", "realExec", "realExecAsync"]);
+const LIVE_ROOTS = new Set(["realPluginDependencies", "realExec", "realExecAsync"]);
 
 const bindingNames = (pattern: ts.ObjectBindingPattern) =>
-  pattern.elements.map((e) => identifierText(e.name)).filter((n): n is string => n !== null);
+  pattern.elements.map((element) => identifierText(element.name)).filter((n): n is string => n !== null);
 
-const passesKeyByName = (arg: ts.Expression, key: string) => ts.isObjectLiteralExpression(arg)
-  && arg.properties.some((p) => ts.isSpreadAssignment(p)
+const passesKeyByName = (argument: ts.Expression, key: string) => ts.isObjectLiteralExpression(argument)
+  && argument.properties.some((p) => ts.isSpreadAssignment(p)
     || ((ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && p.name.getText() === key));
 
 /** The names a function gives the object of seams its own caller handed it: passing one on injects whatever that caller injected. */
-const HANDED_ON = /^(deps|options|opts|collaborators)$/;
+const HANDED_ON = /^(deps|dependencies|options|opts|collaborators)$/;
 
-/** What a default named `name` reaches: the machine through a live root, `gh` (or any program) through a module function that spawns, or nothing (null). */
-type ReachOf = (name: string) => Seam["reach"] | null;
-
-const spendKey = (file: string, fn: string, name: string) => `${file}::${fn}::${name}`;
+const spendKey = (file: string, function_: string, name: string) => `${file}::${function_}::${name}`;
 
 /**
  * THE ANALYSIS, pure over the sources it is handed: every seam and whether it is live, every carrier, and every
@@ -55,10 +40,10 @@ const spendKey = (file: string, fn: string, name: string) => `${file}::${fn}::${
  * @param options.scripts the tool's scripts
  * @param options.tests the tool's test files
  */
-export function liveSeamFindings({ scripts, tests }: { scripts: Source[]; tests: Source[] }) {
+export function liveSeamFindings({ scripts, tests }: SeamSources) {
   const modules = modulesOf(scripts);
-  const list = [...modules.values()];
-  const seams = list.flatMap((mod) => seamsOf(modules, mod));
+  const list = modules.values().toArray();
+  const seams = list.flatMap((module_) => seamsOf(modules, module_));
   const spends = propagateSpends(modules, directSpends(list));
   classifySeams(seams, spends);
   const live = seams.filter((s) => s.live);
@@ -91,16 +76,13 @@ function reachAfterSpends(seam: Seam, spends: Set<string>): Seam["reach"] {
   return spends.has(spendKey(seam.file, seam.fn, seam.key)) ? "gh" : seam.reach;
 }
 
-/** What a scan of the tests reads: the tests, the modules they import, the live seams, and the functions that call one uninjected. */
-type TestScan = { tests: Source[]; modules: Modules; live: Seam[]; carriers: Carrier[] };
-
 /**
  * Every test call to a live seam's function or a carrier, and which of them reach it uninjected.
  * @param given what the scan reads
  * @param given.tests the test files
  * @param given.scan the modules the tests import, and the live seams and carriers looked for
  */
-function findTestCalls({ tests, ...scan }: TestScan): { findings: Finding[]; examined: number } {
+function findTestCalls({ tests, ...scan }: TestScan): TestCallFindings {
   const findings: Finding[] = [];
   let examined = 0;
   for (const testFile of tests) examined += scanTestFile(testFile, scan, findings);
@@ -110,17 +92,12 @@ function findTestCalls({ tests, ...scan }: TestScan): { findings: Finding[]; exa
 function scanTestFile(testFile: Source, scan: Omit<TestScan, "tests">, findings: Finding[]): number {
   const sf = parse(testFile);
   const imported = linksOf(sf, testFile.path);
-  let examined = 0;
-  callsUnder(sf).forEach((call) => {
-    const reached = callReach(call, imported, scan);
-    const at = { test: testFile.path, line: lineOf(sf, call) };
-    findings.push(...reached.uninjected.map((found) => ({ ...at, ...found })));
-    examined += reached.examined;
-  });
-  return examined;
+  const reaches = callsUnder(sf).map((call) => ({ at: { test: testFile.path, line: lineOf(sf, call) }, reached: callReach(call, imported, scan) }));
+  for (const { at, reached } of reaches) findings.push(...reached.uninjected.map((found) => ({ ...at, ...found })));
+  return reaches.reduce((total, { reached }) => total + reached.examined, 0);
 }
 
-function callReach(call: ts.CallExpression, imported: Links, { modules, live, carriers }: Omit<TestScan, "tests">): { examined: number; uninjected: { fn: string; via: string }[] } {
+function callReach(call: ts.CallExpression, imported: Links, { modules, live, carriers }: Omit<TestScan, "tests">): CallReach {
   const link = imported.get(call.expression.getText());
   const target = link === undefined ? null : homeOf(modules, link);
   if (target === null) return { examined: 0, uninjected: [] };
@@ -144,8 +121,8 @@ function injects(call: ts.CallExpression, seam: Seam): boolean {
   if (seam.shape === "alias") return false;
   if (seam.shape === "positional") return call.arguments.length > (seam.index ?? 0);
   if (seam.shape === "nullish") {
-    const arg = call.arguments[seam.index ?? 0];
-    return arg !== undefined && (ts.isSpreadElement(arg) || HANDED_ON.test(identifierText(arg) ?? "") || passesKeyByName(arg, seam.key));
+    const argument = call.arguments[seam.index ?? 0];
+    return argument !== undefined && (ts.isSpreadElement(argument) || HANDED_ON.test(identifierText(argument) ?? "") || passesKeyByName(argument, seam.key));
   }
   return call.arguments.some((a) => ts.isSpreadElement(a) || HANDED_ON.test(identifierText(a) ?? "")
     || passesKeyByName(a, seam.key));
@@ -158,9 +135,9 @@ function injects(call: ts.CallExpression, seam: Seam): boolean {
  */
 function findCarriers(modules: Map<string, Module>, live: Seam[]): Carrier[] {
   return live.flatMap((seam) => [...modules.get(seam.file)!.fns]
-    .filter(([fn, { node }]) => fn !== seam.fn
+    .filter(([function_, { node }]) => function_ !== seam.fn
       && callsUnder(node).some((c) => c.expression.getText() === seam.fn && !injects(c, seam)))
-    .map(([fn]) => ({ file: seam.file, fn, calls: seam.fn, key: seam.key })));
+    .map(([function_]) => ({ file: seam.file, fn: function_, calls: seam.fn, key: seam.key })));
 }
 
 /**
@@ -169,8 +146,8 @@ function findCarriers(modules: Map<string, Module>, live: Seam[]): Carrier[] {
  * @param spends the names that spend so far
  */
 function propagateSpends(modules: Modules, spends: Set<string>): Set<string> {
-  let grew = true;
-  while (grew) grew = propagateOnce(modules, spends);
+  let isGrew = true;
+  while (isGrew) isGrew = propagateOnce(modules, spends);
   return spends;
 }
 
@@ -180,9 +157,9 @@ function propagateSpends(modules: Modules, spends: Set<string>): Set<string> {
  * @param spends the names that spend so far
  */
 function propagateOnce(modules: Modules, spends: Set<string>): boolean {
-  const added = [...modules.values()].flatMap((mod) => [...mod.fns].flatMap(([fn, { node }]) => namesIn(node)
-    .filter((name) => !spends.has(spendKey(mod.file, fn, name)) && handsOnToSpender({ modules, file: mod.file, node, name, spends }))
-    .map((name) => spendKey(mod.file, fn, name))));
+  const added = modules.values().toArray().flatMap((module_) => [...module_.fns].flatMap(([function_, { node }]) => namesIn(node)
+    .filter((name) => !spends.has(spendKey(module_.file, function_, name)) && handsOnToSpender({ modules, file: module_.file, node, name, spends }))
+    .map((name) => spendKey(module_.file, function_, name))));
   for (const key of added) spends.add(key);
   return added.length > 0;
 }
@@ -196,7 +173,7 @@ function propagateOnce(modules: Modules, spends: Set<string>): boolean {
  * @param options.name the name handed on
  * @param options.spends the names that spend so far
  */
-function handsOnToSpender({ modules, file, node, name, spends }: { modules: Modules; file: string; node: FunctionLike; name: string; spends: Set<string> }): boolean {
+function handsOnToSpender({ modules, file, node, name, spends }: HandOnQuery): boolean {
   return callsUnder(node).some((call) => {
     const target = functionNamed(modules, { file, name: call.expression.getText() });
     return target !== null && namesReceived(call, name, target.node).some((r) => spends.has(spendKey(target.file, target.name, r)));
@@ -208,7 +185,7 @@ function handsOnToSpender({ modules, file, node, name, spends }: { modules: Modu
  * @param modules the modules it is looked up in
  * @param from the name, and the module it is used in
  */
-function functionNamed(modules: Modules, from: Home): (Home & { node: FunctionLike }) | null {
+function functionNamed(modules: Modules, from: Home): FunctionAt | null {
   const home = homeOf(modules, from);
   return home === null ? null : { ...home, node: modules.get(home.file)!.fns.get(home.name)!.node };
 }
@@ -226,12 +203,12 @@ function namesReceived(call: ts.CallExpression, name: string, callee: FunctionLi
 
 /**
  * Every name a function can spend a spawn through: its parameters and its own local bindings.
- * @param fn the function
+ * @param function_ the function whose parameters and own bindings are listed
  */
-function namesIn(fn: FunctionLike): string[] {
-  const names = fn.parameters.flatMap((p) => (ts.isObjectBindingPattern(p.name) ? bindingNames(p.name)
-    : ts.isIdentifier(p.name) ? [p.name.text] : []));
-  eachOwnNode(fn, (node) => {
+function namesIn(function_: FunctionLike): string[] {
+  const names = function_.parameters.flatMap((p) => (ts.isObjectBindingPattern(p.name) ? bindingNames(p.name)
+    : (ts.isIdentifier(p.name) ? [p.name.text] : [])));
+  eachOwnNode(function_, (node) => {
     if (!ts.isVariableDeclaration(node)) return;
     if (ts.isIdentifier(node.name)) names.push(node.name.text);
     if (ts.isObjectBindingPattern(node.name)) names.push(...bindingNames(node.name));
@@ -241,12 +218,12 @@ function namesIn(fn: FunctionLike): string[] {
 
 /**
  * Visits every node of a function's own body, not descending into nested functions.
- * @param fn the function
+ * @param function_ the function whose own body is visited
  * @param visit called with each node
  */
-function eachOwnNode(fn: FunctionLike, visit: (n: ts.Node) => void): void {
+function eachOwnNode(function_: FunctionLike, visit: NodeVisitor): void {
   const walk = (n: ts.Node) => { visit(n); if (!isFunctionLike(n)) ts.forEachChild(n, walk); };
-  if (fn.body) ts.forEachChild(fn.body, walk);
+  if (function_.body) ts.forEachChild(function_.body, walk);
 }
 
 /**
@@ -254,8 +231,8 @@ function eachOwnNode(fn: FunctionLike, visit: (n: ts.Node) => void): void {
  * @param modules the modules whose functions are read
  */
 function directSpends(modules: Module[]): Set<string> {
-  return new Set(modules.flatMap(({ file, fns }) => [...fns].flatMap(([fn, { node }]) =>
-    directlySpendingNames(node).map((name) => spendKey(file, fn, name)))));
+  return new Set(modules.flatMap(({ file, fns }) => [...fns].flatMap(([function_, { node }]) =>
+    directlySpendingNames(node).map((name) => spendKey(file, function_, name)))));
 }
 
 /**
@@ -264,36 +241,36 @@ function directSpends(modules: Module[]): Set<string> {
  */
 function directlySpendingNames(node: FunctionLike): string[] {
   if (spawnKind(node) === GH) return namesIn(node);
-  const ghCalls = callsUnder(node).filter((c) => c.arguments[0] !== undefined
-    && ts.isStringLiteralLike(c.arguments[0]) && c.arguments[0].text === GH).map((c) => c.expression.getText());
-  return namesIn(node).filter((name) => ghCalls.includes(name));
+  const ghCalls = new Set(callsUnder(node).filter((c) => c.arguments[0] !== undefined
+    && ts.isStringLiteralLike(c.arguments[0]) && c.arguments[0].text === GH).map((c) => c.expression.getText()));
+  return namesIn(node).filter((name) => ghCalls.has(name));
 }
 
 /**
  * What a helper spawns: the literal command, "generic" when the command is its argument, or null for none.
- * @param fn the helper
+ * @param function_ the helper
  */
-function spawnKind(fn: FunctionLike): string | null {
+function spawnKind(function_: FunctionLike): string | null {
   let kind: string | null = null;
-  for (const call of callsUnder(fn)) kind = kindAfterCall(call, kind);
+  for (const call of callsUnder(function_)) kind = kindAfterCall(call, kind);
   return kind;
 }
 
 function kindAfterCall(call: ts.CallExpression, kind: string | null): string | null {
   if (!/^(execFileSync|execSync|spawnSync|spawn|execFile)$/.test(call.expression.getText())) return kind;
   const first = call.arguments[0];
-  return first && ts.isStringLiteralLike(first) && kind !== "generic" ? first.text : "generic";
+  return kind !== "generic" && first && ts.isStringLiteralLike(first) ? first.text : "generic";
 }
 
-function seamsOf(modules: Modules, mod: Module): Seam[] {
-  const machine = new Set([...machineFunctions(mod), ...importedMachineNames(modules, mod)]);
+function seamsOf(modules: Modules, module_: Module): Seam[] {
+  const machine = new Set([...machineFunctions(module_), ...importedMachineNames(modules, module_)]);
   const reachOf: ReachOf = (name) => {
     if (LIVE_ROOTS.has(name) || machine.has(name)) return "machine";
-    const dflt = functionNamed(modules, { file: mod.file, name });
-    return dflt !== null && spawnKind(dflt.node) !== null ? "gh" : null;
+    const dflt = functionNamed(modules, { file: module_.file, name });
+    return dflt === null || spawnKind(dflt.node) === null ? null : "gh";
   };
-  return [...mod.fns].flatMap(([fn, { node }]) =>
-    [...parameterSeams({ mod, fn, node, reachOf }), ...bodySeams({ mod, fn, node, reachOf }), ...nullishSeams({ mod, fn, node, machine })]);
+  return [...module_.fns].flatMap(([function_, { node }]) =>
+    [...parameterSeams({ mod: module_, fn: function_, node, reachOf }), ...bodySeams({ mod: module_, fn: function_, node, reachOf }), ...nullishSeams({ mod: module_, fn: function_, node, machine })]);
 }
 
 /**
@@ -304,17 +281,17 @@ function seamsOf(modules: Modules, mod: Module): Seam[] {
  * @param options.node the function
  * @param options.reachOf what a default name reaches
  */
-function parameterSeams({ mod, fn, node, reachOf }: { mod: Module; fn: string; node: FunctionLike; reachOf: ReachOf }): Seam[] {
+function parameterSeams({ mod, fn, node, reachOf }: FunctionSeamInput): Seam[] {
   const seams: Seam[] = [];
-  node.parameters.forEach((parameter, index) => seams.push(...parameterSeamsAt({ mod, fn, parameter, index, reachOf })));
+  for (const [index, parameter] of node.parameters.entries()) seams.push(...parameterSeamsAt({ mod, fn, parameter, index, reachOf }));
   return seams;
 }
 
-function parameterSeamsAt({ mod, fn, parameter, index, reachOf }: { mod: Module; fn: string; parameter: ts.ParameterDeclaration; index: number; reachOf: ReachOf }): Seam[] {
+function parameterSeamsAt({ mod, fn, parameter, index, reachOf }: ParameterSeamInput): Seam[] {
   const seams: Seam[] = [];
   const dflt = identifierText(parameter.initializer);
   const reach = dflt === null ? null : reachOf(dflt);
-  if (ts.isIdentifier(parameter.name) && dflt !== null && reach !== null) {
+  if (dflt !== null && reach !== null && ts.isIdentifier(parameter.name)) {
     seams.push({ file: mod.file, fn, line: lineOf(mod.sf, parameter), key: parameter.name.text, dflt, shape: "positional", index, reach });
   }
   if (ts.isObjectBindingPattern(parameter.name)) seams.push(...destructuredSeams({ mod, fn, elements: parameter.name.elements, reachOf, shape: "destructured" }));
@@ -330,16 +307,16 @@ function parameterSeamsAt({ mod, fn, parameter, index, reachOf }: { mod: Module;
  * @param options.reachOf what a default name reaches
  * @param options.shape the shape of the seams
  */
-function destructuredSeams({ mod, fn, elements, reachOf, shape }: { mod: Module; fn: string; elements: ts.NodeArray<ts.BindingElement>; reachOf: ReachOf; shape: Seam["shape"] }): Seam[] {
+function destructuredSeams({ mod, fn, elements, reachOf, shape }: DestructuredSeamsInput): Seam[] {
   const seams: Seam[] = [];
-  for (const el of elements) {
-    const seam = elementSeam({ mod, fn, el, reachOf, shape });
+  for (const element of elements) {
+    const seam = elementSeam({ mod, fn, el: element, reachOf, shape });
     if (seam !== null) seams.push(seam);
   }
   return seams;
 }
 
-function elementSeam({ mod, fn, el, reachOf, shape }: { mod: Module; fn: string; el: ts.BindingElement; reachOf: ReachOf; shape: Seam["shape"] }): Seam | null {
+function elementSeam({ mod, fn, el, reachOf, shape }: BindingElementSeamInput): Seam | null {
   const dflt = identifierText(el.initializer);
   const key = identifierText(el.name);
   const reach = dflt === null ? null : reachOf(dflt);
@@ -355,19 +332,19 @@ function elementSeam({ mod, fn, el, reachOf, shape }: { mod: Module; fn: string;
  * @param options.node the function
  * @param options.reachOf what a default name reaches
  */
-function bodySeams({ mod, fn, node, reachOf }: { mod: Module; fn: string; node: FunctionLike; reachOf: ReachOf }): Seam[] {
+function bodySeams({ mod, fn, node, reachOf }: FunctionSeamInput): Seam[] {
   const seams: Seam[] = [];
-  const params = node.parameters.map((p) => identifierText(p.name)).filter((n): n is string => n !== null);
-  eachOwnNode(node, (descendant) => addBodySeams({ mod, fn, descendant, params, reachOf }, seams));
+  const parameters = node.parameters.map((p) => identifierText(p.name)).filter((n): n is string => n !== null);
+  eachOwnNode(node, (descendant) => addBodySeams({ mod, fn, descendant, params: parameters, reachOf }, seams));
   return seams;
 }
 
-function addBodySeams({ mod, fn, descendant, params, reachOf }: { mod: Module; fn: string; descendant: ts.Node; params: string[]; reachOf: ReachOf }, seams: Seam[]): void {
+function addBodySeams({ mod, fn, descendant, params, reachOf }: BodyDeclarationInput, seams: Seam[]): void {
   if (!ts.isVariableDeclaration(descendant)) return;
   const source = identifierText(descendant.initializer);
   if (source === null) return;
   const reach = reachOf(source);
-  if (ts.isIdentifier(descendant.name) && reach !== null) {
+  if (reach !== null && ts.isIdentifier(descendant.name)) {
     seams.push({ file: mod.file, fn, line: lineOf(mod.sf, descendant), key: descendant.name.text, dflt: source, shape: "alias", reach });
   }
   if (!ts.isObjectBindingPattern(descendant.name) || !params.includes(source)) return;
@@ -382,14 +359,14 @@ function addBodySeams({ mod, fn, descendant, params, reachOf }: { mod: Module; f
  * @param options.node the function
  * @param options.machine the module's functions that reach the machine
  */
-function nullishSeams({ mod, fn, node, machine }: { mod: Module; fn: string; node: FunctionLike; machine: Set<string> }): Seam[] {
+function nullishSeams({ mod, fn, node, machine }: NullishSeamsInput): Seam[] {
   const seams: Seam[] = [];
-  const params = node.parameters.map((p) => identifierText(p.name));
-  eachOwnNode(node, (descendant) => addNullishSeam({ mod, fn, descendant, params, machine }, seams));
+  const parameters = node.parameters.map((p) => identifierText(p.name));
+  eachOwnNode(node, (descendant) => addNullishSeam({ mod, fn, descendant, params: parameters, machine }, seams));
   return seams;
 }
 
-function addNullishSeam({ mod, fn, descendant, params, machine }: { mod: Module; fn: string; descendant: ts.Node; params: (string | null)[]; machine: Set<string> }, seams: Seam[]): void {
+function addNullishSeam({ mod, fn, descendant, params, machine }: NullishDeclarationInput, seams: Seam[]): void {
   if (!ts.isBinaryExpression(descendant) || descendant.operatorToken.kind !== ts.SyntaxKind.QuestionQuestionToken || !ts.isPropertyAccessExpression(descendant.left)) return;
   const index = params.indexOf(identifierText(descendant.left.expression));
   if (index === -1 || !reachesMachine(descendant.right, machine)) return;
@@ -406,31 +383,31 @@ function reachesMachine(expression: ts.Expression, machine: Set<string>): boolea
 
 /**
  * The module's functions that reach the machine: each that calls a live root, or a module function that does, to a fixpoint.
- * @param mod the module
+ * @param module_ the module whose functions are checked for reaching the machine
  */
-function machineFunctions(mod: Module): Set<string> {
+function machineFunctions(module_: Module): Set<string> {
   const machine = new Set<string>();
-  let grew = true;
-  while (grew) grew = addMachineRound(mod, machine);
+  let isGrew = true;
+  while (isGrew) isGrew = addMachineRound(module_, machine);
   return machine;
 }
 
 /**
- * The names `mod` imports for functions that reach the machine in the module that declares them.
+ * The names this module imports for functions that reach the machine in the module that declares them.
  * @param modules the modules the names are looked up in
- * @param mod the module that imports them
+ * @param module_ the module that imports them
  */
-function importedMachineNames(modules: Modules, mod: Module): string[] {
-  return [...mod.links.keys()].filter((name) => {
-    const home = mod.declares(name) ? null : homeOf(modules, { file: mod.file, name });
+function importedMachineNames(modules: Modules, module_: Module): string[] {
+  return module_.links.keys().filter((name) => {
+    const home = module_.declares(name) ? null : homeOf(modules, { file: module_.file, name });
     return home !== null && machineFunctions(modules.get(home.file)!).has(home.name);
-  });
+  }).toArray();
 }
 
-function addMachineRound(mod: Module, machine: Set<string>): boolean {
-  const added = [...mod.fns].filter(([fn, { node }]) => !machine.has(fn)
-    && callsUnder(node).some((c) => LIVE_ROOTS.has(c.expression.getText()) || machine.has(c.expression.getText()))).map(([fn]) => fn);
-  for (const fn of added) machine.add(fn);
+function addMachineRound(module_: Module, machine: Set<string>): boolean {
+  const added = [...module_.fns].filter(([function_, { node }]) => !machine.has(function_)
+    && callsUnder(node).some((c) => LIVE_ROOTS.has(c.expression.getText()) || machine.has(c.expression.getText()))).map(([function_]) => function_);
+  for (const function_ of added) machine.add(function_);
   return added.length > 0;
 }
 
@@ -450,11 +427,12 @@ function addTopLevel(st: ts.Statement, listed: Set<string>, out: Functions): voi
     out.set(st.name.text, { node: st, exported: hasExportModifier(st) || listed.has(st.name.text) });
   }
   if (!ts.isVariableStatement(st)) return;
-  st.declarationList.declarations.forEach((declaration) => {
+  for (const declaration of st.declarationList.declarations) {
     const name = identifierText(declaration.name);
-    if (name === null || !declaration.initializer || !isFunctionLike(declaration.initializer)) return;
-    out.set(name, { node: declaration.initializer, exported: hasExportModifier(st) || listed.has(name) });
-  });
+    if (name !== null && declaration.initializer && isFunctionLike(declaration.initializer)) {
+      out.set(name, { node: declaration.initializer, exported: hasExportModifier(st) || listed.has(name) });
+    }
+  }
 }
 
 /**
@@ -465,7 +443,7 @@ function exportListNames(sf: ts.SourceFile): Set<string> {
   const names = new Set<string>();
   for (const st of sf.statements) {
     if (!ts.isExportDeclaration(st) || !st.exportClause || !ts.isNamedExports(st.exportClause)) continue;
-    for (const e of st.exportClause.elements) names.add((e.propertyName ?? e.name).text);
+    for (const element of st.exportClause.elements) names.add((element.propertyName ?? element.name).text);
   }
   return names;
 }

@@ -13,13 +13,12 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { Claim } from "./claim.ts";
-import { enqueue, namesIn, type Player, PLAYER_FILE, readJson, type Ticket } from "./queue-files.ts";
+import { enqueue, namesIn, PLAYER_FILE, readJson } from "./queue-files.ts";
+import type { Player, Ticket } from "./queue-files.types.ts";
+import type { Held, QueueOptions } from "./queue.types.ts";
 import { discardReplyFile } from "./reply-file.ts";
 
 export const STALE_AFTER_MS = 10 * 60_000;
-
-type Held = Readonly<{ name: string; ticket: Ticket }>;
-export type QueueOptions = Readonly<{ directory: string; now: () => number; isAlive: (pid: number) => boolean; pid?: number }>;
 
 export class SpeechQueue {
   readonly #options: QueueOptions;

@@ -1,30 +1,21 @@
 // @ts-check
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
-import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
-import { closedUnmerged } from "./pull-closed.ts";
-
-/** The pull request a closed row's closing event names, as the audit reads it. */
-export type FakeClosingPull = { number: number; headRefName: string; merged: boolean; createdAt: string; labels: string[] };
-
-/** What the audit and the clock read of the world beyond its rows and the gate's label history. */
-export type FakeMisc = {
-  /** Why a closed row closed (`COMPLETED`, `NOT_PLANNED`), by number; absent is a row whose listing carries none. */
-  stateReasons: Map<number, string>;
-  /** The pull request that closed a row, by number; `null` or absent is a row no pull request closed. */
-  closingPulls: Map<number, FakeClosingPull | null>;
-};
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
+import type { FakeRow, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
+import type { WorldRead } from "./code-host-gate.types.ts";
+import type { FakeMisc, PullStateFacts } from "./code-host-misc.types.ts";
+import { isClosedUnmerged } from "./pull-closed.ts";
 
 export const emptyMisc = (): FakeMisc => ({ stateReasons: new Map(), closingPulls: new Map() });
 
-const rowOf = (world: FakeRowsWorld, repo: string, number: number): FakeRow => {
-  const row = repo === world.repo ? world.rows.get(number) : world.foreignRows.get(`${repo}#${number}`);
-  if (row === undefined) throw new Error(`the fake holds no row ${repo}#${number}`);
+const rowOf = (world: FakeRowsWorld, repository: string, number: number): FakeRow => {
+  const row = repository === world.repo ? world.rows.get(number) : world.foreignRows.get(`${repository}#${number}`);
+  if (row === undefined) throw new Error(`the fake holds no row ${repository}#${number}`);
   return row;
 };
 
 const historyOf = (world: FakeRowsWorld, number: number) => {
   const events = world.gate.events.get(number) ?? [];
-  if (events instanceof Error) throw events;
+  if (Error.isError(events)) throw events;
   return events;
 };
 
@@ -34,7 +25,7 @@ const historyOf = (world: FakeRowsWorld, number: number) => {
  * @param line the call's text, as the calls list it
  * @param read the read to make
  */
-const noted = <T>(world: FakeRowsWorld, line: string, read: () => T): T => {
+const noted = <T>(world: FakeRowsWorld, line: string, read: WorldRead<T>): T => {
   world.calls.push(line);
   return read();
 };
@@ -45,7 +36,7 @@ const noted = <T>(world: FakeRowsWorld, line: string, read: () => T): T => {
  * @param pull.merged whether the pull request was merged
  * @param pull.closedAt when the pull request closed, or null while it is open
  */
-const stateOfPull = (pull: { merged: boolean; closedAt?: string | null }): string => (pull.merged ? "MERGED" : closedUnmerged(pull) ? "CLOSED" : "OPEN");
+const stateOfPull = (pull: PullStateFacts): string => (pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"));
 
 const removeLabelsOn = (world: FakeRowsWorld, { repo, number, labels }: Parameters<CodeHostRows["removeLabelsFromRow"]>[0]): void => {
   const row = rowOf(world, repo, number);
@@ -59,19 +50,19 @@ const closingTimelineOf = (world: FakeRowsWorld, number: number): string => {
   return JSON.stringify({ data: { repository: { issue: { timelineItems: { nodes } } } } });
 };
 
-const closedRowListingOf = (world: FakeRowsWorld, limit: number): string => JSON.stringify([...world.rows.values()].filter((row) => row.state === "CLOSED").slice(0, limit)
+const closedRowListingOf = (world: FakeRowsWorld, limit: number): string => JSON.stringify(world.rows.values().filter((row) => row.state === "CLOSED").toArray().slice(0, limit)
   .map(({ number, title, closedAt }) => ({ number, title, closedAt, ...(world.misc.stateReasons.has(number) ? { stateReason: world.misc.stateReasons.get(number) } : {}) })));
 
-const labelEventLogOf = (world: FakeRowsWorld): string => [...world.gate.events].flatMap(([number, events]) => (events instanceof Error ? [] : events.map(({ event, label, at }) => JSON.stringify({ number, event, label, at })))).map((line) => `${line}\n`).join("");
+const labelEventLogOf = (world: FakeRowsWorld): string => [...world.gate.events].flatMap(([number, events]) => (Error.isError(events) ? [] : events.map(({ event, label, at }) => JSON.stringify({ number, event, label, at })))).map((line) => `${line}\n`).join("");
 
-const rowFactsOf = (world: FakeRowsWorld, repo: string, number: number) => {
-  const row = rowOf(world, repo, number);
+const rowFactsOf = (world: FakeRowsWorld, repository: string, number: number) => {
+  const row = rowOf(world, repository, number);
   return { body: row.body, labels: row.labels.map((name) => ({ name })), state: row.state, closedAt: row.closedAt };
 };
 
 const openListingOf = (world: FakeRowsWorld, kind: "issues" | "pulls") => (kind === "issues"
-  ? [...world.rows.values()].filter((row) => row.state === "OPEN").map(({ number, title, body }) => ({ number, title, body }))
-  : [...world.pulls.values()].filter((pull) => stateOfPull(pull) === "OPEN").map(({ number, title, body, createdAt }) => ({ number, title: title ?? "", body, created_at: createdAt })));
+  ? world.rows.values().filter((row) => row.state === "OPEN").map(({ number, title, body }) => ({ number, title, body })).toArray()
+  : world.pulls.values().filter((pull) => stateOfPull(pull) === "OPEN").map(({ number, title = "", body, createdAt }) => ({ number, title, body, created_at: createdAt })).toArray());
 
 const labelOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "labelEventsOf" | "removeLabelsFromRow" | "labelEventLogTextOf"> => ({
   labelEventsOf: ({ row }) => historyOf(world, row).map(({ event, label, at }) => ({ event, label, at })),
@@ -82,8 +73,8 @@ const labelOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "labelEventsO
 const closingOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "closingTimelineTextOf" | "closedRowListingTextOf" | "pullStatesOf" | "pullStatesOfBranchIn"> => ({
   closingTimelineTextOf: ({ number }) => closingTimelineOf(world, number),
   closedRowListingTextOf: ({ limit }) => closedRowListingOf(world, limit),
-  pullStatesOf: ({ limit }) => [...world.pulls.values()].slice(0, limit).map((pull) => ({ number: pull.number, state: stateOfPull(pull), headRefName: pull.headRefName })),
-  pullStatesOfBranchIn: ({ branch }) => [...world.pulls.values()].filter((pull) => pull.headRefName === branch).map((pull) => ({ number: pull.number, state: stateOfPull(pull) })),
+  pullStatesOf: ({ limit }) => world.pulls.values().toArray().slice(0, limit).map((pull) => ({ number: pull.number, state: stateOfPull(pull), headRefName: pull.headRefName })),
+  pullStatesOfBranchIn: ({ branch }) => world.pulls.values().filter((pull) => pull.headRefName === branch).map((pull) => ({ number: pull.number, state: stateOfPull(pull) })).toArray(),
 });
 
 const rowOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "rowFactsIn" | "openRestListingOf" | "rowBodyIn"> => ({

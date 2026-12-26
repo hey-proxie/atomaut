@@ -20,7 +20,9 @@ import { type Entry, type Outcome, type Queue } from "../queue/queue-entries-and
 import { plannerDecided, standoffRound } from "../queue/queue-standoff.ts";
 import { respond } from "../queue/queue-transitions.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import type { QueueChange } from "./pool-state.types.ts";
+import type { RoundMark, WorkerRoundBrief } from "./pool-planner-round-decisions.types.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
@@ -51,7 +53,7 @@ function finishedRun() {
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * MIN, outcome, rounds: 1, briefedAgainst: ticketReadOf({ description: BEFORE }, 0) }] });
   const pool = fixture.restart({ codeHost: host });
   const entry = (): Entry => fixture.store.get().entries[0];
-  return { fixture, pool, entry, text, dir: ticketDir(fixture.settings, "NBF-1") };
+  return { fixture, pool, entry, text, dir: ticketDirectory(fixture.settings, "NBF-1") };
 }
 
 type Run = ReturnType<typeof finishedRun>;
@@ -60,7 +62,7 @@ const tickOnce = async (run: Run): Promise<void> => { clock.ms += MIN; await run
 const change = (queue: Queue): Entry => queue.entries[0];
 
 /** The planner's round of `run` ends: the run is finished again and `decide` records what its agent decided. */
-const plannerEnds = (run: Run, decide: (queue: Queue) => Queue): void => {
+const plannerEnds = (run: Run, decide: QueueChange): void => {
   const queue = run.fixture.store.get();
   run.fixture.store.set(decide({ ...queue, entries: [{ ...change(queue), phase: "finished", finishedAt: clock.ms }] }));
 };
@@ -75,12 +77,12 @@ function assertWorkerRoundAnswersChange(run: Run, { brief, mark }: Awaited<Retur
 }
 
 /** The board's watch reads the ticket for the worker round `run`'s planner's round led to, the round is prepared, and the brief and the Stop mark (`mark`) its agent is given are read. */
-async function workerRoundBrief(run: Run): Promise<{ brief: string; mark: { added: string[] } | null }> {
+async function workerRoundBrief(run: Run): Promise<WorkerRoundBrief> {
   await run.pool.refreshTracker();
   await tickOnce(run);
   const brief = readFileSync(join(run.dir, "brief.md"), "utf8");
   const markFile = join(run.dir, DECISIONS_ROUND_FILE);
-  return { brief, mark: existsSync(markFile) ? JSON.parse(readFileSync(markFile, "utf8")) as { added: string[] } : null };
+  return { brief, mark: existsSync(markFile) ? JSON.parse(readFileSync(markFile, "utf8")) as RoundMark : null };
 }
 
 const standoffOf = (url: string) => ({ url, head: "h1", review: "blocked", reasons: "blocked", reply: "no", decisions: null, stage: "open" as const });
@@ -113,8 +115,8 @@ test("HEY-195: a Decisions change that lands while a cap planner's round runs is
   const prompts = run.fixture.herdr.calls.length;
   run.text.description = AFTER;
   await run.pool.refreshTracker();
-  assert.ok(!readdirSync(run.dir).some((name) => name.startsWith("ticket-changed-")), "no change file was written for the planner");
-  assert.equal(run.fixture.herdr.calls.slice(prompts).some((args) => args.includes("prompt")), false, "and herdr was not prompted");
+  assert.ok(readdirSync(run.dir).every((name) => !name.startsWith("ticket-changed-")), "no change file was written for the planner");
+  assert.equal(run.fixture.herdr.calls.slice(prompts).some((arguments_) => arguments_.includes("prompt")), false, "and herdr was not prompted");
   assert.equal(run.entry().briefedAgainst?.description, BEFORE, "the worker's briefing is as it was");
   plannerEnds(run, (queue) => capDecided(queue, "NBF-1", { decision: { decision: "round", reason: "answer it" }, now: clock.ms }));
   assertWorkerRoundAnswersChange(run, await workerRoundBrief(run));

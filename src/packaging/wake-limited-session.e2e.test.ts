@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { SETTLE_TEST_CLOCK_ENV } from "../wake/fyi-delivery-and-limits.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { HOUR, agentGet, homeWith, scratch, CAUSE, orderTo, say } from "./wake-limited-session.test.support.ts";
 
 afterEach(() => forgetActivation());
@@ -19,20 +19,20 @@ const STUB_MODE = 0o755;
 /**
  * One real tick over one named order. `seed` lines are written to the ledger first (epoch ms, key).
  * The tick runs as a process, because a seam is what a deleted call goes around.
- * The host declaration is found through $ATOMAUT_HOST, and HOME is a scratch dir with none beside it.
+ * The host declaration is found through $ATOMAUT_HOST, and HOME is a scratch directory with none beside it.
  * @param transcript the lines of the session's transcript
  * @param seed the ledger entries written before the tick, each epoch milliseconds and a cause key
  */
 function tick(transcript: string[], seed: Array<[number, string]> = []) {
-  return scratch((dir) => {
-    stubHerdr(dir);
-    homeWith(dir, transcript);
-    const ledger = join(dir, "wake-ledger");
+  return scratch((directory) => {
+    stubHerdr(directory);
+    homeWith(directory, transcript);
+    const ledger = join(directory, "wake-ledger");
     if (seed.length > 0) writeFileSync(ledger, seed.map(([t, k]) => `${t}\t${k}\n`).join(""));
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], {
       input: `${JSON.stringify(orderTo("worker-capture"))}\n`, encoding: "utf8",
-      env: { HOME: dir, PATH: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), [SETTLE_TEST_CLOCK_ENV]: "0" } });
-    const prompts = existsSync(join(dir, "prompts")) ? readFileSync(join(dir, "prompts"), "utf8") : "";
+      env: { HOME: directory, PATH: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), [SETTLE_TEST_CLOCK_ENV]: "0" } });
+    const prompts = existsSync(join(directory, "prompts")) ? readFileSync(join(directory, "prompts"), "utf8") : "";
     return { ...ran, ledger: existsSync(ledger) ? readFileSync(ledger, "utf8") : "", prompts };
   });
 }
@@ -40,16 +40,16 @@ function tick(transcript: string[], seed: Array<[number, string]> = []) {
 /**
  * `herdr` on a PATH that holds nothing else: lists `worker-capture` idle, answers `agent get`, logs every prompt.
  * The script uses `printf`, a shell builtin, because `cat` is not on a PATH that holds only this directory.
- * @param dir the scratch directory that holds the stub and receives the prompt log
+ * @param directory the scratch directory that holds the stub and receives the prompt log
  */
-function stubHerdr(dir: string) {
+function stubHerdr(directory: string) {
   const list = JSON.stringify({ result: { workspaces: [{ label: "worker-capture", agent_status: "idle" }] } });
-  writeFileSync(join(dir, "herdr"), "#!/bin/sh\ncase \"$*\" in\n"
+  writeFileSync(join(directory, "herdr"), "#!/bin/sh\ncase \"$*\" in\n"
     + `  *'workspace list') printf '%s' '${list}' ;;\n`
     + `  *'agent get'*) printf '%s' '${agentGet("worker-capture")}' ;;\n`
-    + `  *'agent prompt'*) echo "$1 $2 $3 $4 $5 $6" >> '${dir}/prompts' ;;\n`
+    + `  *'agent prompt'*) echo "$1 $2 $3 $4 $5 $6" >> '${directory}/prompts' ;;\n`
     + "  *) : ;;\nesac\n");
-  chmodSync(join(dir, "herdr"), STUB_MODE);
+  chmodSync(join(directory, "herdr"), STUB_MODE);
 }
 
 /** A reset three days ahead, so that it is in the future whatever hour the suite runs at. */

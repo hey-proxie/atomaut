@@ -3,9 +3,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
-import { emptyLedger, recordSettled, saveLedger, type CiLedger } from "../ci-spend/ledger.ts";
+import { emptyLedger, recordSettled, saveLedger } from "../ci-spend/ledger.ts";
+import type { CiLedger } from "../ci-spend/ledger.types.ts";
 import { recordRuns, settledAttempts } from "../ci-spend/store.ts";
 import { ciViewOf } from "../ci-spend/view.ts";
 import { CLOSING_READS_MS } from "../ci-spend/watch.ts";
@@ -23,6 +24,9 @@ const TEXT = { updatedAt: null, hash: "h", description: "d", readAt: 1 };
 
 const minutesOf = (count: number, startedAt = START) => ({ labels: ["ubuntu-latest"], startedAt: new Date(startedAt).toISOString(), completedAt: new Date(startedAt + count * 60_000).toISOString() });
 const run = (id: number, over: Partial<BranchCiRun> = {}): BranchCiRun => ({ id, headSha: `sha-${id}`, createdAt: new Date(START).toISOString(), status: "completed", jobs: [minutesOf(5)], ...over });
+
+/** The texts the first ticket keeps when the queue of `ended(fields)` is cut at `now`, where `fields` changes the run. */
+const briefedTextsAt = (fields: Partial<Entry>, now: number) => cutAt(ended(fields), now).entries[0]!.briefedAgainst;
 
 /** NBF-1 finished with its one pull request merged and its closing read made, `fields` over it, and `runs` read for it. */
 function ended(fields: Partial<Entry> = {}, runs: readonly BranchCiRun[] = [run(1), run(2)]): Queue {
@@ -53,15 +57,18 @@ const STILL_READ: readonly (readonly [string, Partial<Entry>])[] = [
 ];
 for (const [why, fields] of STILL_READ) {
   test(`HEY-274: jobs that something reads are kept: ${why}`, () => {
-    assert.equal(jobsHeld(cutAt(ended(fields), LATER)), 2);
+    const cut = cutAt(ended(fields), LATER);
+    assert.equal(jobsHeld(cut), 2);
   });
 }
 
 test("HEY-274: jobs are kept until the closing read is made, and until the CI ledger has counted them", () => {
   const queue = ended();
   const unread: Queue = { ...queue, ciSpend: { [KEY]: { ...queue.ciSpend![KEY]!, closedReadAt: undefined } } };
-  assert.equal(jobsHeld(cutAt(unread, LATER)), 2);
-  assert.equal(jobsHeld(cutAt(queue, LATER, emptyLedger(START))), 2);
+  const unreadCut = cutAt(unread, LATER);
+  assert.equal(jobsHeld(unreadCut), 2);
+  const unledgeredCut = cutAt(queue, LATER, emptyLedger(START));
+  assert.equal(jobsHeld(unledgeredCut), 2);
 });
 
 test("HEY-274: a run that never completed stays, and its commit, which the total has, is still one push", () => {
@@ -97,19 +104,19 @@ test("HEY-274: after the total only new CI is added: a run it has adds nothing, 
   assert.deepEqual([...settledAttempts(again, KEY)], [[1, 1], [2, 2], [4, 1]]);
   const requeued = withFields(again, KEY, { ciSince: LATER });
   assert.deepEqual(viewOf(requeued)?.run, { pushes: 1, jobs: 1, weighted: 7 }, "a later run of the ticket has none of the total");
-  const twice = cutAt(again, LATER + CLOSING_READS_MS, recordSettled(ledgerOf(ended()), Object.values(again.ciSpend![KEY]!.runs), LATER));
+  const settled = recordSettled(ledgerOf(ended()), Object.values(again.ciSpend![KEY]!.runs), LATER);
+  const twice = cutAt(again, LATER + CLOSING_READS_MS, settled);
   assert.deepEqual([jobsHeld(twice), viewOf(twice)], [0, viewOf(again)], "and it is totalled in turn");
 });
 
 test("HEY-274: the texts of a settled ticket go 14 days after its run ended, and no other ticket's do", () => {
-  const texts = (fields: Partial<Entry>, now: number) => cutAt(ended(fields), now).entries[0]!.briefedAgainst;
   const old = ENDED + TEXTS_KEPT_MS;
-  assert.deepEqual([texts({}, old - 1), texts({}, old)], [TEXT, undefined]);
-  assert.deepEqual([texts({ trackerState: "started" }, old), texts({ phase: "queued" }, old), texts({ pullStates: { [URL]: "open" } }, old)], [TEXT, TEXT, TEXT]);
+  assert.deepEqual([briefedTextsAt({}, old - 1), briefedTextsAt({}, old)], [TEXT, undefined]);
+  assert.deepEqual([briefedTextsAt({ trackerState: "started" }, old), briefedTextsAt({ phase: "queued" }, old), briefedTextsAt({ pullStates: { [URL]: "open" } }, old)], [TEXT, TEXT, TEXT]);
 });
 
 test("HEY-274: the sweep cuts what the ledger has counted, does nothing before there is a ledger, and throws on one it cannot read", () => {
-  const ledgerPath = join(tmpDir("history-"), "ci-days.json");
+  const ledgerPath = join(temporaryDirectory("history-"), "ci-days.json");
   let queue = ended();
   const sweep = historySweep({ store: { get: () => queue, set: (next) => { queue = next; } }, ledgerPath, now: () => LATER });
   sweep();
@@ -122,7 +129,7 @@ test("HEY-274: the sweep cuts what the ledger has counted, does nothing before t
 });
 
 test("HEY-274: a sweep that finds nothing to cut saves nothing", () => {
-  const ledgerPath = join(tmpDir("history-"), "ci-days.json");
+  const ledgerPath = join(temporaryDirectory("history-"), "ci-days.json");
   const queue = ended({ phase: "running" });
   saveLedger(ledgerPath, ledgerOf(queue));
   let saves = 0;
@@ -134,8 +141,9 @@ test("HEY-274: a sweep that finds nothing to cut saves nothing", () => {
   assert.deepEqual([saves, store.get() === queue], [1, true]);
 });
 
+const recordsAt = (now: number) => cutAt(ended({ boardRecords: ["Arm it."] }), now).entries[0]!.boardRecords;
+
 test("HEY-406: the record of the board's own entries goes with the texts it is compared with", () => {
-  const records = (now: number) => cutAt(ended({ boardRecords: ["Arm it."] }), now).entries[0]!.boardRecords;
   const old = ENDED + TEXTS_KEPT_MS;
-  assert.deepEqual([records(old - 1), records(old)], [["Arm it."], undefined]);
+  assert.deepEqual([recordsAt(old - 1), recordsAt(old)], [["Arm it."], undefined]);
 });

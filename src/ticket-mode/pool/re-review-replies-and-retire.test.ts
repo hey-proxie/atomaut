@@ -21,6 +21,7 @@ import { TWO_PART_TICKET, sweptClock, rereviewer, BLOCK, replyAt, reviewAt, revi
 import { setup, sweptPr, captureStderr, approvedPr } from "./run-setup-fixture.test.support.ts";
 import { REVIEWING, ghFor, feedbackPull, readyRun, watchRound, finishRound, startedFor, reviewedRun, roundStarted } from "./pull-and-reviewer-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";
+import type { ReplyReadingHost } from "./re-review-replies-and-retire.types.ts";
 
 /**
  * A swept pool whose queue holds NBF-1 with `description` and `sweptPr` as its pull request: the finished run the reviewer's Done-when is read from.
@@ -31,82 +32,82 @@ import { eachCaseAsync } from "./each-case.test.support.ts";
 async function sweptWithTicket(port: ReviewerPort, pulls: Record<number, unknown>, description = TWO_PART_TICKET) {
   await loadReviewerGate();
   sweptClock.ms = 25 * 60_000;
-  const ctx = setup(1, ["NBF-1"], { tickets: REVIEWING, gh: ghFor(pulls), reviewerPort: port, now: () => sweptClock.ms });
-  const queue = ctx.store.get();
-  ctx.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", ticket: { ...queue.entries[0].ticket, description }, outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: sweptPr }] } as Outcome }] });
-  return ctx;
+  const context = setup({ max: 1, keys: ["NBF-1"], tickets: REVIEWING, gh: ghFor(pulls), reviewerPort: port, now: () => sweptClock.ms });
+  const queue = context.store.get();
+  context.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", ticket: { ...queue.entries[0].ticket, description }, outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: sweptPr }] } as Outcome }] });
+  return context;
 }
 
 test("A11-156: a reply to the reviewer's block with no new commit starts one re-review of that head, with the reply and the ticket's Done-when in its brief; the board says so, and the approval closes it", async () => {
   const { port, starts, closes, end } = rereviewer();
   const pulls: Record<number, unknown> = { 1: feedbackPull({ reviews: [BLOCK()] }) };
-  const ctx = await sweptWithTicket(port, pulls);
-  const path = reviewerMemoryPath(ctx.settings.stateDir);
-  await ctx.pool.reviewNewHeads();
+  const context = await sweptWithTicket(port, pulls);
+  const path = reviewerMemoryPath(context.settings.stateDir);
+  await context.pool.reviewNewHeads();
   assert.equal(starts.length, 0, "a block with no reply asks for nothing");
-  assert.equal(ctx.pool.pullReviews()[sweptPr], "changes requested at h1");
+  assert.equal(context.pool.pullReviews()[sweptPr], "changes requested at h1");
   pulls[1] = feedbackPull({ reviews: [BLOCK()], comments: [replyAt("worker-bot", 20)] });
-  await ctx.pool.reviewNewHeads();
+  await context.pool.reviewNewHeads();
   assert.equal(starts.length, 1, "the reply starts a re-review");
   assert.deepEqual(starts[0].ref, { pr: sweptPr, head: "h1" }, "of the same head, which has no new commit");
   assert.deepEqual(starts[0].brief?.rereview?.replies, [{ author: "worker-bot", url: `${sweptPr}#issuecomment-20`, text: "This is not a defect in this diff: the live migration is run after the release." }]);
   const doneWhen = starts[0].brief?.doneWhen ?? "";
   assert.ok(doneWhen.startsWith("## Done-when") && doneWhen.includes("### Before merge") && doneWhen.includes("### After merge (who runs it)") && doneWhen.includes("after 0.9.0 is installed"), "the ticket's Done-when, both parts");
   assert.ok(doneWhen.includes("## Acceptance") && !doneWhen.includes("## Notes"), "then its Acceptance (HEY-302), and no other section");
-  assert.equal(ctx.pool.pullReviews()[sweptPr], "re-review asked by reply at h1");
+  assert.equal(context.pool.pullReviews()[sweptPr], "re-review asked by reply at h1");
   assert.ok(readReviewerMemory(path).memory.rereviewed.has(`${sweptPr}@h1`), "recorded on disk");
-  await ctx.pool.reviewNewHeads();
+  await context.pool.reviewNewHeads();
   assert.deepEqual([starts.length, closes.length], [1, 0], "the block at its head does not close the re-reviewer, and a second sweep starts nothing");
-  assert.equal(ctx.pool.pullReviews()[sweptPr], "re-review asked by reply at h1");
+  assert.equal(context.pool.pullReviews()[sweptPr], "re-review asked by reply at h1");
   pulls[1] = feedbackPull({ reviews: [BLOCK(), reviewAt(REVIEWER_LOGIN, "APPROVED", { commit: "h1", minute: 30 })], comments: [replyAt("worker-bot", 20)] });
   end();
-  await ctx.pool.reviewNewHeads();
+  await context.pool.reviewNewHeads();
   assert.deepEqual(closes, [{ pr: sweptPr, head: "h1" }], "the approval closes it");
-  assert.equal(ctx.pool.pullReviews()[sweptPr], "approved at h1");
+  assert.equal(context.pool.pullReviews()[sweptPr], "approved at h1");
   pulls[1] = feedbackPull({ reviews: [BLOCK(), reviewAt(REVIEWER_LOGIN, "APPROVED", { commit: "h1", minute: 30 })], comments: [replyAt("worker-bot", 20), replyAt("worker-bot", 40, "one more")] });
-  await ctx.restart().reviewNewHeads();
+  await context.restart().reviewNewHeads();
   assert.equal(starts.length, 1, "a second reply, after a restart, starts nothing more");
 });
 
 test("A11-156, A11-235: a head is re-reviewed by reply once, and again only by a reply posted after its last look; the look is kept across a restart", async () => {
   const { port, starts, end, control } = rereviewer();
   const pulls: Record<number, unknown> = { 1: feedbackPull({ reviews: [BLOCK()], comments: [replyAt("worker-bot", 20)] }) };
-  const ctx = await sweptWithTicket(port, pulls);
-  await ctx.pool.reviewNewHeads();
+  const context = await sweptWithTicket(port, pulls);
+  await context.pool.reviewNewHeads();
   assert.equal(starts.length, 1);
   control.file = doorRefusedCopy();
   end();
-  await ctx.pool.reviewNewHeads();
+  await context.pool.reviewNewHeads();
   assert.equal(control.open, false, "closed once its turn ended");
-  assert.equal(ctx.pool.pullReviews()[sweptPr], "changes requested at h1", "and the board reads the standing block");
-  await ctx.pool.reviewNewHeads();
-  await ctx.restart().reviewNewHeads();
+  assert.equal(context.pool.pullReviews()[sweptPr], "changes requested at h1", "and the board reads the standing block");
+  await context.pool.reviewNewHeads();
+  await context.restart().reviewNewHeads();
   assert.equal(starts.length, 1, "the reply it was started for is not new again, before or after a restart: the head is not re-reviewed by the same reply twice");
   sweptClock.ms = 55 * 60_000;
   pulls[1] = feedbackPull({ reviews: [BLOCK()], comments: [replyAt("worker-bot", 20), replyAt("worker-bot", 50, "I disagree, again")] });
-  await ctx.restart().reviewNewHeads();
+  await context.restart().reviewNewHeads();
   assert.equal(starts.length, 2, "a reply posted after the last look is something new, and is read after a restart");
   assert.deepEqual(starts[1].brief?.rereview?.replies.map(({ text }) => text), ["I disagree, again"], "and only it is quoted");
-  assert.equal(ctx.store.get().entries[0].rounds, 2, "each re-review is one of the run's rounds");
+  assert.equal(context.store.get().entries[0].rounds, 2, "each re-review is one of the run's rounds");
 });
 
 test("A11-156: an unconvinced re-review is not read as a lost verdict: no repost, no `verdict not posted` line, no prompt, and the board reads changes requested", async () => {
   const { port, starts, reposts, prompts, end, control } = rereviewer();
   const pulls: Record<number, unknown> = { 1: feedbackPull({ reviews: [BLOCK()], comments: [replyAt("worker-bot", 20)] }) };
-  const ctx = await sweptWithTicket(port, pulls);
-  writeReviewerMemory(reviewerMemoryPath(ctx.settings.stateDir), { heads: new Map(), started: new Set([`${sweptPr}@h1`]), resumed: new Set(), reposts: new Map(), rereviewed: new Set(), seen: new Map(), unclaimed: new Map(), looks: new Map(), refusals: new Map(), carried: new Map(), starts: [] });
+  const context = await sweptWithTicket(port, pulls);
+  writeReviewerMemory(reviewerMemoryPath(context.settings.stateDir), { heads: new Map(), started: new Set([`${sweptPr}@h1`]), resumed: new Set(), reposts: new Map(), rereviewed: new Set(), seen: new Map(), unclaimed: new Map(), looks: new Map(), refusals: new Map(), carried: new Map(), starts: [] });
   const logged = await captureStderr(async () => {
-    await ctx.pool.reviewNewHeads();
+    await context.pool.reviewNewHeads();
     end();
     control.file = doorRefusedCopy();
-    await ctx.pool.reviewNewHeads();
-    await ctx.pool.reviewNewHeads();
+    await context.pool.reviewNewHeads();
+    await context.pool.reviewNewHeads();
   });
   assert.equal(starts.length, 1);
   assert.deepEqual([reposts, prompts], [[], []], "the verdict file the door refused is not posted again, and the reviewer is not prompted");
   assert.deepEqual(logged.filter((line) => line.includes("verdict not posted") || line.includes("is not posted")), []);
-  assert.equal(ctx.store.get().entries[0].verdictNotPosted, undefined);
-  assert.equal(ctx.pool.pullReviews()[sweptPr], "changes requested at h1");
+  assert.equal(context.store.get().entries[0].verdictNotPosted, undefined);
+  assert.equal(context.pool.pullReviews()[sweptPr], "changes requested at h1");
 });
 
 test("A11-156: a reply that is not from the board's account or a declared person, was posted before the block, or comes with an approval already at the head starts nothing; a declared person's does", async () => {
@@ -121,8 +122,8 @@ test("A11-156: a reply that is not from the board's account or a declared person
   ];
   await eachCaseAsync((scenarios), async ([why, pull, starts]) => {
     const { port, starts: made } = rereviewer();
-    const ctx = await sweptWithTicket(port, { 1: pull });
-    await ctx.pool.reviewNewHeads();
+    const context = await sweptWithTicket(port, { 1: pull });
+    await context.pool.reviewNewHeads();
     assert.equal(made.length, starts ? 1 : 0, why);
   });
 });
@@ -130,13 +131,13 @@ test("A11-156: a reply that is not from the board's account or a declared person
 test("A11-156: a head that moved is a first review with no replies in its brief, not a re-review; the memory of the old head does not carry over", async () => {
   const { port, starts, end } = rereviewer();
   const pulls: Record<number, unknown> = { 1: feedbackPull({ reviews: [BLOCK()], comments: [replyAt("worker-bot", 20)] }) };
-  const ctx = await sweptWithTicket(port, pulls);
-  await ctx.pool.reviewNewHeads();
+  const context = await sweptWithTicket(port, pulls);
+  await context.pool.reviewNewHeads();
   assert.equal(starts[0].brief?.rereview !== undefined, true, "h1 is re-reviewed by reply");
   end();
   pulls[1] = feedbackPull({ head: "h2", reviews: [BLOCK()], comments: [replyAt("worker-bot", 20)] });
   await port.close({ pr: sweptPr, head: "h1" });
-  await ctx.pool.reviewNewHeads();
+  await context.pool.reviewNewHeads();
   assert.deepEqual(starts.map(({ ref }) => ref.head), ["h1", "h2"]);
   assert.equal(starts[1].brief?.rereview, undefined, "the new head is a first review");
   assert.equal(starts[1].brief?.doneWhen?.startsWith("## Done-when"), true, "and still carries the ticket's Done-when");
@@ -145,8 +146,8 @@ test("A11-156: a head that moved is a first review with no replies in its brief,
 test("A11-156: a first review of a pull request no run holds says its body is the only copy of the contract: the brief carries no Done-when", async () => {
   const { port, starts } = rereviewer();
   await loadReviewerGate();
-  const ctx = setup(1, [], { tickets: REVIEWING, gh: ghFor({ 1: feedbackPull() }), reviewerPort: port });
-  await ctx.pool.reviewNewHeads();
+  const context = setup({ max: 1, keys: [], tickets: REVIEWING, gh: ghFor({ 1: feedbackPull() }), reviewerPort: port });
+  await context.pool.reviewNewHeads();
   assert.deepEqual(starts.map(({ brief }) => brief), [{ doneWhen: null }]);
   const other = rereviewer();
   const noSection = await sweptWithTicket(other.port, { 1: feedbackPull() }, "A ticket with no Done-when section.");
@@ -157,18 +158,18 @@ test("A11-156: a first review of a pull request no run holds says its body is th
 test("A11-156: a refused re-review start is not remembered, so the next sweep asks again; an unreadable reply read starts nothing and is asked again", async () => {
   const { port, starts, control } = rereviewer();
   const pulls: Record<number, unknown> = { 1: feedbackPull({ reviews: [BLOCK()], comments: [replyAt("worker-bot", 20)] }) };
-  const ctx = await sweptWithTicket(port, pulls);
-  const path = reviewerMemoryPath(ctx.settings.stateDir);
+  const context = await sweptWithTicket(port, pulls);
+  const path = reviewerMemoryPath(context.settings.stateDir);
   control.refuse = "another instance holds the review";
   const logged = await captureStderr(async () => {
-    await ctx.pool.reviewNewHeads();
-    await ctx.pool.reviewNewHeads();
+    await context.pool.reviewNewHeads();
+    await context.pool.reviewNewHeads();
   });
   assert.equal(starts.length, 2, "asked again on the next sweep");
   assert.equal(logged.filter((line) => line.includes("another instance holds the review")).length, 1, "and said once");
   assert.equal(readReviewerMemory(path).memory.rereviewed.size, 0, "a refused start leaves no record");
   control.refuse = null;
-  await ctx.pool.reviewNewHeads();
+  await context.pool.reviewNewHeads();
   assert.equal(starts.length, 3, "and starts once the refusal is gone");
   assert.equal(readReviewerMemory(path).memory.rereviewed.has(`${sweptPr}@h1`), true);
 });
@@ -179,31 +180,31 @@ test("A11-156: replies that cannot be read start nothing and are said once; the 
   await loadReviewerGate();
   const gh = ghFor(pulls);
   const readable = gh.codeHost.readReplies;
-  let readableNow = false;
-  gh.codeHost.readReplies = async (url, request) => (readableNow ? readable(url, request) : null);
-  const ctx = setup(1, [], { tickets: REVIEWING, gh, reviewerPort: port });
+  let isReadableNow = false;
+  gh.codeHost.readReplies = async (url, request) => (isReadableNow ? readable(url, request) : null);
+  const context = setup({ max: 1, keys: [], tickets: REVIEWING, gh, reviewerPort: port });
   const logged = await captureStderr(async () => {
-    await ctx.pool.reviewNewHeads();
-    await ctx.pool.reviewNewHeads();
+    await context.pool.reviewNewHeads();
+    await context.pool.reviewNewHeads();
   });
   assert.equal(starts.length, 0, "null is not 'no reply' and not 'a reply'");
   assert.equal(logged.filter((line) => line.includes("its replies could not be read")).length, 1, "said once across two sweeps");
-  readableNow = true;
-  await ctx.pool.reviewNewHeads();
+  isReadableNow = true;
+  await context.pool.reviewNewHeads();
   assert.equal(starts.length, 1, "and read on the next sweep");
 });
 
 test("A11-156: a long thread quotes the newest ten replies; a code host that reads no replies asks for no re-review and is said once", async () => {
   const { port, starts } = rereviewer();
   const thread = Array.from({ length: 14 }, (_, i) => replyAt("worker-bot", 20 + i, `reply ${i}`));
-  const ctx = await sweptWithTicket(port, { 1: feedbackPull({ reviews: [BLOCK()], comments: thread }) });
-  await ctx.pool.reviewNewHeads();
+  const context = await sweptWithTicket(port, { 1: feedbackPull({ reviews: [BLOCK()], comments: thread }) });
+  await context.pool.reviewNewHeads();
   assert.deepEqual(starts[0].brief?.rereview?.replies.map(({ text }) => text), thread.slice(-10).map(({ body }) => body), "the newest ten, oldest first");
   const old = rereviewer();
   await loadReviewerGate();
   const gh = ghFor({ 1: feedbackPull({ reviews: [BLOCK()], comments: [replyAt("worker-bot", 20)] }) });
-  (gh.codeHost as { readReplies?: unknown }).readReplies = undefined;
-  const legacy = setup(1, [], { tickets: REVIEWING, gh, reviewerPort: old.port });
+  (gh.codeHost as ReplyReadingHost).readReplies = undefined;
+  const legacy = setup({ max: 1, keys: [], tickets: REVIEWING, gh, reviewerPort: old.port });
   const logged = await captureStderr(async () => {
     await legacy.pool.reviewNewHeads();
     await legacy.pool.reviewNewHeads();
@@ -216,30 +217,30 @@ test("A11-156, A11-235: a reply to a watched run's block starts the re-review fr
   const { port, starts, end } = rereviewer();
   const pulls: Record<number, unknown> = { 1: feedbackPull({ reviews: [BLOCK()] }) };
   let clock = 25 * 60_000;
-  const ctx = await readyRun(ghFor(pulls), { tickets: REVIEWING, reviewerPort: port, now: () => clock });
-  writeReviewerMemory(reviewerMemoryPath(ctx.settings.stateDir), { heads: new Map(), started: new Set([`${approvedPr.url}@h1`]), resumed: new Set(), reposts: new Map(), rereviewed: new Set(), seen: new Map(), unclaimed: new Map(), looks: new Map(), refusals: new Map(), carried: new Map(), starts: [] });
-  await watchRound(ctx.pool);
-  assert.deepEqual([ctx.entry("NBF-1").phase, ctx.entry("NBF-1").rounds], ["running", 1], "the block asks the worker for one round");
+  const context = await readyRun(ghFor(pulls), { tickets: REVIEWING, reviewerPort: port, now: () => clock });
+  writeReviewerMemory(reviewerMemoryPath(context.settings.stateDir), { heads: new Map(), started: new Set([`${approvedPr.url}@h1`]), resumed: new Set(), reposts: new Map(), rereviewed: new Set(), seen: new Map(), unclaimed: new Map(), looks: new Map(), refusals: new Map(), carried: new Map(), starts: [] });
+  await watchRound(context.pool);
+  assert.deepEqual([context.entry("NBF-1").phase, context.entry("NBF-1").rounds], ["running", 1], "the block asks the worker for one round");
   clock += 2 * 60_000;
   pulls[1] = feedbackPull({ reviews: [BLOCK()], comments: [replyAt("worker-bot", 26)] });
-  await finishRound(ctx);
-  await watchRound(ctx.pool);
+  await finishRound(context);
+  await watchRound(context.pool);
   assert.equal(starts.length, 1, "the worker's reply starts the re-review from the watch");
   end();
-  await watchRound(ctx.pool);
-  await watchRound(ctx.pool);
-  assert.deepEqual([ctx.entry("NBF-1").phase, ctx.entry("NBF-1").rounds], ["finished", 2], "a re-review that stays unconvinced asks the worker for no new round, and is the one round it counts as");
+  await watchRound(context.pool);
+  await watchRound(context.pool);
+  assert.deepEqual([context.entry("NBF-1").phase, context.entry("NBF-1").rounds], ["finished", 2], "a re-review that stays unconvinced asks the worker for no new round, and is the one round it counts as");
 });
 
 test("A11-156: the pool forgets a merged pull request's re-review record, and a record the file holds is not brought back", async () => {
   const { port, starts } = rereviewer();
   const pulls: Record<number, unknown> = { 1: feedbackPull({ reviews: [BLOCK()], comments: [replyAt("worker-bot", 20)] }) };
-  const ctx = await sweptWithTicket(port, pulls);
-  await ctx.pool.reviewNewHeads();
-  const path = reviewerMemoryPath(ctx.settings.stateDir);
+  const context = await sweptWithTicket(port, pulls);
+  await context.pool.reviewNewHeads();
+  const path = reviewerMemoryPath(context.settings.stateDir);
   assert.equal(readReviewerMemory(path).memory.rereviewed.size, 1);
   pulls[1] = feedbackPull({ state: "MERGED", reviews: [BLOCK()], comments: [replyAt("worker-bot", 20)] });
-  await ctx.pool.releaseReviewers();
+  await context.pool.releaseReviewers();
   assert.equal(readReviewerMemory(path).memory.rereviewed.size, 0, "dropped from disk with the pull request");
   assert.equal(starts.length, 1);
 });
@@ -247,12 +248,12 @@ test("A11-156: the pool forgets a merged pull request's re-review record, and a 
 test("a merged pull request's reviewer is retired by the sweep, and what the pool remembers of it is dropped from disk", async () => {
   const { port, starts, retired } = reviewerWith();
   const pulls = { 1: feedbackPull() };
-  const ctx = await startedFor(port, pulls);
+  const context = await startedFor(port, pulls);
   assert.deepEqual(starts.map((ref) => ref.head), ["h1"]);
-  const memory = () => readReviewerMemory(reviewerMemoryPath(ctx.settings.stateDir)).memory;
+  const memory = () => readReviewerMemory(reviewerMemoryPath(context.settings.stateDir)).memory;
   assert.equal(memory().started.size, 1, "remembered before the merge");
   pulls[1] = feedbackPull({ state: "MERGED" });
-  await ctx.pool.releaseReviewers();
+  await context.pool.releaseReviewers();
   assert.deepEqual(retired, [approvedPr.url], "retired once");
   assert.deepEqual([...memory().started, ...memory().resumed], [], "forgotten on disk too");
   assert.deepEqual(starts.map((ref) => ref.head), ["h1"], "nothing is started by the sweep");
@@ -261,67 +262,67 @@ test("a merged pull request's reviewer is retired by the sweep, and what the poo
 test("a closed pull request is retired the same way as a merged one", async () => {
   const { port, retired } = reviewerWith();
   const pulls = { 1: feedbackPull() };
-  const ctx = await reviewedRun(port, pulls);
+  const context = await reviewedRun(port, pulls);
   pulls[1] = feedbackPull({ state: "CLOSED" });
-  await ctx.pool.releaseReviewers();
+  await context.pool.releaseReviewers();
   assert.deepEqual(retired, [approvedPr.url]);
 });
 
 test("an open pull request's reviewer is left alone by the sweep, and still remembered", async () => {
   const { port, retired } = reviewerWith();
-  const ctx = await reviewedRun(port, { 1: feedbackPull() });
-  await ctx.pool.releaseReviewers();
+  const context = await reviewedRun(port, { 1: feedbackPull() });
+  await context.pool.releaseReviewers();
   assert.deepEqual(retired, []);
-  assert.equal(readReviewerMemory(reviewerMemoryPath(ctx.settings.stateDir)).memory.started.size, 1);
+  assert.equal(readReviewerMemory(reviewerMemoryPath(context.settings.stateDir)).memory.started.size, 1);
 });
 
 test("a pull request whose state cannot be read is kept and logged, and asked again on the next sweep", async () => {
   const { port, retired } = reviewerWith();
   const pulls: Record<number, unknown> = { 1: feedbackPull() };
-  const ctx = await reviewedRun(port, pulls);
+  const context = await reviewedRun(port, pulls);
   delete pulls[1];
-  const logged = await captureStderr(async () => { await ctx.pool.releaseReviewers(); });
+  const logged = await captureStderr(async () => { await context.pool.releaseReviewers(); });
   assert.deepEqual(retired, []);
   assert.ok(logged.some((line) => line.includes(`${approvedPr.url}: its state could not be read`)), "the unread state is logged");
-  assert.equal(readReviewerMemory(reviewerMemoryPath(ctx.settings.stateDir)).memory.started.size, 1, "and remembered");
+  assert.equal(readReviewerMemory(reviewerMemoryPath(context.settings.stateDir)).memory.started.size, 1, "and remembered");
 });
 
 test("a retire that is refused keeps what the pool remembers, and the next sweep retries it", async () => {
-  let refuse = true;
-  const { port, retired } = reviewerWith({ retire: () => (refuse ? { refusal: "no retire for it: reviewer-7 is still working" } : { retired: true, report: null }) });
+  let isRefuse = true;
+  const { port, retired } = reviewerWith({ retire: () => (isRefuse ? { refusal: "no retire for it: reviewer-7 is still working" } : { retired: true, report: null }) });
   const pulls = { 1: feedbackPull() };
-  const ctx = await reviewedRun(port, pulls);
+  const context = await reviewedRun(port, pulls);
   pulls[1] = feedbackPull({ state: "MERGED" });
-  const logged = await captureStderr(async () => { await ctx.pool.releaseReviewers(); });
+  const logged = await captureStderr(async () => { await context.pool.releaseReviewers(); });
   assert.ok(logged.some((line) => line.includes("still working")), "the refusal is logged");
-  assert.equal(readReviewerMemory(reviewerMemoryPath(ctx.settings.stateDir)).memory.started.size, 1, "kept on disk");
-  refuse = false;
-  await ctx.pool.releaseReviewers();
+  assert.equal(readReviewerMemory(reviewerMemoryPath(context.settings.stateDir)).memory.started.size, 1, "kept on disk");
+  isRefuse = false;
+  await context.pool.releaseReviewers();
   assert.equal(retired.length, 2, "retried on the next sweep");
-  assert.equal(readReviewerMemory(reviewerMemoryPath(ctx.settings.stateDir)).memory.started.size, 0, "and forgotten once it has gone");
+  assert.equal(readReviewerMemory(reviewerMemoryPath(context.settings.stateDir)).memory.started.size, 0, "and forgotten once it has gone");
 });
 
 test("a restarted pool retires a merged pull request from the memory read off disk", async () => {
   const pulls = { 1: feedbackPull() };
   const { port, retired } = reviewerWith();
-  const ctx = await reviewedRun(port, pulls);
+  const context = await reviewedRun(port, pulls);
   pulls[1] = feedbackPull({ state: "MERGED" });
-  await ctx.restart().releaseReviewers();
+  await context.restart().releaseReviewers();
   assert.deepEqual(retired, [approvedPr.url], "the restarted pool retires it");
 });
 
 test("a reviewer the session lists with no memory of it is retired once its pull request has merged", async () => {
   const { port, retired, starts } = reviewerWith({ listedPulls: () => [approvedPr.url] });
-  const ctx = await readyRun(ghFor({ 1: feedbackPull({ state: "MERGED" }) }), { tickets: REVIEWING, reviewerPort: port });
-  await ctx.pool.releaseReviewers();
+  const context = await readyRun(ghFor({ 1: feedbackPull({ state: "MERGED" }) }), { tickets: REVIEWING, reviewerPort: port });
+  await context.pool.releaseReviewers();
   assert.deepEqual(retired, [approvedPr.url], "a reviewer a ticket:review start left is retired");
   assert.deepEqual(starts, [], "and nothing is started");
 });
 
 test("a reviewer is not started for a pull request that has merged, even one the pool has forgotten and the tracker still shows open", async () => {
   const { port, starts } = reviewerWith();
-  const ctx = await readyRun(ghFor({ 1: feedbackPull({ state: "MERGED" }) }), { tickets: REVIEWING, reviewerPort: port });
-  await ctx.pool.watchFeedback();
+  const context = await readyRun(ghFor({ 1: feedbackPull({ state: "MERGED" }) }), { tickets: REVIEWING, reviewerPort: port });
+  await context.pool.watchFeedback();
   await roundStarted();
   assert.deepEqual(starts, [], "no reviewer is started for a merged pull request");
 });

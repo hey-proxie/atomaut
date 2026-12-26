@@ -46,6 +46,7 @@
  * meaning (a review by a session that is not the pull request's instance is a violation), and the row's
  * own Open-check calls the first by that name. "Parity" now reads as "the owner matches".
  */
+import type { CommitParityInput, RepositoryIdentity, RepositoryIdentitySubject, RepositoryKey, RepositorySubject, ReviewerInstance, ReviewParityInput } from "./review-attribution.types.ts";
 import { isReviewerKey } from "../derived-name.ts";
 
 /** A commit status whose context starts with this is a review attribution; nothing else is. */
@@ -87,21 +88,17 @@ export function attributionContext(session: string) {
   return `${ATTRIBUTION_CONTEXT_PREFIX}${session}`;
 }
 
-/**
- * THE NAMING GRAMMAR OF A REPOSITORY'S KEY (ADR 0040, decision 2; #2618, child 3c of #69), IN THE ONE PLACE A SEAT IS BUILT. A pull request number is only unique WITHIN a repository, so once the tool serves a second one `reviewer-7` names two pull requests. A repository or tracker carries a KEY -- `[a-z0-9-]+`, never ending in `-<digits>`, and the EMPTY key belongs to the primary project's first repository and tracker -- and: - a NAME is `<role>-<n>` for the empty key (exactly today's) and `<role>-<key>-<n>` otherwise ({@link seatName}); - a LEDGER, MARKER or QUEUE key is the bare `<n>` for the empty key and `<key>#<n>` otherwise ({@link subjectRef}), so the primary project's wake ledger, its `VOIDED` markers and the handoff queue are read by this code with no conversion and by the old code unchanged, which is what makes a rollback a unit edit and not a state migration; - a person is told `#<n>` for the empty key and `<key>#<n>` otherwise ({@link subjectMention}). `undefined` is the empty key on purpose: a pull request or row that no reader tagged is the primary project's, so every fixture and caller written before the second repository existed keeps meaning what it meant.
- */
-export type RepoKey = string | undefined;
 
 /** @param key @returns {boolean} */
-const isPrimary = (key: RepoKey): boolean => key === undefined || key === "";
+const isPrimary = (key: RepositoryKey): boolean => key === undefined || key === "";
 
 /**
  * How a session or a person is TOLD about the subject: `#7`, or `agent-org#7`.
  * @param subject @returns {string}
- * @param subject.repoKey the RepoKey
+ * @param subject.repoKey the RepositoryKey
  * @param subject.number the number or string
  */
-export function subjectMention(subject: { repoKey?: RepoKey; number: number | string; }): string {
+export function subjectMention(subject: RepositorySubject): string {
   return isPrimary(subject.repoKey) ? `#${Number(subject.number)}` : subjectRef(subject.repoKey, subject.number);
 }
 
@@ -109,7 +106,7 @@ export function subjectMention(subject: { repoKey?: RepoKey; number: number | st
  * The token a ledger, marker or queue key carries for subject `number` of repository `key`: `7`, or `agent-org#7`.
  * @param key @param {number | string} number @returns {string}
  */
-export function subjectRef(key: RepoKey, number: number | string): string {
+export function subjectRef(key: RepositoryKey, number: number | string): string {
   return isPrimary(key) ? String(Number(number)) : `${key}#${Number(number)}`;
 }
 
@@ -117,10 +114,10 @@ export function subjectRef(key: RepoKey, number: number | string): string {
  * The fields that say WHICH repository a pull request or row came from, to spread into a record built FROM one: nothing for
  * the primary project (so its records are byte-for-byte what they were), `{ repoKey, repo }` for any other.
  * @param subject @returns {{ repoKey?: string, repo?: string }}
- * @param subject.repoKey the RepoKey
+ * @param subject.repoKey the RepositoryKey
  * @param subject.repo the string
  */
-export function subjectIdentity(subject: { repoKey?: RepoKey; repo?: string; }): { repoKey?: string; repo?: string; } {
+export function subjectIdentity(subject: RepositoryIdentitySubject): RepositoryIdentity {
   return isPrimary(subject.repoKey) ? {} : { repoKey: subject.repoKey, repo: subject.repo };
 }
 
@@ -128,10 +125,10 @@ export function subjectIdentity(subject: { repoKey?: RepoKey; repo?: string; }):
  * The reviewing session of pull request `pr.number` in repository `pr.repoKey`: `reviewer-<n>` for the primary project
  * and `reviewer-<key>-<n>` for any other, so PR 7 in two repositories is two seats.
  * @param pr @returns {string}
- * @param pr.repoKey the RepoKey
+ * @param pr.repoKey the RepositoryKey
  * @param pr.number the number or string
  */
-export function reviewerSeat(pr: { repoKey?: RepoKey; number: number | string; }): string {
+export function reviewerSeat(pr: RepositorySubject): string {
   return seatName("reviewer", pr.repoKey, pr.number);
 }
 
@@ -142,7 +139,7 @@ export function reviewerSeat(pr: { repoKey?: RepoKey; number: number | string; }
  * @param number The pull request number.
  * @returns
  */
-export function seatName(role: string, key: RepoKey, number: number | string): string {
+export function seatName(role: string, key: RepositoryKey, number: number | string): string {
   return isPrimary(key) ? `${role}-${Number(number)}` : `${role}-${key}-${Number(number)}`;
 }
 
@@ -173,7 +170,7 @@ export function reviewerInstanceNumber(label: string): number | null {
  * @param label The reviewer instance label to read.
  * @returns
  */
-export function reviewerInstance(label: string): { key: string; number: number; } | null {
+export function reviewerInstance(label: string): ReviewerInstance | null {
   const match = /^reviewer-(?:(.+)-)?([1-9][0-9]*)$/.exec(label);
   if (match === null || RETIRED_REVIEWERS.includes(label)) return null;
   const key = match[1] ?? "";
@@ -207,7 +204,7 @@ const reviewUrlOf = (review: any) => String(review?.html_url ?? review?.htmlUrl 
  * @param given.statuses The commit statuses on the review's commit.
  * @returns one of `PARITY`
  */
-export function parityOfReview({ prNumber, review, statuses }: { prNumber: number | string; review: any; statuses: any[] | null | undefined; }): string {
+export function parityOfReview({ prNumber, review, statuses }: ReviewParityInput): string {
   const session = reviewingSession(review, statuses);
   if (session === null) return PARITY.unobservable;
   if (session === parityOwner(prNumber)) return PARITY.correct;
@@ -238,6 +235,7 @@ export function attributedSession(status: any): string | null {
  * @param statuses The commit statuses on the review's commit.
  * @returns
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null status list is a real input (the commit's statuses were not read), and a default would not replace it
 function statusesNaming(review: any, statuses: any[] | null | undefined): any[] {
   const url = reviewUrlOf(review);
   return url === "" ? [] : (statuses ?? []).filter((status) => targetUrlOf(status) === url);
@@ -326,7 +324,8 @@ export function parityOwner(prNumber: number | string): string {
  * @param given.statuses The commit statuses on the commit.
  * @returns the offending session names, distinct, in first-seen order
  */
-export function parityViolationsOnCommit({ prNumber, statuses }: { prNumber: number | string; statuses: any[] | null | undefined; }): string[] {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null status list is a real input (the commit's statuses were not read), and a default would not replace it
+export function parityViolationsOnCommit({ prNumber, statuses }: CommitParityInput): string[] {
   const owner = parityOwner(prNumber);
   return sessionsNamedBy((statuses ?? []).filter((status) => !isRetiredHistory(status)))
     .filter((session) => session !== owner);

@@ -8,13 +8,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import type { PackageManifest } from "./package-files.test.types.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
 
 const negatedGlobs = (files: string[]) => files.filter((entry) => entry.startsWith("!") && entry.includes("*"));
 
 test("no `files` entry is a negated glob: put the pattern in a `.npmignore` inside the folder it excludes from", () => {
-  assert.deepEqual(negatedGlobs((JSON.parse(read("package.json")) as { files: string[] }).files), []);
+  const manifest = JSON.parse(read("package.json")) as PackageManifest;
+  assert.deepEqual(negatedGlobs(manifest.files), []);
 });
 
 test("the negated glob check refuses the entries the package had before", () => {

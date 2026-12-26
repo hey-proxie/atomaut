@@ -7,17 +7,20 @@ import { after, describe, test } from "node:test";
 
 import { createInbound, DROP_REASON, isAccepted, optionData } from "./inbound.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
-import { CHAIRMAN, freshLedgerPath, PASSWORD_LINE, scratchDir, update } from "./inbound-fixture.ts";
+import { CHAIRMAN, freshLedgerPath, PASSWORD_LINE, scratchDirectory, update } from "./inbound-fixture.ts";
+import type { VoiceIdentity } from "./inbound-events.types.ts";
 
-after(() => rmSync(scratchDir(), { recursive: true, force: true }));
+const ROOM_IDENTITY: VoiceIdentity = { from: "room" };
+const event = (id: number, over: Record<string, unknown> = {}) => ({ id, from: "room", kind: "message" as const, text: "what is ready", ...over });
+function voice(identity: VoiceIdentity | undefined = ROOM_IDENTITY) {
+  const path = freshLedgerPath("events");
+  const inbound = () => createInbound({ ledger: createLedger({ path, now: Date.now }), chairman: CHAIRMAN, identity });
+  return { inbound, accept: inbound().accept, lines: () => readLedgerLines(path) };
+}
+
+after(() => rmSync(scratchDirectory(), { recursive: true, force: true }));
 
 describe("HEY-68: an inbound event is checked against the provider's declared identity", () => {
-  const event = (id: number, over: Record<string, unknown> = {}) => ({ id, from: "room", kind: "message" as const, text: "what is ready", ...over });
-  function voice(identity: { from: string } | undefined = { from: "room" }) {
-    const path = freshLedgerPath("events");
-    const inbound = () => createInbound({ ledger: createLedger({ path, now: Date.now }), chairman: CHAIRMAN, identity });
-    return { inbound, accept: inbound().accept, lines: () => readLedgerLines(path) };
-  }
 
   test("the declared identity's message is forwarded, minted for the chairman, and carries who it is from", () => {
     const run = voice();
@@ -46,7 +49,8 @@ describe("HEY-68: an inbound event is checked against the provider's declared id
     };
     assert.equal(reasonOf(voice(), event(3, { from: "hallway" })), DROP_REASON.wrongIdentity);
     assert.equal(reasonOf(voice({ from: "" }), event(3, { from: "" })), DROP_REASON.noIdentity);
-    const undeclared = createInbound({ ledger: createLedger({ path: join(scratchDir(), "undeclared.jsonl"), now: Date.now }), chairman: CHAIRMAN });
+    const undeclaredPath = join(scratchDirectory(), "undeclared.jsonl");
+    const undeclared = createInbound({ ledger: createLedger({ path: undeclaredPath, now: Date.now }), chairman: CHAIRMAN });
     const dropped = undeclared.accept(event(3));
     assert.equal(dropped.action === "ignore" && dropped.reason, DROP_REASON.noIdentity);
     for (const bad of [null, event(1.5), event(4, { text: "" }), event(4, { text: 7 }), event(4, { kind: "shout" }), event(4, { from: 7 }), { id: 4, from: "room", kind: "button" }]) {
@@ -70,7 +74,7 @@ describe("HEY-68: an inbound event is checked against the provider's declared id
 
 describe("HEY-68: event ids and Telegram's update ids are two memories", () => {
   test("neither is taken for a replay of the other, before or after a restart", () => {
-    const path = join(scratchDir(), "two-memories.jsonl");
+    const path = join(scratchDirectory(), "two-memories.jsonl");
     const inbound = () => createInbound({ ledger: createLedger({ path, now: Date.now }), chairman: CHAIRMAN, identity: { from: "room" } });
     const first = inbound();
     assert.equal(first.handle(update(41)).action, "forward");

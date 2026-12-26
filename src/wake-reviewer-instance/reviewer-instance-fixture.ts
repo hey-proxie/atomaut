@@ -9,9 +9,10 @@ import { join } from "node:path";
 import { INSIDE } from "../review/review-trust.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import type { CheckoutFailures, CheckoutLinkRequest, CheckoutState, Events, FakeCheckoutOptions } from "./reviewer-instance-fixture.types.ts";
 
-process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("review-removal-log-"), "worktree-removals");
+process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("review-removal-log-"), "worktree-removals");
 
 /**
  * The door's spelling as the INSTALLER writes it (`${A11Y_REVIEWER_BIN:-$HOME/reviewer/bin}/pr-review-verdict`), read from the script and not
@@ -23,7 +24,7 @@ export const DOOR_SPELLING = (() => {
   assert.ok(spelled, `could not read the installer's default out of: ${line}`);
   return `${spelled[1]}/${spelled[2]}`;
 })();
-export const escapedForRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const escapedForRegex = (text: string) => RegExp.escape(text);
 
 export const agents = (spec: Record<string, string>) =>
   Object.entries(spec).map(([label, status]) => ({ label, status }));
@@ -49,9 +50,6 @@ export const ROW_ORDER = {
   prompt: "Ready row #2131 is unclaimed.",
 };
 
-/** Every herdr and git call in the order it was made, so a test can say what happened BEFORE what. */
-export type Events = string[];
-
 export const REVIEW_ROOT = "/reviews-root";
 export const PRIMARY = "/primary";
 /** A head for pull request `pr` -- a 40-hex string, `gen` being which push it is. */
@@ -63,54 +61,44 @@ export const headOf = (pr: number, gen = 1) => `${String(gen).padStart(8, "d")}$
  * @param over.failFetch make the fetch of the pull request's head fail
  * @param over.failLink make the dependency step fail
  */
-export function world(over: { failFetch?: boolean; failLink?: boolean } = {}) {
+export function world(over: CheckoutFailures = {}) {
   const events: Events = [];
   const fakeHerdr = recordingHerdr(events);
-  const co = fakeCheckout(events, over);
+  const co = fakeCheckout({ events, ...over });
   return { herdr: fakeHerdr, co, events, deps: { run: fakeHerdr.run, checkout: co.seams } };
 }
-
-/** What one fake checkout holds: its event log, the trees and refs it has made, and the failures asked for. */
-type CheckoutState = {
-  events: Events;
-  trees: Map<string, string>;
-  gen: Map<number, number>;
-  refs: Set<number>;
-  failFetch: boolean;
-  failRemove: boolean;
-  failLink: boolean;
-};
 
 /**
  * A `git` and a filesystem that behave as the checkout path needs and record what was asked, in the same event log
  * as herdr. NOTHING here touches a disk: a checkout is a set of paths and the head each one is at.
- * @param events the event log, shared with herdr
- * @param given the failures to inject, all off by default
+ * @param given the event log, shared with herdr, and the failures to inject, all off by default
+ * @param given.events the event log, shared with herdr
  * @param given.failFetch make the fetch of the pull request's head fail
  * @param given.failRemove make removing a checkout fail
  * @param given.failLink make the dependency step fail
  */
-export function fakeCheckout(events: Events = [], { failFetch = false, failRemove = false, failLink = false } = {}) {
+export function fakeCheckout(given: FakeCheckoutOptions = {}) {
+  const { events = [], failFetch = false, failRemove = false, failLink = false } = given;
   const state: CheckoutState = { events, trees: new Map(), gen: new Map(), refs: new Set(), failFetch, failRemove, failLink };
-  const git = (_cmd: string, args: string[]) => {
-    state.events.push(`git ${args.join(" ")}`);
-    return answerGit(state, args);
+  const git = (_command: string, arguments_: string[]) => {
+    state.events.push(`git ${arguments_.join(" ")}`);
+    return answerGit(state, arguments_);
   };
-  const link = ({ path }: { path: string }) => answerLink(state, path);
+  const link = ({ path }: CheckoutLinkRequest) => answerLink(state, path);
   return { git, trees: state.trees, refs: state.refs, exists: (path: string) => state.trees.has(path),
     push: (pr: number) => state.gen.set(pr, (state.gen.get(pr) ?? 1) + 1),
     seams: { git, link, exists: (path: string) => state.trees.has(path), root: REVIEW_ROOT, repoRoot: PRIMARY } };
 }
 
-function answerGit(state: CheckoutState, args: string[]) {
-  const line = args.join(" ");
+function answerGit(state: CheckoutState, arguments_: string[]) {
+  const line = arguments_.join(" ");
   const pr = Number(/pr-(\d+)/.exec(line)?.[1] ?? 0);
   if (line.includes(" fetch ")) return fetchPullHead(state, line);
   if (line.includes("rev-parse --verify")) return `${headOf(pr, state.gen.get(pr) ?? 1)}\n`;
-  if (line.includes("worktree add")) return addTree(state, args);
-  if (line.includes(" checkout ")) return checkoutTree(state, args);
-  if (line.endsWith("rev-parse HEAD")) return `${state.trees.get(args[1])}\n`;
-  if (line.includes("worktree remove")) return removeTree(state, args);
+  if (line.includes("worktree add")) return addTree(state, arguments_);
+  if (line.includes(" checkout ")) return checkoutTree(state, arguments_);
+  if (line.endsWith("rev-parse HEAD")) return `${state.trees.get(arguments_[1])}\n`;
+  if (line.includes("worktree remove")) return removeTree(state, arguments_);
   if (line.includes("update-ref -d")) return dropRef(state, pr);
   throw new Error(`unexpected git ${line}`);
 }
@@ -121,19 +109,19 @@ function fetchPullHead(state: CheckoutState, line: string) {
   return "";
 }
 
-function addTree(state: CheckoutState, args: string[]) {
-  state.trees.set(args[args.length - 2], args[args.length - 1]);
+function addTree(state: CheckoutState, arguments_: string[]) {
+  state.trees.set(arguments_.at(-2) ?? "", arguments_.at(-1) ?? "");
   return "";
 }
 
-function checkoutTree(state: CheckoutState, args: string[]) {
-  state.trees.set(args[1], args[args.length - 1]);
+function checkoutTree(state: CheckoutState, arguments_: string[]) {
+  state.trees.set(arguments_[1], arguments_.at(-1) ?? "");
   return "";
 }
 
-function removeTree(state: CheckoutState, args: string[]) {
+function removeTree(state: CheckoutState, arguments_: string[]) {
   if (state.failRemove) throw new Error("fatal: cannot remove: locked\nmore");
-  state.trees.delete(args[args.length - 1]);
+  state.trees.delete(arguments_.at(-1) ?? "");
   return "";
 }
 
@@ -154,18 +142,18 @@ function answerLink(state: CheckoutState, path: string) {
 export function recordingHerdr(events: Events = []) {
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    events.push(`herdr ${args.join(" ")}`);
-    return herdrAnswer(args, pane(args));
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    events.push(`herdr ${arguments_.join(" ")}`);
+    return herdrAnswer(arguments_, pane(arguments_));
   };
   const said = (verb: string) => calls.map((c) => c.join(" ")).filter((s) => s.includes(verb));
   return { calls, run, said, events };
 }
 
-function herdrAnswer(args: string[], answered: string | null) {
+function herdrAnswer(arguments_: string[], answered: string | null) {
   if (answered !== null) return answered;
-  if (args.join(" ").includes("workspace create")) {
+  if (arguments_.join(" ").includes("workspace create")) {
     return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
   }
   return "{}";
@@ -174,16 +162,16 @@ function herdrAnswer(args: string[], answered: string | null) {
 /**
  * A `git` on PATH for the process tests: it logs every call, answers the head, makes a tree on `worktree add` and
  * removes it on `worktree remove` -- so the checkout the tick makes is a real directory the test can look for.
- * @param dir the directory the stub is written into, which the test puts on PATH
+ * @param directory the directory the stub is written into, which the test puts on PATH
  */
-export function writeGitStub(dir: string) {
-  writeFileSync(join(dir, "git"), gitStubScript(dir));
-  chmodSync(join(dir, "git"), STUB_MODE);
+export function writeGitStub(directory: string) {
+  writeFileSync(join(directory, "git"), gitStubScript(directory));
+  chmodSync(join(directory, "git"), STUB_MODE);
 }
 
-function gitStubScript(dir: string) {
+function gitStubScript(directory: string) {
   return `#!/bin/sh
-echo "$*" >> ${join(dir, "git-calls")}
+echo "$*" >> ${join(directory, "git-calls")}
 case "$*" in
   *"rev-parse --verify"*) echo 0123456789abcdef0123456789abcdef01234567 ;;
   *"rev-parse HEAD"*) echo 0123456789abcdef0123456789abcdef01234567 ;;

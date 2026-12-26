@@ -7,14 +7,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-
-export type ListenerSwitch = "start" | "stop";
-/** What a switch of the listener did: `said` is the service's own words when it was refused. */
-export type SwitchDone = Readonly<{ ok: boolean; said: string }>;
-export type SwitchListener = (want: ListenerSwitch) => Promise<SwitchDone>;
-
-/** What the live switch runs on: the platform, whether the listener is registered, and `atomaut <args>` as a child. */
-type SwitchSeams = Readonly<{ platform: NodeJS.Platform; registered: () => boolean; runAtomaut: (args: readonly string[]) => Promise<SwitchDone> }>;
+import type { ListenerSwitch, SwitchDone, SwitchListener, SwitchSeams } from "./listener-switch.types.ts";
 
 /** The listener's plist under `home`, which `unitFor` writes. */
 export const listenerPlist = (home: string): string => join(home, "Library", "LaunchAgents", "io.github.atomaut.listener.plist");
@@ -38,9 +31,9 @@ export function switchListenerWith(seams: SwitchSeams): SwitchListener {
 
 const hasNothingToSwitch = ({ platform, registered }: SwitchSeams, want: ListenerSwitch): boolean => platform !== "darwin" || (want === "stop" && !registered());
 
-function runBin(args: readonly string[]): Promise<SwitchDone> {
+function runBin(arguments_: readonly string[]): Promise<SwitchDone> {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [fileURLToPath(new URL("../bin.ts", import.meta.url)), ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [fileURLToPath(new URL("../bin.ts", import.meta.url)), ...arguments_], { stdio: ["ignore", "pipe", "pipe"] });
     let said = "";
     const hear = (chunk: Buffer) => { said += chunk.toString(); };
     child.stdout.on("data", hear);

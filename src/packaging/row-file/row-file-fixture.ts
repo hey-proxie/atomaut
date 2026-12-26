@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE } from "../../project/project-vocabulary.ts";
-import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
@@ -16,9 +16,10 @@ import { fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
 import { connectionOf, readsRowsByLabel } from "../rows-by-label-fixtures.ts";
 import { withGitSandbox } from "../../lib/git-sandbox.ts";
 import { RESOURCES } from "../../project/project-vocabulary.ts";
+import type { BoardItemAdd, CapturedWrites, FilingFailure, FilingRunGiven, ProjectAssertion, ReadBackOverrides, RunBody, WriteHandler } from "./row-file-fixture.types.ts";
 
 /** Skipped only where the project checkout has no tracked packages/ tree. */
-export const SKIP_NO_PACKAGES = trackedTopLevelDirs().includes("packages") ? false
+export const SKIP_NO_PACKAGES = trackedTopLevelDirectories().includes("packages") ? false
   : "the project checkout has no tracked packages/ tree: this reader is agent-org's own product tree and belongs to row 5 of this series";
 
 /** Skipped only where the project declares no vocabulary.resources. */
@@ -37,7 +38,7 @@ export const CLI_ENV = { ...process.env, A11Y_POLICY_LAUNCH_REASON: "a test driv
  * @param files the paths and contents of the scratch project
  * @param assertInProject the assertions to run inside that project
  */
-export function testInProject(name: string, files: Record<string, string>, assertInProject: () => void): void {
+export function testInProject(name: string, files: Record<string, string>, assertInProject: ProjectAssertion): void {
   test(name, () => inScratchProject(files, () => assertInProject()));
 }
 
@@ -47,7 +48,7 @@ export function testInProject(name: string, files: Record<string, string>, asser
  * @param files the repository's paths mapped to their contents
  * @param body the code to run inside that repository
  */
-export function inScratchProject<T>(files: Record<string, string>, body: () => T): T {
+export function inScratchProject<T>(files: Record<string, string>, body: RunBody<T>): T {
   return withGitSandbox((box) => {
     writeScratchFiles(box.dir, files);
     box.run(["add", "."]);
@@ -57,24 +58,24 @@ export function inScratchProject<T>(files: Record<string, string>, body: () => T
 
 /**
  * Writes `files` under `dir`, creating the folders they sit in.
- * @param dir the directory the files go under
+ * @param directory the directory the files go under
  * @param files the paths and contents to write
  */
-function writeScratchFiles(dir: string, files: Record<string, string>): void {
+function writeScratchFiles(directory: string, files: Record<string, string>): void {
   for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, file)), { recursive: true });
-    writeFileSync(join(dir, file), text);
+    mkdirSync(dirname(join(directory, file)), { recursive: true });
+    writeFileSync(join(directory, file), text);
   }
 }
 
 /**
  * Runs `body` with the working directory moved to `dir`, and moved back afterwards.
- * @param dir the directory to run in
+ * @param directory the directory to run in
  * @param body the code to run there
  */
-function runInDirectory<T>(dir: string, body: () => T): T {
+function runInDirectory<T>(directory: string, body: RunBody<T>): T {
   const before = process.cwd();
-  try { process.chdir(dir); return body(); } finally { process.chdir(before); }
+  try { process.chdir(directory); return body(); } finally { process.chdir(before); }
 }
 
 /**
@@ -92,7 +93,7 @@ export const DOCS_LANE = { lane: "docs", owner: "pm", branchPrefixes: ["pm/"], p
 export const FILED_URL = "https://github.com/a11ign/a11ign/issues/900";
 
 /** The fake code host the last {@link afterRun} made: a test reads what the filing wrote to it. */
-export let filed = afterFiling("");
+export const filed: { current: ReturnType<typeof afterFiling> } = { current: afterFiling("") };
 
 /**
  * Every filing declares a release: row-file refuses a row with neither a milestone nor `out-of-release`, because the org's health check reads such a row as a finding within thirty minutes. The milestone is forwarded untouched, and `withFiledBy` appends `--body` last, so the milestone sits before it.
@@ -103,11 +104,11 @@ export const RELEASE = ["--milestone", "CI reset"];
 export const MILESTONES = () => ["CI reset", "Road to version one"];
 
 /** A happy-path filing through the fake code host, with `overrides` and, where `failure` names one, the operation that fails with its message: the exit code, and what was said on stderr. */
-export function filingReportingStderr(overrides: Record<string, unknown> = {}, failure?: { operation: string; message: string }) {
+export function filingReportingStderr(overrides: Record<string, unknown> = {}, failure?: FilingFailure) {
   const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
-  const deps = happyDeps("worker-contracts", "backlog", overrides);
-  if (failure !== undefined) filed.world.failures.set(failure.operation, new Error(failure.message));
-  const { result: code, text: stderr } = capturingWrites("stderr", () => createIssue(argv, { ...deps, ...overrides }));
+  const dependencies = happyDependencies("worker-contracts", "backlog", overrides);
+  if (failure !== undefined) filed.current.world.failures.set(failure.operation, new Error(failure.message));
+  const { result: code, text: stderr } = capturingWrites("stderr", () => createIssue(argv, { ...dependencies, ...overrides }));
   return { code, stderr };
 }
 
@@ -119,7 +120,7 @@ export function filingReportingStderr(overrides: Record<string, unknown> = {}, f
  * @param given.readBackBody the body the row reads back with, when not the filed one
  * @param given.readBackMilestone the milestone the row reads back with, when not the default
  */
-export function happyDeps(session: string, label: string, { readBackBody, readBackMilestone, ...overrides }: Record<string, unknown> & { readBackBody?: string; readBackMilestone?: string } = {}) {
+export function happyDependencies(session: string, label: string, { readBackBody, readBackMilestone, ...overrides }: Record<string, unknown> & ReadBackOverrides = {}) {
   return {
     spawnGh: () => FILED_URL,
     run: filingRun({ session, overrides, readBackBody, readBackMilestone }),
@@ -143,7 +144,7 @@ const NO_LANE_OR_LABEL_STEPS = { loadLanesConfig: () => ({ lanes: [] }), ensureL
  * @param given.readBackBody the body the row reads back with, when not the filed one
  * @param given.readBackMilestone the milestone the row reads back with, when not the default
  */
-function filingRun(given: { session: string; overrides: Record<string, unknown>; readBackBody?: string; readBackMilestone?: string }): ReturnType<typeof afterRun> {
+function filingRun(given: FilingRunGiven): ReturnType<typeof afterRun> {
   const { session, overrides, readBackBody, readBackMilestone } = given;
   return ("run" in overrides ? overrides.run : afterRun(readBackBody ?? appendFiledBy(COMPLETE_BODY, session), readBackMilestone)) as ReturnType<typeof afterRun>;
 }
@@ -154,8 +155,8 @@ function filingRun(given: { session: string; overrides: Record<string, unknown>;
  * @param milestone the milestone the row reads back with
  */
 export function afterRun(body: string, milestone = "CI reset") {
-  filed = afterFiling(body, milestone);
-  return filed.run;
+  filed.current = afterFiling(body, milestone);
+  return filed.current.run;
 }
 
 /**
@@ -170,8 +171,16 @@ export function afterFiling(body: string, milestone = "CI reset") {
   seedFiledRow(world, body, milestone);
   substituteCodeHost(host);
   const log = recordWrites(host);
-  const run = (_cmd: string, args: string[]) => (readsRowsByLabel(args) !== null ? connectionOf([]) : "");
-  return { host, world, log, run };
+  return { host, world, log, run: labelReadRun };
+}
+
+/**
+ * The `run` of the fake host after a filing: the by-label read answers with the claimed rows, and any other command with nothing.
+ * @param _command the command, which the fake host does not read
+ * @param arguments_ the arguments of the command
+ */
+function labelReadRun(_command: string, arguments_: string[]): string {
+  return readsRowsByLabel(arguments_) === null ? "" : connectionOf([]);
 }
 
 /**
@@ -183,9 +192,10 @@ export function afterFiling(body: string, milestone = "CI reset") {
 function seedFiledRow(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"], body: string, milestone: string): void {
   const row = worldRow(world, 900, { body });
   world.rows.set(900, row);
-  for (const repo of new Set([REPO, "a11ign/a11ign", "a11ign/agent-org"])) {
-    if (repo !== world.repo) world.foreignRows.set(`${repo}#900`, row);
-    world.filing.rowMilestones.set(`${repo}#900`, milestone);
+  const repositories = new Set([REPO, "a11ign/a11ign", "a11ign/agent-org"]);
+  for (const repository of repositories) {
+    if (repository !== world.repo) world.foreignRows.set(`${repository}#900`, row);
+    world.filing.rowMilestones.set(`${repository}#900`, milestone);
   }
 }
 
@@ -194,7 +204,7 @@ function seedFiledRow(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"],
  * @param host the fake code host whose writes are logged
  */
 function recordWrites(host: ReturnType<typeof createFakeCodeHost>) {
-  const log = { order: [] as string[], itemAdds: [] as { owner: string; number: number; url: string }[], edits: [] as string[][] };
+  const log = { order: [] as string[], itemAdds: [] as BoardItemAdd[], edits: [] as string[][] };
   const code = host.rows!;
   const addToProject = code.addRowToProject;
   code.addRowToProject = (request) => { log.order.push("board"); log.itemAdds.push({ owner: request.owner, number: request.projectNumber, url: request.url }); addToProject(request); };
@@ -211,7 +221,7 @@ export const READ_BACK_OUT_OF_RELEASE = {
 };
 
 /** Runs `run` with the process's `stream` taking what it writes into `text`, and returns what `run` returned with that text. */
-export function capturingWrites<T>(stream: "stdout" | "stderr", run: () => T): { result: T, text: string } {
+export function capturingWrites<T>(stream: "stdout" | "stderr", run: RunBody<T>): CapturedWrites<T> {
   let text = "";
   const result = redirectWrites(stream, (chunk) => { text += chunk; }, run);
   return { result, text };
@@ -223,7 +233,7 @@ export function capturingWrites<T>(stream: "stdout" | "stderr", run: () => T): {
  * @param onWrite what each written chunk is handed to
  * @param run the code to run while the writes are redirected
  */
-function redirectWrites<T>(stream: "stdout" | "stderr", onWrite: (chunk: string) => void, run: () => T): T {
+function redirectWrites<T>(stream: "stdout" | "stderr", onWrite: WriteHandler, run: RunBody<T>): T {
   const original = process[stream].write;
   try {
     process[stream].write = ((chunk: string) => { onWrite(chunk); return true; }) as typeof original;
@@ -237,13 +247,13 @@ export function fileCapturingStderr(body: string, labels: string[]) {
   const argv = ["--title", "a real row", "--body", body, "--session=worker-contracts", ...RELEASE];
   const ensured: string[][] = [];
   const { result: code, text: stderr } = capturingWrites("stderr", () => createIssue(argv, {
-    ...happyDeps("worker-contracts", "backlog", {
+    ...happyDependencies("worker-contracts", "backlog", {
       fetchLabels: () => ({ number: 900, title: "a real row", labels }),
     }),
     run: afterRun(appendFiledBy(body, "worker-contracts")),
     ensureLabels: (requested: string[]) => { ensured.push(requested); },
   }));
-  return { code, stderr, ensured: ensured[0]?.sort() };
+  return { code, stderr, ensured: ensured[0]?.toSorted((a, b) => (a < b ? -1 : Number(a > b))) };
 }
 
 /**
@@ -262,7 +272,7 @@ export function fileWatching(argv: string[], overrides: Record<string, unknown> 
     moveStatus: (_n: number, status: string) => { moved.push(status); return { moved: true as const }; },
     ...overrides,
   }));
-  const added = filed.log.edits.flat();
+  const added = filed.current.log.edits.flat();
   return { code: result.code, created: result.created as string[] | null, added, moved, said };
 }
 
@@ -274,7 +284,7 @@ export function fileWatching(argv: string[], overrides: Record<string, unknown> 
 export function fileWith(argv: string[], overrides: Record<string, unknown> = {}) {
   let created: string[] | null = null;
   const code = createIssue(argv, {
-    ...happyDeps("worker-contracts", "backlog", overrides),
+    ...happyDependencies("worker-contracts", "backlog", overrides),
     spawnGh: (a: string[]) => { created = a; return FILED_URL; },
     ...overrides,
   });

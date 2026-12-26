@@ -11,26 +11,32 @@ import { messageOf } from "../pool/pool-state.ts";
 import { readChoice } from "../read-routes.ts";
 import { noteFiled, noteQueued, noteRefused } from "../tracker-upkeep/sweep.ts";
 import { recentlyArchivedIn } from "../tracker-upkeep/state.ts";
-import { fileWith, LIMIT_REFUSAL, type TrackerWriteDeps } from "../board-routes/tracker-write-route.ts";
-import type { HoldReason } from "./agent-hold.ts";
-import { type Covering, coveredBy } from "./covering.ts";
+import { fileWith, LIMIT_REFUSAL } from "../board-routes/tracker-write-route.ts";
+import type { TrackerWriteDependencies } from "../board-routes/tracker-write-route.types.ts";
+import type { HoldReason } from "./agent-hold.types.ts";
+import { coveredBy } from "./covering.ts";
+import type { Covering } from "./covering.types.ts";
 import { withLine } from "./descent/line.ts";
 import { declinedReason } from "./descent/declined.ts";
-import { declineOf, type Placed, type Placement, placementOf, type PlacementReads } from "./descent/placement.ts";
+import { declineOf, placementOf } from "./descent/placement.ts";
+import type { Placed, Placement, PlacementReads } from "./descent/placement.types.ts";
 import { alsoFoundLine, alsoFoundLines } from "./held-pass.ts";
-import { type FilingLedger, withDescent, withDropped, withFiled } from "./ledger.ts";
-import type { Holding, PassState } from "./pass-state.ts";
-import { type Filing, type HeldPending, membersOf, type Pending, type PendingDetector, type PendingFinding, type PendingGroup, type PendingRequest, severityField } from "./pending.ts";
+import { withDescent, withDropped, withFiled } from "./ledger.ts";
+import type { FilingLedger } from "./ledger.types.ts";
+import type { PassState } from "./pass-state.ts";
+import type { Holding } from "./pass-state.types.ts";
+import { membersOf, severityField } from "./pending.ts";
+import type { Filing, HeldPending, Pending, PendingFinding, PendingGroup, PendingRequest } from "./pending.types.ts";
+import type { ErrorBody } from "./route.types.ts";
 import { coveringOf, foundTooComment } from "./same-defect.ts";
-import { type AgentQueue, queueAsked } from "./writer-requests.ts";
+import type { Covered, FiledRecord, FiledTicket, PlacedGroup, RelatedFinding, TicketGroup } from "./settle-group.types.ts";
+import { queueAsked } from "./writer-requests.ts";
+import type { AgentQueue } from "./writer-requests.types.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 
 /** How long a held group is left before it is compared with the tracker again, and the most held groups one pass compares. */
 const COMPARE_EVERY_MS = 24 * 60 * 60 * 1000;
 const COMPARED_PER_PASS = 10;
-
-/** A group whose first member is a ticket to file, not a request to the ticket writer. */
-type TicketGroup = PendingGroup & Readonly<{ first: PendingDetector | PendingFinding }>;
 
 /**
  * Whether `group` is filed as a ticket. PURE.
@@ -60,9 +66,9 @@ export async function fileInOrder(state: PassState, groups: readonly PendingGrou
  */
 export async function compareHeld(state: PassState, held: readonly HeldPending[]): Promise<HeldPending[]> {
   const comparedOf = ({ group }: HeldPending): number => state.ledger.compared?.[group.first.id] ?? 0;
-  const due = held.filter((each) => isTicketGroup(each.group) && state.at - comparedOf(each) >= COMPARE_EVERY_MS).sort((a, b) => comparedOf(a) - comparedOf(b)).slice(0, COMPARED_PER_PASS);
+  const due = held.filter((each) => isTicketGroup(each.group) && state.at - comparedOf(each) >= COMPARE_EVERY_MS).toSorted((a, b) => comparedOf(a) - comparedOf(b)).slice(0, COMPARED_PER_PASS);
   const merged = new Set<HeldPending>();
-  for (const each of due) if (await mergeWhileHeld(state, each.group as TicketGroup)) merged.add(each);
+  for (const each of due) if (await isMergedWhileHeld(state, each.group as TicketGroup)) merged.add(each);
   return held.filter((each) => !merged.has(each));
 }
 
@@ -71,10 +77,10 @@ export async function compareHeld(state: PassState, held: readonly HeldPending[]
  * @param state the pass
  * @param group filings of one defect, the one that stands for them first
  */
-async function mergeWhileHeld(state: PassState, group: TicketGroup): Promise<boolean> {
+async function isMergedWhileHeld(state: PassState, group: TicketGroup): Promise<boolean> {
   const covering = await compared(state, group);
   if (covering.state === "covered") await merge(state, group, covering);
-  if (covering.state === "clear") state.noteCompared(group.first.id);
+  else if (covering.state === "clear") state.noteCompared(group.first.id);
   return covering.state === "covered";
 }
 
@@ -96,7 +102,7 @@ async function settle(state: PassState, group: PendingGroup): Promise<void> {
  * @param state the pass
  * @param group findings of one defect, the one that stands for them first
  */
-async function placed(state: PassState, group: TicketGroup): Promise<Readonly<{ group: TicketGroup; placement: Placement }> | null> {
+async function placed(state: PassState, group: TicketGroup): Promise<PlacedGroup | null> {
   const wanted = await withoutDeclined(state, group);
   return wanted === null ? null : { group: wanted, placement: await placementOf(readsOf(state), findingsOf(wanted).map(placedOf)) };
 }
@@ -197,7 +203,7 @@ const runKeysOf = (group: PendingGroup): string[] => [...new Set(membersOf(group
  * @param group filings of one defect, the one that stands for them first
  * @param covering the ticket
  */
-async function merge(state: PassState, group: TicketGroup, covering: Extract<Covering, { state: "covered" }>): Promise<void> {
+async function merge(state: PassState, group: TicketGroup, covering: Covered): Promise<void> {
   if (group.first.kind === "detector") return state.hush(group.first.id);
   if (covering.alike === true) return mergeAlike(state, group, covering.key);
   for (const member of [group.first, ...group.others]) await relateOrRetry(state, member, covering.key);
@@ -211,8 +217,8 @@ async function merge(state: PassState, group: TicketGroup, covering: Extract<Cov
  */
 async function mergeAlike(state: PassState, group: TicketGroup, key: string): Promise<void> {
   const members = membersOf(group);
-  if (!(await relateAndSay(state, group, key))) {
-    members.forEach(({ id }) => state.hush(id));
+  if (!(await isRelatedAndSaid(state, group, key))) {
+    for (const { id } of members) state.hush(id);
     return holdToRetry(state, members, `it could not be joined to ${key}`);
   }
   for (const { id } of members) state.record((ledger) => withFiled(ledger, id, { key, now: state.at, counted: false }));
@@ -225,9 +231,9 @@ async function mergeAlike(state: PassState, group: TicketGroup, key: string): Pr
  * @param group filings of one defect, the one that stands for them first
  * @param key the ticket
  */
-async function relateAndSay(state: PassState, group: TicketGroup, key: string): Promise<boolean> {
-  for (const runKey of runKeysOf(group)) if (!(await linkRelated(state, runKey, key))) return false;
-  return commentOnce(state, group, key);
+async function isRelatedAndSaid(state: PassState, group: TicketGroup, key: string): Promise<boolean> {
+  for (const runKey of runKeysOf(group)) if (!(await isLinkedTo(state, runKey, key))) return false;
+  return isCommentedOnce(state, group, key);
 }
 
 /**
@@ -236,12 +242,12 @@ async function relateAndSay(state: PassState, group: TicketGroup, key: string): 
  * @param group filings of one defect, the one that stands for them first
  * @param key the ticket
  */
-async function commentOnce(state: PassState, group: TicketGroup, key: string): Promise<boolean> {
+async function isCommentedOnce(state: PassState, group: TicketGroup, key: string): Promise<boolean> {
   try {
     if (!(await isSaidOn(state, key, group.first))) await state.ctx.source.comment!(key, foundTooComment(withAlso(state, group)));
     return true;
-  } catch (err) {
-    state.say(errorLine(`board filing: ${group.first.id} could not be commented on ${key}: ${messageOf(err)}`, { code: "tracker-comment-failed", ticket: key }));
+  } catch (error) {
+    state.say(errorLine(`board filing: ${group.first.id} could not be commented on ${key}: ${messageOf(error)}`, { code: "tracker-comment-failed", ticket: key }));
     return false;
   }
 }
@@ -266,7 +272,7 @@ async function isSaidOn(state: PassState, key: string, member: TicketGroup["firs
 async function fileGroup(state: PassState, group: TicketGroup, placement: Placement | null): Promise<void> {
   const key = await fileFor(state, group, placement);
   if (key === null) return holdToRetry(state, membersOf(group), "the tracker did not file it at the last try");
-  if (group.first.runKey !== null) await linkRelated(state, key, group.first.runKey);
+  if (group.first.runKey !== null) await isLinkedTo(state, key, group.first.runKey);
   for (const other of group.others) await relateOrRetry(state, other, key);
 }
 
@@ -291,9 +297,9 @@ async function fileFor(state: PassState, group: TicketGroup, placement: Placemen
   const { id } = group.first;
   const filing = withAlso(state, group);
   const description = placement === null ? filing.description : withLine(filing.description, placement.line);
-  const [status, answer] = await fileWith(writeDepsOf(state), { ...filing, description, priority: "none", parent: null });
-  if (status !== 200) return refused(state, group, (answer as { error: string }).error);
-  const { key } = answer as { key: string };
+  const [status, answer] = await fileWith(writeDependenciesOf(state), { ...filing, description, priority: "none", parent: null });
+  if (status !== 200) return refused(state, group, (answer as ErrorBody).error);
+  const { key } = answer as FiledTicket;
   state.record((ledger) => recorded(withFiled(ledger, id, { key, now: state.at, counted: true }), { key, title: group.first.title, placement, at: state.at }));
   state.say(`board filing: filed ${key} for ${id}${placement?.parked === true ? ", left in the backlog" : ""}`);
   return key;
@@ -304,7 +310,7 @@ async function fileFor(state: PassState, group: TicketGroup, placement: Placemen
  * @param ledger the ledger with the filing
  * @param filed the ticket, its title, where it stands and when it was filed
  */
-function recorded(ledger: FilingLedger, filed: Readonly<{ key: string; title: string; placement: Placement | null; at: number }>): FilingLedger {
+function recorded(ledger: FilingLedger, filed: FiledRecord): FilingLedger {
   const { key, title, placement, at } = filed;
   if (placement === null) return ledger;
   const { line, parked, exempt } = placement;
@@ -315,7 +321,7 @@ function recorded(ledger: FilingLedger, filed: Readonly<{ key: string; title: st
  * The write's seams: the tracker, the clock and the tracker-full report, as the write route has them.
  * @param state the pass
  */
-function writeDepsOf(state: PassState): TrackerWriteDeps {
+function writeDependenciesOf(state: PassState): TrackerWriteDependencies {
   const { source, now, settings: { stateDir } } = state.ctx;
   return { source, now, noteRefused: (message) => noteRefused(stateDir, message, now()), noteFiled: () => noteFiled(stateDir) };
 }
@@ -329,7 +335,7 @@ function writeDepsOf(state: PassState): TrackerWriteDeps {
 function refused(state: PassState, group: TicketGroup, error: string): null {
   if (LIMIT_REFUSAL.test(error)) state.noteFull();
   state.notFiled(group.first.id, error);
-  group.others.forEach(({ id }) => state.hush(id));
+  for (const { id } of group.others) state.hush(id);
   return null;
 }
 
@@ -403,7 +409,7 @@ function agentQueueOf(state: PassState): AgentQueue {
  * @param to the ticket that covers it
  */
 export async function relateOrRetry(state: PassState, finding: PendingFinding, to: string): Promise<void> {
-  if (!(await relate(state, finding, to))) holdToRetry(state, [finding], `it could not be related to ${to}`);
+  if (!(await isRelated(state, finding, to))) holdToRetry(state, [finding], `it could not be related to ${to}`);
 }
 
 /**
@@ -412,8 +418,8 @@ export async function relateOrRetry(state: PassState, finding: PendingFinding, t
  * @param finding the finding's id, and its run's ticket key
  * @param to the ticket that covers the finding
  */
-export async function relate(state: PassState, finding: Readonly<{ id: string; runKey: string }>, to: string): Promise<boolean> {
-  const related = await linkRelated(state, finding.runKey, to);
+export async function isRelated(state: PassState, finding: RelatedFinding, to: string): Promise<boolean> {
+  const related = await isLinkedTo(state, finding.runKey, to);
   if (related) state.record((ledger) => withFiled(ledger, finding.id, { key: to, now: state.at, counted: false }));
   else state.hush(finding.id);
   return related;
@@ -425,8 +431,8 @@ export async function relate(state: PassState, finding: Readonly<{ id: string; r
  * @param from the ticket the relation is made on
  * @param to the other ticket
  */
-async function linkRelated(state: PassState, from: string, to: string): Promise<boolean> {
-  if (state.ctx.source.link !== undefined) return linkOrSay(state, from, to);
+async function isLinkedTo(state: PassState, from: string, to: string): Promise<boolean> {
+  if (state.ctx.source.link !== undefined) return isLinkedOrSaid(state, from, to);
   state.say(`board filing: this tracker cannot relate tickets, so ${from} is not related to ${to}`);
   return true;
 }
@@ -437,12 +443,12 @@ async function linkRelated(state: PassState, from: string, to: string): Promise<
  * @param from the ticket the relation is made on
  * @param to the other ticket
  */
-async function linkOrSay(state: PassState, from: string, to: string): Promise<boolean> {
+async function isLinkedOrSaid(state: PassState, from: string, to: string): Promise<boolean> {
   try {
     await state.ctx.source.link!(from, to, "related");
     return true;
-  } catch (err) {
-    state.say(`board filing: ${from} could not be related to ${to}: ${messageOf(err)}`);
+  } catch (error) {
+    state.say(`board filing: ${from} could not be related to ${to}: ${messageOf(error)}`);
     return false;
   }
 }

@@ -8,13 +8,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main, publishConnectors, publisherSkills, toolVerdict } from "../hook.ts";
 import { buildCatalog, defaultCatalog } from "../../plugins/registry.ts";
 import { OPENED_FILE, READY_FILE } from "../worker-files/worker-files.ts";
 import { bash } from "./tool-call-fixture.ts";
+import type { RepositoryOptions } from "./pull-requests.types.ts";
 
 const SLACK = /^mcp__plugin_slack_slack__slack_send_message$/;
+
+/**
+ * A Bash command judged by the hook on a machine whose pull requests are marked ready, in the repository a test gives.
+ * @param command the Bash command
+ * @param options the repository the test gives
+ */
+const verdict = (command: string, options: RepositoryOptions = {}) => toolVerdict("Bash", { command }, { ready: true, ...options });
 
 test("a publish run may announce pull requests, with the skill and the connectors its mark names, and nothing else of the person's is lifted", () => {
   const publish = (tool: string, input: Record<string, unknown> = {}) => toolVerdict(tool, input, { publish: [SLACK] }).code;
@@ -41,13 +49,13 @@ test("A11-161: the skills only a publish run may run are the catalog's publisher
 });
 
 test("the hook treats a run as a publish run while the board's publish mark is beside its outcome file, and an unreadable mark lifts nothing", () => {
-  const dir = tmpDir("ticket-hook-publish-");
-  const call = (tool_name: string, tool_input: Record<string, unknown> = {}) => main(JSON.stringify({ tool_name, tool_input }), ["pre-tool-use", dir]).code;
-  assert.equal(publishConnectors(dir), null);
+  const directory = temporaryDirectory("ticket-hook-publish-");
+  const call = (tool_name: string, tool_input: Record<string, unknown> = {}) => main(JSON.stringify({ tool_name, tool_input }), ["pre-tool-use", directory]).code;
+  assert.equal(publishConnectors(directory), null);
   assert.equal(call("Skill", { skill: "post-pr-to-slack" }), 2, "no mark: refused");
-  writeFileSync(join(dir, "publish-run"), "not json");
+  writeFileSync(join(directory, "publish-run"), "not json");
   assert.equal(call("Skill", { skill: "post-pr-to-slack" }), 2, "a mark it cannot read lifts nothing");
-  writeFileSync(join(dir, "publish-run"), `${JSON.stringify({ connectors: [SLACK.source] })}\n`);
+  writeFileSync(join(directory, "publish-run"), `${JSON.stringify({ connectors: [SLACK.source] })}\n`);
   assert.equal(call("Skill", { skill: "post-pr-to-slack" }), 0);
   assert.equal(call("mcp__plugin_slack_slack__slack_send_message"), 0);
 });
@@ -93,9 +101,9 @@ test("A11-358: a drafts-off run marks its own pull requests ready, and a drafts-
 });
 
 test("A11-358: the hook records the pull request a creating command printed, once, and no worker writes the record", () => {
-  const dir = tmpDir("ticket-opened-");
-  const created = (command: string, stdout: string) => main(JSON.stringify({ tool_name: "Bash", tool_input: { command }, tool_response: { stdout } }), ["post-tool-use", dir]);
-  const recorded = () => (existsSync(join(dir, OPENED_FILE)) ? readFileSync(join(dir, OPENED_FILE), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
+  const directory = temporaryDirectory("ticket-opened-");
+  const created = (command: string, stdout: string) => main(JSON.stringify({ tool_name: "Bash", tool_input: { command }, tool_response: { stdout } }), ["post-tool-use", directory]);
+  const recorded = () => (existsSync(join(directory, OPENED_FILE)) ? readFileSync(join(directory, OPENED_FILE), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
   assert.deepEqual(created("gh pr create --title t --body b", "Creating pull request for x into main in a11ign/toolchain\n\nhttps://github.com/a11ign/toolchain/pull/60\n"), { code: 0, say: [] });
   assert.deepEqual(recorded(), [{ repo: "a11ign/toolchain", url: "https://github.com/a11ign/toolchain/pull/60" }]);
   created("gh pr create --title t --body b", "https://github.com/a11ign/toolchain/pull/60\n");
@@ -106,62 +114,61 @@ test("A11-358: the hook records the pull request a creating command printed, onc
   created("cd ../lab && gh pr create --title t", "https://github.com/a11ign/lab/pull/160\n");
   assert.deepEqual(recorded().map(({ url }) => url).slice(-1), ["https://github.com/a11ign/lab/pull/160"], "a creating command after a cd is recorded; one that only names it in an argument is not");
   assert.equal(recorded().length, 3);
-  writeFileSync(join(dir, OPENED_FILE), recorded().slice(0, 2).map((pull) => `${JSON.stringify(pull)}\n`).join(""));
+  writeFileSync(join(directory, OPENED_FILE), recorded().slice(0, 2).map((pull) => `${JSON.stringify(pull)}\n`).join(""));
   created("gh pr view 60", "https://github.com/a11ign/toolchain/pull/61\n");
   created("echo https://github.com/a11ign/toolchain/pull/62", "https://github.com/a11ign/toolchain/pull/62\n");
   assert.equal(recorded().length, 2, "a command that does not create one records nothing, whatever it prints");
-  assert.equal(main(JSON.stringify({ tool_name: "Read", tool_input: {}, tool_response: "https://github.com/a11ign/toolchain/pull/63" }), ["post-tool-use", dir]).code, 0);
+  assert.equal(main(JSON.stringify({ tool_name: "Read", tool_input: {}, tool_response: "https://github.com/a11ign/toolchain/pull/63" }), ["post-tool-use", directory]).code, 0);
   assert.equal(recorded().length, 2, "and a tool other than Bash records nothing");
   assert.equal(toolVerdict("Write", { file_path: `/state/tickets/NBF-1/${OPENED_FILE}`, content: "{}" }).code, 2, "no worker writes the record with a file tool");
   assert.equal(bash(`echo '{}' >> /state/tickets/NBF-1/${OPENED_FILE}`), 2, "no worker writes the record with a command");
-  const blocked = tmpDir("ticket-opened-").concat("/missing");
+  const blocked = temporaryDirectory("ticket-opened-").concat("/missing");
   const refused = main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr create" }, tool_response: { stdout: "https://github.com/a11ign/lab/pull/9\n" } }), ["post-tool-use", blocked]);
   assert.equal(refused.code, 2, "a record that cannot be written is said out loud");
   assert.match(refused.say[0], /https:\/\/github.com\/a11ign\/lab\/pull\/9 was opened, but opened-pulls.jsonl cannot be written/);
 });
 
 test("A11-358: a drafts-off run marks the pull request it opened ready by its URL, from the record the hook made", () => {
-  const dir = tmpDir("ticket-opened-");
+  const directory = temporaryDirectory("ticket-opened-");
   const url = "https://github.com/a11ign/toolchain/pull/60";
-  writeFileSync(join(dir, READY_FILE), "\n");
-  const ready = (command: string) => main(JSON.stringify({ tool_name: "Bash", tool_input: { command } }), ["pre-tool-use", dir]).code;
+  writeFileSync(join(directory, READY_FILE), "\n");
+  const ready = (command: string) => main(JSON.stringify({ tool_name: "Bash", tool_input: { command } }), ["pre-tool-use", directory]).code;
   assert.equal(ready(`gh pr ready ${url}`), 2, "before it opened one, the URL is none of its own");
-  main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr create --title t" }, tool_response: { stdout: `${url}\n` } }), ["post-tool-use", dir]);
+  main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr create --title t" }, tool_response: { stdout: `${url}\n` } }), ["post-tool-use", directory]);
   assert.equal(ready(`gh pr ready ${url}`), 0, "after the record, it is");
   assert.equal(ready("gh pr ready"), 0, "and the pull request of its branch with no argument");
-  rmSync(join(dir, READY_FILE));
+  rmSync(join(directory, READY_FILE));
   assert.equal(ready(`gh pr ready ${url}`), 2, "without the mark the record lifts nothing");
 });
 
 test("A11-550: the hook records no address from a creating command whose output has no line of its own for it, and says so; it records the real one when the line is there", () => {
-  const dir = tmpDir("ticket-opened-");
-  const created = (stdout: string) => main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "pr:open create --title t --body-file b.md" }, tool_response: { stdout } }), ["post-tool-use", dir]);
-  const recorded = () => (existsSync(join(dir, OPENED_FILE)) ? readFileSync(join(dir, OPENED_FILE), "utf8") : "");
+  const directory = temporaryDirectory("ticket-opened-");
+  const created = (stdout: string) => main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "pr:open create --title t --body-file b.md" }, tool_response: { stdout } }), ["post-tool-use", directory]);
+  const recorded = () => (existsSync(join(directory, OPENED_FILE)) ? readFileSync(join(directory, OPENED_FILE), "utf8") : "");
   const cut = created(`ticket:serve: https://github.com/x/nbl-ui-netbox/pull/1: started\n`.repeat(10));
   assert.equal(cut.code, 0, "the command is not undone");
   assert.match(cut.say.join("\n"), /^ticket:hook: a command that creates a pull request ran, but its address is not on a line of its own in what it printed .*name it in your outcome$/);
   assert.equal(recorded(), "", "and the fixture address in the log is not recorded");
   assert.deepEqual(created("https://github.com/a11ign/agent-org/pull/2191\n"), { code: 0, say: [] });
   assert.equal(recorded(), `{"repo":"a11ign/agent-org","url":"https://github.com/a11ign/agent-org/pull/2191"}\n`);
-  const other = main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr view 60" }, tool_response: { stdout: "no address" } }), ["post-tool-use", dir]);
+  const other = main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr view 60" }, tool_response: { stdout: "no address" } }), ["post-tool-use", directory]);
   assert.deepEqual(other, { code: 0, say: [] }, "a command that creates none says nothing");
 });
 
 test("A11-358: the hook says when the record of the pull requests a run opened cannot be read whole, and marks nothing ready by an address it did not read", () => {
-  const dir = tmpDir("ticket-opened-");
+  const directory = temporaryDirectory("ticket-opened-");
   const url = "https://github.com/a11ign/toolchain/pull/60";
-  writeFileSync(join(dir, READY_FILE), "\n");
-  writeFileSync(join(dir, OPENED_FILE), `{"repo":"a11ign/toolchain","url":"${url}"}\n{torn\n`);
-  const answer = main(JSON.stringify({ tool_name: "Bash", tool_input: { command: `gh pr ready ${url}` } }), ["pre-tool-use", dir]);
+  writeFileSync(join(directory, READY_FILE), "\n");
+  writeFileSync(join(directory, OPENED_FILE), `{"repo":"a11ign/toolchain","url":"${url}"}\n{torn\n`);
+  const answer = main(JSON.stringify({ tool_name: "Bash", tool_input: { command: `gh pr ready ${url}` } }), ["pre-tool-use", directory]);
   assert.equal(answer.code, 0, "the address it did read is the run's");
   assert.match(answer.say.join("\n"), /ticket:hook: 1 of 2 lines of opened-pulls\.jsonl are not a pull request, so only the pull requests it did read may be marked ready by URL\./);
-  const other = main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr ready https://github.com/a11ign/lab/pull/159" } }), ["pre-tool-use", dir]);
+  const other = main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr ready https://github.com/a11ign/lab/pull/159" } }), ["pre-tool-use", directory]);
   assert.equal(other.code, 2, "one it did not read is refused");
 });
 
 test("HEY-184: a pull request is based on the repository's default branch, read in the worker's tree: a create or an edit onto another branch is refused, with what to do", () => {
   const develop = { defaultBranch: () => "develop" };
-  const verdict = (command: string, options: { defaultBranch?: () => string } = {}) => toolVerdict("Bash", { command }, { ready: true, ...options });
   for (const refused of ["gh pr create --base other --title t", "gh pr create --draft -B other", "gh pr create --base=other", "gh pr create -Bother", "gh pr edit 12 --base other", "gh pr edit 12 -B other",
     "git push origin x && gh pr create --base 'other' --title t", "gh pr create --title \"a b\" --base \"other\""]) {
     assert.equal(verdict(refused).code, 2, refused);

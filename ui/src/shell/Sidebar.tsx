@@ -1,17 +1,15 @@
-import type { ReactNode } from "react";
-import type { ViewConnection } from "../api/types.ts";
 import { connectionLabel } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { NotificationCentre } from "../notifications/NotificationCentre.tsx";
 import { TicketSearch } from "../search/TicketSearch.tsx";
 import { LessonsIcon, Mark, OutcomesIcon, RunsIcon, SettingsIcon, TicketsIcon } from "./icons.tsx";
-import { isSettingsPage, lessonsHref, outcomesHref, runsHref, settingsHref, ticketsHref, type Page } from "./routes.ts";
+import { isSettingsPage, lessonsHref, outcomesHref, runsHref, settingsHref, ticketsHref } from "./routes.ts";
 import { loopLine } from "./loop-line.ts";
 import { pillOf } from "./shell-model.ts";
 import { useShell } from "./ShellProvider.tsx";
 import { TopBarStart } from "./TopBar.tsx";
 import { useLoopHealth } from "./use-loop-health.ts";
-
-type NavLinkProps = Readonly<{ href: string; current: boolean; icon: ReactNode; label: string; trailing?: ReactNode }>;
+import type { PageProps } from "./index.types.ts";
+import type { ConnectionSelectProps, LoopReadingsProps, NavLinkProps, SidebarProps } from "./Sidebar.types.ts";
 
 /**
  * The sidebar of every main page: the mark, the instance switcher and the connection pill, the Search tickets button where the tracker can search (A11-387), Tickets and Runs, the page's own middle section (`children`), and Settings at the
@@ -23,7 +21,7 @@ type NavLinkProps = Readonly<{ href: string; current: boolean; icon: ReactNode; 
  * @param props.page the page shown, which marks its nav link as current.
  * @param props.children what the page puts in the middle section, or nothing.
  */
-export function Sidebar({ page, children }: Readonly<{ page: Page; children?: ReactNode }>) {
+export function Sidebar({ page, children }: SidebarProps) {
   return (
     <aside aria-label="Atomaut" className="sidebar">
       <TopBarStart page={page} />
@@ -36,7 +34,7 @@ export function Sidebar({ page, children }: Readonly<{ page: Page; children?: Re
   );
 }
 
-function SidebarHead({ page }: Readonly<{ page: Page }>) {
+function SidebarHead({ page }: PageProps) {
   const { connectionsReady } = useShell();
   return (
     <div className="sidebar-head">
@@ -75,12 +73,12 @@ function NavLink({ href, current, icon, label, trailing }: NavLinkProps) {
  * @param props the nav's inputs.
  * @param props.page the page shown.
  */
-function MainNav({ page }: Readonly<{ page: Page }>) {
+function MainNav({ page }: PageProps) {
   const { ticketCount, runningRuns } = useShell();
   const running = runsBadgeOf(runningRuns);
   return (
     <nav aria-label="Main" className="sidebar-section main-nav">
-      <NavLink href={ticketsHref} current={page === "tickets"} icon={<TicketsIcon />} label="Tickets" trailing={<span className="nav-count">{ticketCount ?? ""}</span>} />
+      <NavLink href={ticketsHref} current={page === "tickets"} icon={<TicketsIcon />} label="Tickets" trailing={<span className="nav-count">{ticketCount === null ? "" : ticketCount}</span>} />
       <NavLink href={runsHref} current={page === "runs" || page === "run"} icon={<RunsIcon />} label="Runs" trailing={running} />
       <NavLink href={outcomesHref} current={page === "outcomes"} icon={<OutcomesIcon />} label="Outcomes" />
       <NavLink href={lessonsHref} current={page === "lessons"} icon={<LessonsIcon />} label="Lessons" />
@@ -113,7 +111,7 @@ function LoopLine() {
   );
 }
 
-function LoopReadings({ details, flags }: Readonly<{ details: readonly string[]; flags: readonly string[] }>) {
+function LoopReadings({ details, flags }: LoopReadingsProps) {
   return (
     <>
       {details.map((detail) => <p key={detail} className="loop-line">{detail}</p>)}
@@ -149,7 +147,7 @@ function InstanceSwitcher() {
   );
 }
 
-function ConnectionSelect({ connections, connection, switchConnection }: Readonly<{ connections: readonly ViewConnection[]; connection: ViewConnection | null; switchConnection: (name: string) => void }>) {
+function ConnectionSelect({ connections, connection, switchConnection }: ConnectionSelectProps) {
   return (
     <select value={connection?.name ?? ""} disabled={connections.length === 0} onChange={(event) => switchConnection(event.target.value)}>
       {connections.map((candidate) => (

@@ -6,20 +6,38 @@ import { join, relative } from "node:path";
 import { after, describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
 
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { withoutTestSupport } from "../lib/test-support-files.ts";
 import { acceptUpdate, createInbound, isAccepted } from "./inbound.ts";
 import { createLedger } from "./ledger/ledger.ts";
-import { CHAIRMAN, freshLedgerPath, GITHUB_TOKEN, harness, mintedOf, PASSWORD_LINE, scratchDir, STRANGER_ID, update } from "./inbound-fixture.ts";
+import { CHAIRMAN, freshLedgerPath, GITHUB_TOKEN, harness, mintedOf, PASSWORD_LINE, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
+import type { ExportedValue, NativeModule } from "./inbound-brand.types.ts";
 
-after(() => rmSync(scratchDir(), { recursive: true, force: true }));
+after(() => rmSync(scratchDirectory(), { recursive: true, force: true }));
 
-function assertMintsNothing({ name, exportName, value }: { name: string; exportName: string; value: unknown; }, brand: symbol, native: any) {
+const here = new URL(".", import.meta.url);
+/**
+ * The names `name` exports that are `createInbound` itself, after checking that none of its exports carries the brand.
+ * @param name the module's file name
+ * @param brand the symbol a minted value carries
+ * @param native the inbound module the brand is compared with
+ */
+async function mintingNamesOf(name: string, brand: symbol, native: NativeModule): Promise<string[]> {
+  const exported = await import(pathToFileURL(join(here.pathname, name)).href);
+  const minters: string[] = [];
+  for (const [exportName, value] of Object.entries(exported)) {
+    assertMintsNothing({ name, exportName, value }, brand, native);
+    if (value === native.createInbound) minters.push(exportName);
+  }
+  return minters;
+}
+
+function assertMintsNothing({ name, exportName, value }: ExportedValue, brand: symbol, native: any) {
   assert.notEqual(value, brand, `${name} exports the brand as ${exportName}`);
   assert.ok(!(value instanceof WeakSet), `${name} exports a WeakSet (${exportName})`);
   assert.ok(!native.isAccepted(value, CHAIRMAN), `${name} exports an accepted value (${exportName})`);
 }
 
-const here = new URL(".", import.meta.url);
 const modules = withoutTestSupport(readdirSync(here, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => join(here.pathname, name)))
   .map((path) => relative(here.pathname, path));
 const accepted = mintedOf(harness().handle(update(130)));
@@ -32,19 +50,18 @@ describe("no other module can produce the branded value (done-when 5)", () => {
 
   test("nothing a module exports is the brand, the registry or the minted value; only inbound.ts exports a way to mint one", async () => {
     const native = await import(pathToFileURL(join(here.pathname, "inbound.ts")).href);
-    const nativeAccepted = native.createInbound({ ledger: createLedger({ path: join(scratchDir(), "native-brand.jsonl"), now: Date.now }), chairman: CHAIRMAN }).handle(update(130)).accepted;
+    const nativePath = join(scratchDirectory(), "native-brand.jsonl");
+    const inbound = native.createInbound({ ledger: createLedger({ path: nativePath, now: Date.now }), chairman: CHAIRMAN });
+    const nativeAccepted = inbound.handle(update(130)).accepted;
     const brand = Object.getOwnPropertySymbols(nativeAccepted)[0];
     assert.ok(brand, "a minted value carries a symbol (control: the scan below has something to look for)");
     const mintersByModule: Record<string, string[]> = {};
     for (const name of modules) {
-      const exported = await import(pathToFileURL(join(here.pathname, name)).href);
-      Object.entries(exported).forEach(([exportName, value]) => {
-        assertMintsNothing({ name, exportName, value }, brand, native);
-        if (typeof value === "function" && value === native.createInbound) (mintersByModule[name] ??= []).push(exportName);
-      });
+      const minters = await mintingNamesOf(name, brand, native);
+      if (minters.length > 0) mintersByModule[name] = minters;
     }
     assert.deepEqual(mintersByModule, { "inbound.ts": ["createInbound"] });
-    assert.deepEqual(Object.keys(native).sort(), ["BUTTON_ACTIONS", "DROP_REASON", "acceptUpdate", "actionData", "chatsSeen", "createInbound", "isAccepted", "optionData", "parseButtonData"], "a new export of inbound.ts is a decision, and this list is where it is made");
+    assert.deepEqual(Object.keys(native).toSorted(compareCodeUnits), ["BUTTON_ACTIONS", "DROP_REASON", "acceptUpdate", "actionData", "chatsSeen", "createInbound", "isAccepted", "optionData", "parseButtonData"], "a new export of inbound.ts is a decision, and this list is where it is made");
   });
 
 });
@@ -60,6 +77,7 @@ describe("no other module can produce the branded value (done-when 5)", () => {
     const [brand] = Object.getOwnPropertySymbols(accepted);
     const forgeries = {
       spread: { ...accepted },
+      // eslint-disable-next-line unicorn/prefer-structured-clone -- the JSON round trip is the forgery this test names; structuredClone would keep what JSON drops
       json: JSON.parse(JSON.stringify(accepted)),
       assign: Object.assign({}, accepted),
       prototype: Object.create(accepted),

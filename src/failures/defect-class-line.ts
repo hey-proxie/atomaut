@@ -2,6 +2,7 @@
 /**
  * This file imports nothing, on purpose: `acceptance-commands.ts` parses `Closes` and hands the rows in, so importing back would make a cycle.
  */
+import type { CarriesDefectOptions, ClassDeclaration, ClassLineReading, DefectClassInput, DefectClassReport, DefectsRead, RowLabelReader, RowReference, UnreadableRow } from "./defect-class-line.types.ts";
 
 /** The label `row-file --kind defect` adds and this check reads: one spelling for both. */
 export const DEFECT_LABEL = "defect";
@@ -16,15 +17,12 @@ const CLASS_SHAPE = /^([a-z0-9]+(?:-[a-z0-9]+)*)\s+—\s+(\S.*?)\s*;\s*guard:\s*
 export const CLASS_FORMAT = "Class: <id> — <where else it can occur>; guard: <the detector, rule or row # that stops it everywhere>\n"
   + "  Class: none — <reason no class applies>";
 
-export type ClassDeclaration = { id: string, where: string, guard: string } | { id: "none", reason: string };
-export type RowReference = { repo: string | null, number: number };
-
 /**
  * gh folds label case, so this comparison folds it too.
  * @param label a label name on the row, as gh returned it
  * @param wanted the label name to find, in any case
  */
-const sameLabel = (label: string, wanted: string) => label.toLowerCase() === wanted.toLowerCase();
+const isSameLabel = (label: string, wanted: string) => label.toLowerCase() === wanted.toLowerCase();
 
 const rowName = (row: RowReference) => `${row.repo ?? ""}#${row.number}`;
 
@@ -38,7 +36,7 @@ const rowName = (row: RowReference) => `${row.repo ?? ""}#${row.number}`;
  * @param given.rows the rows the body's `Closes` names; empty for `Closes: none`, or when that line is missing or malformed, which `closes` refuses in its own words
  * @param given.rowLabels reads a row's label names and throws when the read is refused; absent when the caller cannot ask
  */
-export function defectClassReport({ body, rows, rowLabels }: { body: string | null | undefined; rows: RowReference[]; rowLabels?: (row: RowReference) => string[]; }): { ok: boolean; line: string; } {
+export function defectClassReport({ body, rows, rowLabels }: DefectClassInput): DefectClassReport {
   if (rows.length === 0) return { ok: true, line: "CLASS: not required -- the body closes no row" };
   const reading = classLinesIn(body);
   if (reading.declared.length === 1 && reading.malformed.length === 0) return onlyClassLine(reading.declared);
@@ -49,16 +47,16 @@ export function defectClassReport({ body, rows, rowLabels }: { body: string | nu
   return { ok: true, line: `CLASS: not required -- ${rows.map(rowName).join(", ")} carries no \`${DEFECT_LABEL}\` label` };
 }
 
-function onlyClassLine(declared: ClassDeclaration[]): { ok: boolean; line: string; } {
+function onlyClassLine(declared: ClassDeclaration[]): DefectClassReport {
   const [only] = declared;
   return { ok: true, line: `CLASS: ${only.id}` };
 }
 
-function notCheckedLine(rows: RowReference[]): { ok: boolean; line: string; } {
+function notCheckedLine(rows: RowReference[]): DefectClassReport {
   return { ok: true, line: `CLASS: NOT CHECKED -- no reader of ${rows.map(rowName).join(", ")}'s labels here, so whether it is a defect row is not known` };
 }
 
-function unreadableLine(unreadable: { row: RowReference; why: string; }[]): { ok: boolean; line: string; } {
+function unreadableLine(unreadable: UnreadableRow[]): DefectClassReport {
   const which = unreadable.map(({ row, why }) => `${rowName(row)} (${why})`).join(", ");
   return { ok: false, line: `CLASS: UNKNOWN -- could not read the labels of ${which}, so whether this PR closes a defect row is not known. `
     + "That is a refusal, not a pass; retry once GitHub answers." };
@@ -69,18 +67,18 @@ function unreadableLine(unreadable: { row: RowReference; why: string; }[]): { ok
  * @param rows the rows the body closes
  * @param rowLabels reads a row's label names and throws when the read is refused
  */
-function readDefects(rows: RowReference[], rowLabels: (row: RowReference) => string[]): { defects: RowReference[]; unreadable: { row: RowReference; why: string; }[]; } {
+function readDefects(rows: RowReference[], rowLabels: RowLabelReader): DefectsRead {
   const defects: RowReference[] = [];
-  const unreadable: { row: RowReference; why: string; }[] = [];
-  for (const row of rows) if (carriesDefect({ row, rowLabels, unreadable })) defects.push(row);
+  const unreadable: UnreadableRow[] = [];
+  for (const row of rows) if (hasDefectLabel({ row, rowLabels, unreadable })) defects.push(row);
   return { defects, unreadable };
 }
 
-function carriesDefect({ row, rowLabels, unreadable }: { row: RowReference; rowLabels: (row: RowReference) => string[]; unreadable: { row: RowReference; why: string; }[]; }): boolean {
+function hasDefectLabel({ row, rowLabels, unreadable }: CarriesDefectOptions): boolean {
   try {
-    return rowLabels(row).some((label) => sameLabel(label, DEFECT_LABEL));
+    return rowLabels(row).some((label) => isSameLabel(label, DEFECT_LABEL));
   } catch (error) {
-    unreadable.push({ row, why: String((error as Error)?.message ?? error).split("\n")[0] });
+    unreadable.push({ row, why: String((error as Error)?.message ?? error).split("\n", 1)[0] });
     return false;
   }
 }
@@ -92,7 +90,7 @@ function carriesDefect({ row, rowLabels, unreadable }: { row: RowReference; rowL
  * @param reading.malformed the lines that name the field and miss its shape
  * @param defects the rows that carry the defect label
  */
-function refusalLine(reading: { declared: ClassDeclaration[]; malformed: string[]; }, defects: RowReference[]): string {
+function refusalLine(reading: ClassLineReading, defects: RowReference[]): string {
   const named = defects.map(rowName).join(", ");
   const count = reading.declared.length + reading.malformed.length;
   if (count === 0) {
@@ -110,10 +108,12 @@ function refusalLine(reading: { declared: ClassDeclaration[]; malformed: string[
  * count never silently drops one.
  * @param body the pull request body; null or undefined reads as empty
  */
-export function classLinesIn(body: string | null | undefined): { declared: ClassDeclaration[]; malformed: string[]; } {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null body is a pull request body that is empty, not an absent one: a default parameter takes only undefined, so the null needs its own fallback here
+export function classLinesIn(body: string | null | undefined): ClassLineReading {
   const declared: ClassDeclaration[] = [];
   const malformed: string[] = [];
-  for (const line of String(body ?? "").split(/\r\n|\r|\n/)) recordClassLine(line, declared, malformed);
+  const lines = String(body ?? "").split(/\r\n|\r|\n/);
+  for (const line of lines) recordClassLine(line, declared, malformed);
   return { declared, malformed };
 }
 

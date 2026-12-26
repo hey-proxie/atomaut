@@ -8,11 +8,12 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { waitersIn } from "../../suite-slots/suite-slot-record.ts";
 import { slotDirectory } from "../../suite-slots/suite-slots.ts";
 import { liveProcessReads } from "../host-pressure/run-processes.ts";
-import type { FileState, GuardSeams } from "./watch.ts";
+import type { SliceDirectory } from "./live.types.ts";
+import type { FileState, GuardSeams } from "./watch.types.ts";
 
-/** What this machine reads for the guard, with the runs' slice at `sliceDir`. */
-export function liveGuardReads(sliceDir: () => Promise<string | null>): Pick<GuardSeams, "processes" | "links" | "fileState" | "slotWaiters"> {
-  return { processes: liveProcessReads(sliceDir, { keepRefused: true }).processes, links: linksOf, fileState, slotWaiters: () => waitersIn(slotDirectory()) };
+/** What this machine reads for the guard, with the runs' slice at `sliceDirectory`. */
+export function liveGuardReads(sliceDirectory: SliceDirectory): Pick<GuardSeams, "processes" | "links" | "fileState" | "slotWaiters"> {
+  return { processes: liveProcessReads(sliceDirectory, { keepRefused: true }).processes, links: linksOf, fileState, slotWaiters: () => waitersIn(slotDirectory()) };
 }
 
 /** Where the stdout and stderr of process `pid` lead. A process that ended, or a descriptor that cannot be read, leads nowhere. */

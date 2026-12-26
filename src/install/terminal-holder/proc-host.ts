@@ -5,7 +5,9 @@
 import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { cgroupPath } from "../herdr/herdr-place.ts";
-import { SAME_AS_UNIT, type Listener, type PortHost, type ProcessFacts } from "./holder.ts";
+import { SAME_AS_UNIT } from "./holder.ts";
+import type { Listener, PortHost, ProcessFacts } from "./index.types.ts";
+import type { Socket } from "./proc-host.types.ts";
 
 /** A listening socket in `/proc/net/tcp` and `tcp6`. */
 const LISTEN = "0A";
@@ -21,8 +23,6 @@ const INODE_COLUMN = 9;
 /** Where `ppid` (field 4) and `starttime` (field 22) of `/proc/<pid>/stat` are among the fields after the command's `)`, which start at field 3. */
 const PPID_AFTER_COMMAND = 1;
 const START_TIME_AFTER_COMMAND = 19;
-
-type Socket = Readonly<{ uid: number; inode: string }>;
 
 /**
  * The host that reads `proc`, signals through `process.kill`, waits by blocking the thread and says its lines on stderr.
@@ -42,8 +42,8 @@ export function procPortHost(proc = "/proc"): PortHost {
 function signalProcess(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(pid, signal);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ESRCH") throw err;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
   }
 }
 
@@ -58,7 +58,7 @@ function listenersOn(proc: string, port: number): readonly Listener[] | null {
 /** One listener for each owner and process among `sockets`, the process of each as `holders` names it. */
 function holdersOf(sockets: readonly Socket[], holders: ReadonlyMap<string, number>): readonly Listener[] {
   const listeners = sockets.map(({ uid, inode }) => ({ uid, pid: holders.get(`socket:[${inode}]`) ?? null }));
-  return [...new Map(listeners.map((listener) => [`${listener.uid}:${listener.pid}`, listener])).values()];
+  return new Map(listeners.map((listener) => [`${listener.uid}:${listener.pid}`, listener])).values().toArray();
 }
 
 function textOf(path: string): string | null {
@@ -72,9 +72,9 @@ function textOf(path: string): string | null {
 function listeningSockets(table: string, port: number): Socket[] {
   return table.split("\n").flatMap((line) => {
     const columns = line.trim().split(/\s+/);
-    const [address = "", hexPort = ""] = (columns[LOCAL_COLUMN] ?? "").split(":");
+    const [address = "", hexPort = ""] = (columns[LOCAL_COLUMN] ?? "").split(":", 2);
     const isOnPort = columns[STATE_COLUMN] === LISTEN && Number.parseInt(hexPort, 16) === port && BLOCKS_LOOPBACK.has(address);
-    return isOnPort ? [{ uid: Number(columns[UID_COLUMN]), inode: columns[INODE_COLUMN] ?? "" }] : [];
+    return isOnPort ? { uid: Number(columns[UID_COLUMN]), inode: columns[INODE_COLUMN] ?? "" } : [];
   });
 }
 

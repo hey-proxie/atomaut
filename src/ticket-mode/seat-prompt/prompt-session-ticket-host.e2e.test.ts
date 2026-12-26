@@ -23,6 +23,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import type { Ran } from "./prompt-session-ticket-host.types.ts";
 
 const PROMPT_SESSION = fileURLToPath(new URL("../../sessions/prompt-session.ts", import.meta.url));
 const SESSION = "board-x";
@@ -31,32 +32,34 @@ const HELD = 2;
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-ticket-host-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let made = 0;
 
-/** What `prompt-session.ts` did as a process: how it ended, what it printed, and the argv of each herdr call. */
-type Ran = { status: number | null; stdout: string; stderr: string; calls: string[][] };
 
 /** `prompt:session liaison hello` plus `flags` (extra command-line words), run as `node` runs it on a new ticket-only host whose herdr session is {@link SESSION} and whose liaison is idle. */
 function promptLiaison(...flags: string[]): Ran {
-  const dir = join(scratch, `case-${made++}`);
-  const home = join(dir, "home");
-  const bin = join(dir, "bin");
+  const directory = mkdtempSync(join(scratch, "case-"));
+  const home = join(directory, "home");
+  const bin = join(directory, "bin");
   mkdirSync(home, { recursive: true });
   mkdirSync(bin);
-  const hostPath = join(dir, "host.json");
+  const hostPath = join(directory, "host.json");
   writeFileSync(hostPath, JSON.stringify({ clones: {}, tickets: { port: 4899, herdrSession: SESSION } }));
-  const log = join(dir, "herdr-calls");
+  const log = join(directory, "herdr-calls");
   const listing = JSON.stringify({ result: { workspaces: [{ workspace_id: "w1", label: "liaison", agent_status: "idle" }], panes: [] } });
-  writeFileSync(join(bin, "herdr"), `#!/bin/sh\nprintf '%s\\t' "$@" >> "${log}"\nprintf '${CALL_END.replaceAll("\n", "\\n")}' >> "${log}"\ncase "$*" in *"workspace list"*) echo '${listing}';; esac\n`);
+  writeFileSync(join(bin, "herdr"), [
+    "#!/bin/sh",
+    String.raw`printf '%s\t' "$@" >> "${log}"`,
+    `printf '${CALL_END.split("\n").join(String.raw`\n`)}' >> "${log}"`,
+    `case "$*" in *"workspace list"*) echo '${listing}';; esac`,
+  ].join("\n") + "\n");
   chmodSync(join(bin, "herdr"), 0o755);
-  const env = { PATH: `${bin}:${process.env.PATH ?? ""}`, HOME: home, ATOMAUT_HOST: hostPath, GH_CONFIG_DIR: join(home, "gh") };
-  const ran = spawnSync(process.execPath, [PROMPT_SESSION, "liaison", "hello", ...flags], { env, cwd: dir, encoding: "utf8", timeout: 60_000 });
+  const environment = { PATH: `${bin}:${process.env.PATH ?? ""}`, HOME: home, ATOMAUT_HOST: hostPath, GH_CONFIG_DIR: join(home, "gh") };
+  const ran = spawnSync(process.execPath, [PROMPT_SESSION, "liaison", "hello", ...flags], { env: environment, cwd: directory, encoding: "utf8", timeout: 60_000 });
   const calls = existsSync(log) ? readFileSync(log, "utf8").split(CALL_END).filter(Boolean).map((call) => call.replace(/\t$/, "").split("\t")) : [];
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr, calls };
 }
 
 /** The sessions that the herdr `calls` named, one entry per distinct `--session <name>` prefix. */
-const sessionsNamed = (calls: string[][]): string[] => [...new Set(calls.map((args) => `${args[0]} ${args[1]}`))];
+const sessionsNamed = (calls: string[][]): string[] => [...new Set(calls.map((commandArguments) => `${commandArguments[0]} ${commandArguments[1]}`))];
 
 test("`node src/prompt-session.ts liaison hello` on a ticket-only host does not refuse, and asks herdr in the host's session", () => {
   const ran = promptLiaison();
@@ -65,7 +68,7 @@ test("`node src/prompt-session.ts liaison hello` on a ticket-only host does not 
   assert.equal(ran.status, HELD, `an FYI order is held, which is exit ${HELD}: ${output}`);
   assert.match(output, /HELD handoff\/liaison\//);
   assert.ok(ran.calls.length > 0, "herdr was asked");
-  assert.deepEqual(sessionsNamed(ran.calls), [`--session ${SESSION}`], ran.calls.map((args) => args.slice(0, 5).join(" ")).join(" | "));
+  assert.deepEqual(sessionsNamed(ran.calls), [`--session ${SESSION}`], ran.calls.map((commandArguments) => commandArguments.slice(0, 5).join(" ")).join(" | "));
 });
 
 test("`prompt:session liaison hello --decision` on a ticket-only host delivers to the liaison in the host's session, and does not clear it", () => {
@@ -73,8 +76,8 @@ test("`prompt:session liaison hello --decision` on a ticket-only host delivers t
   assert.equal(ran.status, 0, `${ran.stdout}${ran.stderr}`);
   assert.match(ran.stdout, /PROMPTED liaison, context kept \(not cleared\)/);
   assert.deepEqual(sessionsNamed(ran.calls), [`--session ${SESSION}`]);
-  const prompts = ran.calls.filter((args) => args[2] === "agent" && args[3] === "prompt" && args[4] === "liaison");
-  assert.equal(prompts.length, 1, `one order and no /clear: ${prompts.map((args) => args[5]).join(" | ")}`);
+  const prompts = ran.calls.filter((commandArguments) => commandArguments[2] === "agent" && commandArguments[3] === "prompt" && commandArguments[4] === "liaison");
+  assert.equal(prompts.length, 1, `one order and no /clear: ${prompts.map((commandArguments) => commandArguments[5]).join(" | ")}`);
   assert.ok(prompts[0][5].includes("hello"));
-  assert.ok(!ran.calls.some((args) => args.some((word) => /^\/(?:clear|compact)/.test(word))), "the shipped roster makes the liaison a persistent seat, so it is neither cleared nor compacted");
+  assert.ok(ran.calls.every((commandArguments) => commandArguments.every((word) => !/^\/(?:clear|compact)/.test(word))), "the shipped roster makes the liaison a persistent seat, so it is neither cleared nor compacted");
 });

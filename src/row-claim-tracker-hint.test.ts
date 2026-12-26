@@ -9,6 +9,7 @@ import { fetchLabels, recordClaimRefusal, trackerFor } from "./row-claim.ts";
 import { CLAIM_REFUSED_KIND } from "./failures/failure-ledger.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import type { DeclaredTrackers } from "./row-claim-tracker-hint.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -38,7 +39,7 @@ const NVDA = { tracker: [{ key: "", repo: "a11ign/a11ign" }, { key: "nvda-worker
  * @param declaration the trackers the project declares
  * @param declaration.tracker the declared trackers, each with its key and repository
  */
-function refusalOf(key: string, declaration: { tracker: { key: string; repo: string; }[]; }): string {
+function refusalOf(key: string, declaration: DeclaredTrackers): string {
   const found = trackerFor(key, declaration);
   assert.equal(found.ok, false, `\`${key}\` is not declared, so it must be refused`);
   return found.ok ? "" : found.reason;
@@ -82,7 +83,7 @@ test("#1562 (3) a repository NAME used as the key names the declared key of the 
 test("#1562 (4) a 404 on the row read says the number is not in THAT tracker and names the others, and keeps the cause on its first line", () => {
   refuseRead(Object.assign(new Error("Command failed: gh api repos/a11ign/a11ign/issues/1538\ngh: Not Found (HTTP 404)"), { status: 1, stderr: "gh: Not Found (HTTP 404)" }));
   assert.throws(() => fetchLabels(1538, { repo: "a11ign/a11ign", declaration: PROJECT }), (error: Error) => {
-    const [first] = error.message.split("\n");
+    const [first] = error.message.split("\n", 1);
     const hint = error.message.split("\n").find((line) => line.startsWith("#1538 "));
     assert.match(first, /^row-claim: could not read issue #1538 from a11ign\/a11ign -- refusing to guess whether it is claimed \(gh said: gh: Not Found \(HTTP 404\)\)\. Command failed: /, first);
     assert.match(hint ?? "", /^#1538 does not exist in a11ign\/a11ign, or this token cannot see it; the other declared trackers are `a11ign\/agent-org` \(`--tracker=agent-org`\)\./, error.message);
@@ -112,6 +113,6 @@ test("#1562 (7) the 404 stays claim-refused: GitHub answers 404 for a token that
   const logPath = join(SCRATCH, "404.ledger");
   refuseRead(Object.assign(new Error("Command failed: gh api\ngh: Not Found (HTTP 404)"), { status: 1, stderr: "gh: Not Found (HTTP 404)" }));
   recordClaimRefusal(refusalOfRowRead(), { logPath, now: Date.UTC(2026, 9, 16, 9, 0) });
-  const [kind] = readFileSync(logPath, "utf8").split("\t");
+  const [kind] = readFileSync(logPath, "utf8").split("\t", 1);
   assert.equal(kind, CLAIM_REFUSED_KIND);
 });

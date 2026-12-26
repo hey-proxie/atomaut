@@ -4,11 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { messagingStateOf, messagingStateOfFile } from "./messaging-state.ts";
 
 function projectWith(text: string): string {
-  const path = join(tmpDir("messaging-state-"), "project.json");
+  const path = join(temporaryDirectory("messaging-state-"), "project.json");
   writeFileSync(path, text);
   return path;
 }
@@ -22,16 +22,17 @@ test("the provider the project's messaging key names is the state, with whether 
 
 test("no messaging key is off, a key that names no provider says so, and a file that cannot be read says why", async () => {
   assert.deepEqual(await messagingStateOf({}, projectWith("{}")), { provider: null, why: "project.json has no messaging key, so messaging is off" });
-  assert.deepEqual(await messagingStateOf({}, projectWith(JSON.stringify({ messaging: {} }))), { provider: null, why: "project.json's messaging key names no provider" });
-  const unreadable = await messagingStateOf({}, join(tmpDir("messaging-state-"), "missing.json"));
+  const emptyMessaging = projectWith(JSON.stringify({ messaging: {} }));
+  assert.deepEqual(await messagingStateOf({}, emptyMessaging), { provider: null, why: "project.json's messaging key names no provider" });
+  const unreadable = await messagingStateOf({}, join(temporaryDirectory("messaging-state-"), "missing.json"));
   assert.equal(unreadable.provider, null);
   assert.match("why" in unreadable ? unreadable.why : "", /^project\.json could not be read: /);
 });
 
 test("a ticket-only host keeps its messaging in tickets.messaging, so with none it says so by name, and an unreadable host file says so", async () => {
-  const host = join(tmpDir("messaging-state-"), "host.json");
+  const host = join(temporaryDirectory("messaging-state-"), "host.json");
   writeFileSync(host, JSON.stringify({ clones: { app: "/tmp/app" }, tickets: {} }));
   assert.deepEqual(await messagingStateOfFile(host), { provider: null, why: "host.json's tickets.messaging is not set, so messaging is off", place: { file: "host.json", block: "tickets.messaging" } });
-  const missing = await messagingStateOfFile(join(tmpDir("messaging-state-"), "absent.json"));
+  const missing = await messagingStateOfFile(join(temporaryDirectory("messaging-state-"), "absent.json"));
   assert.match("why" in missing ? missing.why : "", /the host file .*absent\.json cannot be read, so project\.json is not found/);
 });

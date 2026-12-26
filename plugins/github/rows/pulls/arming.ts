@@ -1,8 +1,6 @@
-import type { ArmingPullRead, QueueSeat, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ArmingPullRead, QueueSeat } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { armedNodeOf, armedReason } from "./armed-state.ts";
-
-/** A row's blocked-by edges as `gh issue view --json blockedBy` returns them. */
-type BlockedByRow = { blockedBy?: { nodes?: unknown; totalCount?: unknown } } | null;
+import type { AddLabelsArguments, ArmMergeSeams, ArmOutcome, ErrorSink, BlockedByRow, CommentBody, CommentOnPullArguments, JumpToFrontArguments, LabelName, PullReadArguments, PullRefArguments, RowOfRepositoryArguments, TrunkRunsPageArguments } from "./arming.types.ts";
 
 /**
  * The OPEN blockers of the row `number` of `repo` (see {@link openBlockersOf}): `null` for a list that cannot be trusted whole. THROWS when the read is refused.
@@ -11,8 +9,9 @@ type BlockedByRow = { blockedBy?: { nodes?: unknown; totalCount?: unknown } } | 
  * @param args.number the row's number
  * @param args.run the `gh` the read goes through
  */
-export function openBlockersOfRow({ repo, number, run }: { repo: string; number: number; run: RowsRun }): number[] | null {
-  return openBlockersOf(JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "blockedBy"])));
+export function openBlockersOfRow({ repo, number, run }: RowOfRepositoryArguments): number[] | null {
+  const answer = run(["issue", "view", String(number), "--repo", repo, "--json", "blockedBy"]);
+  return openBlockersOf(JSON.parse(answer));
 }
 
 /**
@@ -25,7 +24,7 @@ export function openBlockersOf(row: BlockedByRow): number[] | null {
   if (!Array.isArray(nodes)) return null;
   const open = nodes.filter((node) => String(node?.state ?? "OPEN").toUpperCase() === "OPEN").map((node) => Number(node?.number));
   const total = row?.blockedBy?.totalCount;
-  if (open.length === 0 && typeof total === "number" && total > nodes.length) return null;
+  if (typeof total === "number" && total > nodes.length && open.length === 0) return null;
   return open;
 }
 
@@ -36,8 +35,8 @@ export function openBlockersOf(row: BlockedByRow): number[] | null {
  * @param args.number the row's number
  * @param args.run the `gh` the read goes through
  */
-export function labelsOfRow({ repo, number, run }: { repo: string; number: number; run: RowsRun }): string[] {
-  return JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "labels"])).labels.map((label: { name: string }) => label.name);
+export function labelsOfRow({ repo, number, run }: RowOfRepositoryArguments): string[] {
+  return JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "labels"])).labels.map((label: LabelName) => label.name);
 }
 
 /**
@@ -47,9 +46,9 @@ export function labelsOfRow({ repo, number, run }: { repo: string; number: numbe
  * @param args.number the pull request's number
  * @param args.run the `gh` the read goes through
  */
-export function readPullComments({ repo, number, run }: { repo: string; number: string | number; run: RowsRun }): { body: string }[] {
+export function readPullComments({ repo, number, run }: PullRefArguments): CommentBody[] {
   const comments = JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", "comments"])).comments;
-  if (!Array.isArray(comments)) throw new Error("the API returned no comment list");
+  if (!Array.isArray(comments)) throw new TypeError("the API returned no comment list");
   return comments.map((comment) => ({ body: String(comment?.body ?? "") }));
 }
 
@@ -61,7 +60,7 @@ export function readPullComments({ repo, number, run }: { repo: string; number: 
  * @param args.body the comment's text
  * @param args.run the `gh` the post goes through
  */
-export function commentOnPull({ repo, number, body, run }: { repo: string; number: string | number; body: string; run: RowsRun }): void {
+export function commentOnPull({ repo, number, body, run }: CommentOnPullArguments): void {
   run(["pr", "comment", String(number), "--repo", repo, "--body", body]);
 }
 
@@ -73,7 +72,7 @@ export function commentOnPull({ repo, number, body, run }: { repo: string; numbe
  * @param args.labels the labels to add
  * @param args.run the `gh` the write goes through
  */
-export function addLabelsToPull({ repo, number, labels, run }: { repo: string; number: string; labels: readonly string[]; run: RowsRun }): void {
+export function addLabelsToPull({ repo, number, labels, run }: AddLabelsArguments): void {
   run(["pr", "edit", number, "--repo", repo, ...labels.flatMap((label) => ["--add-label", label])]);
 }
 
@@ -84,12 +83,12 @@ export function addLabelsToPull({ repo, number, labels, run }: { repo: string; n
  * @param args.number the pull request's number
  * @param args.run the `gh` the read goes through
  */
-export function readPullForArming({ repo, number, run }: { repo: string; number: string; run: RowsRun }): ArmingPullRead {
+export function readPullForArming({ repo, number, run }: PullReadArguments): ArmingPullRead {
   const view = JSON.parse(run(["pr", "view", number, "--repo", repo, "--json", "labels,body,state,author"]));
-  return { labels: view.labels.map((label: { name: string }) => label.name), body: view.body, state: typeof view.state === "string" ? view.state : null, author: view.author?.login ?? null };
+  return { labels: view.labels.map((label: LabelName) => label.name), body: view.body, state: typeof view.state === "string" ? view.state : null, author: view.author?.login ?? null };
 }
 
-const SETTLED_STATES = ["MERGED", "CLOSED"];
+const SETTLED_STATES = new Set(["MERGED", "CLOSED"]);
 
 /**
  * HOW LONG TO KEEP ASKING after a refused arm, and how often. Measured on #1020: the arm was refused on a pull request that was merging that same second, and a read one second later said OPEN. Five reads
@@ -98,9 +97,6 @@ const SETTLED_STATES = ["MERGED", "CLOSED"];
 const SETTLE_ATTEMPTS = 5;
 const SETTLE_INTERVAL_MS = 2_000;
 const sleepFor = (ms: number): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
-
-/** What {@link armMergeOf} may be given besides the request: the sleep between reads, how many reads, how far apart, and where a read it could not make is said. */
-export type ArmMergeSeams = { sleep?: (ms: number) => unknown; attempts?: number; intervalMs?: number; error?: (line: string) => void };
 
 /**
  * Arms the merge of pull request `number`: auto-merge, merge commit. If the arm is refused, the pull request may have SETTLED between the caller's read and the write (merged or closed meanwhile), or been
@@ -111,18 +107,19 @@ export type ArmMergeSeams = { sleep?: (ms: number) => unknown; attempts?: number
  * @param args.run the `gh` the arm goes through
  * @param seams the sleep between reads, how many reads and how far apart, and where a read that cannot be made is said
  */
-export function armMergeOf({ number, repo, run }: { number: string; repo: string; run: RowsRun }, seams: ArmMergeSeams = {}): { armed: boolean; reason: string } {
+export function armMergeOf({ number, repo, run }: PullReadArguments, seams: ArmMergeSeams = {}): ArmOutcome {
   const { sleep = sleepFor, attempts = SETTLE_ATTEMPTS, intervalMs = SETTLE_INTERVAL_MS, error = console.error } = seams;
   try {
     armPullAuto({ repo, number, run });
     return { armed: true, reason: "auto-merge enabled" };
-  } catch (refusal) {
-    return outcomeOfRefusedArm(refusal, { number, repo, run }, { sleep, attempts, intervalMs, error });
+  } catch (error_) {
+    return outcomeOfRefusedArm(error_, { number, repo, run }, { sleep, attempts, intervalMs, error });
   }
 }
 
-function outcomeOfRefusedArm(refusal: unknown, pull: { number: string; repo: string; run: RowsRun }, seams: Required<ArmMergeSeams>): { armed: boolean; reason: string } {
-  const nothingLeftToArm = (reason: string | null) => ({ armed: false, reason: `${reason} -- nothing was left to arm` });
+const nothingLeftToArm = (reason: string | null) => ({ armed: false, reason: `${reason} -- nothing was left to arm` });
+
+function outcomeOfRefusedArm(refusal: unknown, pull: PullReadArguments, seams: Required<ArmMergeSeams>): ArmOutcome {
   const settled = settledStateOf(pull, seams);
   if (settled !== null) return nothingLeftToArm(settledReason(settled));
   const armed = armedReasonUnlessUnreadable(pull, seams.error);
@@ -138,11 +135,11 @@ function outcomeOfRefusedArm(refusal: unknown, pull: { number: string; repo: str
  * @param args.run the `gh` the read goes through
  * @param error where a read that fails is said
  */
-function armedReasonUnlessUnreadable({ number, repo, run }: { number: string; repo: string; run: RowsRun }, error: (line: string) => void): string | null {
+function armedReasonUnlessUnreadable({ number, repo, run }: PullReadArguments, error: ErrorSink): string | null {
   try {
     return armedReasonOf({ repo, number, run });
-  } catch (cause) {
-    error(`arm-pr: could not read whether #${number} is already armed: ${(cause as Error).message}`);
+  } catch (error_) {
+    error(`arm-pr: could not read whether #${number} is already armed: ${(error_ as Error).message}`);
     return null;
   }
 }
@@ -154,7 +151,7 @@ function armedReasonUnlessUnreadable({ number, repo, run }: { number: string; re
  * @param args.number the pull request's number
  * @param args.run the `gh` the read goes through
  */
-export function armedReasonOf({ repo, number, run }: { repo: string; number: string; run: RowsRun }): string | null {
+export function armedReasonOf({ repo, number, run }: PullReadArguments): string | null {
   return armedReason(armedNodeOf({ number, repo, run }));
 }
 
@@ -166,7 +163,7 @@ export function armedReasonOf({ repo, number, run }: { repo: string; number: str
  * @param pull.run the `gh` the read goes through
  * @param seams the sleep, how many reads and how far apart
  */
-function settledStateOf(pull: { number: string; repo: string; run: RowsRun }, seams: Required<Pick<ArmMergeSeams, "sleep" | "attempts" | "intervalMs">>): string | null {
+function settledStateOf(pull: PullReadArguments, seams: Required<Pick<ArmMergeSeams, "sleep" | "attempts" | "intervalMs">>): string | null {
   for (let asked = 0; asked < seams.attempts; asked += 1) {
     const state = settledStateAsked(asked, pull, seams);
     if (state !== null) return state;
@@ -174,10 +171,10 @@ function settledStateOf(pull: { number: string; repo: string; run: RowsRun }, se
   return null;
 }
 
-function settledStateAsked(asked: number, { number, repo, run }: { number: string; repo: string; run: RowsRun }, { sleep, intervalMs }: Required<Pick<ArmMergeSeams, "sleep" | "intervalMs">>): string | null {
+function settledStateAsked(asked: number, { number, repo, run }: PullReadArguments, { sleep, intervalMs }: Required<Pick<ArmMergeSeams, "sleep" | "intervalMs">>): string | null {
   if (asked > 0) sleep(intervalMs);
   const state = stateOrUnread({ repo, number, run });
-  return state !== null && SETTLED_STATES.includes(state) ? state : null;
+  return state !== null && SETTLED_STATES.has(state) ? state : null;
 }
 
 /**
@@ -187,11 +184,11 @@ function settledStateAsked(asked: number, { number, repo, run }: { number: strin
  * @param args.number the pull request's number
  * @param args.run the `gh` the read goes through
  */
-function stateOrUnread({ repo, number, run }: { repo: string; number: string; run: RowsRun }): string | null {
+function stateOrUnread({ repo, number, run }: PullReadArguments): string | null {
   try {
     return pullStateOf({ repo, number, run });
-  } catch (cause) {
-    console.error(`arm-pr: could not read #${number}'s state: ${(cause as Error).message}`);
+  } catch (error) {
+    console.error(`arm-pr: could not read #${number}'s state: ${(error as Error).message}`);
     return null;
   }
 }
@@ -203,7 +200,7 @@ function stateOrUnread({ repo, number, run }: { repo: string; number: string; ru
  * @param args.number the pull request's number
  * @param args.run the `gh` the read goes through
  */
-export function pullStateOf({ repo, number, run }: { repo: string; number: string; run: RowsRun }): string | null {
+export function pullStateOf({ repo, number, run }: PullReadArguments): string | null {
   const state = JSON.parse(run(["pr", "view", number, "--repo", repo, "--json", "state"])).state;
   return typeof state === "string" ? state : null;
 }
@@ -211,7 +208,7 @@ export function pullStateOf({ repo, number, run }: { repo: string; number: strin
 /** Why a pull request in `state` has nothing left to arm, or `null` when it is still open or its state is unknown. */
 export function settledReason(state: string | null): string | null {
   if (state === null) return null;
-  return SETTLED_STATES.includes(state) ? `it is already ${state.toLowerCase()}` : null;
+  return SETTLED_STATES.has(state) ? `it is already ${state.toLowerCase()}` : null;
 }
 
 /**
@@ -221,7 +218,7 @@ export function settledReason(state: string | null): string | null {
  * @param args.number the pull request's number
  * @param args.run the `gh` the write goes through
  */
-export function armPullAuto({ repo, number, run }: { repo: string; number: string | number; run: RowsRun }): void {
+export function armPullAuto({ repo, number, run }: PullRefArguments): void {
   run(["pr", "merge", "--auto", "--merge", String(number), "--repo", repo]);
 }
 
@@ -234,7 +231,7 @@ export function armPullAuto({ repo, number, run }: { repo: string; number: strin
  * @param args.perPage how many runs a page holds
  * @param args.run the `gh` the read goes through
  */
-export function trunkRunsPage({ repo, workflow, page, perPage, run }: { repo: string; workflow: string; page: number; perPage: number; run: RowsRun }): any[] {
+export function trunkRunsPage({ repo, workflow, page, perPage, run }: TrunkRunsPageArguments): any[] {
   const url = `repos/${repo}/actions/workflows/${workflow}/runs?branch=main&per_page=${perPage}&page=${page}`;
   return JSON.parse(run(["api", url])).workflow_runs ?? [];
 }
@@ -252,8 +249,8 @@ const JUMP_MUTATION = "mutation($id:ID!,$oid:GitObjectID!){enqueuePullRequest(in
  * @param args.repo the repository the pull request is in
  * @param args.run the `gh` the read goes through
  */
-export function readQueueSeat({ number, repo, run }: { number: string; repo: string; run: RowsRun }): QueueSeat {
-  const [owner, name] = repo.split("/");
+export function readQueueSeat({ number, repo, run }: PullReadArguments): QueueSeat {
+  const [owner, name] = repo.split("/", 2);
   const pr = JSON.parse(run(["api", "graphql", "-f", `query=${SEAT_QUERY}`, "-f", `o=${owner}`, "-f", `r=${name}`, "-F", `n=${number}`, "--jq", ".data.repository.pullRequest"]));
   if (!pr || typeof pr.id !== "string") throw new Error("the read answered no pull request");
   return pr;
@@ -266,7 +263,7 @@ export function readQueueSeat({ number, repo, run }: { number: string; repo: str
  * @param args.headOid the head commit the jump expects
  * @param args.run the `gh` the write goes through
  */
-export function jumpToFront({ id, headOid, run }: { id: string; headOid: string; run: RowsRun }): void {
+export function jumpToFront({ id, headOid, run }: JumpToFrontArguments): void {
   run(["api", "graphql", "-f", `query=${JUMP_MUTATION}`, "-f", `id=${id}`, "-f", `oid=${headOid}`]);
 }
 

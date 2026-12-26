@@ -1,6 +1,7 @@
 /** Each read takes the `run` its caller hands it, and THROWS when `gh` refuses or answers what is not JSON: a throw is "could not ask", never an answer of its own. */
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { OpenPullFiles, OpenPullReview, PullCommit, RowShapeFacts } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { RepositoryArguments, RepositoryLimitArguments, RepositoryRowArguments } from "../index.types.ts";
+import type { BlockedByOfResult, BodyAndLabelsOfResult, CommitsCarrying, LabelsCarrying, RowCarriesLabelArguments } from "./rules-reads.types.ts";
+import type { OpenPullFiles, OpenPullReview, PullCommit, RowShapeFacts } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /**
  * The row's `blockedBy` edge, as GitHub answers it.
@@ -10,7 +11,7 @@ import type { OpenPullFiles, OpenPullReview, PullCommit, RowShapeFacts } from ".
  * @param input.number the row's number
  * @param input.run the runner that asks gh for the answer
  */
-export function blockedByOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): { blockedBy?: { nodes?: { number?: number; state?: string }[] } } {
+export function blockedByOf({ repo, number, run }: RepositoryRowArguments): BlockedByOfResult {
   return JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "blockedBy"]));
 }
 
@@ -22,7 +23,7 @@ export function blockedByOf({ repo, number, run }: { repo: string; number: numbe
  * @param input.number the row's number
  * @param input.run the runner that asks gh for the answer
  */
-export function bodyAndLabelsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): { body?: string; labels?: unknown[] } {
+export function bodyAndLabelsOf({ repo, number, run }: RepositoryRowArguments): BodyAndLabelsOfResult {
   return JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "body,labels"]));
 }
 
@@ -35,7 +36,7 @@ export function bodyAndLabelsOf({ repo, number, run }: { repo: string; number: n
  * @param input.number the row's number
  * @param input.run the runner that asks gh for the answer
  */
-export function rowShapeFactsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): RowShapeFacts {
+export function rowShapeFactsOf({ repo, number, run }: RepositoryRowArguments): RowShapeFacts {
   const view = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "body,labels,blockedBy"]));
   const subs = JSON.parse(run(["api", `repos/${repo}/issues/${number}/sub_issues`]));
   return { body: view.body, labels: view.labels, blockedBy: view.blockedBy, subIssues: Array.isArray(subs) ? subs.length : 0 };
@@ -50,8 +51,8 @@ export function rowShapeFactsOf({ repo, number, run }: { repo: string; number: n
  * @param input.label the label to look for
  * @param input.run the runner that asks gh for the answer
  */
-export function rowCarriesLabel({ repo, number, label, run }: { repo: string; number: number; label: string; run: RowsRun }): boolean {
-  const parsed: { labels?: { name?: string }[] } = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "labels"]));
+export function hasRowLabel({ repo, number, label, run }: RowCarriesLabelArguments): boolean {
+  const parsed: LabelsCarrying = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "labels"]));
   return (parsed.labels ?? []).some((entry) => entry?.name === label);
 }
 
@@ -69,7 +70,7 @@ const REVIEW_FIELDS = "number,headRefOid,reviewDecision,reviews,author";
  * @param input.limit how many pull requests to list at most
  * @param input.run the runner that asks gh for the answer
  */
-export function openPullReviewsOf({ repo, limit, run }: { repo: string; limit: number; run: RowsRun }): OpenPullReview[] {
+export function openPullReviewsOf({ repo, limit, run }: RepositoryLimitArguments): OpenPullReview[] {
   return JSON.parse(run(["pr", "list", "--repo", repo, "--state", "open", "--limit", String(limit), "--json", REVIEW_FIELDS]));
 }
 
@@ -81,8 +82,8 @@ export function openPullReviewsOf({ repo, limit, run }: { repo: string; limit: n
  * @param input.number the pull request's number
  * @param input.run the runner that asks gh for the answer
  */
-export function commitsOfPull({ repo, number, run }: { repo: string; number: number; run: RowsRun }): PullCommit[] {
-  const parsed: { commits?: PullCommit[] } = JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", "commits"]));
+export function commitsOfPull({ repo, number, run }: RepositoryRowArguments): PullCommit[] {
+  const parsed: CommitsCarrying = JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", "commits"]));
   return parsed.commits ?? [];
 }
 
@@ -93,7 +94,7 @@ export function commitsOfPull({ repo, number, run }: { repo: string; number: num
  * @param input.repo the repository as `owner/name`
  * @param input.run the runner that asks gh for the answer
  */
-export function openPullsWithFilesOf({ repo, run }: { repo: string; run: RowsRun }): OpenPullFiles[] {
+export function openPullsWithFilesOf({ repo, run }: RepositoryArguments): OpenPullFiles[] {
   return JSON.parse(run(["pr", "list", "--repo", repo, "--state", "open", "--json", "number,changedFiles,files,body,labels,headRefName"]));
 }
 
@@ -105,6 +106,6 @@ export function openPullsWithFilesOf({ repo, run }: { repo: string; run: RowsRun
  * @param input.number the pull request's number
  * @param input.run the runner that asks gh for the answer
  */
-export function pullFilePathsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): string[] {
+export function pullFilePathsOf({ repo, number, run }: RepositoryRowArguments): string[] {
   return run(["api", "--paginate", `repos/${repo}/pulls/${number}/files?per_page=100`, "--jq", ".[].filename"]).split("\n").filter(Boolean);
 }

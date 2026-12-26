@@ -9,12 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { LINT_TARGETS } from "../scripts/lint-cache.ts";
-
-interface Step { name?: string; if?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, string> }
-interface Job { if?: string; needs?: string[] | string; env?: Record<string, string>; steps?: Step[] }
-interface Workflow { on: Record<string, unknown>; jobs: Record<string, Job> }
-interface Pins { scripts?: Record<string, string>; devDependencies?: Record<string, string> }
-interface Lock { importers: Record<string, { devDependencies?: Record<string, { specifier: string; version: string }> }> }
+import type { BumpedTools, Job, Lock, Pins, Workflow } from "./ci-lint-job.types.ts";
 
 const REPO = fileURLToPath(new URL("../", import.meta.url));
 const read = (path: string) => readFileSync(`${REPO}${path}`, "utf8");
@@ -29,7 +24,7 @@ const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
  * The lint tools that have no published home yet, so they are pinned by a tarball committed under `vendor/`: the file name carries the version, and the lockfile
  * records its integrity. @hey-proxie/clean-code-lint is one until it is published to npm.
  */
-const VENDORED_LINT_TOOLS: readonly string[] = ["@hey-proxie/clean-code-lint"];
+const VENDORED_LINT_TOOLS: ReadonlySet<string> = new Set(["@hey-proxie/clean-code-lint"]);
 /**
  * The name `npm pack` gives the tarball of the tool `name`, without its version: `@scope/tool` is `scope-tool`.
  * @param name the lint tool's package name
@@ -39,7 +34,7 @@ const tarballName = (name: string): string => name.replace("@", "").replace("/",
  * The pattern of a vendored pin for the tool `name`: `file:vendor/<tarball name>-<version>.tgz`.
  * @param name the lint tool's package name
  */
-const vendoredPin = (name: string): RegExp => new RegExp(`^file:vendor/${tarballName(name)}-[0-9][\\w.+-]*\\.tgz$`);
+const vendoredPin = (name: string): RegExp => new RegExp(String.raw`^file:vendor/${tarballName(name)}-[0-9][\w.+-]*\.tgz$`);
 /** What a failure of the pin or lockfile check says the invariant is, and how a lint tool's version moves. */
 const LINT_PIN_INVARIANT = `the lint job installs a reviewed ESLint tree from the lockfile. So each of ${LINT_TOOLS.join(", ")} is in devDependencies with an exact version (no range), `
   + "and pnpm-lock.yaml's root importer has that same specifier and resolves exactly that version. The version itself is free to move: it moves in a Dependabot pull request, "
@@ -66,10 +61,10 @@ function lintJobProblems(ci: Workflow): string[] {
   const problems: string[] = [];
   if (job.if !== undefined) problems.push(`the lint job has an \`if:\` (${job.if}), so it does not run on every event`);
   const runs = runsOf(job);
-  if (!runs.some((run) => /^pnpm install --frozen-lockfile\b/m.test(run) && /--ignore-scripts\b/.test(run))) {
+  if (runs.every((run) => !(/^pnpm install --frozen-lockfile\b/m.test(run) && /--ignore-scripts\b/.test(run)))) {
     problems.push("the lint job does not install with `pnpm install --frozen-lockfile --ignore-scripts`, so the ESLint tree is not the reviewed one");
   }
-  if (!runs.some((run) => /^npm run lint -- --pass-on-unpruned-suppressions$/m.test(run))) problems.push("the lint job does not run `npm run lint -- --pass-on-unpruned-suppressions`");
+  if (runs.every((run) => !/^npm run lint -- --pass-on-unpruned-suppressions$/m.test(run))) problems.push("the lint job does not run `npm run lint -- --pass-on-unpruned-suppressions`");
   const changed = (job.steps ?? []).find((step) => /git diff [^\n]*HEAD\^1 HEAD[\s\S]*npx eslint(?![^\n]*unpruned)/.test(step.run ?? ""));
   if (changed?.if !== "github.event_name == 'pull_request'") problems.push("no step holds a pull request, and only a pull request, to the ignore list's counts of the files it changes");
   const depth = (job.steps ?? []).find((step) => step.uses?.startsWith("actions/checkout@"))?.with?.["fetch-depth"];
@@ -96,7 +91,7 @@ function gateProblems(ci: Workflow): string[] {
  * `eslint.config.ts` covers, with `plugins/` (A11-158), which holds no `.ts` file until the first bundled atomaut plugin lands, so an unmatched pattern is no error, and `ui/` (A11-188), the UI package's `.ts`, `.tsx` and `.astro`.
  */
 const LINT_SCRIPT = "node scripts/lint.ts";
-const LINT_SCOPE = ["src", "scripts", "plugins", "ui", "package.json"];
+const LINT_SCOPE = ["src", "scripts", "plugins", "ui", "package.json", "eslint.config.ts"];
 
 /**
  * Each lint tool is in `devDependencies` with an EXACT specifier (no `^`, no `~`), and the lint script runs the scope `eslint.config.ts` covers.
@@ -107,7 +102,7 @@ function pinProblems(pins: Pins): string[] {
   for (const name of LINT_TOOLS) {
     const range = pins.devDependencies?.[name];
     if (range === undefined) problems.push(`${name} is not in devDependencies`);
-    else if (VENDORED_LINT_TOOLS.includes(name)) problems.push(...vendoredProblems(name, range));
+    else if (VENDORED_LINT_TOOLS.has(name)) problems.push(...vendoredProblems(name, range));
     else if (!EXACT_VERSION.test(range)) problems.push(`${name} is ${range} in devDependencies, a range and not an exact version`);
   }
   if (pins.scripts?.lint !== LINT_SCRIPT) problems.push(`the lint script is ${JSON.stringify(pins.scripts?.lint)}, not \`${LINT_SCRIPT}\``);
@@ -138,10 +133,10 @@ function lockProblems(lock: Lock, pins: Pins): string[] {
     const declared = pins.devDependencies?.[name];
     if (declared === undefined) return [];
     const entry = devDependencies[name];
-    if (!entry) return [`pnpm-lock.yaml does not list ${name}`];
-    const resolved = entry.version.split("(")[0];
-    if (entry.specifier !== declared) return [`pnpm-lock.yaml has ${name} at specifier ${entry.specifier}, but package.json declares ${declared}`];
-    return resolved === declared ? [] : [`pnpm-lock.yaml resolves ${name} to ${entry.version}, not the declared ${declared}`];
+    if (!entry) return `pnpm-lock.yaml does not list ${name}`;
+    const resolved = entry.version.split("(", 1)[0];
+    if (entry.specifier !== declared) return `pnpm-lock.yaml has ${name} at specifier ${entry.specifier}, but package.json declares ${declared}`;
+    return resolved === declared ? [] : `pnpm-lock.yaml resolves ${name} to ${entry.version}, not the declared ${declared}`;
   });
 }
 
@@ -157,7 +152,7 @@ const clone = <T>(value: T): T => structuredClone(value);
  */
 const editedRun = (job: "lint" | "gate", from: string | RegExp, to: string): Workflow => {
   const edited = clone(ci);
-  edited.jobs[job].steps = edited.jobs[job].steps?.map((step) => ({ ...step, run: step.run?.replace(from, to) }));
+  edited.jobs[job].steps = edited.jobs[job].steps?.map((step) => ({ ...step, run: step.run?.replace(from, () => to) }));
   return edited;
 };
 
@@ -193,11 +188,13 @@ test("the lint job check sees each thing it checks, broken on a copy", () => {
   assert.match(lintJobProblems(nobodyPrunes).join("\n"), /ignore list's counts/);
 
   const inTheQueueToo = clone(ci);
-  for (const step of inTheQueueToo.jobs.lint.steps ?? []) delete step.if;
+  const queueSteps = inTheQueueToo.jobs.lint.steps ?? [];
+  for (const step of queueSteps) delete step.if;
   assert.match(lintJobProblems(inTheQueueToo).join("\n"), /only a pull request/);
 
   const shallow = clone(ci);
-  for (const step of shallow.jobs.lint.steps ?? []) delete step.with?.["fetch-depth"];
+  const shallowSteps = shallow.jobs.lint.steps ?? [];
+  for (const step of shallowSteps) delete step.with?.["fetch-depth"];
   assert.match(lintJobProblems(shallow).join("\n"), /has no base/);
 
   const otherPnpm = clone(ci);
@@ -224,10 +221,11 @@ const nextPatch = (version: string): string => {
 };
 
 /** The manifest and lockfile as one Dependabot update leaves them: every published lint tool moved one patch, on both sides. A vendored one has no Dependabot to move it. */
-const bumpedTogether = (): { pins: Pins; lock: Lock } => {
+const bumpedTogether = (): BumpedTools => {
   const bumpedPins = clone(pins);
   const bumpedLock = clone(lock);
-  for (const name of LINT_TOOLS.filter((tool) => !VENDORED_LINT_TOOLS.includes(tool))) bumpTool(name, bumpedPins, bumpedLock);
+  const movedTools = LINT_TOOLS.filter((tool) => !VENDORED_LINT_TOOLS.has(tool));
+  for (const name of movedTools) bumpTool(name, bumpedPins, bumpedLock);
   return { pins: bumpedPins, lock: bumpedLock };
 };
 
@@ -235,7 +233,7 @@ function bumpTool(name: string, bumpedPins: Pins, bumpedLock: Lock): void {
   const next = nextPatch(pins.devDependencies?.[name] ?? "");
   Object.assign(bumpedPins, { devDependencies: { ...bumpedPins.devDependencies, [name]: next } });
   const entry = bumpedLock.importers["."].devDependencies?.[name];
-  if (entry) Object.assign(entry, { specifier: next, version: entry.version.replace(/^[^(]+/, next) });
+  if (entry) Object.assign(entry, { specifier: next, version: entry.version.replace(/^[^(]+/, () => next) });
 }
 
 test("a patch bump of every lint tool, in the manifest and the lockfile together, passes", () => {
@@ -259,8 +257,9 @@ test("the pin check sees a range, a missing tool, and a lint script over another
   assert.match(pinProblems(otherScope).join("\n"), /lint script/);
 });
 
+const withPin = (pin: string): Pins => ({ ...clone(pins), devDependencies: { ...pins.devDependencies, "@hey-proxie/clean-code-lint": pin } });
+
 test("a vendored lint tool is pinned by a tarball in vendor/, and a range, another path or a missing file is refused, on a copy", () => {
-  const withPin = (pin: string): Pins => ({ ...clone(pins), devDependencies: { ...pins.devDependencies, "@hey-proxie/clean-code-lint": pin } });
   assert.match(pinProblems(withPin("^0.1.0")).join("\n"), /not a file:vendor\/hey-proxie-clean-code-lint-<version>\.tgz tarball/);
   assert.match(pinProblems(withPin("file:elsewhere/hey-proxie-clean-code-lint-0.1.0.tgz")).join("\n"), /not a file:vendor/);
   assert.match(pinProblems(withPin("file:vendor/hey-proxie-clean-code-lint-9.9.9.tgz")).join("\n"), /is not in the tree/);
@@ -274,7 +273,7 @@ test("the lockfile check sees a manifest that disagrees with it, a package that 
   const entry = drifted.importers["."].devDependencies?.["typescript-eslint"];
   const drift = nextPatch(pins.devDependencies?.["typescript-eslint"] ?? "");
   if (entry) entry.version = drift;
-  assert.match(lockProblems(drifted, pins).join("\n"), new RegExp(`typescript-eslint to ${drift.replaceAll(".", "\\.")}`));
+  assert.match(lockProblems(drifted, pins).join("\n"), new RegExp(`typescript-eslint to ${drift.replaceAll(".", String.raw`\.`)}`));
 
   const unlisted = clone(lock);
   delete unlisted.importers["."].devDependencies?.["@hey-proxie/clean-code-lint"];

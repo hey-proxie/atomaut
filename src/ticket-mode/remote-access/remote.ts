@@ -3,32 +3,18 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { SshConnection } from "./connections.ts";
 import { terminalPort } from "./terminal-address.ts";
-import { type Exit, runToEnd, startDetached } from "./remote-process-runs.ts";
-export type { Exit } from "./remote-process-runs.ts";
-import { parseRemoteInfo, Unreachable, type RemoteInfo } from "./remote-info-parsing.ts";
-
+import { runToEnd, startDetached } from "./remote-process-runs.ts";
+import { parseRemoteInfo, Unreachable } from "./remote-info-parsing.ts";
+import type { SshConnection } from "./connections.types.ts";
+import type { AddressInfo } from "node:net";
+import type { Exit } from "./remote-process-runs.types.ts";
+import type { RemoteInfo } from "./remote-info-parsing.types.ts";
+import type { Action, Awaiting, Link, Options, OpenedTunnel, OpenOptions, Runner, Shared, State, DownState, TerminalForward, TunnelArgvOptions, TunnelEnd, Tunnel } from "./remote.types.ts";
 export { localTerminal, terminalPort } from "./terminal-address.ts";
-export { parseRemoteInfo, Unreachable, type RemoteInfo } from "./remote-info-parsing.ts";
+export { parseRemoteInfo, Unreachable } from "./remote-info-parsing.ts";
 
 
-/** What this module runs. A test replaces each part. */
-export type Runner = Readonly<{
-  /** Run `argv` to its end, cut at `timeoutMs`. */
-  run(argv: readonly string[], timeoutMs: number): Promise<Exit & Readonly<{ stdout: string }>>;
-  /** Start `argv` and leave it running. */
-  start(argv: readonly string[]): Readonly<{ exited: Promise<Exit>; stop(): void }>;
-  /** A port on 127.0.0.1 that nothing listens on now. */
-  freePort(): Promise<number>;
-  /** A new Unix socket path in a directory only this user can enter, and what removes the directory. */
-  privateSocket(): Readonly<{ path: string; remove(): void }>;
-  /** Whether something accepts a connection at the Unix socket `path`. */
-  listening(path: string): Promise<boolean>;
-}>;
-
-/** An open tunnel to a remote instance: what it answers as, the socket here that reaches it, and the port here that reaches its terminal. */
-export type Link = RemoteInfo & Readonly<{ socket: string; terminalLocal: number | null }>;
 
 /**
  * The options every ssh call of this module gets. Both run with BatchMode and no TTY, so a password prompt fails rather than hangs.
@@ -53,40 +39,6 @@ const MOST_RESTARTS = 2;
 const REASON_CHARS = 300;
 const SOCKET_PATH_BYTES = 100;
 
-type Options = Readonly<{
-  runner?: Runner;
-  log?: (line: string) => void;
-  /** Run `fn` after `ms`, and return what cancels it. */
-  schedule?: (fn: () => void, ms: number) => () => void;
-  /** The time now, in ms, against which a scheduled retry is due. */
-  now?: () => number;
-  upMs?: number;
-}>;
-
-type Tunnel = ReturnType<Runner["start"]>;
-
-type State =
-  | { kind: "idle" }
-  | { kind: "connecting"; pending: Promise<Link> }
-  | { kind: "up"; link: Link; tunnel: Tunnel }
-  | { kind: "down"; reason: string; due: number; cancel: () => void };
-
-type DownState = Extract<State, { kind: "down" }>;
-
-type OpenOptions = Readonly<{ runner: Runner; upMs: number; live: Set<Tunnel>; closing: () => boolean; kept: RemoteInfo | undefined }>;
-
-/** What every remote's tunnel shares: how processes are run and time is kept, the log, the tunnels still running, and whether `close` has run (the service is closing). */
-type Shared = Readonly<{
-  runner: Runner;
-  log: (line: string) => void;
-  schedule: (fn: () => void, ms: number) => () => void;
-  now: () => number;
-  upMs: number;
-  /** Every tunnel started and not yet ended, opening or open, so `close` stops one still opening too. */
-  live: Set<Tunnel>;
-  closing: () => boolean;
-}>;
-
 /**
  * The tunnels to `connections`, each opened the first time it is reached and held open until `close`.
  * @param connections the ssh connections, each with a tunnel
@@ -101,11 +53,11 @@ export function createRemotes(connections: readonly SshConnection[], options: Op
 }
 
 function closingFlag() {
-  let closed = false;
+  let isClosed = false;
   return {
-    closing: () => closed,
+    closing: () => isClosed,
     markClosed: () => {
-      closed = true;
+      isClosed = true;
     },
   };
 }
@@ -114,7 +66,7 @@ type CloseFlag = ReturnType<typeof closingFlag>;
 
 type Remote = ReturnType<typeof createRemote>;
 
-function sharedFor(options: Options, live: Set<Tunnel>, closing: () => boolean): Shared {
+function sharedFor(options: Options, live: Set<Tunnel>, closingCheck: Shared["closing"]): Shared {
   return {
     runner: options.runner ?? processRunner(),
     log: options.log ?? ((line: string) => process.stderr.write(`${line}\n`)),
@@ -122,12 +74,12 @@ function sharedFor(options: Options, live: Set<Tunnel>, closing: () => boolean):
     now: options.now ?? Date.now,
     upMs: options.upMs ?? UP_MS,
     live,
-    closing,
+    closing: closingCheck,
   };
 }
 
-function scheduleTimer(fn: () => void, ms: number): () => void {
-  const timer = setTimeout(fn, ms);
+function scheduleTimer(function_: Action, ms: number): Action {
+  const timer = setTimeout(function_, ms);
   timer.unref();
   return () => clearTimeout(timer);
 }
@@ -252,14 +204,26 @@ class RemoteTunnel {
 
   private connectTunnel(): Promise<Link> {
     const { runner, upMs, live, closing } = this.shared;
-    const pending = open(this.connection, { runner, upMs, live, closing, kept: this.kept })
-      .then(({ link, tunnel }) => this.opened(link, tunnel), (err: unknown) => this.failedOpening(err));
+    const pending = this.awaitOpening(open(this.connection, { runner, upMs, live, closing, kept: this.kept }));
     this.state = { kind: "connecting", pending };
     return pending;
   }
 
-  private failedOpening(err: unknown): never {
-    const reason = err instanceof Unreachable ? err.message : redact(String((err as Error)?.message ?? err));
+  private async awaitOpening(opening: Promise<OpenedTunnel>): Promise<Link> {
+    const { link, tunnel } = await this.openedOrFailed(opening);
+    return this.opened(link, tunnel);
+  }
+
+  private async openedOrFailed(opening: Promise<OpenedTunnel>): Promise<OpenedTunnel> {
+    try {
+      return await opening;
+    } catch (error) {
+      return this.failedOpening(error);
+    }
+  }
+
+  private failedOpening(error: unknown): never {
+    const reason = error instanceof Unreachable ? error.message : redact(String((error as Error)?.message ?? error));
     this.kept = undefined;
     if (!this.shared.closing()) this.down(reason);
     throw new Unreachable(reason);
@@ -283,7 +247,7 @@ class RemoteTunnel {
  * @param options.closing tells whether the service is closing
  * @param options.kept the info of the last good tunnel, or undefined
  */
-async function open(connection: SshConnection, { runner, upMs, live, closing, kept }: OpenOptions): Promise<{ link: Link; tunnel: Tunnel }> {
+async function open(connection: SshConnection, { runner, upMs, live, closing, kept }: OpenOptions): Promise<OpenedTunnel> {
   const info = kept ?? await readInfo(connection, runner);
   const terminal = await terminalForward(runner, info.terminal);
   const socket = runner.privateSocket();
@@ -294,13 +258,13 @@ async function open(connection: SshConnection, { runner, upMs, live, closing, ke
   return awaitListening({ runner, socketPath: socket.path, info, terminalLocal: terminal === null ? null : terminal.local, tunnel, ended, upMs });
 }
 
-async function terminalForward(runner: Runner, terminal: string | null): Promise<Readonly<{ local: number; remote: number }> | null> {
+async function terminalForward(runner: Runner, terminal: string | null): Promise<TerminalForward | null> {
   const remote = terminalPort(terminal);
   return remote === null ? null : { local: await runner.freePort(), remote };
 }
 
-function watchExit(tunnel: Tunnel, live: Set<Tunnel>, removeSocket: () => void): { exit: Exit | null } {
-  const ended: { exit: Exit | null } = { exit: null };
+function watchExit(tunnel: Tunnel, live: Set<Tunnel>, removeSocket: Action): TunnelEnd {
+  const ended: TunnelEnd = { exit: null };
   void tunnel.exited.then((exit) => {
     ended.exit = exit;
     live.delete(tunnel);
@@ -309,15 +273,13 @@ function watchExit(tunnel: Tunnel, live: Set<Tunnel>, removeSocket: () => void):
   return ended;
 }
 
-type Awaiting = Readonly<{ runner: Runner; socketPath: string; info: RemoteInfo; terminalLocal: number | null; tunnel: Tunnel; ended: { exit: Exit | null }; upMs: number }>;
-
-async function awaitListening(awaiting: Awaiting): Promise<{ link: Link; tunnel: Tunnel }> {
+async function awaitListening(awaiting: Awaiting): Promise<OpenedTunnel> {
   for (const deadline = Date.now() + awaiting.upMs; ; await new Promise((done) => setTimeout(done, PROBE_MS))) {
-    if (await listeningNow(awaiting, deadline)) return { link: { ...awaiting.info, socket: awaiting.socketPath, terminalLocal: awaiting.terminalLocal }, tunnel: awaiting.tunnel };
+    if (await isListeningNow(awaiting, deadline)) return { link: { ...awaiting.info, socket: awaiting.socketPath, terminalLocal: awaiting.terminalLocal }, tunnel: awaiting.tunnel };
   }
 }
 
-async function listeningNow(awaiting: Awaiting, deadline: number): Promise<boolean> {
+async function isListeningNow(awaiting: Awaiting, deadline: number): Promise<boolean> {
   const listening = await awaiting.runner.listening(awaiting.socketPath);
   if (awaiting.ended.exit !== null) throw new Unreachable(redact(awaiting.ended.exit.stderr) || `ssh exited ${awaiting.ended.exit.code}`);
   if (listening) return true;
@@ -334,8 +296,8 @@ async function listeningNow(awaiting: Awaiting, deadline: number): Promise<boole
  * @param text the text to cut
  */
 export function redact(text: string): string {
-  const line = text.split("\n").map((part) => part.trim()).filter((part) => part !== "").at(-1) ?? "";
-  return line.replace(/[0-9a-fA-F]{32,}|(?=[A-Za-z_-]*[0-9])[0-9A-Za-z_-]{32,}/g, "[redacted]").slice(0, REASON_CHARS);
+  const line = text.split("\n").map((part) => part.trim()).findLast((part) => part !== "") ?? "";
+  return line.replaceAll(/[0-9a-fA-F]{32,}|(?=[A-Za-z_-]*[0-9])[0-9A-Za-z_-]{32,}/g, "[redacted]").slice(0, REASON_CHARS);
 }
 
 /**
@@ -376,7 +338,7 @@ function infoFailure(exit: Exit): string {
  * @param options.remote the port the instance serves on
  * @param options.terminal the local and remote ports of the terminal service, or null when it has none
  */
-export function tunnelArgv(connection: SshConnection, options: Readonly<{ socket: string; remote: number; terminal: Readonly<{ local: number; remote: number }> | null }>): string[] {
+export function tunnelArgv(connection: SshConnection, options: TunnelArgvOptions): string[] {
   const { socket, remote, terminal } = options;
   const forwards = [`${socket}:127.0.0.1:${remote}`, ...(terminal === null ? [] : [`127.0.0.1:${terminal.local}:127.0.0.1:${terminal.remote}`])];
   return ["ssh", ...TUNNEL_OPTIONS, ...forwards.flatMap((forward) => ["-L", forward]), "--", connection.ssh];
@@ -385,7 +347,7 @@ export function tunnelArgv(connection: SshConnection, options: Readonly<{ socket
 /** End what `state` holds: stop its tunnel when it is up, and cancel its retry when it is down. */
 function halt(state: State): void {
   if (state.kind === "up") state.tunnel.stop();
-  if (state.kind === "down") state.cancel();
+  else if (state.kind === "down") state.cancel();
 }
 
 /** Stop `tunnel`, opened as the service closed, and the reason to give for it. */
@@ -400,11 +362,19 @@ function stopAsClosing(tunnel: Tunnel): Unreachable {
  * @param pending the reconnect a request waits for
  * @param reason the reason to give when the wait runs out
  */
-function within(schedule: Shared["schedule"], pending: Promise<Link>, reason: string): Promise<Link> {
-  return new Promise((done, fail) => {
-    const cancel = schedule(() => fail(new Unreachable(reason)), REACH_WAIT_MS);
-    pending.then((link) => { cancel(); done(link); }, (err: unknown) => { cancel(); fail(err); });
+/** Cancels nothing: the retry it stands for is already run or not scheduled. */
+const cancelNothing: Action = () => {};
+
+async function within(schedule: Shared["schedule"], pending: Promise<Link>, reason: string): Promise<Link> {
+  let cancel = cancelNothing;
+  const timeout = new Promise<never>((_, fail) => {
+    cancel = schedule(() => fail(new Unreachable(reason)), REACH_WAIT_MS);
   });
+  try {
+    return await Promise.race([pending, timeout]);
+  } finally {
+    cancel();
+  }
 }
 
 export type Remotes = ReturnType<typeof createRemotes>;
@@ -415,7 +385,7 @@ export type Remotes = ReturnType<typeof createRemotes>;
  * A process that ignores the kill, or one whose child holds the pipes open, still ends the wait.
  */
 export function processRunner(): Runner {
-  return { run: runToEnd, start: startDetached, freePort: freePortOnLoopback, privateSocket: newPrivateSocket, listening: listeningAt };
+  return { run: runToEnd, start: startDetached, freePort: freePortOnLoopback, privateSocket: newPrivateSocket, listening: isListeningAt };
 }
 
 function freePortOnLoopback(): Promise<number> {
@@ -423,7 +393,7 @@ function freePortOnLoopback(): Promise<number> {
     const server = createServer();
     server.on("error", fail);
     server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as { port: number };
+      const { port } = server.address() as AddressInfo;
       server.close(() => done(port));
     });
   });
@@ -431,11 +401,11 @@ function freePortOnLoopback(): Promise<number> {
 
 function newPrivateSocket() {
   const base = join(tmpdir(), "agent-org-tunnel-XXXXXX", "board.sock").length <= SOCKET_PATH_BYTES ? tmpdir() : "/tmp";
-  const dir = mkdtempSync(join(base, "agent-org-tunnel-"));
-  return { path: join(dir, "board.sock"), remove: () => rmSync(dir, { recursive: true, force: true }) };
+  const directory = mkdtempSync(join(base, "agent-org-tunnel-"));
+  return { path: join(directory, "board.sock"), remove: () => rmSync(directory, { recursive: true, force: true }) };
 }
 
-function listeningAt(path: string): Promise<boolean> {
+function isListeningAt(path: string): Promise<boolean> {
   return new Promise((done) => {
     const socket = connect({ path });
     socket.on("connect", () => { socket.destroy(); done(true); });

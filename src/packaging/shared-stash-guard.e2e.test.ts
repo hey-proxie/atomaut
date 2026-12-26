@@ -10,11 +10,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { testEach } from "../lib/test-each.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
+import type { GitResult, RefusalScenario, StashWorktrees } from "./shared-stash-guard.e2e.types.ts";
 
 /**
  * Git has no pre-stash hook and `pre-commit` cannot see a stash, so this is the only hook that observes one; exiting non-zero in the prepared phase aborts it with the working tree untouched. It cannot stop a pop from applying the entry, only the final delete of `refs/stash`, and a kept pointer keeps the commit recoverable by its sha.
@@ -65,7 +66,7 @@ function installHook(main: string): void {
 function assertStashIsShared(main: string, second: string): void {
   writeFileSync(join(main, "a.txt"), "changed in main\n");
   assert.equal(git(main, ["stash", "push", "-m", "main: mine"]).code, 0);
-  const listed = execFileSync("git", ["stash", "list"], { cwd: second, encoding: "utf8", env: sandboxGitEnv() });
+  const listed = execFileSync("git", ["stash", "list"], { cwd: second, encoding: "utf8", env: sandboxGitEnvironment() });
   assert.match(listed, /main: mine/,
     "the second worktree can see -- and therefore pop -- a stash the first one made");
 }
@@ -73,10 +74,10 @@ function assertStashIsShared(main: string, second: string): void {
 /**
  * Runs git in `cwd` and returns `{code, stderr}` rather than throwing, since the refusal is the result here. `spawnSync` is used because `execFileSync` hands back stderr only when the process threw, so a warning printed on a successful pop or drop would be dropped.
  * @param cwd the worktree to run git in
- * @param args the git arguments
+ * @param arguments_ the git arguments
  */
-function git(cwd: string, args: string[]): { code: number; stderr: string } {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() });
+function git(cwd: string, arguments_: string[]): GitResult {
+  const result = spawnSync("git", arguments_, { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
   return { code: result.status ?? 1, stderr: result.stderr ?? "" };
 }
 
@@ -86,11 +87,10 @@ test("THE PREMISE: refs/stash is SHARED — a stash made in one worktree is visi
 });
 
 type Git = ReturnType<typeof git>;
-type Dirs = { main: string; second: string };
 
-function assertRefusal(result: Git, scenario: { refusedMessage: string; check: (result: Git, dirs: Dirs) => void }, dirs: Dirs): void {
+function assertRefusal(result: Git, scenario: RefusalScenario, directories: StashWorktrees): void {
   assert.notEqual(result.code, 0, scenario.refusedMessage);
-  scenario.check(result, dirs);
+  scenario.check(result, directories);
 }
 
 testEach("the guard REFUSES a stash it cannot name, or a pop onto a live branch, and keeps the work", [
@@ -101,13 +101,13 @@ testEach("the guard REFUSES a stash it cannot name, or a pop onto a live branch,
       writeFileSync(join(main, "a.txt"), "unsaved work\n");
       return git(main, ["stash", "push"]);
     },
-    check: (result: Git, { main }: Dirs) => {
+    check: (result: Git, { main }: StashWorktrees) => {
       assert.match(result.stderr, /carries no message/);
       assert.match(result.stderr, /SHARED between all worktrees/, "it must say WHY, not just refuse");
       assert.match(result.stderr, /git stash push -m/, "and name the exact remedy");
       const content = readFileSync(join(main, "a.txt"), "utf8");
       assert.equal(content, "unsaved work\n", "the working tree keeps the change when the stash is refused");
-      assert.equal(execFileSync("git", ["stash", "list"], { cwd: main, encoding: "utf8", env: sandboxGitEnv() }), "",
+      assert.equal(execFileSync("git", ["stash", "list"], { cwd: main, encoding: "utf8", env: sandboxGitEnvironment() }), "",
         "and nothing reached the shared pile");
     },
   },
@@ -120,15 +120,15 @@ testEach("the guard REFUSES a stash it cannot name, or a pop onto a live branch,
       writeFileSync(join(second, "b.txt"), "second's own unrelated work\n");
       return git(second, ["stash", "pop"]);
     },
-    check: (result: Git, { main, second }: Dirs) => {
+    check: (result: Git, { main, second }: StashWorktrees) => {
       assert.match(result.stderr, /REFUSED/);
       assert.match(result.stderr, /'main'/, "names the branch the stash was actually made on");
-      assert.match(result.stderr, new RegExp(main.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+      assert.match(result.stderr, new RegExp(RegExp.escape(main)),
         "names A's worktree path, not just its branch");
       assert.match(result.stderr, /stash:whose/);
 
       assert.doesNotThrow(() => execFileSync("git", ["rev-parse", "-q", "--verify", "refs/stash"],
-        { cwd: main, encoding: "utf8", env: sandboxGitEnv() }),
+        { cwd: main, encoding: "utf8", env: sandboxGitEnvironment() }),
         "the stash commit itself survives the refused delete -- nothing was garbage-collected");
 
       assert.equal(readFileSync(join(second, "b.txt"), "utf8"), "second's own unrelated work\n",
@@ -143,7 +143,7 @@ testEach("the guard REFUSES a stash it cannot name, or a pop onto a live branch,
 function assertLabelledStashProceeds(main: string): void {
   writeFileSync(join(main, "a.txt"), "labelled work\n");
   assert.equal(git(main, ["stash", "push", "-m", "agent/my-branch: wip"]).code, 0);
-  assert.match(execFileSync("git", ["stash", "list"], { cwd: main, encoding: "utf8", env: sandboxGitEnv() }),
+  assert.match(execFileSync("git", ["stash", "list"], { cwd: main, encoding: "utf8", env: sandboxGitEnvironment() }),
     /agent\/my-branch: wip/);
 }
 
@@ -204,7 +204,7 @@ test("a SAME-branch pop stays quiet -- nothing new to say", () => {
 function assertUnreadableSubjectWarnsNothing(main: string): void {
   const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
   const sha = execFileSync("git", ["commit-tree", "-m", "not a stash-shaped subject at all", EMPTY_TREE],
-    { cwd: main, encoding: "utf8", env: sandboxGitEnv() }).trim();
+    { cwd: main, encoding: "utf8", env: sandboxGitEnvironment() }).trim();
   assert.equal(git(main, ["update-ref", "refs/stash", sha]).code, 0,
     "creation is refused only for the default 'WIP on' subject, not any other text");
   const result = git(main, ["update-ref", "-d", "refs/stash"]);
@@ -217,16 +217,16 @@ test("a subject the #290 parser cannot read warns about nothing -- 'cannot tell'
   assertUnreadableSubjectWarnsNothing(main);
 });
 
-function assertAnyEnvHonoured(main: string): void {
+function assertAnyEnvironmentHonoured(main: string): void {
   writeFileSync(join(main, "a.txt"), "deliberate\n");
   execFileSync("git", ["stash", "push"],
-    { cwd: main, env: { ...sandboxGitEnv(), A11Y_STASH_ANY: "1" } });
-  assert.match(execFileSync("git", ["stash", "list"], { cwd: main, encoding: "utf8", env: sandboxGitEnv() }), /WIP on main/);
+    { cwd: main, env: { ...sandboxGitEnvironment(), A11Y_STASH_ANY: "1" } });
+  assert.match(execFileSync("git", ["stash", "list"], { cwd: main, encoding: "utf8", env: sandboxGitEnvironment() }), /WIP on main/);
 }
 
 test("A11Y_STASH_ANY=1 is honoured, so the guard has a named way through", () => {
   const { main } = twoWorktrees();
-  assertAnyEnvHonoured(main);
+  assertAnyEnvironmentHonoured(main);
 });
 
 function assertSecondWorktreeRefuses(second: string): void {

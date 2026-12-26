@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { EMPTY_LEDGER, saveLedger, withFiled } from "../board-filing/ledger.ts";
 import { queueWriter } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
@@ -22,15 +22,19 @@ const NOW = Date.UTC(2026, 11, 17, 12);
 
 /** A board with a writer, a daily cap of `dailyCap`, and a pool that only counts how often it is woken. */
 function writerBoard(dailyCap = 3) {
-  const dir = tmpDir("writer-agent-route-");
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { port: 4747, filing: { dailyCap }, writer: { run: "Run the skill for: {request}, in {dir}." } } });
+  const directory = temporaryDirectory("writer-agent-route-");
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { port: 4747, filing: { dailyCap }, writer: { run: "Run the skill for: {request}, in {dir}." } } });
   const ticks: string[] = [];
   const pool = { held: () => null, tick: async () => { ticks.push("tick"); }, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, reviewNewHeads: () => {} };
-  const made = createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: KEY, queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool: pool as never, now: () => NOW });
-  const filedToday = (count: number): void => saveLedger(dir, Array.from({ length: count }).reduce((each: typeof EMPTY_LEDGER, _, index) => withFiled(each, `found:K-${index}:x`, { key: `K-${index}`, now: NOW, counted: true }), EMPTY_LEDGER));
-  const trackerHolds = (active: number): void => saveUpkeep(dir, { countedAt: NOW, active, limit: 250, archivedAt: null });
+  const made = createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: KEY, queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool: pool as never, now: () => NOW });
+  const filedToday = (count: number): void => {
+    let each: typeof EMPTY_LEDGER = EMPTY_LEDGER;
+    for (let index = 0; index < count; index += 1) each = withFiled(each, `found:K-${index}:x`, { key: `K-${index}`, now: NOW, counted: true });
+    saveLedger(directory, each);
+  };
+  const trackerHolds = (active: number): void => saveUpkeep(directory, { countedAt: NOW, active, limit: 250, archivedAt: null });
   const trackerFull = (): void => trackerHolds(240);
-  return { ...made, ticks, dir, filedToday, trackerHolds, trackerFull, writers: () => made.store.get().writers ?? [] };
+  return { ...made, ticks, dir: directory, filedToday, trackerHolds, trackerFull, writers: () => made.store.get().writers ?? [] };
 }
 
 type Served = ReturnType<typeof writerBoard>;
@@ -69,7 +73,10 @@ test("HEY-161: agent requests queued today count with the tickets filed, before 
   const served = writerBoard(3);
   served.filedToday(1);
   const statuses = [];
-  for (const request of ["one", "two", "three"]) statuses.push((await post(served, { request, agent: "mcp" }))[0]);
+  for (const request of ["one", "two", "three"]) {
+    const [status] = await post(served, { request, agent: "mcp" });
+    statuses.push(status);
+  }
   assert.deepEqual(statuses, [200, 200, 429], "1 filed + 2 queued is 3 of 3");
   assert.equal(served.writers().length, 2);
 });
@@ -100,9 +107,11 @@ test("HEY-161: with no filing room a request with agent is answered 429, and not
 test("HEY-293: past the 90% mark a request with agent is queued while room is left, and takes one place of it", async () => {
   const served = writerBoard();
   served.trackerHolds(239);
-  assert.equal((await post(served, { request: "a", agent: "mcp" }))[0], 200, "239 of 250 has one place under the reserve");
+  const [roomStatus] = await post(served, { request: "a", agent: "mcp" });
+  assert.equal(roomStatus, 200, "239 of 250 has one place under the reserve");
   assert.equal(loadUpkeep(served.dir).queued, 1);
-  assert.equal((await post(served, { request: "b", agent: "mcp" }))[0], 429);
+  const [fullStatus] = await post(served, { request: "b", agent: "mcp" });
+  assert.equal(fullStatus, 429);
   assert.equal(served.writers().length, 1);
 });
 

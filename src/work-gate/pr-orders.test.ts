@@ -3,12 +3,13 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { stallReasonOf, reviewGateOf } from "./pr-orders/pr-gate-readings.ts";
-import { perPullRequestOrders, settledGreenOf, unrequiredRedOf } from "./pr-orders.ts";
+import { perPullRequestOrders, isSettledGreenOf, unrequiredRedOf } from "./pr-orders.ts";
 import { clearedByOf, checkMarkersOf } from "./review-gate.ts";
 import { subjectRef } from "../review/review-attribution.ts";
 import { reviewGatedUnaskedReading, REVIEW_GATED_MINUTES } from "../org-health/overdue-readings.ts";
 import { reviewGatedFacts } from "./org-health.ts";
 import { forgetActivation } from "../plugins/active.ts";
+import type { PullRequestOptions } from "./pr-orders.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -29,46 +30,44 @@ const green = (name: string) => ({ name, status: "COMPLETED", conclusion: "SUCCE
  * @param options.markers the marker each check name carries, as it was read
  * @param options.markersHead the head the markers were read at
  * @param options.head the head the pull request is at
- * @param options.isDraft whether the pull request is a draft
  */
-function pullRequest({ rollup = [red("changeset"), red("gate")], markers = { changeset: "review", gate: "review" }, markersHead = HEAD, head = HEAD, isDraft = false }:
-  { rollup?: any[]; markers?: Record<string, string>; markersHead?: string; head?: string; isDraft?: boolean } = {}) {
-  return { number: 5528, repo: "a11ign/a11ign", repoKey: "a11ign/a11ign", isDraft, headRefOid: head,
+function pullRequest({ rollup = [red("changeset"), red("gate")], markers = { changeset: "review", gate: "review" }, markersHead = HEAD, head = HEAD }: PullRequestOptions = {}) {
+  return { number: 5528, repo: "a11ign/a11ign", repoKey: "a11ign/a11ign", isDraft: false, headRefOid: head,
     statusCheckRollup: rollup, reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED", labels: [],
     author: { login: "a11ign-bot" }, comments: [], files: [{ path: "src/a.ts", additions: 3, deletions: 1 }], changedFiles: 1,
     checkMarkers: markers, checkMarkersHead: markersHead };
 }
 
-const reviewerOrderFor = (pr: any, orders: any[]) => orders.some((o) => o.cause === "draft-awaiting-verdict" && o.subject === `pr-${subjectRef(pr.repoKey, pr.number)}`);
-const checksFailingOrderFor = (orders: any[]) => orders.some((o) => o.cause === "pr-checks-failing");
+const hasReviewerOrderFor = (pr: any, orders: any[]) => orders.some((o) => o.cause === "draft-awaiting-verdict" && o.subject === `pr-${subjectRef(pr.repoKey, pr.number)}`);
+const hasChecksFailingOrderFor = (orders: any[]) => orders.some((o) => o.cause === "pr-checks-failing");
 
 test("(a) a failing check whose remedy is a review is awaiting-review, with a reviewer ordered at the head and no pr-checks-failing", () => {
   const pr = pullRequest();
   assert.equal(stallReasonOf(pr, REQUIRED, NOW), "awaiting-review");
   const orders = perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW });
-  assert.equal(reviewerOrderFor(pr, orders), true);
-  assert.equal(checksFailingOrderFor(orders), false);
+  assert.equal(hasReviewerOrderFor(pr, orders), true);
+  assert.equal(hasChecksFailingOrderFor(orders), false);
   assert.ok(orders.some((o) => o.causeKey?.includes(HEAD.slice(0, 8))), "the reviewer's order is keyed on the head");
 });
 
 test("(b) a red check with no marker is red and pr-checks-failing, as before", () => {
   const pr = pullRequest({ markers: {} });
   assert.equal(stallReasonOf(pr, REQUIRED, NOW), "red");
-  assert.equal(checksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
+  assert.equal(hasChecksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
 });
 
 test("(c) one failing marked review and one failing unmarked check is red and pr-checks-failing", () => {
   const pr = pullRequest({ rollup: [red("changeset"), red("ts / run")], markers: { changeset: "review" } });
   assert.equal(reviewGateOf(pr, REQUIRED), null);
   assert.equal(stallReasonOf(pr, REQUIRED, NOW), "red");
-  assert.equal(checksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
+  assert.equal(hasChecksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
 });
 
 test("(e) a head that moved since the review is unmarked at the new head, so it is red again", () => {
   const pr = pullRequest({ head: MOVED, markersHead: HEAD });
   assert.equal(reviewGateOf(pr, REQUIRED), null);
   assert.equal(stallReasonOf(pr, REQUIRED, NOW), "red");
-  assert.equal(checksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
+  assert.equal(hasChecksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
 });
 
 test("a marker naming an act the gate does not know (`edit`) is no marker", () => {
@@ -115,17 +114,17 @@ const LAB_144 = { statusCheckRollup: [green("gate"), green("refusalOwners"), gre
 const LAB_REQUIRED = ["gate", "refusalOwners", "checks (own)"];
 
 test("A11-175: settledGreenOf counts only the required checks, and every check when the list is null or empty", () => {
-  assert.equal(settledGreenOf(LAB_144, null), false, "with no list every check counts, so the red unrequired one holds it: the incident");
-  assert.equal(settledGreenOf(LAB_144), false, "the list defaults to none read");
-  assert.equal(settledGreenOf(LAB_144, []), false, "a branch that requires nothing counts every check, as the board's failing checks do");
-  assert.equal(settledGreenOf(LAB_144, LAB_REQUIRED), true, "the required checks are green and the red one is not required");
+  assert.equal(isSettledGreenOf(LAB_144, null), false, "with no list every check counts, so the red unrequired one holds it: the incident");
+  assert.equal(isSettledGreenOf(LAB_144), false, "the list defaults to none read");
+  assert.equal(isSettledGreenOf(LAB_144, []), false, "a branch that requires nothing counts every check, as the board's failing checks do");
+  assert.equal(isSettledGreenOf(LAB_144, LAB_REQUIRED), true, "the required checks are green and the red one is not required");
   const running = { statusCheckRollup: [green("gate"), { name: "checks (own)", status: "IN_PROGRESS", conclusion: null }, red("checks (cross-repo)")] };
-  assert.equal(settledGreenOf(running, ["gate", "checks (own)"]), false, "a required check still running has not settled");
-  assert.equal(settledGreenOf({ statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE" }, green("checks (own)")] }, LAB_REQUIRED.slice(0, 1)), false, "a required check that failed holds it");
-  assert.equal(settledGreenOf({ statusCheckRollup: [green("gate")] }, LAB_REQUIRED), false, "a required check that has not reported is not settled");
-  assert.equal(settledGreenOf({ statusCheckRollup: [{ name: "gate", status: "IN_PROGRESS", conclusion: null }, red("checks (cross-repo)")] }, ["checks (own)"]), false, "none of the required checks has reported");
+  assert.equal(isSettledGreenOf(running, ["gate", "checks (own)"]), false, "a required check still running has not settled");
+  assert.equal(isSettledGreenOf({ statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE" }, green("checks (own)")] }, LAB_REQUIRED.slice(0, 1)), false, "a required check that failed holds it");
+  assert.equal(isSettledGreenOf({ statusCheckRollup: [green("gate")] }, LAB_REQUIRED), false, "a required check that has not reported is not settled");
+  assert.equal(isSettledGreenOf({ statusCheckRollup: [{ name: "gate", status: "IN_PROGRESS", conclusion: null }, red("checks (cross-repo)")] }, ["checks (own)"]), false, "none of the required checks has reported");
   const rerun = { statusCheckRollup: [{ ...red("checks (own)"), completedAt: new Date(NOW - 5 * HOUR).toISOString() }, green("checks (own)"), green("gate")] };
-  assert.equal(settledGreenOf(rerun, ["checks (own)", "gate"]), true, "the newest run of a required check is the one that counts");
+  assert.equal(isSettledGreenOf(rerun, ["checks (own)", "gate"]), true, "the newest run of a required check is the one that counts");
 });
 
 test("A11-175: unrequiredRedOf names the checks that failed and are not required, once each, and none when every check counts", () => {

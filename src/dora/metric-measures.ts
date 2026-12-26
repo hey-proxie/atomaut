@@ -2,10 +2,11 @@
  * The measures a repository's reading is made of: deployment frequency, lead time, change failure and time to restore, from its releases, merges and regression rows.
  */
 import { LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, FAILURE_FOLLOW_HOURS, MS_PER_MINUTE, MS_PER_HOUR, MS_PER_DAY, PERCENT } from "./reading-rules.ts";
-import type { Release, MergedPr, Regression } from "./reading-shapes.ts";
+import type { Regression } from "./index.types.ts";
 import { firstContaining } from "./ancestry-history.ts";
-import type { Context } from "./ancestry-history.ts";
+import type { FixRow, TimedRelease } from "./ancestry-history.types.ts";
 import { median } from "./median-of.ts";
+import type { AddLeadTimeOptions, ChangeFailureOptions, DeploymentOptions, LeadTimeOptions, LeadTimeResult, LeadTimes, OldestCommitOptions, RestoreOptions, RestoreTally, TimedCommit } from "./metric-measures.types.ts";
 
 /** @param ms @returns {string} the UTC date, `YYYY-MM-DD` */
 export const utcDate = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
@@ -14,7 +15,7 @@ export const utcDate = (ms: number): string => new Date(ms).toISOString().slice(
  * The fixes of the regression rows, the rows that carry none contributing nothing; `null` rows (regressions that could not be read) contribute none.
  * @param rows the regression rows in scope, or `null` when they could not be read
  */
-export function fixesOf(rows: { regression: Regression; fix: (Release & { at: number; }) | null; }[] | null) {
+export function fixesOf(rows: FixRow[] | null) {
   return rows === null ? [] : rows.flatMap((row) => (row.fix === null ? [] : [row.fix]));
 }
 
@@ -24,11 +25,11 @@ export function fixesOf(rows: { regression: Regression; fix: (Release & { at: nu
  * @param input.releasable the list of MergedPr
  * @param input.regressions the list of Regression
  */
-export function oldestCommit({ releasable, regressions }: { releasable: MergedPr[]; regressions: Regression[]; }): string | null {
-  const asked: { commit: string; at: number; }[] = [];
+export function oldestCommit({ releasable, regressions }: OldestCommitOptions): string | null {
+  const asked: TimedCommit[] = [];
   for (const pr of releasable) if (pr.mergeCommit !== null) asked.push({ commit: pr.mergeCommit, at: Date.parse(pr.mergedAt) });
   for (const regression of regressions) if (regression.fixCommit !== null) asked.push({ commit: regression.fixCommit, at: Date.parse(regression.fixMergedAt ?? regression.openedAt) });
-  const dated = asked.filter((entry) => !Number.isNaN(entry.at)).sort((a, b) => a.at - b.at);
+  const dated = asked.filter((entry) => !Number.isNaN(entry.at)).toSorted((a, b) => a.at - b.at);
   return dated.length === 0 ? null : dated[0].commit;
 }
 
@@ -39,7 +40,7 @@ export function oldestCommit({ releasable, regressions }: { releasable: MergedPr
  * @param windowStart the start of the window, in ms
  * @returns whether the row belongs to the window
  */
-export function regressionInScope(regression: Regression, windowStart: number): boolean {
+export function isRegressionInScope(regression: Regression, windowStart: number): boolean {
   if (regression.closedAt === null) return true;
   return Date.parse(regression.fixMergedAt ?? regression.closedAt) >= windowStart;
 }
@@ -52,7 +53,7 @@ export function regressionInScope(regression: Regression, windowStart: number): 
  * @param options.windowStart the start of the window, in ms
  * @param options.now the time the reading is taken, in ms
  */
-export function timeToRestore({ rows, windowStart, now }: { rows: { regression: Regression; fix: (Release & { at: number; }) | null; }[]; windowStart: number; now: number; }) {
+export function timeToRestore({ rows, windowStart, now }: RestoreOptions) {
   const { minutes, unrestored, unattributed } = restoreTally({ rows, windowStart, now });
   return { value: median(minutes), maxMinutes: minutes.length === 0 ? null : Math.max(...minutes), rows: minutes.length, unrestored, unattributed,
     undefinedBecause: minutes.length === 0 ? `no regression row restored or still open in the last ${LOOKBACK_DAYS} days` : null };
@@ -65,7 +66,7 @@ export function timeToRestore({ rows, windowStart, now }: { rows: { regression: 
  * @param options.windowStart the start of the window, in ms
  * @param options.now the time the reading is taken, in ms
  */
-function restoreTally({ rows, windowStart, now }: { rows: { regression: Regression; fix: (Release & { at: number; }) | null; }[]; windowStart: number; now: number; }): { minutes: number[]; unrestored: number; unattributed: number; } {
+function restoreTally({ rows, windowStart, now }: RestoreOptions): RestoreTally {
   const minutes: number[] = [];
   let unrestored = 0;
   let unattributed = 0;
@@ -84,8 +85,8 @@ function restoreTally({ rows, windowStart, now }: { rows: { regression: Regressi
  * @param options.inWindow the releases in the window
  * @param options.fixes the releases that closed a regression row
  */
-export function changeFailure({ inWindow, fixes }: { inWindow: (Release & { at: number; })[]; fixes: (Release & { at: number; })[]; }) {
-  const followed = (release: Release & { at: number; }) => fixes.some((fix) => fix.at > release.at && fix.at - release.at <= FAILURE_FOLLOW_HOURS * MS_PER_HOUR);
+export function changeFailure({ inWindow, fixes }: ChangeFailureOptions) {
+  const followed = (release: TimedRelease) => fixes.some((fix) => fix.at > release.at && fix.at - release.at <= FAILURE_FOLLOW_HOURS * MS_PER_HOUR);
   const failed = inWindow.filter((release) => release.deprecated || followed(release));
   const rate = inWindow.length === 0 ? null : Math.round((PERCENT * failed.length) / inWindow.length);
   return { value: rate, releases: inWindow.length, failed: failed.length, fewReleases: inWindow.length < MIN_RELEASES_FOR_A_RATE,
@@ -101,7 +102,7 @@ export function changeFailure({ inWindow, fixes }: { inWindow: (Release & { at: 
  * @param options.now the time the reading is taken, in ms
  * @returns `block` null with a reason when any ancestry could not be read
  */
-export function leadTime({ releasable, context, now }: { releasable: MergedPr[]; context: Context; now: number; }): { block: object | null; reason: string | null; } {
+export function leadTime({ releasable, context, now }: LeadTimeOptions): LeadTimeResult {
   const times: LeadTimes = { minutes: [], unreleased: [] };
   for (const pr of releasable) {
     if (!addLeadTime(times, { pr, context, now })) return { block: null, reason: `ancestry of #${pr.number} could not be read` };
@@ -109,10 +110,7 @@ export function leadTime({ releasable, context, now }: { releasable: MergedPr[];
   return { block: leadTimeBlock(times), reason: null };
 }
 
-/** The minutes each released merge waited, and each unreleased merge at its current age. */
-type LeadTimes = { minutes: number[]; unreleased: { number: number; minutes: number; }[]; };
-
-function addLeadTime(times: LeadTimes, { pr, context, now }: { pr: MergedPr; context: Context; now: number; }): boolean {
+function addLeadTime(times: LeadTimes, { pr, context, now }: AddLeadTimeOptions): boolean {
   const mergedAt = Date.parse(pr.mergedAt);
   const { release, unreadable } = firstContaining({ ...context, commit: pr.mergeCommit, notBefore: mergedAt });
   if (unreadable) return false;
@@ -136,7 +134,7 @@ function leadTimeBlock({ minutes, unreleased }: LeadTimes): object {
  * @param options.releasable the releasable merged pull requests, `null` when they could not be read
  * @param options.now the time the reading is taken, in ms
  */
-export function deploymentFrequency({ releases, releasable, now }: { releases: (Release & { at: number; })[]; releasable: MergedPr[] | null; now: number; }) {
+export function deploymentFrequency({ releases, releasable, now }: DeploymentOptions) {
   const dates = windowDates(now);
   const inWindow = releases.filter((release) => dates.includes(utcDate(release.at)) && release.at <= now);
   const perDay = Object.fromEntries(dates.map((date) => [date, inWindow.filter((release) => utcDate(release.at) === date).length]));

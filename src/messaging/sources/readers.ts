@@ -5,6 +5,10 @@ import { dirname, join } from "node:path";
 import { readCompletion } from "../../lib/tick-completion.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { ifTheProjectHasIt, ifTheRepositoryHasIt } from "./absent.ts";
+import type { FleetDriftDifference, FleetDriftReading, GateUnitReading } from "./incidents.types.ts";
+import type { CapturedWorker, CiRunsQuery, CompletionOption, EpisodeQuery, ErrorWithCode, FixRowQuery, FixRowReading, FleetCaptures, FleetRoster, FleetRosterOptions,
+  FleetStateReading, GateUnitOptions, LabelledItem, OrgComment, PathOption, ReadersOptions, Repository, RosterEntry, RosterSource, RowCommentsQuery,
+  RowRef, RunAnnotations, RunAnnotationsQuery, RunRef, TickReading, TrunkRunsQuery, WaitingRow } from "./readers.types.ts";
 import { stillReading } from "./stall.ts";
 
 const MERGED_PULLS_WINDOW = 30;
@@ -27,11 +31,7 @@ const LEDGER_FILE = "ledger.jsonl";
 const ANNOTATIONS_FILE = "ci-annotations.json";
 export const SYSTEMD_PROPERTIES = "ActiveState,StateChangeTimestamp,InactiveEnterTimestamp";
 
-/** A GET of one REST path, as `gh api <path>` parses it. */
-export type Github = { api: (path: string) => Promise<any> };
-export type Repo = { github: Github; repo: string };
-
-const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
+const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 const isStringOrNull = (value: unknown): boolean => value === null || typeof value === "string";
 const isStringList = (value: unknown): boolean => Array.isArray(value) && value.every((item) => typeof item === "string");
 
@@ -85,19 +85,19 @@ const byNumberedName = (a: string, b: string): number => a.localeCompare(b, "en"
  * @param options.now the clock, in epoch milliseconds
  * @param options.maxAgeMs how old the watcher's last write may be before it is refused
  */
-export function readFleetRoster({ statePath, capturesPath, now, maxAgeMs = FLEET_READING_MAX_AGE_MS }: { statePath: string; capturesPath: string; now: number; maxAgeMs?: number; }): { up: string[]; down: string[]; polledAt: number; } {
+export function readFleetRoster({ statePath, capturesPath, now, maxAgeMs = FLEET_READING_MAX_AGE_MS }: FleetRosterOptions): FleetRoster {
   const notReady = Object.keys(readFleetState({ path: statePath }).state);
   const captures = readCaptures(capturesPath);
   const wroteAt = statSync(capturesPath).mtimeMs;
   const polledAt = Math.min(wroteAt, statSync(statePath).mtimeMs);
   if (now - polledAt > maxAgeMs) throw new RangeError(`fleet-watch last wrote its state ${Math.round((now - polledAt) / MS_PER_MINUTE)} minutes ago: that is not a reading of the fleet`);
   const roster = rosterOf(captures, { wroteAt, capturesPath });
-  const up = roster.filter(({ name, answered }) => answered && !notReady.includes(name)).map(({ name }) => name).sort(byNumberedName);
-  const down = [...new Set([...roster.filter(({ name }) => !up.includes(name)).map(({ name }) => name), ...notReady])].sort(byNumberedName);
+  const up = roster.filter(({ name, answered }) => answered && !notReady.includes(name)).map(({ name }) => name).toSorted(byNumberedName);
+  const down = [...new Set([...roster.filter(({ name }) => !up.includes(name)).map(({ name }) => name), ...notReady])].toSorted(byNumberedName);
   return { up, down, polledAt };
 }
 
-function readCaptures(capturesPath: string): { workers: Record<string, unknown> } {
+function readCaptures(capturesPath: string): FleetCaptures {
   const captures = JSON.parse(readFileSync(capturesPath, "utf8"));
   const isMalformedCaptures = captures === null || typeof captures !== "object" || captures.workers === null || typeof captures.workers !== "object" || Array.isArray(captures.workers);
   if (isMalformedCaptures) {
@@ -106,9 +106,9 @@ function readCaptures(capturesPath: string): { workers: Record<string, unknown> 
   return captures;
 }
 
-function rosterOf(captures: { workers: Record<string, unknown> }, { wroteAt, capturesPath }: { wroteAt: number; capturesPath: string }): { name: string; answered: boolean }[] {
+function rosterOf(captures: FleetCaptures, { wroteAt, capturesPath }: RosterSource): RosterEntry[] {
   const roster = Object.entries(captures.workers).map(([key, entry]) => {
-    const seenAt = (entry as { seenAt: number } | null)?.seenAt as number;
+    const seenAt = (entry as CapturedWorker | null)?.seenAt as number;
     if (!Number.isFinite(seenAt)) throw new TypeError(`${capturesPath}: ${workerName(key)} has no numeric seenAt`);
     return { name: workerName(key), answered: wroteAt - seenAt <= POLL_SLACK_MS };
   });
@@ -121,7 +121,7 @@ function rosterOf(captures: { workers: Record<string, unknown> }, { wroteAt, cap
  * @param key `<name>  <host>:<port>` or a bare name
  */
 function workerName(key: string): string {
-  return key.trim().split(/\s+/)[0];
+  return key.trim().split(/\s+/, 1)[0];
 }
 
 /**
@@ -132,12 +132,12 @@ function workerName(key: string): string {
  * @param options where the state file is
  * @param options.path the state file `fleet-watch` writes
  */
-export function readFleetState({ path }: { path: string; }): { state: Record<string, number>; writtenAt: number; } {
+export function readFleetState({ path }: PathOption): FleetStateReading {
   const stored = JSON.parse(readFileSync(path, "utf8"));
   if (stored === null || typeof stored !== "object" || Array.isArray(stored)) throw new TypeError(`${path}: an object of worker to time was expected`);
   const state: Record<string, number> = {};
   for (const [key, since] of Object.entries(stored)) {
-    const name = key.trim().split(/\s+/)[0];
+    const name = key.trim().split(/\s+/, 1)[0];
     state[name] = Math.min(state[name] ?? Infinity, Number(since));
   }
   return { state, writtenAt: statSync(path).mtimeMs };
@@ -149,7 +149,7 @@ export function readFleetState({ path }: { path: string; }): { state: Record<str
  * @param options where the record is
  * @param options.recordPath the completion record `work-tick.ts` writes
  */
-export function readLastTick({ recordPath }: { recordPath: string; }): { at: number; } {
+export function readLastTick({ recordPath }: CompletionOption): TickReading {
   return { at: readCompletion(recordPath).at };
 }
 
@@ -160,10 +160,10 @@ export function readLastTick({ recordPath }: { recordPath: string; }): { at: num
  * @param options.github the GitHub reads
  * @param options.repo the repository the rows are in
  */
-export async function readWaitingRows({ github, repo }: Repo): Promise<{ number: number; }[]> {
+export async function readWaitingRows({ github, repo }: Repository): Promise<WaitingRow[]> {
   const issues = asArray(await github.api(`repos/${repo}/issues?labels=ready&state=open&per_page=100`), "issues");
-  const held = (issue: { labels?: unknown }) => asArray(issue.labels, "labels").some((label) => NOT_WAITING.test(String(label?.name ?? label)));
-  return issues.filter((issue) => issue.pull_request === undefined && !held(issue)).map((issue) => ({ number: issue.number }));
+  const isHeld = (issue: LabelledItem) => asArray(issue.labels, "labels").some((label) => NOT_WAITING.test(String(label?.name ?? label)));
+  return issues.filter((issue) => issue.pull_request === undefined && !isHeld(issue)).map((issue) => ({ number: issue.number }));
 }
 
 function asArray(value: unknown, field: string): any[] {
@@ -190,7 +190,7 @@ const COMMENTS_PER_PAGE = 100;
  * Returns the `Incident: <key>` line a fix row's body carries, on a line of its own.
  * @param key the incident key, such as `incident:trunk-red`
  */
-const incidentLine = (key: string): RegExp => new RegExp(`^Incident:[ \\t]*${key}[ \\t]*$`, "m");
+const incidentLine = (key: string): RegExp => new RegExp(String.raw`^Incident:[ \t]*${key}[ \t]*$`, "m");
 
 /**
  * The readers, bound to one repository, one state directory and one set of outside reads. Everything that reaches outside the process comes in as a dependency, so a test
@@ -208,9 +208,7 @@ const incidentLine = (key: string): RegExp => new RegExp(`^Incident:[ \\t]*${key
  * @param options.failureLedgerPath the gate's failure ledger, when there is one
  * @param options.fleetDriftPath the mirrored drift record
  */
-export function createReaders({ github, repo, stateDir, fleetStatePath, unit, systemctl, completionPath, ledgerPath = join(stateDir, LEDGER_FILE), failureLedgerPath, fleetDriftPath }: {
-  github: Github; repo: string; stateDir: string; fleetStatePath: string; fleetDriftPath: string; unit: string | undefined; systemctl: (argv: string[]) => Promise<string>; completionPath: string; ledgerPath?: string; failureLedgerPath?: string;
-}) {
+export function createReaders({ github, repo, stateDir, fleetStatePath, unit, systemctl, completionPath, ledgerPath = join(stateDir, LEDGER_FILE), failureLedgerPath, fleetDriftPath }: ReadersOptions) {
   return {
     readLastMerge: () => readLastMerge({ github, repo }), readTrunkRuns: () => readTrunkRuns({ github, repo }),
     readCiRuns: () => readCiRuns({ github, repo, stateDir }), readGateUnit: () => readGateUnit({ unit, systemctl, recordPath: completionPath }),
@@ -229,10 +227,16 @@ function readFailureLedgerText(path: string): string | null {
   try {
     return readFileSync(path, "utf8");
   } catch (error) {
-    if ((error as { code?: string })?.code === "ENOENT") return null;
+    if ((error as ErrorWithCode)?.code === "ENOENT") return null;
     throw error;
   }
 }
+
+/**
+ * Whether a ledger line closes an episode: a withdrawn line, or a sent "cleared" one.
+ * @param line the ledger line
+ */
+const isClearingLine = (line: Record<string, any>): boolean => line.status === "withdrawn" || (line.status === "sent" && line.kind === "cleared");
 
 /**
  * When the chairman was TOLD of the episode of `key` that is open now: the ledger's first delivered line since the last clear. The ledger is the only memory
@@ -242,12 +246,11 @@ function readFailureLedgerText(path: string): string | null {
  * @param options.ledgerPath the delivery ledger
  * @param options.key the incident key
  */
-export function readEpisodeStart({ ledgerPath, key }: { ledgerPath: string; key: string; }): number | null {
+export function readEpisodeStart({ ledgerPath, key }: EpisodeQuery): number | null {
   let told: number | null = null;
-  const clearsTold = (line: Record<string, any>): boolean => line.status === "withdrawn" || (line.status === "sent" && line.kind === "cleared");
   for (const line of readLedgerLines(ledgerPath)) {
     if (line.direction === "in" || line.key !== key) continue;
-    if (clearsTold(line)) told = null;
+    if (isClearingLine(line)) told = null;
     else if (["sent", "digested"].includes(line.status) && ["first", "update", "reminder"].includes(line.kind)) told ??= Date.parse(line.ts);
   }
   return told;
@@ -270,14 +273,14 @@ export function readEpisodeStart({ ledgerPath, key }: { ledgerPath: string; key:
  * @param options.repo the repository the row is in
  * @param options.key the incident key
  */
-export async function readFixRow({ github, repo, key }: Repo & { key: string; }): Promise<(import("./stall.ts").FixRow & { holder?: string; }) | null> {
+export async function readFixRow({ github, repo, key }: FixRowQuery): Promise<FixRowReading> {
   if (!FIX_ROW_KEY.test(key)) throw new TypeError(`readFixRow: ${JSON.stringify(key)} is not an incident key`);
   const issues = asArray(await github.api(`repos/${repo}/issues?labels=${INCIDENT_LABEL}&state=open&per_page=100`), "issues");
   const named = incidentLine(key);
-  const rows = issues.filter((issue) => Number.isInteger(issue?.number) && named.test(String(issue.body ?? "")));
+  const rows = issues.filter((issue) => Number.isSafeInteger(issue?.number) && named.test(String(issue.body ?? "")));
   if (rows.length === 0) return null;
-  const oldest = rows.reduce((first, issue) => (issue.number < first.number ? issue : first));
-  const count = Number.isInteger(oldest.comments) ? oldest.comments : 0;
+  const oldest = rows.toSorted((a, b) => a.number - b.number)[0];
+  const count = Number.isSafeInteger(oldest.comments) ? oldest.comments : 0;
   const comment = count === 0 ? null : await newestOrgComment({ github, repo, number: oldest.number, count });
   const holder = await holderOf(oldest);
   return { number: oldest.number, ...(holder === undefined ? {} : { holder }), ...(comment === null ? {} : { comment }) };
@@ -289,7 +292,7 @@ export async function readFixRow({ github, repo, key }: Repo & { key: string; })
  * @param issue the item, with its labels
  * @param issue.labels the labels the item carries
  */
-async function holderOf(issue: { labels?: unknown; }): Promise<string | undefined> {
+async function holderOf(issue: LabelledItem): Promise<string | undefined> {
   const { SESSION_PREFIX } = await import("../../project/project-vocabulary.ts");
   const labels = Array.isArray(issue.labels) ? issue.labels : [];
   const names = labels.map((label) => String(label?.name ?? "")).filter((name) => name.startsWith(SESSION_PREFIX) && name.length > SESSION_PREFIX.length);
@@ -305,7 +308,7 @@ async function holderOf(issue: { labels?: unknown; }): Promise<string | undefine
  * @param options.number the row's number
  * @param options.count how many comments the row has
  */
-async function newestOrgComment({ github, repo, number, count }: Repo & { number: number; count: number; }): Promise<NonNullable<import("./stall.ts").FixRow["comment"]> | null> {
+async function newestOrgComment({ github, repo, number, count }: RowCommentsQuery): Promise<OrgComment | null> {
   for (let page = Math.ceil(count / COMMENTS_PER_PAGE); page >= 1; page -= 1) {
     const newest = await newestOrgCommentOnPage({ github, repo, number }, page);
     if (newest !== null) return newest;
@@ -313,11 +316,12 @@ async function newestOrgComment({ github, repo, number, count }: Repo & { number
   return null;
 }
 
-async function newestOrgCommentOnPage({ github, repo, number }: Repo & { number: number; }, page: number): Promise<NonNullable<import("./stall.ts").FixRow["comment"]> | null> {
+async function newestOrgCommentOnPage({ github, repo, number }: RowRef, page: number): Promise<OrgComment | null> {
   const comments = asArray(await github.api(`repos/${repo}/issues/${number}/comments?per_page=${COMMENTS_PER_PAGE}&page=${page}`), "comments");
   const ours = comments.filter((comment) => ORG_LOGINS.includes(String(comment?.user?.login)) && typeof comment?.body === "string");
   if (ours.length === 0) return null;
-  const newest = ours.reduce((latest, comment) => (Date.parse(comment.created_at) > Date.parse(latest.created_at) ? comment : latest));
+  let newest = ours[0];
+  for (const comment of ours) if (Date.parse(comment.created_at) > Date.parse(newest.created_at)) newest = comment;
   return { author: newest.user.login, at: Date.parse(newest.created_at), text: newest.body };
 }
 
@@ -329,14 +333,14 @@ async function newestOrgCommentOnPage({ github, repo, number }: Repo & { number:
  * @param options where the mirror is
  * @param options.path the mirrored drift file
  */
-export function readFleetDrift({ path }: { path: string; }): import("./incidents.ts").FleetDriftReading {
+export function readFleetDrift({ path }: PathOption): FleetDriftReading {
   const stored = JSON.parse(readFileSync(path, "utf8"));
   const record = stored?.record;
   if (!isDriftRecord(record)) {
     throw new TypeError(`${path}: a mirrored drift record was expected (the hourly check has not written one, or the file is not one)`);
   }
   const differences = record.differences.map(driftDifference);
-  if (differences.some((difference: unknown) => difference === null)) throw new TypeError(`${path}: a difference in the record is not a box, a field and what the manifest wants`);
+  if (differences.includes(null)) throw new TypeError(`${path}: a difference in the record is not a box, a field and what the manifest wants`);
   return { readAt: stored.readAt, checkedAt: record.checkedAt, firstSeenAt: record.firstSeenAt, unreadable: record.unreadable !== null,
     reachable: record.reachable, total: record.total, differences, carryLost: record.carryLost.map(workerName) };
 }
@@ -345,7 +349,7 @@ export function readFleetDrift({ path }: { path: string; }): import("./incidents
  * One difference cut to names, or `null`: an entry that is not a box, a field and what the manifest wants is a record this reader does not understand.
  * @param entry one difference, as the record lists it
  */
-function driftDifference(entry: Record<string, unknown>): import("./incidents.ts").FleetDriftDifference | null {
+function driftDifference(entry: Record<string, unknown>): FleetDriftDifference | null {
   const box = typeof entry?.box === "string" ? workerName(entry.box) : "";
   if (box === "" || !hasDifferenceFacts(entry)) return null;
   return { box, field: entry.field as string, has: entry.has as string | null, wants: entry.wants as string, carried: entry.carried as boolean };
@@ -362,15 +366,15 @@ function driftDifference(entry: Record<string, unknown>): import("./incidents.ts
  * @param options.systemctl the systemctl call that reads the unit
  * @param options.recordPath the completion record `work-tick.ts` writes
  */
-export async function readGateUnit({ unit, systemctl, recordPath }: { unit: string | undefined; systemctl: (argv: string[]) => Promise<string>; recordPath: string; }): Promise<import("./incidents.ts").GateUnitReading> {
+export async function readGateUnit({ unit, systemctl, recordPath }: GateUnitOptions): Promise<GateUnitReading> {
   if (unit === undefined) throw new TypeError("the work-tick unit's name is not known (no `units.prefix` in the project declaration)");
   const text = await systemctl(["--user", "show", unit, "--timestamp=unix", "-p", SYSTEMD_PROPERTIES]);
   const properties = parseProperties(text);
   if (properties.ActiveState === undefined) throw new TypeError(`systemctl show ${unit} printed no ActiveState`);
-  const failed = properties.ActiveState === "failed";
+  const isFailed = properties.ActiveState === "failed";
   const lastRunAt = unixMilliseconds(properties.InactiveEnterTimestamp, "InactiveEnterTimestamp");
   const lastRecordAt = readCompletion(recordPath).at;
-  return failed ? { failed, failedAt: unixMilliseconds(properties.StateChangeTimestamp, "StateChangeTimestamp"), lastRunAt, lastRecordAt } : { failed, lastRunAt, lastRecordAt };
+  return isFailed ? { failed: isFailed, failedAt: unixMilliseconds(properties.StateChangeTimestamp, "StateChangeTimestamp"), lastRunAt, lastRecordAt } : { failed: isFailed, lastRunAt, lastRecordAt };
 }
 
 /**
@@ -401,7 +405,7 @@ function unixMilliseconds(text: string | undefined, field: string): number {
  * @param options.repo the repository the runs are in
  * @param options.stateDir the directory the annotations cache is kept in
  */
-export async function readCiRuns({ github, repo, stateDir }: Repo & { stateDir: string; }): Promise<Record<string, any>[]> {
+export async function readCiRuns({ github, repo, stateDir }: CiRunsQuery): Promise<Record<string, any>[]> {
   const body = await github.api(`repos/${repo}/actions/runs?status=completed&per_page=${CI_RUNS_WINDOW}`);
   const runs = asArray(body?.workflow_runs, "workflow_runs");
   const { known, unreadCount } = await readRunAnnotations({ github, repo, runs, stateDir });
@@ -411,7 +415,7 @@ export async function readCiRuns({ github, repo, stateDir }: Repo & { stateDir: 
   return runs.map((run) => ({ ...run, annotations: (known[run.id] ?? []).map((message: string) => ({ message })) }));
 }
 
-async function readRunAnnotations({ github, repo, runs, stateDir }: Repo & { runs: Record<string, any>[]; stateDir: string; }): Promise<{ known: Record<string, any>; unreadCount: number; }> {
+async function readRunAnnotations({ github, repo, runs, stateDir }: RunAnnotationsQuery): Promise<RunAnnotations> {
   const store = jsonStore(join(stateDir, ANNOTATIONS_FILE));
   const known = store.read();
   const unread = runs.filter((run) => run.conclusion === "failure" && known[run.id] === undefined);
@@ -430,10 +434,11 @@ async function readRunAnnotations({ github, repo, runs, stateDir }: Repo & { run
  * @param options.repo the repository the run is in
  * @param options.run the failed run
  */
-async function annotationsOf({ github, repo, run }: Repo & { run: Record<string, any>; }): Promise<string[]> {
-  const jobs = asArray((await github.api(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`))?.jobs, "jobs");
+async function annotationsOf({ github, repo, run }: RunRef): Promise<string[]> {
+  const body = await github.api(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`);
   const messages = [];
-  for (const job of jobs.filter((candidate) => candidate.conclusion === "failure")) {
+  const failedJobs = asArray(body?.jobs, "jobs").filter((candidate) => candidate.conclusion === "failure");
+  for (const job of failedJobs) {
     const notes = asArray(await github.api(`repos/${repo}/check-runs/${job.id}/annotations?per_page=100`), "annotations");
     messages.push(...notes.map((note) => String(note?.message ?? "")));
   }
@@ -464,7 +469,6 @@ function textIfPresent(path: string): string | undefined {
     throw error;
   }
 }
-
 /**
  * Atomic: a reader never sees half a file, and a crash leaves the old one.
  * @param path the file to replace
@@ -476,12 +480,10 @@ function replaceFile(path: string, text: string) {
   writeFileSync(temporary, text);
   renameSync(temporary, path);
 }
-
-export async function readTrunkRuns({ github, repo, workflow = "trunk.yml" }: Repo & { workflow?: string; }): Promise<Record<string, any>[]> {
+export async function readTrunkRuns({ github, repo, workflow = "trunk.yml" }: TrunkRunsQuery): Promise<Record<string, any>[]> {
   const body = await ifTheRepositoryHasIt({ github, repo, workflow }, () => github.api(`repos/${repo}/actions/workflows/${workflow}/runs?branch=main&per_page=${TRUNK_RUNS_WINDOW}`));
   return asArray(body?.workflow_runs, "workflow_runs");
 }
-
 /**
  * The newest merge into `main`, by the pull request's own `merged_at`. NOT the newest commit: `main` carries "Merge origin/main into <branch>"
  * commits that came in with a branch, and a clock built on them would read a merge that never happened. Closed pulls come back by last
@@ -490,7 +492,7 @@ export async function readTrunkRuns({ github, repo, workflow = "trunk.yml" }: Re
  * @param options.github the GitHub reads
  * @param options.repo the repository the pulls are in
  */
-export async function readLastMerge({ github, repo }: Repo): Promise<number> {
+export async function readLastMerge({ github, repo }: Repository): Promise<number> {
   const pulls = asArray(await github.api(`repos/${repo}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=${MERGED_PULLS_WINDOW}`), "pulls");
   const merged = pulls.map((pull) => Date.parse(pull?.merged_at)).filter(Number.isFinite);
   if (merged.length === 0) throw new RangeError(`none of the ${MERGED_PULLS_WINDOW} most recently updated closed pull requests was merged, so no merge time is known`);

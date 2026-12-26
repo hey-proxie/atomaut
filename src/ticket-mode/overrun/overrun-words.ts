@@ -3,7 +3,7 @@
  * module: what the board says of a check that ran too long (HEY-278) -- the card's notes and the round its worker gets. PURE
  */
 import { LOG_TIMESTAMP, withoutColour } from "../../ci/ci-log-lines.ts";
-import type { OverlongCheck, Overrun } from "../board-view/check-rerun-record.ts";
+import type { OverlongCheck, Overrun } from "../board-view/check-rerun-record.types.ts";
 import { shortHead } from "../pr-state-machine/pr-state-machine.ts";
 
 const MINUTE_MS = 60_000;
@@ -21,7 +21,7 @@ const CLEAN_UP_LINE = /^(?:Cleaning up orphan processes|Terminate orphan process
 const minutes = (ms: number): number => Math.max(1, Math.round(ms / MINUTE_MS));
 
 /** `items` as a sentence lists them. */
-const listed = (items: readonly (string | number)[]): string => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+const listed = (items: readonly (string | number)[]): string => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
 /** The names of `checks`. */
 const namesOf = (checks: readonly OverlongCheck[]): string => listed(checks.map(({ name }) => name));

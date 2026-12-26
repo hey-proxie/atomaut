@@ -1,18 +1,18 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `decide` over in-memory pull requests and the identities passed in; nothing here reaches `gh`, `git` or the network
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
+import { decide, isPrOwnerRoutingFlagOn } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { PR_OWNER_ROUTING_FLAG } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { withholdOutsideFollowUps } from "./work-gate/pr-orders.ts";
-import { prOwnerRoutingFlagOn } from "./work-gate/tick/tick-decisions-and-flags.ts";
-import { OUTSIDE, INSIDE, reviewTrustOf, type DeclaredIdentities } from "./review/review-trust.ts";
+import { OUTSIDE, INSIDE, reviewTrustOf } from "./review/review-trust.ts";
+import type { DeclaredIdentities } from "./review/review-trust.types.ts";
 import { CHAIRMAN_LOGINS } from "./work-gate/vocabulary.ts";
 import { emptyCanaryState, STANDARD_MACHINERY_SIGNALS } from "./org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "./org-health.ts";
+import type { Order, Pr } from "./dependency-bot-follow-up-routing.types.ts";
+import type { PrOwnerRoutingFlag } from "./pr-owner-routing.types.ts";
+import assert from "node:assert/strict";
 
-type Order = { session: string; cause: string; subject?: string; causeKey: string; };
-type Pr = Record<string, unknown>;
 
 const NOW = Date.parse("2026-10-13T09:00:00Z");
 const HEAD = "ab698778cafe0000";
@@ -49,15 +49,16 @@ const verdictComment = (number: number, verdict: string) => ({
   body: [`**Review of #${number} at \`${HEAD.slice(0, 8)}\``, `${verdict}: the acceptance is not met.`].join("\n"),
 });
 
-const decided = (prs: Pr[], { prOwnerRouting }: { prOwnerRouting: boolean }) => decide({ prs, readyRows: [], nowMs: NOW, required: REQUIRED, identities: IDENTITIES, prOwnerRouting, ownerlessAsk: false }) as Order[];
+const decided = (prs: Pr[], { prOwnerRouting }: PrOwnerRoutingFlag) => decide({ prs, readyRows: [], nowMs: NOW, required: REQUIRED, identities: IDENTITIES, prOwnerRouting, ownerlessAsk: false }) as Order[];
 const onlySubject = (orders: Order[], number: number) => orders.filter((o) => o.subject === `pr-agent-org#${number}`);
+const setOrders = (orders: Order[]) => orders.filter((o) => o.cause === "pr-review-blocked");
 
 test("the flag is read by the machinery's own switch, and absent or off is OFF", () => {
-  assert.equal(prOwnerRoutingFlagOn({ asked: true }), true);
-  assert.equal(prOwnerRoutingFlagOn({ asked: false }), false);
+  assert.equal(isPrOwnerRoutingFlagOn({ asked: true }), true);
+  assert.equal(isPrOwnerRoutingFlagOn({ asked: false }), false);
   const on = withMachineryFlag(emptyCanaryState(), { name: PR_OWNER_ROUTING_FLAG, on: true, signals: STANDARD_MACHINERY_SIGNALS });
-  assert.equal(prOwnerRoutingFlagOn({ asked: undefined }, () => on), true);
-  assert.equal(prOwnerRoutingFlagOn({ asked: undefined }, () => emptyCanaryState()), false);
+  assert.equal(isPrOwnerRoutingFlagOn({ asked: undefined }, () => on), true);
+  assert.equal(isPrOwnerRoutingFlagOn({ asked: undefined }, () => emptyCanaryState()), false);
 });
 
 test("an outside pull request is an outside pull request: the author is not a declared identity", () => {
@@ -130,11 +131,13 @@ const BEFORE_1325 = [
 ];
 
 test("flag off is byte-identical to `main` before #1325: the mixed set decides exactly the orders pinned from there", () => {
-  assert.deepEqual(keyed(decided(MIXED(), { prOwnerRouting: false })), BEFORE_1325);
+  const orders = decided(MIXED(), { prOwnerRouting: false });
+  assert.deepEqual(keyed(orders), BEFORE_1325);
 });
 
 test("flag on, the same mixed set loses exactly the outside and chairman follow-ups, and the set order keeps only the org's own pull request", () => {
-  assert.deepEqual(keyed(decided(MIXED(), { prOwnerRouting: true })), [
+  const orders = decided(MIXED(), { prOwnerRouting: true });
+  assert.deepEqual(keyed(orders), [
     BEFORE_1325[1], BEFORE_1325[2], BEFORE_1325[3],
     ["product-manager", "pr-review-blocked", "pr-review-blocked", "product-manager/pr-review-blocked/agent-org#1015:REFUSED"],
   ]);
@@ -142,7 +145,6 @@ test("flag on, the same mixed set loses exactly the outside and chairman follow-
 
 test("OUTSIDE AND CHAIRMAN, REFUSED AND UNLABELLED: flag on, neither is in the set order product-manager gets; flag off, both are (positive control)", () => {
   const prs = [prOf(1016, REFUSED), prOf(1017, { ...CHAIRMAN_AUTHOR, ...REFUSED })];
-  const setOrders = (orders: Order[]) => orders.filter((o) => o.cause === "pr-review-blocked");
   assert.deepEqual(setOrders(decided(prs, { prOwnerRouting: true })), [], "the set order has no subject `pr-<ref>`, so it is filtered by its members, before it is built");
   const off = setOrders(decided(prs, { prOwnerRouting: false }));
   assert.equal(off.length, 1, "POSITIVE CONTROL: flag off sends the set to product-manager");

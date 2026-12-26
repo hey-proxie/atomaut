@@ -9,9 +9,8 @@ import { runUnitName } from "../run-scope/scope.ts";
 import { reposOfEntry } from "../repo-holds/holds.ts";
 import { isDecidingRound, writerRole } from "../short-run-turn/roles.ts";
 import { kindOf } from "../ticket-picking/suggest-model.ts";
+import type { KeySource, KeyedEntry } from "./run-keys.types.ts";
 
-/** What the keys are read from: the queue, the repositories this machine has, whether it plans (a ticket with a plan to make is then on a planning run), and the keys of each reviewer started, by its unit. */
-export type KeySource = Readonly<{ queue: Queue; clones: readonly string[]; plans: boolean; reviewers?: ReadonlyMap<string, readonly string[]> }>;
 
 /** The keys of the run whose scope is named after `unit`, as `source` knows it, or none when the queue names no such run. A batch is one run, of its first ticket's kind. PURE. */
 export function runKeysOf(source: KeySource, unit: string): string[] {
@@ -22,8 +21,6 @@ export function runKeysOf(source: KeySource, unit: string): string[] {
   return writer?.[1] ?? [...(source.reviewers?.get(unit) ?? publishKeys(queue, unit))];
 }
 
-/** The entry fields a run's repository is read from. */
-export type KeyedEntry = Pick<Entry, "ticket" | "plannedRepo" | "projectRepo" | "repos" | "paths" | "stepPaths">;
 
 /**
  * The keys of a run of `role` on `entry`, in one of the repositories `clones` (HEY-172). The repository is the first clone the board placed the entry in (planned, project, worktrees, plan paths),
@@ -39,7 +36,7 @@ export function ticketRunKeys(role: string, entry: KeyedEntry, clones: readonly 
 export function roleOf(entry: Entry, { plans }: Pick<KeySource, "plans">): string {
   if (entry.talk === true) return "talk";
   if (entry.review !== undefined) return isDecidingRound(entry) ? "decide" : "round";
-  return entry.plan !== undefined && plans ? "plan" : "worker";
+  return plans && entry.plan !== undefined ? "plan" : "worker";
 }
 
 /** The keys the peaks of the publish run are kept under, which admission asks by too. */

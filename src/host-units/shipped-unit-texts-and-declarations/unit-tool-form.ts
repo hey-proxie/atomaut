@@ -1,6 +1,7 @@
 import { COMMANDS, FIXED_ARGS } from "../../commands.ts";
 import { HostConfigRefusal } from "../../host/host-config.ts";
-import type { BeforeTick } from "./unit-declaration-types.ts";
+import type { BeforeTick } from "./index.types.ts";
+import type { AddedDeclarationsInput, OtherToolFormInput, ToolFormOptions, WorkTickEdit } from "./unit-tool-form.types.ts";
 
 /**
  * The installed form of a unit when the host names a tool: the lines that run the tool from its own checkout, the host file and repository each service is told, and the one work-tick update step.
@@ -17,7 +18,7 @@ const TOOL_COMMAND_WORD = "atomaut";
 const commandWords = (command: string): string[] => command.split(/\s+/);
 
 /** @param command @returns {boolean} */
-export const namesToolCommand = (command: string): boolean => commandWords(command)[0] === TOOL_COMMAND_WORD;
+export const isToolCommand = (command: string): boolean => commandWords(command)[0] === TOOL_COMMAND_WORD;
 
 /** The template whose three lines change when `host.json` names a `tool` (ADR 0040, decision 3; #2793). */
 export const WORK_TICK_TEMPLATE = "work-tick.service.in";
@@ -124,25 +125,30 @@ const OTHER_TOOL_FORMS: Readonly<Record<string, ReadonlyArray<readonly [RegExp, 
  * @param given.repo the repository the unit asks gh about, or null
  * @param given.agentHome the atomaut home the unit keeps a person's permission in
  */
-export function toolForm(shipped: string, rendered: string, { tool, checkout, settings = checkout, beforeTicks, repo = null, agentHome = "%h/.atomaut" }: { tool: string; checkout: string; settings?: string; beforeTicks: BeforeTick[]; repo?: string | null; agentHome?: string; }) {
+export function toolForm(shipped: string, rendered: string, { tool, checkout, settings = checkout, beforeTicks, repo: repository = null, agentHome = "%h/.atomaut" }: ToolFormOptions) {
   const body = shipped === WORK_TICK_TEMPLATE ? workTickToolForm(rendered, tool, beforeTicks)
     : otherToolForm(shipped, rendered, { tool, checkout, settings, agentHome });
   if (body === rendered) return body;
-  const added = addedDeclarations(body, { checkout, repo });
+  const added = addedDeclarations(body, { checkout, repo: repository });
   return added.length === 0 ? body : replaceOnce(body, /^WorkingDirectory=.*$/m, [`WorkingDirectory=${tool}`, ...added].join("\n"));
 }
 
-function otherToolForm(shipped: string, rendered: string, { tool, checkout, settings, agentHome }: { tool: string; checkout: string; settings: string; agentHome: string }): string {
+function otherToolForm(shipped: string, rendered: string, { tool, checkout, settings, agentHome }: OtherToolFormInput): string {
   if (!Object.hasOwn(OTHER_TOOL_FORMS, shipped)) return rendered;
-  return OTHER_TOOL_FORMS[shipped].reduce((text, [anchor, line]) => replaceOnce(text, anchor, line.replaceAll("$SETTINGS", settings).replaceAll("$CHECKOUT", checkout).replaceAll("$AGENT_HOME", agentHome)),
-    replaceOnce(rendered, /^WorkingDirectory=.*$/m, `WorkingDirectory=${tool}`));
+  let text = replaceOnce(rendered, /^WorkingDirectory=.*$/m, `WorkingDirectory=${tool}`);
+  const forms = OTHER_TOOL_FORMS[shipped];
+  for (const [anchor, line] of forms) {
+    const filled = line.replaceAll("$SETTINGS", () => settings).replaceAll("$CHECKOUT", () => checkout).replaceAll("$AGENT_HOME", () => agentHome);
+    text = replaceOnce(text, anchor, filled);
+  }
+  return text;
 }
 
-function addedDeclarations(body: string, { checkout, repo }: { checkout: string; repo: string | null }): string[] {
-  const has = (variable: string) => new RegExp(`^Environment=${variable}=`, "m").test(body);
+function addedDeclarations(body: string, { checkout, repo }: AddedDeclarationsInput): string[] {
+  const isDeclared = (variable: string) => new RegExp(`^Environment=${variable}=`, "m").test(body);
   return [
-    ...(has(HOST_ENV) ? [] : [`Environment=${HOST_ENV}=${checkout}/.agent-org/host.json`]),
-    ...(repo === null || has(GH_REPO_ENV) ? [] : [`Environment=${GH_REPO_ENV}=${repo}`]),
+    ...(isDeclared(HOST_ENV) ? [] : [`Environment=${HOST_ENV}=${checkout}/.agent-org/host.json`]),
+    ...(repo === null || isDeclared(GH_REPO_ENV) ? [] : [`Environment=${GH_REPO_ENV}=${repo}`]),
   ];
 }
 
@@ -200,6 +206,17 @@ export function withoutWorkTickUpdate(installed: string): string {
  * @param beforeTicks the commands each tick runs before it
  */
 export function workTickToolForm(rendered: string, tool: string, beforeTicks: BeforeTick[]) {
+  let text = rendered;
+  for (const [anchor, line] of workTickEdits(tool, beforeTicks)) text = replaceOnce(text, anchor, line);
+  return text;
+}
+
+/**
+ * The edits that turn the work tick's installed form into the tool's: its directory, its steps before a tick, and its entry point.
+ * @param tool the directory the tool runs from
+ * @param beforeTicks the commands each tick runs before it
+ */
+function workTickEdits(tool: string, beforeTicks: BeforeTick[]): WorkTickEdit[] {
   const steps = [
     WORK_TICK_UPDATE_STEP,
     ...beforeTicks.map(({ checkout, command }) => `ExecStartPre=-/usr/bin/env -C ${checkout} ${beforeTickCommand(tool, command)}`),
@@ -208,7 +225,7 @@ export function workTickToolForm(rendered: string, tool: string, beforeTicks: Be
     [/^WorkingDirectory=.*$/m, `WorkingDirectory=${tool}`],
     [/^ExecStartPre=.*$/m, steps.join("\n")],
     [/^ExecStart=%h\/\.local\/bin\/node --import=\.\/packages\/agent-org\/src\/lib\/crash-exit\.ts packages\/agent-org\/src\/work-tick\.ts$/m, "ExecStart=%h/.local/bin/node --import=./src/lib/crash-exit.ts src/work-tick.ts"],
-  ].reduce((text, [anchor, line]) => replaceOnce(text, (anchor as RegExp), (line as string)), rendered);
+  ];
 }
 
 /**
@@ -221,10 +238,10 @@ export function workTickToolForm(rendered: string, tool: string, beforeTicks: Be
  * @param command the beforeTick as the project declares it
  */
 function beforeTickCommand(tool: string, command: string) {
-  if (!namesToolCommand(command)) return command;
-  const [, name = "", ...args] = commandWords(command);
+  if (!isToolCommand(command)) return command;
+  const [, name = "", ...arguments_] = commandWords(command);
   if (!Object.hasOwn(COMMANDS, name)) {
     throw new HostConfigRefusal("beforeTick", `\`${command}\` names \`${name}\`, which is not one of the tool's commands`, { source: "the project's declaration" });
   }
-  return ["%h/.local/bin/node", `${tool}/src/${(COMMANDS as Record<string, string>)[name]}`, ...(FIXED_ARGS[name] ?? []), ...args].join(" ");
+  return ["%h/.local/bin/node", `${tool}/src/${(COMMANDS as Record<string, string>)[name]}`, ...(FIXED_ARGS[name] ?? []), ...arguments_].join(" ");
 }

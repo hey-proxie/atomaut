@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, writeAccountLimits } from "../../accounts/account-limit.ts";
-import { CANARY_STATE_FILE, emptyCanaryState, type FlagRecord } from "../../ticket-mode/seat-prompt/canary-state.ts";
+import { CANARY_STATE_FILE, emptyCanaryState } from "../../ticket-mode/seat-prompt/canary-state.ts";
+import type { FlagRecord } from "../../ticket-mode/seat-prompt/canary-state.types.ts";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test, test as skippableTest } from "node:test";
 import { FALLBACK_RECIPIENT, RECIPIENT } from "../converse.ts";
-import { fakeQueue, harness, IDLE_ROSTER, chairmanUpdate, PromptOrder, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
+import { fakeQueue, harness, IDLE_ROSTER, chairmanUpdate, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
+import type { PromptOrder } from "./converse-fixture.test.support.types.ts";
 
 describe("real queue (prompt-session.ts)", () => {
 
@@ -26,12 +28,13 @@ describe("real queue (prompt-session.ts)", () => {
 
 /** Records a pause beside the queue of `run`, flag on, then forwards a message: it must be queued for the liaison with nothing typed. */
 async function assertHeldByPause(run: ReturnType<typeof harness>): Promise<void> {
-  const dir = dirname(run.queuePath);
-  mkdirSync(dir, { recursive: true });
+  const directory = dirname(run.queuePath);
+  mkdirSync(directory, { recursive: true });
   const on: FlagRecord = { on: true, signals: [], onAt: null, verdict: null, decidedAt: null, readings: [], incident: null };
-  writeFileSync(join(dir, CANARY_STATE_FILE), JSON.stringify({ ...emptyCanaryState(), flags: { [ACCOUNT_LIMIT_FLAG]: on } }));
-  writeAccountLimits(join(dir, ACCOUNT_LIMIT_FILE), { [homedir()]: { limitedUntil: Date.now() + 3_600_000, seenOn: "ceo", text: "You've hit your session limit" } });
-  assert.equal((await run.converse.forward(run.accept(chairmanUpdate(1)))).outcome, "queued");
+  writeFileSync(join(directory, CANARY_STATE_FILE), JSON.stringify({ ...emptyCanaryState(), flags: { [ACCOUNT_LIMIT_FLAG]: on } }));
+  writeAccountLimits(join(directory, ACCOUNT_LIMIT_FILE), { [homedir()]: { limitedUntil: Date.now() + 3_600_000, seenOn: "ceo", text: "You've hit your session limit" } });
+  const result = await run.converse.forward(run.accept(chairmanUpdate(1)));
+  assert.equal(result.outcome, "queued");
   assert.deepEqual(run.delivered(), []);
   assert.deepEqual(run.queued().map((entry) => entry.session), [RECIPIENT]);
 }
@@ -68,7 +71,8 @@ describe("HEY-69: who is typed into while working, and what is drained when it i
   test("a message queued for the liaison asks for its drain once, at the queue it was written to", async () => {
     const seen = liveRecording();
     const run = harness({ queue: seen.queue, roster: ROSTER });
-    assert.equal((await run.converse.forward(run.accept(chairmanUpdate(1)))).outcome, "queued");
+    const result = await run.converse.forward(run.accept(chairmanUpdate(1)));
+    assert.equal(result.outcome, "queued");
     assert.deepEqual(seen.drains, [[RECIPIENT, run.queuePath]]);
   });
 
@@ -83,7 +87,8 @@ describe("HEY-69: who is typed into while working, and what is drained when it i
   test("a message typed into an idle liaison asks for no drain", async () => {
     const seen = liveRecording();
     const run = harness({ queue: seen.queue, roster: IDLE_ROSTER });
-    assert.equal((await run.converse.forward(run.accept(chairmanUpdate(1)))).outcome, "delivered");
+    const result = await run.converse.forward(run.accept(chairmanUpdate(1)));
+    assert.equal(result.outcome, "delivered");
     assert.deepEqual(seen.drains, []);
   });
 });

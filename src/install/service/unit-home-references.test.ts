@@ -5,17 +5,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { repointUnitHomes } from "./unit-home-references.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import type { ServiceDeps } from "../service.ts";
+import type { ServiceDependencies } from "../service.ts";
+import type { UpdateOutcome } from "./unit-home-references.types.ts";
 import { COMMANDS } from "../../commands.ts";
 
 type Rig = ReturnType<typeof movedHome>;
 
 /** A home where the tool moved: `~/.atomaut/host.json` stands, and `~/.agent-org` still stands with only two status files. */
 function movedHome() {
-  const home = tmpDir("unit-home-");
+  const home = temporaryDirectory("unit-home-");
   const put = (path: string, text: string): string => {
     mkdirSync(dirname(join(home, path)), { recursive: true });
     writeFileSync(join(home, path), text);
@@ -27,7 +28,7 @@ function movedHome() {
   put(".atomaut/tool/current/bin", "");
   const ran: string[] = [];
   const warned: string[] = [];
-  const services = { platform: "linux" as const, home, run: (file: string, args: string[]) => { ran.push([file, ...args].join(" ")); return { status: 0, stdout: "", stderr: "" }; } };
+  const services = { platform: "linux" as const, home, run: (file: string, arguments_: string[]) => { ran.push([file, ...arguments_].join(" ")); return { status: 0, stdout: "", stderr: "" }; } };
   const unit = (name: string, text: string) => put(join(".config/systemd/user", name), text);
   const repoint = (platform: NodeJS.Platform = "linux") => repointUnitHomes({ ...services, platform }, (line) => { warned.push(line); });
   return { home, put, unit, repoint, ran, warned, services };
@@ -43,7 +44,8 @@ test("a unit naming the gone host file is rewritten, its old copy kept and its m
   const lines = rig.repoint();
   assert.equal(readFileSync(file, "utf8"), text.replaceAll(".agent-org", ".atomaut"));
   assert.equal(statSync(file).mode & 0o777, 0o600);
-  assert.equal(readFileSync(join(dirname(file), copies(file)[0]), "utf8"), text);
+  const copyPath = join(dirname(file), copies(file)[0]);
+  assert.equal(readFileSync(copyPath, "utf8"), text);
   assert.equal(lines.length, 1);
 });
 
@@ -127,12 +129,13 @@ test("macOS and a home with no systemd directory have nothing to do", () => {
   assert.match(readFileSync(file, "utf8"), /\.agent-org/);
 });
 
+const write = (path: string, text: string): void => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
+
 /** `migrateInstall` over the home of `rig`, whose units are written to its disk, and the `daemon-reload` calls it made. */
-function update(rig: Rig): Readonly<{ lines: string[]; reloads: number }> {
-  const write = (path: string, text: string): void => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
+function update(rig: Rig): UpdateOutcome {
   const read = (path: string): string | null => (existsSync(path) ? readFileSync(path, "utf8") : null);
   const hostPath = join(rig.home, ".atomaut", "host.json");
-  const services: ServiceDeps = { ...rig.services, env: { ATOMAUT_HOST: hostPath }, uid: 1000, node: "/node", toolRoot: "/tool", exists: existsSync, read, write, commands: COMMANDS, user: "alice" };
+  const services: ServiceDependencies = { ...rig.services, env: { ATOMAUT_HOST: hostPath }, uid: 1000, node: "/node", toolRoot: "/tool", exists: existsSync, read, write, commands: COMMANDS, user: "alice" };
   const tool = join(rig.home, ".atomaut", "tool");
   const before = rig.ran.length;
   const lines = migrateInstall({ oldRoot: join(tool, "versions", "v0.1.0"), tool, home: rig.home, env: {}, services, hostPath, binDir: join(rig.home, "bin"), warn: () => undefined });

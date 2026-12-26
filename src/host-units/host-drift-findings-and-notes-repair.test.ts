@@ -10,8 +10,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { codexClientDaemonDrift } from "../agents/codex-drift.ts";
-import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, crashRecordsFindings, hangConfFindings, kdumpFindings, type HostReads } from "../host-kernel.ts";
-import type { HostConfig } from "../host/host-config.ts";
+import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, crashRecordsFindings, hangConfigFindings as hangConfigFindings, kdumpFindings, type HostReads } from "../host-kernel.ts";
+import type { HostConfig } from "../host/host-config.types.ts";
 import { credentialHelperDrift, humanLoginOnHost } from "./host-drift-findings-and-notes.ts";
 import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-finding-repairs.ts";
 
@@ -21,19 +21,19 @@ const STOPPED = JSON.stringify({ status: "stopped", cliVersion: "0.157.0" });
 /** A Codex host whose daemon is stopped: `version` says so, and `start` answers `startsWith` (a text, or an error it throws). Every program run is recorded. */
 function stoppedDaemon(startsWith: string | Error = "started\n") {
   const ran: string[] = [];
-  const run = (program: string, args: string[]): string => {
-    ran.push([program, ...args].join(" "));
-    if (args.join(" ") === "app-server daemon version") return STOPPED;
-    if (args.join(" ") === "app-server daemon start") {
-      if (startsWith instanceof Error) throw startsWith;
+  const run = (program: string, arguments_: string[]): string => {
+    ran.push([program, ...arguments_].join(" "));
+    if (arguments_.join(" ") === "app-server daemon version") return STOPPED;
+    if (arguments_.join(" ") === "app-server daemon start") {
+      if (Error.isError(startsWith)) throw startsWith;
       return startsWith;
     }
-    throw new Error(`unexpected program: ${program} ${args.join(" ")}`);
+    throw new Error(`unexpected program: ${program} ${arguments_.join(" ")}`);
   };
   return { ran, findings: codexClientDaemonDrift({ home: HOME, run, readCodexConfig: () => "" }) };
 }
 
-const errno = (code: string, message = code) => Object.assign(new Error(message), { code });
+const errno = (code: string) => Object.assign(new Error(code), { code });
 
 /** Kernel reads where the hang file is absent, kdump is not loaded and the newest crash record is refused: one finding of each that names a root command. */
 function rootOnlyHost(): HostReads {
@@ -42,7 +42,7 @@ function rootOnlyHost(): HostReads {
   return {
     readFile: (path) => {
       if (path === record) throw Object.assign(errno("EACCES"), { path });
-      if (path in files) return files[path];
+      if (Object.hasOwn(files, path)) return files[path];
       throw errno("ENOENT");
     },
     listDir: (path) => ({ [PSTORE_ROOT]: ["1"], [`${PSTORE_ROOT}/1`]: ["001"], [`${PSTORE_ROOT}/1/001`]: ["dmesg.txt"] })[path] ?? [],
@@ -62,14 +62,14 @@ test("A11-500: host:check --fix starts a stopped Codex daemon through the check'
 
 test("A11-500: a daemon start that fails is one line, and the repairs after it still run", async () => {
   const failing = stoppedDaemon(Object.assign(new Error("Command failed"), { status: 1, stderr: "socket in use\n" }));
-  let afterRan = false;
-  const after = { unit: "later", problem: "ANOTHER FINDING", repair: { says: "run the later fix", run: async () => { afterRan = true; return { ok: true, line: "the later fix ran" }; } } };
+  let isAfterRan = false;
+  const after = { unit: "later", problem: "ANOTHER FINDING", repair: { says: "run the later fix", run: async () => { isAfterRan = true; return { ok: true, line: "the later fix ran" }; } } };
   const lines = await repairHostFindings([...failing.findings, after], { dryRun: false });
   assert.deepEqual(lines, [
     "could not repair codex: CODEX DAEMON NOT RUNNING: `codex app-server daemon start` failed: socket in use",
     "repaired later: ANOTHER FINDING: the later fix ran",
   ]);
-  assert.equal(afterRan, true);
+  assert.equal(isAfterRan, true);
 });
 
 test("A11-500: host:check --fix --dry-run says the start and runs nothing", async () => {
@@ -80,8 +80,8 @@ test("A11-500: host:check --fix --dry-run says the start and runs nothing", asyn
 
 test("A11-500: Codex missing is left for a person as frozen, and nothing is installed", async () => {
   const ran: string[] = [];
-  const findings = codexClientDaemonDrift({ home: HOME, readCodexConfig: () => "", run: (program, args) => {
-    ran.push([program, ...args].join(" "));
+  const findings = codexClientDaemonDrift({ home: HOME, readCodexConfig: () => "", run: (program, arguments_) => {
+    ran.push([program, ...arguments_].join(" "));
     throw errno("ENOENT");
   } });
   assert.deepEqual(findings.map((f) => [f.problem, f.repair?.item]), [["CODEX NOT FOUND", "frozen"]]);
@@ -92,7 +92,7 @@ test("A11-500: Codex missing is left for a person as frozen, and nothing is inst
 
 test("A11-500: the root hang, kdump and crash-record commands are left for a person as access, each naming its command", async () => {
   const reads = rootOnlyHost();
-  const findings = [...hangConfFindings(reads), ...kdumpFindings(reads), ...crashRecordsFindings(reads)];
+  const findings = [...hangConfigFindings(reads), ...kdumpFindings(reads), ...crashRecordsFindings(reads)];
   assert.deepEqual(findings.map((f) => [f.problem, f.repair?.item]),
     [["HANG SETTINGS DIFFER", "access"], ["KDUMP NOT LOADED", "access"], ["CRASH RECORDS NOT READABLE", "access"]]);
   const lines = await repairHostFindings(findings, { dryRun: false });
@@ -104,7 +104,7 @@ test("A11-500: the root hang, kdump and crash-record commands are left for a per
 test("A11-500: hang settings that match the file raise nothing, so nothing is left for anyone", () => {
   const reads = rootOnlyHost();
   const matching: HostReads = { ...reads, readFile: (path) => (path === HANG_CONF_PATH ? HANG_CONF : reads.readFile(path)) };
-  assert.deepEqual(hangConfFindings(matching), []);
+  assert.deepEqual(hangConfigFindings(matching), []);
 });
 
 test("A11-500: the github.com credential helper is access; an unreadable gitconfig carries no fix, and the runner says nothing of it", async () => {
@@ -130,7 +130,8 @@ test("A11-500: a person's gh login on the host is left for a person as access", 
 });
 
 test("A11-500: a finding leaves the process (host:check --json) without its repair", () => {
-  const { findings: [stopped] } = stoppedDaemon();
+  const { findings } = stoppedDaemon();
+  const [stopped] = findings;
   assert.equal(typeof stopped.repair, "object");
   const out = withoutRepair(stopped);
   assert.equal("repair" in out, false);
@@ -142,8 +143,8 @@ test("A11-500: --fix and --dry-run are modes of host:check only; host:install --
   assert.equal(repairFlagsRefusal(["--fix"]), null);
   assert.equal(repairFlagsRefusal(["--fix", "--dry-run"]), null);
   assert.equal(repairFlagsRefusal(["--install", "--allow-no-apps"]), null, "the install's own flags are untouched");
-  for (const args of [["--install", "--dry-run"], ["--install", "--unattended", "--dry-run"], ["--install", "--fix"], ["--json", "--fix"], ["--json", "--dry-run"]]) {
-    assert.match(repairFlagsRefusal(args) ?? "", /cannot go with --(install|unattended|json)/, args.join(" "));
+  for (const arguments_ of [["--install", "--dry-run"], ["--install", "--unattended", "--dry-run"], ["--install", "--fix"], ["--json", "--fix"], ["--json", "--dry-run"]]) {
+    assert.match(repairFlagsRefusal(arguments_) ?? "", /cannot go with --(install|unattended|json)/, arguments_.join(" "));
   }
   assert.match(repairFlagsRefusal(["--dry-run"]) ?? "", /--dry-run is a mode of the repairs/);
 });

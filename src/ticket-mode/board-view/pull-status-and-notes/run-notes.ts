@@ -1,6 +1,7 @@
 /** The notes the board shows on a run's row: its worker's working note, a verdict or a retarget still owed, and the override of an overlap. */
 import { openPulls, type ViewEntry } from "../view-types-and-filters.ts";
 import { untilOf } from "../wait-deadline.ts";
+import type { WorkingNote } from "./run-notes.types.ts";
 
 /**
  * The note a running run shows from its worker's `working` outcome: its reason, which says what of its own is still running; `Waiting on background work`
@@ -13,9 +14,9 @@ import { untilOf } from "../wait-deadline.ts";
  * @param entry the run
  * @param now the time the note is read at, in milliseconds, when the wait's length is shown
  */
-export function workingNote(entry: ViewEntry, now?: number): Readonly<{ text: string; stalled: boolean; waiting: boolean }> | null {
+export function workingNote(entry: ViewEntry, now?: number): WorkingNote | null {
   const note = entry.working;
-  if (entry.phase !== "running" || note === undefined) return null;
+  if (note === undefined || entry.phase !== "running") return null;
   if (note.stalled === true) {
     return { text: `Stalled: ${note.stallReason ?? "idle with no newer outcome"} since it said: ${note.reason}`, stalled: true, waiting: false };
   }

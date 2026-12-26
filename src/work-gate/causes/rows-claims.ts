@@ -2,101 +2,23 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { READY_LABEL, CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { waitingOn, todayIso, describeWaiting } from "../../holds/waiting-condition.ts";
-import { conditionHolds, declaredWaitsOf, waitItemOf, type WaitFacts } from "../../holds/wait-condition.ts";
+import { conditionHolds, declaredWaitsOf, waitItemOf } from "../../holds/wait-condition.ts";
+import type { WaitFacts } from "../../holds/wait-condition.types.ts";
 import { subjectIdentity, subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { claimedRegionOverlapReason, claimedRegionsOf, fileOverlapReason } from "../../row-claim/file-overlap-rule.ts";
 import { missingTemplateFields } from "../../row-claim/template-fields-rule.ts";
+import type { BlockingOrder } from "../../blocking-impact/gate-orders.types.ts";
 import { BLOCKED_LABEL } from "../../project/project-vocabulary.ts";
 import { KEPT_CLAIMS_FILE, readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../../claims/claim-stall.ts";
 import { worktreeOwner } from "../../worktree/worktree-owner.ts";
 import { REPO_CHECKOUT, branchesToReplace } from "../reads.ts";
 import { branchIndex, branchesText } from "../cause-parts/row-branch-orders.ts";
-import { MAX_ROW_ORDERS_PER_TICK, REVIEWER_STATE_DIR, type Yielding, digestOf, isChairmanRow, labelsOf, laneOwnerOf, sessionOf } from "../vocabulary.ts";
+import { MAX_ROW_ORDERS_PER_TICK, REVIEWER_STATE_DIR, digestOf, isChairmanRow, labelsOf, laneOwnerOf, sessionOf } from "../vocabulary.ts";
+import type { BlockersOf, ClaimRefusalOptions, ClaimRow, ClaimedOverlapOptions, ClaimedRegion, OpenPullRequest, OverlapInputs, OverlapVerdict, ReadingsOfOptions, ReadyRow, RefusalStreak, RefusalStreakOptions, RefusalStreaks, RegionReadOptions, PartitionLedger, PartitionOptions, StreaksAfterTickOptions, UnclaimedPartition } from "../rows-claims.types.ts";
 
 const templateGapText = (missing: string[]): string => `its body has no ${missing.map((f) => `\`## ${f}\``).join(", ")}`;
-
-/**
- * #4524: B4's verdict for one row, and for a CHAIRMAN row the holders it walked past. The chairman's amendment of 2026-10-09 ("trumps everything else ... I don't want
- * to wait"): an overlap with a holder that is not itself a chairman row does not shelve the row; the holder rebases onto it, and the merge queue already serialises the
- * merges. TWO CHAIRMAN ROWS STILL EXCLUDE EACH OTHER -- the same file edited by two sessions at once is a conflict whichever of them is the chairman's. A holder is a
- * chairman row's own when it is a claimed chairman row, or a pull request declaring `Closes` on one.
- * @param row the row being offered
- * @param ask the open pull requests, the claimed rows and the seams to ask them with
- * @param ask.prFiles the open pull requests with their files
- * @param ask.claimed the claimed rows with their files
- * @param ask.options the Region read's seams, and the chairman rows
- */
-function overlapVerdict(row: any, { prFiles, claimed, options }: { prFiles: Parameters<typeof partitionUnclaimed>[1]; claimed: { number: number; files: string[]; }[]; options: Parameters<typeof blockedOnClaimedRow>[2] & { chairmanRows?: ReadonlySet<number>; }; }): { reason: string | null; yielded: Yielding["holders"]; } {
-  const refusal = (prs: typeof prFiles, rows: typeof claimed) => blockedOnOpenPr(row, prs, options) ?? blockedOnClaimedRow(row, rows, { ...options, openPrs: prs });
-  const full = refusal(prFiles, claimed);
-  if (full === null || !isChairmanRow(row, options.chairmanRows)) return { reason: full, yielded: [] };
-  const holdsChairmanRow = (n: number) => options.chairmanRows?.has(n) === true;
-  const remaining = refusal(prFiles.filter((pr) => (pr.closes ?? []).some(holdsChairmanRow)), claimed.filter((holder) => holdsChairmanRow(holder.number)));
-  if (remaining !== null) return { reason: remaining, yielded: [] };
-  return { reason: null, yielded: [
-    ...claimed.filter((holder) => refusal([], [holder]) !== null).map((holder) => ({ kind: "row" as const, number: holder.number })),
-    ...prFiles.filter((pr) => refusal([pr], []) !== null).map((pr) => ({ kind: "pr" as const, number: pr.number })),
-  ] };
-}
-
-/**
- * #3475: why B4 would refuse this row RIGHT NOW because of a row somebody has ALREADY CLAIMED, or `null`. A claimed row holds its Region's
- * files from its claim, and has no open pull request until its first push, so `blockedOnOpenPr` cannot see it -- #3414 was offered and
- * claimed over three files #3423 had held for 27 minutes. The reason names the holder, and it clears when that row closes or is released:
- * the shelving is derived each tick from the `openRows` the gate already read, and writes nothing.
- *
- * FAILS THE WAY THE PULL-REQUEST HALF DOES: no `openRows` read, or a row with no Region section, is "cannot ask" and shelves nothing,
- * and the claim still asks (and refuses on a failed read). `claimed` is {@link claimedRegionsOf}'s output, computed once per call.
- * @param row the row being offered
- * @param claimed the claimed rows with their files
- * @param options the Region read's seams, and the blockers and open pull requests to ask
- * @param options.rootFiles the files of the tree the Region paths are read against
- * @param options.blockersOf how the gate answers "what blocks that row", from the `blockedBy` it holds
- * @param options.openPrs the open pull requests and the rows each closes
- */
-export function blockedOnClaimedRow(row: any, claimed: { number: number; files: string[]; }[], options: { rootFiles?: Set<string>; blockersOf?: (row: number) => number[] | null; openPrs?: { closes?: number[]; }[]; }): string | null {
-  if (claimed.length === 0) return null;
-  const mine = declaredRegionFiles(String(row?.body ?? ""), options);
-  if (mine === null) return null;
-  return claimedRegionOverlapReason(mine, claimed, { rowNumber: Number(row?.number), blockersOf: options.blockersOf, openPrs: options.openPrs });
-}
-
-/**
- * Why B4 would refuse this row RIGHT NOW, or `null` when it would not -- and `null` whenever the question
- * cannot be answered from what the gate has already read.
- *
- * NO REGION IS NOT NO OVERLAP, and this must agree with `row-claim.ts` about that or the gate would
- * shelve rows the claim would grant. `declaredRegionFiles` returns `null` for a body with no Region
- * section at all; `sessionEligibilityReason` treats that as CANNOT ASK and skips B4 rather than refusing,
- * so this returns `null` too. A Region naming no path is `[]`, which `fileOverlapReason` itself answers
- * with "no overlap" -- a real comparison, and not this function's to second-guess.
- *
- * #2101: THE ROW'S OWN NUMBER GOES WITH ITS REGION. A pull request declaring `Closes #<this row>` is this
- * row's own work and cannot be a reason to withhold it -- the gate shelved #2076 behind #2077, the PR
- * that WAS #2076, and it and two rows behind the same file went nowhere for 1h41m. This must agree with
- * `row-claim.ts` about that for the same reason the Region read does: a gate that shelves what the claim
- * would grant is a gate nobody can act on.
- *
- * #2493: AND SO DOES THE HELD-PR EXCLUSION, for the same reason: a PR carrying `hold:` whose every closed row is
- * `blockedBy` this row is waiting on it and cannot merge first, so it is no reason to withhold the row -- #2399 was
- * shelved behind #2376, which was waiting on #2399. `blockersOf` is how the gate answers "what blocks that row" from
- * the `blockedBy` it already holds for every open row (`blockersFromRows`), so it makes no call of its own.
- * With no comparable open PR no refusal is possible, and reading the row's Region to find that out would spawn `git ls-tree` for an answer already known.
- * @param row the row whose Region files are overlapped with the open PRs'
- * @param prFiles the open PRs with their files
- * @param [options] the Region read's seams
- * @param options.rootFiles `rootFiles` is
- *   passed to `declaredRegionFiles` so a test can name its own tree rather than needing this repository's
- * @param options.blockersOf how the gate answers "what blocks that row", from the `blockedBy` it holds
- */
-export function blockedOnOpenPr(row: any, prFiles: { number: number; files: string[]; changedFiles: number; closes?: number[]; held?: boolean; }[], options?: { rootFiles?: Set<string>; blockersOf?: (row: number) => number[] | null; }): string | null {
-  if (prFiles.length === 0) return null;
-  const mine = declaredRegionFiles(String(row?.body ?? ""), options);
-  if (mine === null) return null;
-  return fileOverlapReason(mine, prFiles, { rowNumber: Number(row?.number), blockersOf: options?.blockersOf }).reason;
-}
 
 /**
  * How many ticks in a row a refusal repeats before it is reported: about 30 minutes at the tick's 2-minute cadence.
@@ -130,22 +52,17 @@ export function offeredRefusalStreaks(rows: Parameters<typeof partitionUnclaimed
  * @param host.exists the existence check, `existsSync` by default
  * @param host.owner the worktree's owner reader
  */
-export function claimRefusalStreaksNow(offerable: any[], { stateDir = REVIEWER_STATE_DIR, worktreesDir = dirname(REPO_CHECKOUT),
-  log = (line) => process.stderr.write(line), ...seams }: {
-        stateDir?: string; worktreesDir?: string; log?: (line: string) => void; exists?: (path: string) => boolean;
-        owner?: typeof worktreeOwner;
-    } = {}): Record<string, { reason: string; ticks: number; }> {
+export function claimRefusalStreaksNow(offerable: any[], { stateDir: stateDirectory = REVIEWER_STATE_DIR, worktreesDir: worktreesDirectory = dirname(REPO_CHECKOUT),
+  log = (line) => process.stderr.write(line), ...seams }: RefusalStreakOptions = {}): RefusalStreaks {
   try {
-    return streaksAfterTick({ offerable, stateDir, worktreesDir, seams });
-  } catch (err: any) {
-    log(`claim-refusals: could not run (${String(err?.message ?? err).split("\n")[0]}) -- no ready-row-unclaimable order this tick.\n`);
+    return streaksAfterTick({ offerable, stateDir: stateDirectory, worktreesDir: worktreesDirectory, seams });
+  } catch (error: any) {
+    log(`claim-refusals: could not run (${String(error?.message ?? error).split("\n", 1)[0]}) -- no ready-row-unclaimable order this tick.\n`);
     return {};
   }
 }
 
-function streaksAfterTick({ offerable, stateDir, worktreesDir, seams }: {
-  offerable: ReadyRow[]; stateDir: string; worktreesDir: string; seams: { exists?: (path: string) => boolean; owner?: typeof worktreeOwner; };
-}): Record<string, { reason: string; ticks: number; }> {
+function streaksAfterTick({ offerable, stateDir, worktreesDir, seams }: StreaksAfterTickOptions): RefusalStreaks {
   const path = `${stateDir}/${CLAIM_REFUSALS_FILE}`;
   const before = readJsonObject(path);
   const kept = readJsonObject(`${stateDir}/${KEPT_CLAIMS_FILE}`);
@@ -154,9 +71,7 @@ function streaksAfterTick({ offerable, stateDir, worktreesDir, seams }: {
   return after;
 }
 
-function readingsOf(offerable: ReadyRow[], { worktreesDir, kept, seams }: {
-  worktreesDir: string; kept: Record<string, { worktree?: string; }>; seams: { exists?: (path: string) => boolean; owner?: typeof worktreeOwner; };
-}): Record<string, string | null> {
+function readingsOf(offerable: ReadyRow[], { worktreesDir, kept, seams }: ReadingsOfOptions): Record<string, string | null> {
   const readings: Record<string, string | null> = {};
   for (const row of offerable) readings[subjectRef(row.repoKey, row.number)] = claimRefusalOf(row, { worktreesDir, kept, ...seams });
   return readings;
@@ -181,10 +96,7 @@ function readingsOf(offerable: ReadyRow[], { worktreesDir, kept, seams }: {
  * @param options.exists the existence check for a path, `existsSync` by default
  * @param options.owner reads the session that stamped a tree
  */
-export function claimRefusalOf(row: { number: number; repoKey?: string; }, { worktreesDir, kept = {}, exists = existsSync, owner = worktreeOwner }: {
-        worktreesDir: string; kept?: Record<string, { worktree?: string; }>; exists?: (path: string) => boolean;
-        owner?: typeof worktreeOwner;
-    }): string | null {
+export function claimRefusalOf(row: ClaimRow, { worktreesDir, kept = {}, exists = existsSync, owner = worktreeOwner }: ClaimRefusalOptions): string | null {
   const keptTree = kept[String(row.number)]?.worktree;
   if (keptTree !== undefined && exists(keptTree)) return null;
   const tree = `wt-${row.repoKey ? `${row.repoKey}-` : ""}${row.number}`;
@@ -206,24 +118,14 @@ function alreadyExistsReason(tree: string, who: string | null): string {
  * @param before the streaks on disk before this tick
  * @param readings row -> this tick's refusal, or `null` for none
  */
-export function nextRefusalStreaks(before: Record<string, { reason: string; ticks: number; }>, readings: Record<string, string | null>): Record<string, { reason: string; ticks: number; }> {
-  const after: Record<string, { reason: string; ticks: number; }> = {};
+export function nextRefusalStreaks(before: RefusalStreaks, readings: Record<string, string | null>): RefusalStreaks {
+  const after: RefusalStreaks = {};
   for (const [row, reason] of Object.entries(readings)) {
     if (reason === null) continue;
     after[row] = { reason, ticks: before[row]?.reason === reason ? before[row].ticks + 1 : 1 };
   }
   return after;
 }
-
-type PartitionOptions = {
-  rootFiles?: Set<string>;
-  openRows?: any[] | null;
-  rowBranches?: { branch: string; head: string; row: number; }[] | null;
-  branchPrs?: { branch: string; number: number; state: string; }[] | null;
-  clock?: { today?: string; nowMs?: number; };
-  chairmanRows?: ReadonlySet<number>;
-  waitFacts?: WaitFacts | null;
-};
 
 type PartitionFacts = {
   today: string;
@@ -232,17 +134,6 @@ type PartitionFacts = {
   replaceable: ReturnType<typeof branchesToReplace>;
   waitFacts: WaitFacts | null | undefined;
   overlap: Parameters<typeof overlapVerdict>[1];
-};
-
-type PartitionLedger = { offerable: ReadyRow[]; blocked: { number: number; owner: string | null; reason: string; }[]; yielding: Yielding[]; };
-
-type ReadyRow = {
-  number: number;
-  repoKey?: string;
-  body?: string;
-  labels?: ({ name?: string; } | string)[];
-  blockedBy?: { nodes?: { number?: number; state?: string; }[]; };
-  comments?: { body?: string; }[];
 };
 
 /**
@@ -299,15 +190,17 @@ type ReadyRow = {
  * @param options.chairmanRows the chairman's verified rows, or absent when there are none
  * @param options.waitFacts the facts the declared waits are read against, or absent
  */
-export function partitionUnclaimed(readyRows: any[], prFiles: { number: number; files: string[]; changedFiles: number; closes?: number[]; held?: boolean; }[],
-  options?: PartitionOptions): { offerable: any[]; blocked: { number: number; owner: string | null; reason: string; }[]; yielding: Yielding[]; } {
+export function partitionUnclaimed(readyRows: any[], prFiles: OpenPullRequest[],
+  options?: PartitionOptions): UnclaimedPartition {
   const facts = partitionFactsOf(prFiles, options);
   const ledger: PartitionLedger = { offerable: [], blocked: [], yielding: [] };
-  for (const row of readyRows.filter((ready) => !labelsOf(ready).includes(CLAIM_LABEL))) shelveOrOffer(row, verdictOf(row, facts), ledger);
+  for (const row of readyRows) {
+    if (!labelsOf(row).includes(CLAIM_LABEL)) shelveOrOffer(row, verdictOf(row, facts), ledger);
+  }
   return ledger;
 }
 
-function partitionFactsOf(prFiles: { number: number; files: string[]; changedFiles: number; closes?: number[]; held?: boolean; }[], options: PartitionOptions | undefined): PartitionFacts {
+function partitionFactsOf(prFiles: OpenPullRequest[], options: PartitionOptions | undefined): PartitionFacts {
   const { today = todayIso(), nowMs = Date.now() } = options?.clock ?? {};
   const onOrigin = branchIndex(options?.rowBranches);
   const replaceable = branchesToReplace(options?.rowBranches, options?.branchPrs);
@@ -320,9 +213,90 @@ function partitionFactsOf(prFiles: { number: number; files: string[]; changedFil
   };
 }
 
-function verdictOf(row: ReadyRow, facts: PartitionFacts): { reason: string | null; yielded: Yielding["holders"]; } {
+function verdictOf(row: ReadyRow, facts: PartitionFacts): OverlapVerdict {
   const shelf = shelfReasonOf(row, facts);
   return shelf === null ? overlapVerdict(row, facts.overlap) : { reason: shelf, yielded: [] };
+}
+
+/**
+ * #4524: B4's verdict for one row, and for a CHAIRMAN row the holders it walked past. The chairman's amendment of 2026-10-09 ("trumps everything else ... I don't want
+ * to wait"): an overlap with a holder that is not itself a chairman row does not shelve the row; the holder rebases onto it, and the merge queue already serialises the
+ * merges. TWO CHAIRMAN ROWS STILL EXCLUDE EACH OTHER -- the same file edited by two sessions at once is a conflict whichever of them is the chairman's. A holder is a
+ * chairman row's own when it is a claimed chairman row, or a pull request declaring `Closes` on one.
+ * @param row the row being offered
+ * @param ask the open pull requests, the claimed rows and the seams to ask them with
+ * @param ask.prFiles the open pull requests with their files
+ * @param ask.claimed the claimed rows with their files
+ * @param ask.options the Region read's seams, and the chairman rows
+ */
+function overlapVerdict(row: any, { prFiles, claimed, options }: OverlapInputs): OverlapVerdict {
+  const refusal = (prs: typeof prFiles, rows: typeof claimed) => blockedOnOpenPr(row, prs, options) ?? blockedOnClaimedRow(row, rows, { ...options, openPrs: prs });
+  const full = refusal(prFiles, claimed);
+  if (full === null || !isChairmanRow(row, options.chairmanRows)) return { reason: full, yielded: [] };
+  const isChairmanHolder = (n: number) => options.chairmanRows?.has(n) === true;
+  const remaining = refusal(prFiles.filter((pr) => (pr.closes ?? []).some(isChairmanHolder)), claimed.filter((holder) => isChairmanHolder(holder.number)));
+  if (remaining !== null) return { reason: remaining, yielded: [] };
+  return { reason: null, yielded: [
+    ...claimed.filter((holder) => refusal([], [holder]) !== null).map((holder) => ({ kind: "row" as const, number: holder.number })),
+    ...prFiles.filter((pr) => refusal([pr], []) !== null).map((pr) => ({ kind: "pr" as const, number: pr.number })),
+  ] };
+}
+
+/**
+ * #3475: why B4 would refuse this row RIGHT NOW because of a row somebody has ALREADY CLAIMED, or `null`. A claimed row holds its Region's
+ * files from its claim, and has no open pull request until its first push, so `blockedOnOpenPr` cannot see it -- #3414 was offered and
+ * claimed over three files #3423 had held for 27 minutes. The reason names the holder, and it clears when that row closes or is released:
+ * the shelving is derived each tick from the `openRows` the gate already read, and writes nothing.
+ *
+ * FAILS THE WAY THE PULL-REQUEST HALF DOES: no `openRows` read, or a row with no Region section, is "cannot ask" and shelves nothing,
+ * and the claim still asks (and refuses on a failed read). `claimed` is {@link claimedRegionsOf}'s output, computed once per call.
+ * @param row the row being offered
+ * @param claimed the claimed rows with their files
+ * @param options the Region read's seams, and the blockers and open pull requests to ask
+ * @param options.rootFiles the files of the tree the Region paths are read against
+ * @param options.blockersOf how the gate answers "what blocks that row", from the `blockedBy` it holds
+ * @param options.openPrs the open pull requests and the rows each closes
+ */
+export function blockedOnClaimedRow(row: any, claimed: ClaimedRegion[], options: ClaimedOverlapOptions): string | null {
+  if (claimed.length === 0) return null;
+  const mine = declaredRegionFiles(String(row?.body ?? ""), options);
+  if (mine === null) return null;
+  return claimedRegionOverlapReason(mine, claimed, { rowNumber: Number(row?.number), blockersOf: options.blockersOf, openPrs: options.openPrs });
+}
+
+/**
+ * Why B4 would refuse this row RIGHT NOW, or `null` when it would not -- and `null` whenever the question
+ * cannot be answered from what the gate has already read.
+ *
+ * NO REGION IS NOT NO OVERLAP, and this must agree with `row-claim.ts` about that or the gate would
+ * shelve rows the claim would grant. `declaredRegionFiles` returns `null` for a body with no Region
+ * section at all; `sessionEligibilityReason` treats that as CANNOT ASK and skips B4 rather than refusing,
+ * so this returns `null` too. A Region naming no path is `[]`, which `fileOverlapReason` itself answers
+ * with "no overlap" -- a real comparison, and not this function's to second-guess.
+ *
+ * #2101: THE ROW'S OWN NUMBER GOES WITH ITS REGION. A pull request declaring `Closes #<this row>` is this
+ * row's own work and cannot be a reason to withhold it -- the gate shelved #2076 behind #2077, the PR
+ * that WAS #2076, and it and two rows behind the same file went nowhere for 1h41m. This must agree with
+ * `row-claim.ts` about that for the same reason the Region read does: a gate that shelves what the claim
+ * would grant is a gate nobody can act on.
+ *
+ * #2493: AND SO DOES THE HELD-PR EXCLUSION, for the same reason: a PR carrying `hold:` whose every closed row is
+ * `blockedBy` this row is waiting on it and cannot merge first, so it is no reason to withhold the row -- #2399 was
+ * shelved behind #2376, which was waiting on #2399. `blockersOf` is how the gate answers "what blocks that row" from
+ * the `blockedBy` it already holds for every open row (`blockersFromRows`), so it makes no call of its own.
+ * With no comparable open PR no refusal is possible, and reading the row's Region to find that out would spawn `git ls-tree` for an answer already known.
+ * @param row the row whose Region files are overlapped with the open PRs'
+ * @param prFiles the open PRs with their files
+ * @param [options] the Region read's seams
+ * @param options.rootFiles `rootFiles` is
+ *   passed to `declaredRegionFiles` so a test can name its own tree rather than needing this repository's
+ * @param options.blockersOf how the gate answers "what blocks that row", from the `blockedBy` it holds
+ */
+export function blockedOnOpenPr(row: any, prFiles: OpenPullRequest[], options?: RegionReadOptions): string | null {
+  if (prFiles.length === 0) return null;
+  const mine = declaredRegionFiles(String(row?.body ?? ""), options);
+  if (mine === null) return null;
+  return fileOverlapReason(mine, prFiles, { rowNumber: Number(row?.number), blockersOf: options?.blockersOf }).reason;
 }
 
 function shelfReasonOf(row: ReadyRow, facts: PartitionFacts): string | null {
@@ -350,7 +324,7 @@ function unmetWaitReasonOf(row: ReadyRow, facts: PartitionFacts): string | null 
   return unmet ? `Waiting-for: ${unmet.text} is not true yet -- declared on the row, and it clears itself` : null;
 }
 
-function shelveOrOffer(row: ReadyRow, { reason, yielded }: { reason: string | null; yielded: Yielding["holders"]; }, ledger: PartitionLedger): void {
+function shelveOrOffer(row: ReadyRow, { reason, yielded }: OverlapVerdict, ledger: PartitionLedger): void {
   if (reason) {
     ledger.blocked.push({ number: Number(row.number), ...subjectIdentity(row), owner: laneOwnerOf(row), reason });
     return;
@@ -365,7 +339,8 @@ function shelveOrOffer(row: ReadyRow, { reason, yielded }: { reason: string | nu
  * beyond the read's limit), which the rule reads as "not excluded".
  * @param openRows the open rows the gate read, or null when none were
  */
-export function blockersFromRows(openRows: any[] | null | undefined): (row: number) => number[] | null {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- openRows can be null (no rows read), and a default covers only undefined
+export function blockersFromRows(openRows: any[] | null | undefined): BlockersOf {
   const byNumber = new Map((openRows ?? []).map((r) => [Number(r?.number), r]));
   return (number) => {
     const found = byNumber.get(number);
@@ -390,18 +365,18 @@ function missingFieldsOf(row: any): string[] {
  * question and re-fires. It stops altogether when the row is claimed or leaves the shelf, because `offerable` no longer holds it.
  * `streaks` ABSENT MEANS NOT ASKED and carries no default here, for `rowBranches`'s reason: `decide` sits on its complexity limit.
  */
-export function unclaimableRowOrders(offerable: any[], streaks: Record<string, { reason: string; ticks: number; }> | undefined): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
+export function unclaimableRowOrders(offerable: any[], streaks: RefusalStreaks | undefined): BlockingOrder[] {
   return offerable.flatMap((row) => unclaimableOrderFor(row, streaks)).slice(0, MAX_ROW_ORDERS_PER_TICK);
 }
 
-function unclaimableOrderFor(row: ReadyRow, streaks: Record<string, { reason: string; ticks: number; }> | undefined) {
+function unclaimableOrderFor(row: ReadyRow, streaks: RefusalStreaks | undefined) {
   const ref = subjectRef(row.repoKey, row.number);
   const seen = streaks?.[ref];
   if (seen === undefined || seen.ticks < UNCLAIMABLE_AFTER_TICKS) return [];
   return [unclaimableOrder(row, ref, seen)];
 }
 
-function unclaimableOrder(row: ReadyRow, ref: string, seen: { reason: string; ticks: number; }) {
+function unclaimableOrder(row: ReadyRow, ref: string, seen: RefusalStreak) {
   const discriminator = `${ref}-${digestOf(seen.reason)}`;
   return {
     session: "product-manager",
@@ -413,7 +388,7 @@ function unclaimableOrder(row: ReadyRow, ref: string, seen: { reason: string; ti
   };
 }
 
-function unclaimablePrompt(row: ReadyRow, seen: { reason: string; ticks: number; }): string {
+function unclaimablePrompt(row: ReadyRow, seen: RefusalStreak): string {
   return `Ready row ${subjectMention(row)} CANNOT BE CLAIMED: the gate has offered it to the engineers and the claim has `
     + `refused it on ${seen.ticks} consecutive ticks. The refusal, quoted:\n\n> ${seen.reason}\n\n`
     + "Nobody can act on this but whoever stocks the queue, and nothing else will tell you: an offer the claim refuses is "
@@ -443,12 +418,9 @@ function unclaimablePrompt(row: ReadyRow, seen: { reason: string; ticks: number;
  *
  * @param readyRows the `ready` rows (`readReadyRows`)
  */
-export function incompleteRowOrders(readyRows: any[]): {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
+export function incompleteRowOrders(readyRows: any[]): BlockingOrder[] {
   const orders = [];
-  const oldestFirst = [...readyRows].sort((a, b) => Number(a.number) - Number(b.number));
+  const oldestFirst = [...readyRows].toSorted((a, b) => Number(a.number) - Number(b.number));
   for (const row of oldestFirst) {
     orders.push(...incompleteOrderFor(row));
     if (orders.length >= MAX_ROW_ORDERS_PER_TICK) break;

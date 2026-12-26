@@ -4,8 +4,8 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DEFERRAL_LOG_FILE, recordEndedDeferrals } from "../../queue/deferral-log.ts";
-import { handoffBacklog } from "../fyi-queue.ts";
 import { readLedgerDeliveries, readTextOrNull } from "./ledger-deliveries-reading.ts";
+import type { DeferralHistoryLine, DeferralHistorySeams, DeferralTick, StalledOrdersGiven } from "./deferral-history.types.ts";
 
 /**
  * When each currently-deferred causeKey was FIRST deferred, remembered across ticks in `path` (`key<TAB>ms`, one per line, beside the ledger).
@@ -26,7 +26,7 @@ import { readLedgerDeliveries, readTextOrNull } from "./ledger-deliveries-readin
  * @param io.ledgerPath `ledgerPath` is the delivery ledger an ended deferral is checked against (#3510)
  * @returns each of `keys` to how long (ms) it has been deferred, 0 for one first seen now
  */
-export function deferralAges(path: string, { keys, now }: { keys: string[]; now: number; }, { read = readFileSync, write = writeFileSync, ledgerPath = undefined }: { read?: typeof readFileSync; write?: typeof writeFileSync; ledgerPath?: string; } = {}): Map<string, number> {
+export function deferralAges(path: string, { keys, now }: DeferralTick, { read = readFileSync, write = writeFileSync, ledgerPath = undefined }: DeferralHistorySeams = {}): Map<string, number> {
   const since = readDeferralHistory(path, read);
   const kept = new Map(keys.map((key) => [key, since.get(key) ?? now]));
   mkdirSync(dirname(path), { recursive: true });
@@ -44,14 +44,16 @@ export function deferralAges(path: string, { keys, now }: { keys: string[]; now:
 export function readDeferralHistory(path: string, read: typeof readFileSync = readFileSync): Map<string, number> {
   const since: Map<string, number> = new Map();
   const text = readTextOrNull(path, read);
-  if (text !== null) text.split("\n").forEach((line) => readHistoryLine({ line, path, since }));
+  if (text !== null) {
+    for (const line of text.split("\n")) readHistoryLine({ line, path, since });
+  }
   return since;
 }
 
-function readHistoryLine({ line, path, since }: { line: string; path: string; since: Map<string, number>; }): void {
+function readHistoryLine({ line, path, since }: DeferralHistoryLine): void {
   if (line.trim() === "") return;
-  const [key, at] = line.split("\t");
-  if (!/^\d+$/.test(at ?? "")) throw new Error(`wake: ${path} has a line that is not "<causeKey>\\t<ms>": ${line.slice(0, 120)}`);
+  const [key, at] = line.split("\t", 2);
+  if (!/^\d+$/.test(at ?? "")) throw new Error(String.raw`wake: ${path} has a line that is not "<causeKey>\t<ms>": ${line.slice(0, 120)}`);
   since.set(key, Number(at));
 }
 
@@ -74,7 +76,7 @@ function readHistoryLine({ line, path, since }: { line: string; path: string; si
  * @param given.standing the sessions that are standing seats.
  * @param given.now the current time, epoch ms.
  */
-export function stalledOrdersOf({ deferredSince, emitted, backlog, standing, now }: { deferredSince: Map<string, number>; emitted: Set<string>; backlog: ReturnType<typeof handoffBacklog>; standing: Set<string>; now: number; }): import("../../org-health/overdue-readings.ts").StalledOrder[] {
+export function stalledOrdersOf({ deferredSince, emitted, backlog, standing, now }: StalledOrdersGiven):import("../../org-health/overdue-readings.types.ts").StalledOrder[] {
   const deferred = [...deferredSince]
     .filter(([key]) => emitted.has(key) && !key.includes("/org-health/") && !key.startsWith("engineers/"))
     .map(([key, since]) => ({ kind: ("deferred" as const), name: key, since }));

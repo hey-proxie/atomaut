@@ -12,18 +12,18 @@ import { TOKEN } from "./poll-fixture.ts";
 /** The tool's own unit template, not a project file. */
 const UNIT = fileURLToPath(new URL("../../host/chairman-listen.service.in", import.meta.url));
 
-describe("the unit (done-when 5)", () => {
-  function problemsWith(unit: string): string[] {
-    const active = unit.split("\n").filter((line) => !line.trimStart().startsWith("#"));
-    const problems = [];
-    for (const directive of ["ListenStream", "ListenDatagram", "ListenSequentialPacket", "Port", "Socket", "SocketBindAllow", "EnvironmentFile"]) {
-      if (active.some((line) => line.trimStart().startsWith(`${directive}=`))) problems.push(`has ${directive}`);
-    }
-    if (active.some((line) => /^Environment=.*(TOKEN|SECRET|PASSWORD|KEY)/i.test(line.trim()))) problems.push("has a secret-named Environment");
-    if (active.some((line) => /\d{6,}:[\w-]{20,}/.test(line))) problems.push("has a token-shaped string");
-    return problems;
+function problemsWith(unit: string): string[] {
+  const active = unit.split("\n").filter((line) => !line.trimStart().startsWith("#"));
+  const problems = [];
+  for (const directive of ["ListenStream", "ListenDatagram", "ListenSequentialPacket", "Port", "Socket", "SocketBindAllow", "EnvironmentFile"]) {
+    if (active.some((line) => line.trimStart().startsWith(`${directive}=`))) problems.push(`has ${directive}`);
   }
+  if (active.some((line) => /^Environment=.*(TOKEN|SECRET|PASSWORD|KEY)/i.test(line.trim()))) problems.push("has a secret-named Environment");
+  if (active.some((line) => /\d{6,}:[\w-]{20,}/.test(line))) problems.push("has a token-shaped string");
+  return problems;
+}
 
+describe("the unit (done-when 5)", () => {
   test("the unit has no ListenStream, no Port and no secret", () => {
     assert.deepEqual(problemsWith(readFileSync(UNIT, "utf8")), []);
   });

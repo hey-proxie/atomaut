@@ -1,7 +1,8 @@
 // @ts-check
 /** Changes nothing of `fakeHerdr` but the kill and the restart: what it lists, opens and closes is the herdr every pool test drives. */
 import { fakeHerdr } from "../herdr-events/fake-herdr.ts";
-import type { RestartReads } from "../pool-resume/pool-resume.ts";
+import type { HerdrCallState, HerdrRestoreTarget, HerdrWorldState } from "./fault-herdr.types.ts";
+import type { RestartReads } from "../pool-resume/restart-reading.types.ts";
 
 /** What a restored Claude shows at its prompt: the interruption, then the empty prompt. */
 export const INTERRUPTED_SCREEN = "⎿  Interrupted · What should Claude do instead?\n\n> ";
@@ -12,17 +13,17 @@ export const SERVER_GONE = "the herdr server is not running";
 /**
  * A killed herdr's refusal, as `execFile` rejects it: the command on the first line, then what herdr printed. PURE.
  * Both the synchronous and the asynchronous herdr reject a call this way.
- * @param args the herdr arguments of the refused call
+ * @param herdrArguments the herdr arguments of the refused call
  */
-export const herdrGone = (args: readonly string[]): Error => Object.assign(new Error(`Command failed: herdr ${args.join(" ")}\n${SERVER_GONE}\n`), { stderr: `${SERVER_GONE}\n` });
+export const herdrGone = (herdrArguments: readonly string[]): Error => Object.assign(new Error(`Command failed: herdr ${herdrArguments.join(" ")}\n${SERVER_GONE}\n`), { stderr: `${SERVER_GONE}\n` });
 
 /**
  * The pane a herdr `agent prompt <pane> <text>` call prompts, or undefined for any other call. PURE.
- * @param args the arguments of one herdr call
+ * @param herdrArguments the arguments of one herdr call
  */
-const promptedPane = (args: readonly string[]): string | undefined => {
-  const at = args.indexOf("agent");
-  return at !== -1 && args[at + 1] === "prompt" ? args[at + 2] : undefined;
+const promptedPane = (herdrArguments: readonly string[]): string | undefined => {
+  const at = herdrArguments.indexOf("agent");
+  return at !== -1 && herdrArguments[at + 1] === "prompt" ? herdrArguments[at + 2] : undefined;
 };
 
 /**
@@ -32,7 +33,7 @@ const promptedPane = (args: readonly string[]): string | undefined => {
  */
 export function faultyHerdr() {
   const { status, base, state, prompts } = herdrWorldOf();
-  const run = (args: string[]): string => runWhileUp(args, { state, prompts, base });
+  const run = (herdrArguments: string[]): string => runWhileUp(herdrArguments, { state, prompts, base });
   const kill = (): void => { state.down = true; };
   const restart = (panes: ReadonlyMap<string, string>): void => {
     state.down = false;
@@ -46,19 +47,19 @@ export function faultyHerdr() {
 function herdrWorldOf() {
   const status = new Map<string, string>();
   const base = fakeHerdr(status);
-  const state = { down: false, starts: 1 };
+  const state: HerdrWorldState = { down: false, starts: 1 };
   const prompts = new Map<string, string[]>();
   return { status, base, state, prompts };
 }
 
-function runWhileUp(args: string[], { state, prompts, base }: Readonly<{ state: { down: boolean }; prompts: Map<string, string[]>; base: ReturnType<typeof fakeHerdr> }>): string {
-  if (state.down) throw herdrGone(args);
-  const pane = promptedPane(args);
-  if (pane !== undefined) prompts.set(pane, [...(prompts.get(pane) ?? []), String(args[args.indexOf(pane) + 1] ?? "")]);
-  return base.run(args);
+function runWhileUp(herdrArguments: string[], { state, prompts, base }: HerdrCallState): string {
+  if (state.down) throw herdrGone(herdrArguments);
+  const pane = promptedPane(herdrArguments);
+  if (pane !== undefined) prompts.set(pane, [...(prompts.get(pane) ?? []), String(herdrArguments[herdrArguments.indexOf(pane) + 1] ?? "")]);
+  return base.run(herdrArguments);
 }
 
-function restoreScreens({ base, status }: Readonly<{ base: ReturnType<typeof fakeHerdr>; status: Map<string, string> }>, panes: ReadonlyMap<string, string>): void {
+function restoreScreens({ base, status }: HerdrRestoreTarget, panes: ReadonlyMap<string, string>): void {
   base.restoreWithoutEnvironment();
   for (const [label, pane] of panes) {
     status.set(label, "idle");

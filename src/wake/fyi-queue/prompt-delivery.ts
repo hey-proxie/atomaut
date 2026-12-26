@@ -2,15 +2,15 @@
  * Typing one order into its seat: the prompt, the window it is sent into, a started seat's undo when its start did not land, and the follow-up check.
  */
 import { readBlockingRecord } from "../../trunk/blast-tail.ts";
-import type { BlockingRecord } from "../../blocking-impact.ts";
 import { stateEntryPath } from "../../host/host-config.ts";
 import { firstLine, herdrAgentName, closedNote, ORG_SESSION } from "../../agents/herdr-agents.ts";
 import { prepareContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { AGENT_ABSENT } from "../../ticket-mode/seat-prompt/seat-delivery.ts";
-import { spawnEnvironment, type ClaimedRow, type SpawnClaimer } from "../pull-request-spawn-orders.ts";
-import { CONTEXT_ACTION, sleepSync, type LaunchFacts, type OrderClock } from "../fyi-delivery-and-limits.ts";
+import { spawnEnvironment } from "../pull-request-spawn-orders.ts";
+import { CONTEXT_ACTION, sleepSync } from "../fyi-delivery-and-limits.ts";
 import { notReadyWhy, untakenWhy } from "./start-readiness.ts";
+import type { ContextOrder, ContextOutcome, ContextSeams, GateOrder, ModelProfile, PromptSeams, PromptTarget, TypePromptSeams } from "./prompt-delivery.types.ts";
 
 /**
  * Type the order into `target` and, for a process this tick STARTED, make sure it was TAKEN (#3546).
@@ -49,29 +49,26 @@ import { notReadyWhy, untakenWhy } from "./start-readiness.ts";
  * @param seams.session the herdr session the prompt is sent to
  * @returns why the order is UNDELIVERED, or `null` when it landed
  */
-export function promptTarget(order: { causeKey: string; session: string; prompt: string; briefRole?: string; }, target: { label: string; profile?: object; claimed?: ClaimedRow; workspace?: string; order?: { prompt: string; }; }, { run, sleep = sleepSync, launch, context, claimer, env, orderId, blocking = () => readBlockingRecord(stateEntryPath("")), session = ORG_SESSION }: {
-        run: (args: string[]) => string; sleep?: (ms: number) => void; launch?: LaunchFacts; context: string; session?: string;
-        claimer?: SpawnClaimer; env?: Record<string, string>; orderId?: string; blocking?: () => BlockingRecord | null;
-    }): string | null {
-  const started = target.profile !== undefined;
-  const notReady = started ? notReadyWhy(run, target.label, sleep) : null;
+export function promptTarget(order: GateOrder, target: PromptTarget, { run, sleep = sleepSync, launch, context, claimer, env, orderId, blocking = () => readBlockingRecord(stateEntryPath("")), session = ORG_SESSION }: PromptSeams): string | null {
+  const isStarted = target.profile !== undefined;
+  const notReady = isStarted ? notReadyWhy(run, target.label, sleep) : null;
   if (notReady !== null) return `${notReady}${abandonedStart(target, { run, claimer, env })}`;
   const refused = typePrompt(order, target, { run, launch, context, orderId, blocking, session });
   if (refused !== null) return refused;
-  const untaken = started ? untakenWhy(run, target.label, sleep) : null;
+  const untaken = isStarted ? untakenWhy(run, target.label, sleep) : null;
   return untaken === null ? null : `${untaken}${abandonedStart(target, { run, claimer, env })}`;
 }
 
-function typePrompt(order: { causeKey: string; session: string; prompt: string; briefRole?: string; }, target: { label: string; profile?: object; claimed?: ClaimedRow; workspace?: string; order?: { prompt: string; }; },
-  { run, launch, context, orderId, blocking, session }: { run: (args: string[]) => string; launch?: LaunchFacts; context: string; orderId?: string; blocking: () => BlockingRecord | null; session: string; }): string | null {
+function typePrompt(order: GateOrder, target: PromptTarget,
+  { run, launch, context, orderId, blocking, session }: TypePromptSeams): string | null {
   try {
     run(["--session", session, "agent", "prompt", herdrAgentName(target.label),
       addressed(carriedOrder(order, target), target.label,
-        { ...launch, spawned: target.claimed, followUp: isFollowUp(target, context), context, orderId, blocking: blocking(), model: (target.profile as { model?: string } | undefined)?.model,
+        { ...launch, spawned: target.claimed, followUp: isFollowUp(target, context), context, orderId, blocking: blocking(), model: (target.profile as ModelProfile | undefined)?.model,
           briefRole: order.briefRole })]);
     return null;
-  } catch (err) {
-    return `herdr refused the prompt to "${target.label}" (${firstLine(err)})`;
+  } catch (error) {
+    return `herdr refused the prompt to "${target.label}" (${firstLine(error)})`;
   }
 }
 
@@ -84,7 +81,7 @@ function typePrompt(order: { causeKey: string; session: string; prompt: string; 
  * @param target.order the text the seat carries over the order's own prompt
  * @param target.order.prompt the carried text itself
  */
-function carriedOrder(order: { session: string; prompt: string; }, target: { order?: { prompt: string; }; }) {
+function carriedOrder(order: Pick<GateOrder, "session" | "prompt">, target: Pick<PromptTarget, "order">) {
   return target.order === undefined ? order : { ...order, ...target.order };
 }
 
@@ -104,10 +101,10 @@ function carriedOrder(order: { session: string; prompt: string; }, target: { ord
  * @param seams.env the environment the claimed row is released under
  * @returns a clause to append to the refusal being reported
  */
-function abandonedStart(target: { label: string; workspace?: string; claimed?: ClaimedRow; }, { run, claimer, env }: { run: (args: string[]) => string; claimer?: SpawnClaimer; env?: Record<string, string>; }): string {
+function abandonedStart(target: Pick<PromptTarget, "label" | "workspace" | "claimed">, { run, claimer, env }: Pick<PromptSeams, "run" | "claimer" | "env">): string {
   const closed = target.workspace === undefined ? "" : closedNote(run, target.workspace);
-  const released = target.claimed !== undefined && claimer !== undefined
-    ? claimer.release(target.claimed, target.label, env ?? spawnEnvironment()) : "";
+  const released = claimer === undefined || target.claimed === undefined
+    ? "" : claimer.release(target.claimed, target.label, env ?? spawnEnvironment());
   return `${closed}${released}`;
 }
 
@@ -119,7 +116,7 @@ function abandonedStart(target: { label: string; workspace?: string; claimed?: C
  * @param target.profile the profile of a process this tick STARTED; one started for a resume is new and knows nothing
  * @param context a {@link CONTEXT_ACTION} value
  */
-function isFollowUp(target: { profile?: object; }, context: string) {
+function isFollowUp(target: Pick<PromptTarget, "profile">, context: string) {
   return context !== CONTEXT_ACTION.CLEARED && target.profile === undefined;
 }
 
@@ -144,17 +141,12 @@ function isFollowUp(target: { profile?: object; }, context: string) {
  * @param seams.contextRoot `contextRoot` is {@link instanceCacheRead}'s transcript root (#2688)
  * @param seams.clock records the time an order landed, which the next order's keep-or-clear reads
  * @param seams.target the target seat whose window is cleared, compacted or kept
- * @param seams.target.label the roster label of the target seat
- * @param seams.target.profile the profile of a process this tick STARTED, absent on a standing session or live instance
  * @param seams.session the herdr session the context commands are sent to
  */
-export function contextBefore(order: { causeKey: string; resume?: boolean; }, { run, sleep, contextRoot, clock, target, session }: {
-        run: (args: string[]) => string; sleep?: (ms: number) => void; contextRoot?: string; clock?: OrderClock; session?: string;
-        target: { label: string; profile?: object; };
-    }): { action: string; note: string | null; } | { undelivered: string; } {
+export function contextBefore(order: ContextOrder, { run, sleep, contextRoot, clock, target, session }: ContextSeams): ContextOutcome {
   if (order.resume === true) return { action: CONTEXT_ACTION.KEPT, note: null };
   if (target.profile) return { action: CONTEXT_ACTION.CLEARED, note: null };
-  const { action, refusal, stateRefusal } = prepareContext(run, target.label, { sleep, contextRoot, clock, session });
-  if (refusal === null) return { action, note: stateRefusal ?? null };
+  const { action, refusal, stateRefusal = null } = prepareContext(run, target.label, { sleep, contextRoot, clock, session });
+  if (refusal === null) return { action, note: stateRefusal };
   return AGENT_ABSENT.test(refusal) ? { undelivered: refusal } : { action, note: refusal };
 }

@@ -18,8 +18,7 @@ test("A11-356: a sweep called while it is under way joins the one under way, and
   const running = new WeakMap<object, Promise<void>>();
   const owner = {};
   let passes = 0;
-  let release: () => void = () => undefined;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
   const pass = async () => { passes += 1; await gate; };
   const first = joinRunning(running, owner, pass);
   const second = joinRunning(running, owner, pass);
@@ -35,7 +34,7 @@ test("A11-356: a sweep that failed does not stop the next one from running", asy
   const running = new WeakMap<object, Promise<void>>();
   const owner = {};
   await assert.rejects(joinRunning(running, owner, async () => { throw new Error("gh is down"); }), /gh is down/);
-  let ran = false;
-  await joinRunning(running, owner, async () => { ran = true; });
-  assert.equal(ran, true);
+  let isRan = false;
+  await joinRunning(running, owner, async () => { isRan = true; });
+  assert.equal(isRan, true);
 });

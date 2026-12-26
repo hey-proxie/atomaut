@@ -21,9 +21,9 @@ async function board() {
   await reviewerPostsAs(REVIEWER_LOGIN);
   const clock = { now: START };
   const fixture = poolFixture({ keys: ["NBF-1"], now: () => clock.now, tickets: { reviewer: "atomic", drafts: false } });
-  const repo = reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones, realOriginRun)).find((each) => each.endsWith("/nbl-ui-netbox"))!;
+  const repository = reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones, realOriginRun)).find((each) => each.endsWith("/nbl-ui-netbox"))!;
   const host = createFakeCodeHost("worker-bot");
-  const { url } = host.seedPull(repo, 11, { head: HEAD, settled: true, trust: "inside" });
+  const { url } = host.seedPull(repository, 11, { head: HEAD, settled: true, trust: "inside" });
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const queue = fixture.store.get();
@@ -31,9 +31,9 @@ async function board() {
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15, outcome }] });
   const pool = fixture.restart({ codeHost: host, reviewer });
   await pool.review(url, { restart: false });
-  const at = async (minute: number) => { clock.now = START + minute * MINUTE; await pool.recoverStalledReviewers(); };
+  const lookAt = async (minute: number) => { clock.now = START + minute * MINUTE; await pool.recoverStalledReviewers(); };
   const signals = () => loadSignals(fixture.settings.stateDir).filter(({ kind }) => kind === "reviewer-stalled");
-  return { reviewer, ref: { pr: url, head: HEAD }, at, signals };
+  return { reviewer, ref: { pr: url, head: HEAD }, lookAt, signals };
 }
 
 test("the first look at a limit message retires the reviewer and starts one more, with no continue, and none on later looks", async () => {
@@ -41,24 +41,24 @@ test("the first look at a limit message retires the reviewer and starts one more
   const order: string[] = [];
   const { retire, start } = run.reviewer;
   Object.assign(run.reviewer, {
-    retire: async (...args: Parameters<typeof retire>) => { order.push("retire"); return retire(...args); },
-    start: async (...args: Parameters<typeof start>) => { order.push("start"); return start(...args); },
+    retire: async (...commandArguments: Parameters<typeof retire>) => { order.push("retire"); return retire(...commandArguments); },
+    start: async (...commandArguments: Parameters<typeof start>) => { order.push("start"); return start(...commandArguments); },
   });
   run.reviewer.progressing(run.ref, LIMITED);
-  await run.at(0);
+  await run.lookAt(0);
   assert.deepEqual(order, ["retire", "start"]);
   run.reviewer.progressing(run.ref, { output: "new", error: null });
-  for (let minute = 1; minute <= 30; minute += 1) await run.at(minute);
+  for (let minute = 1; minute <= 30; minute += 1) await run.lookAt(minute);
   assert.deepEqual([order, run.reviewer.nudged], [["retire", "start"], []]);
 });
 
 test("a replacement that stops on a limit is reported and left", async () => {
   const run = await board();
   run.reviewer.progressing(run.ref, LIMITED);
-  await run.at(0);
+  await run.lookAt(0);
   run.reviewer.progressing(run.ref, LIMITED);
-  await run.at(1);
-  await run.at(2);
+  await run.lookAt(1);
+  await run.lookAt(2);
   assert.equal(run.reviewer.retired.length, 1);
   assert.match(run.signals()[0]?.reason ?? "", /the replacement stopped on a usage limit/);
 });

@@ -4,16 +4,16 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { checkKindOf } from "./check-kind.ts";
 import { checkTime, renderCheckTime, main } from "./check-time.ts";
 import type { TraceEvent } from "./store.ts";
 import { inProcess } from "../lib/in-process-command.test.support.ts";
 
 const AT = Date.parse("2026-10-04T10:00:00Z");
-let turns = 0;
+const turnCount = { value: 0 };
 const turn = (session: string, fields: Partial<TraceEvent>): TraceEvent => ({
-  id: `turn:${turns++}`, kind: "turn", source: "transcript", at: AT, session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, ...fields,
+  id: `turn:${turnCount.value++}`, kind: "turn", source: "transcript", at: AT, session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, ...fields,
 });
 const ran = (session: string, toolMs: number, ...commands: string[]) => turn(session, { toolMs, toolCall: { tools: commands.map(() => "Bash"), commands } });
 const noCall = (session: string) => turn(session, { toolMs: null, toolCall: null });
@@ -26,8 +26,9 @@ const STORE = [
   ran("worker-3", 40_000, "npm test"), turn("worker-3", { toolMs: 7_000 }),
 ];
 
+const kinds = (heads: string[]) => heads.map(checkKindOf);
+
 test("checkKindOf classifies each kind of check, and none of another command", () => {
-  const kinds = (heads: string[]) => heads.map(checkKindOf);
   assert.deepEqual(kinds(["pnpm run check:changed", "npm run check:changed"]), ["check-changed", "check-changed"]);
   assert.deepEqual(kinds(["pnpm test", "pnpm run test", "npm test", "npm run ui:test", "pnpm ui:test", "rstest run", "npx vitest", "pnpm exec rstest"]), Array.from({ length: 8 }, () => "test"));
   assert.deepEqual(kinds(["pnpm run lint", "npm run lint", "eslint src", "npx eslint --fix", "npm exec eslint"]), Array.from({ length: 5 }, () => "lint"));
@@ -67,15 +68,18 @@ test("with no run measured, no median and no total is given", () => {
 const command = (...flags: string[]) => inProcess(() => main(flags));
 
 test("run as a command it reads `--store`, prints the figures as text or `--json`, and names the unmeasured run", async () => {
-  const store = join(tmpDir("check-time-"), "events.ndjson");
+  const store = join(temporaryDirectory("check-time-"), "events.ndjson");
   writeFileSync(store, STORE.map((event) => `${JSON.stringify(event)}\n`).join(""));
-  assert.deepEqual(JSON.parse((await command("--store", store, "--json")).stdout), checkTime(STORE));
-  const text = (await command("--store", store)).stdout;
+  const jsonRun = await command("--store", store, "--json");
+  assert.deepEqual(JSON.parse(jsonRun.stdout), checkTime(STORE));
+  const textRun = await command("--store", store);
+  const text = textRun.stdout;
   assert.match(text, /Runs unmeasured \(stored before the field, or Codex\): 1: worker-3\./);
   assert.match(text, /\| all \| 2 \| 55\.0 s \| 70\.0 s \| 125\.0 s \|/);
 });
 
 test("run as a command it refuses a store that is not there and a time it cannot read", async () => {
-  await assert.rejects(command("--store", join(tmpDir("check-time-"), "none.ndjson")), /no trace store at/);
+  const missing = join(temporaryDirectory("check-time-"), "none.ndjson");
+  await assert.rejects(command("--store", missing), /no trace store at/);
   await assert.rejects(command("--store", import.meta.filename, "--since", "tuesday"), /--since is not an ISO time/);
 });

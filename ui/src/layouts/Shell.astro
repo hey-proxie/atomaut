@@ -1,13 +1,9 @@
 ---
 import "../styles.css";
 import { cacheKey } from "../api/session-cache.ts";
+import type { ShellProps } from "./Shell.types.ts";
 
-interface Props {
-  /** The document title the board gives the page, such as "Atomaut: Tickets". */
-  title: string;
-}
-
-const { title } = Astro.props;
+const { title } = Astro.props as ShellProps;
 /** The key the tab keeps the connections list under, which the island draws the page from as it hydrates. */
 const keptList = cacheKey(null, "/api/connections");
 ---

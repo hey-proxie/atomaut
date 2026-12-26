@@ -39,8 +39,11 @@ test("HEY-143: the role is what the board starts, and the kind is the repository
   assert.deepEqual(keys("agent-org-run-HEY_7"), ["run:worker:atomaut/Feature", "run:worker:atomaut/Bug"]);
 });
 
+const paneUnit = (id: string): string => runUnitName(herdrName(id));
+
+const roundAt = (stage: string): Queue => ({ entries: [entry("HEY-8", { review: [] as unknown as Entry["review"], standoff: { stage } as Entry["standoff"] })] }) as unknown as Queue;
+
 test("HEY-143: a run with no ticket is keyed by its role alone, and a unit the queue names no run for by none", () => {
-  const paneUnit = (id: string): string => runUnitName(herdrName(id));
   assert.deepEqual(keys(paneUnit("writer-w1")), ["run:writer"]);
   assert.deepEqual(keys(paneUnit("writer-w2")), ["run:verifier"]);
   assert.deepEqual(keys(paneUnit("publish-p1")), ["run:publish"]);
@@ -72,8 +75,8 @@ test("HEY-172: the reviewer of a held pull request is keyed the same way, and th
   assert.deepEqual(ticketRunKeys("worker", placed({}, ["Feature"], "github.com/me/atomaut"), CLONES), ["run:worker:atomaut/Feature"]);
 });
 
+const keysAt = (stage: string): string[] => runKeysOf({ queue: roundAt(stage), clones: ["atomaut"], plans: true }, "agent-org-run-HEY_8");
+
 test("HEY-284: a stand-off's deciding round is keyed as decide, and its worker's round stays a round", () => {
-  const roundAt = (stage: string): Queue => ({ entries: [entry("HEY-8", { review: [] as unknown as Entry["review"], standoff: { stage } as Entry["standoff"] })] }) as unknown as Queue;
-  const keysAt = (stage: string): string[] => runKeysOf({ queue: roundAt(stage), clones: ["atomaut"], plans: true }, "agent-org-run-HEY_8");
   assert.deepEqual([keysAt("planner"), keysAt("worker")], [["run:decide:atomaut/Feature"], ["run:round:atomaut/Feature"]]);
 });

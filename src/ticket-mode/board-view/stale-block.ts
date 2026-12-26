@@ -3,9 +3,8 @@ import { pullLabel } from "./pull-label.ts";
 import { isParked, isWatched } from "./pull-status-and-notes.ts";
 import { openPulls, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { StaleBlock, ViewStandoff, StandoffLook } from "./stale-block.types.ts";
 
-/** A stand-off as the board reads it. */
-type ViewStandoff = NonNullable<ViewEntry["standoff"]>;
 
 /**
  * How long a pull request may sit blocked with no new push and no run before the board flags it. A pull request blocked by a review with no new push and no run is nobody's work: a worker that answers a requested change pushes a fix or hands the run to a person, so this long without either is idle.
@@ -45,8 +44,6 @@ export const isStandoffOf = (standoff: ViewStandoff | undefined, url: string, he
 /** The longest a quoted line of the stand-off is in the note, in characters. */
 const SAID_CHARS = 200;
 
-/** A pull request of a finished run that has sat changes requested at its head for more than {@link STALE_BLOCK_MINUTES}, with nothing holding it back: its address and its head. */
-export type StaleBlock = Readonly<{ url: string; head: string }>;
 
 /**
  * The stale blocks the board answers itself, as the line a feedback round carries: the run is one the board watches ({@link isWatched}) and the head has no stand-off, which has its own two routes and ends with a person.
@@ -72,14 +69,22 @@ export function contestedBlocks(entry: ViewEntry, now: number): readonly StaleBl
  * @param entry the run whose pull requests are read
  * @param now the time of this look
  */
+/**
+ * Whether a pull request head has sat changes requested for longer than a stale block takes.
+ * @param head the head, with the time its changes were requested (`blockedSince`, ms)
+ * @param now the time of this look, in milliseconds
+ */
+const hasStoodSince = (head: PullHead, now: number): boolean =>
+  head.review === "changes-requested" && head.blockedSince !== undefined && now - head.blockedSince > STALE_BLOCK_MINUTES * 60_000;
+
 export function staleBlocks(entry: ViewEntry, now: number): readonly StaleBlock[] {
   if (entry.phase !== "finished" || isParked(entry)) return [];
-  const limit = STALE_BLOCK_MINUTES * 60_000;
-  return openPulls(entry).flatMap(({ url }) => {
+  const stale: StaleBlock[] = [];
+  for (const { url } of openPulls(entry)) {
     const head = entry.pullHeads?.[url];
-    const stood = head !== undefined && head.review === "changes-requested" && head.blockedSince !== undefined && now - head.blockedSince > limit;
-    return head === undefined || !stood || standoffHolds(entry, entry.standoff, { url, head: head.head, now }) ? [] : [{ url, head: head.head }];
-  });
+    if (head !== undefined && hasStoodSince(head, now) && !doesStandoffHold(entry, entry.standoff, { url, head: head.head, now })) stale.push({ url, head: head.head });
+  }
+  return stale;
 }
 
 /**
@@ -92,7 +97,7 @@ export function staleBlocks(entry: ViewEntry, now: number): readonly StaleBlock[
  * @param look.head the commit the pull request is at
  * @param look.now the time of this look
  */
-function standoffHolds(entry: ViewEntry, standoff: ViewStandoff | undefined, look: { url: string; head: string; now: number }): boolean {
+function doesStandoffHold(entry: ViewEntry, standoff: ViewStandoff | undefined, look: StandoffLook): boolean {
   const { url, head, now } = look;
   if (!isStandoffOf(standoff, url, head)) return false;
   if (standoff.stage === "open") return isWatched(entry);
@@ -124,10 +129,11 @@ export const blockRoundLine = ({ url, head }: StaleBlock): string => `${pullLabe
  * @param now the time of this look
  */
 export function staleBlockNote(entry: ViewEntry, now: number): string | null {
-  const blocked = staleBlocks(entry, now).flatMap((block) => {
+  const blocked: string[] = [];
+  for (const block of staleBlocks(entry, now)) {
     const why = noRoundBecause(entry, block);
-    return why === null ? [] : [`${pullLabel(block.url)} has sat changes requested at \`${block.head.slice(0, 8)}\` for more than ${STALE_BLOCK_MINUTES} minutes, with no new push and no run: ${why}${standoffAccount(entry.standoff, block.url, block.head)}`];
-  });
+    if (why !== null) blocked.push(`${pullLabel(block.url)} has sat changes requested at \`${block.head.slice(0, 8)}\` for more than ${STALE_BLOCK_MINUTES} minutes, with no new push and no run: ${why}${standoffAccount(entry.standoff, block.url, block.head)}`);
+  }
   return blocked.length === 0 ? null : blocked.join("; ");
 }
 

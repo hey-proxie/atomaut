@@ -6,7 +6,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHostConfig } from "../host/host-config.ts";
-import { compose, DIGEST_MAX_P_ASKS, DIGEST_MAX_P_GUARD, DIGEST_MIN_P_INFORMATIONAL, DIGEST_MIN_P_REPEAT, freshState, QUESTIONS, RED_MAIN_CAUSE, REPEAT_WINDOW_MINUTES, triageOrder, type QuestionName, type Readings, type TriageOrder } from "./triage-provider.ts";
+import { compose, DIGEST_MAX_P_ASKS, DIGEST_MAX_P_GUARD, DIGEST_MIN_P_INFORMATIONAL, DIGEST_MIN_P_REPEAT, freshState, QUESTIONS, RED_MAIN_CAUSE, REPEAT_WINDOW_MINUTES, triageOrder , type QuestionName } from "./triage-provider.ts";
+import type { Readings, TriageOrder } from "./triage-provider.types.ts";
+import type { FakeCall, Reply, ReplySource, ReadPath } from "./triage-provider.types.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";
 const KEY_PATH = "/fake/typesafe/key";
@@ -18,7 +20,6 @@ const withTriage = (triage?: unknown) => parseHostConfig(triage === undefined ? 
 const JEV = { provider: "jev", keyPath: KEY_PATH, minConfidence: 0.9 };
 const ORDER = { cause: "answer-owed", causeKey: "product-manager/answer-owed/row-1", session: "product-manager", lastDeliveredMinutesAgo: 30, mainRed: false, chairmanDirection: false };
 
-type Reply = { status?: number; body?: unknown; throws?: boolean; hangs?: boolean };
 const NAMES = Object.keys(QUESTIONS) as QuestionName[];
 /** What the provider says to the five questions when nothing in the event asks for a wake and nothing says it can wait: it asks something of this seat. */
 const QUIET = { "asks-this-seat": "yes", repeat: "no", "names-red-main": "no", "names-chairman-direction": "no", "informational-only": "no" } as const;
@@ -52,13 +53,35 @@ const mixed = (say: Partial<Record<QuestionName, readonly [string, number]>>, ba
     return [name, reply1(choice, confidence)];
   })),
 });
+/** The reply a test gets when it asks for none: an answer to all five at full confidence. */
+const DEFAULT_REPLY: Reply = { body: answered({}, 1) };
 /** The probabilities `compose` reads: P(yes) per question, `say` overriding a quiet reading (asks the seat, nothing else). */
 const QUIET_P: Readings = { "asks-this-seat": 0.95, repeat: 0.05, "names-red-main": 0.05, "names-chairman-direction": 0.05, "informational-only": 0.05 };
 
 async function assertNoCauseWakesWithoutCalls(noCause: TriageOrder) {
   const none = rig(JEV, { body: digestible(0.99) });
-  assert.equal((await triageOrder(noCause, none.deps)).route, "wake");
+  assert.equal((await routeOf(noCause, none.deps)), "wake");
   assert.equal(none.net.calls.length, 0);
+}
+
+/**
+ * The route the provider-declared order is given.
+ * @param order the order to route
+ * @param dependencies the host and the fake provider
+ */
+async function routeOf(order: TriageOrder, dependencies: Parameters<typeof triageOrder>[1]) {
+  const decided = await triageOrder(order, dependencies);
+  return decided.route;
+}
+
+/**
+ * The via the order is given.
+ * @param order the order to route
+ * @param dependencies the host and the fake provider
+ */
+async function viaOf(order: TriageOrder, dependencies: Parameters<typeof triageOrder>[1]) {
+  const decided = await triageOrder(order, dependencies);
+  return decided.via;
 }
 
 /**
@@ -67,28 +90,28 @@ async function assertNoCauseWakesWithoutCalls(noCause: TriageOrder) {
  * @param reply the provider's reply, or a function giving one per call
  * @param readKey reads the key from a path; by default it records the path and returns the fake key
  */
-function rig(triage: unknown, reply: Reply | (() => Reply) = { body: answered({}, 1) }, readKey?: (path: string) => string) {
+function rig(triage: unknown, reply: ReplySource = DEFAULT_REPLY, readKey?: ReadPath) {
   const net = fakeFetch(reply);
   const lines: string[] = [];
   const reads: string[] = [];
-  const deps = {
-    host: withTriage(triage), fetch: net.fn, state: freshState(), timeoutMs: 50, diagnostic: (line: string) => lines.push(line),
+  const dependencies = {
+    host: withTriage(triage), fetch: net.fn, state: freshState(), timeoutMs: 50, diagnostic: (line: string) => { lines.push(line); },
     readKey: readKey ?? ((path: string) => { reads.push(path); return FAKE_KEY; }),
   };
-  return { deps, net, lines, reads };
+  return { deps: dependencies, net, lines, reads };
 }
 
 /** A fake `fetch` that records every call and answers `reply`. */
-function fakeFetch(reply: Reply | (() => Reply)) {
-  const calls: { url: string; init: any }[] = [];
-  const fn = (async (url: string, init: any) => {
+function fakeFetch(reply: ReplySource) {
+  const calls: FakeCall[] = [];
+  const function_ = (async (url: string, init: FakeCall["init"]) => {
     calls.push({ url, init });
     const answer = typeof reply === "function" ? reply() : reply;
     if (answer.throws) throw new Error("connection refused");
     if (answer.hangs) return new Promise(() => {});
     return { ok: (answer.status ?? 200) < 400, status: answer.status ?? 200, json: async () => answer.body };
   }) as unknown as typeof fetch;
-  return { fn, calls };
+  return { fn: function_, calls };
 }
 
 const orders = (n: number) => Array.from({ length: n }, (_, index) => ({ ...ORDER, causeKey: `k${index}` }));
@@ -103,7 +126,7 @@ test("provider absent: every order wakes, via none, and fetch is called zero tim
 
 test("provider none, written explicitly: the same", async () => {
   const { deps, net, lines } = rig({ provider: "none" });
-  for (const order of orders(5)) assert.equal((await triageOrder(order, deps)).via, "none");
+  for (const order of orders(5)) assert.equal((await viaOf(order, deps)), "none");
   assert.equal(net.calls.length, 0);
   assert.deepEqual(lines, []);
 });
@@ -119,7 +142,7 @@ test("the key missing: every order wakes, no throw, fetch zero times, ONE diagno
 
 test("CONTROL for the key-missing test: a readable key does reach the API, and 50 orders read the key once", async () => {
   const { deps, net, lines, reads } = rig(JEV, { body: digestible() });
-  for (const order of orders(50)) assert.equal((await triageOrder(order, deps)).route, "digest");
+  for (const order of orders(50)) assert.equal((await routeOf(order, deps)), "digest");
   assert.equal(net.calls.length, 50);
   assert.deepEqual(reads, [KEY_PATH], "the key is read once per process");
   assert.deepEqual(lines, []);
@@ -133,24 +156,31 @@ test("Jev enabled: an informational order digests at p = 0.95 and at p = 0.75, w
   assert.equal(routed.answers?.["informational-only"], "yes", "the line that says why it was held carries the answers");
   assert.deepEqual(routed.probabilities?.["informational-only"], 0.95, "and the probabilities it was composed on");
   const wakes = rig(JEV, { body: answered({ "asks-this-seat": "yes" }) });
-  assert.equal((await triageOrder(ORDER, wakes.deps)).route, "wake");
+  assert.equal((await routeOf(ORDER, wakes.deps)), "wake");
   const middling = rig(JEV, { body: mixed({ "informational-only": ["yes", 0.75], "asks-this-seat": ["no", 0.75] }) });
   const middlingResult = await triageOrder(ORDER, middling.deps);
   assert.deepEqual([middlingResult.route, middlingResult.via, middlingResult.confidence], ["digest", "jev", 0.75]);
   assert.equal(middling.net.calls.length, 1, "CONTROL: the same order did reach the API");
   const unsure = rig(JEV, { body: mixed({ "informational-only": ["yes", 0.6] }, { "asks-this-seat": "no" }) });
-  assert.equal((await triageOrder(ORDER, unsure.deps)).route, "wake", "p(informational) 0.6 is under 0.65");
+  assert.equal((await routeOf(ORDER, unsure.deps)), "wake", "p(informational) 0.6 is under 0.65");
   for (const noCause of [{ ...ORDER, cause: undefined }, { ...ORDER, cause: "" }, { ...ORDER, cause: "(no cause)" }]) {
     await assertNoCauseWakesWithoutCalls(noCause);
   }
   const exactlyAt = rig(JEV, { body: mixed({ "informational-only": ["yes", DIGEST_MIN_P_INFORMATIONAL] }, { "asks-this-seat": "no" }) });
-  assert.equal((await triageOrder(ORDER, exactlyAt.deps)).route, "digest", "the informational threshold is inclusive");
+  assert.equal((await routeOf(ORDER, exactlyAt.deps)), "digest", "the informational threshold is inclusive");
 });
 
+/**
+ * A host built by hand that omits `minConfidence`, given the fake's reply.
+ * @param reply the fake provider's reply
+ */
+const handBuilt = (reply: Reply) => ({ ...rig(JEV, reply).deps, host: { triage: { provider: "jev", keyPath: KEY_PATH } } });
+
 test("a hand-built host that omits minConfidence is still routed", async () => {
-  const handBuilt = (reply: Reply) => ({ ...rig(JEV, reply).deps, host: { triage: { provider: "jev", keyPath: KEY_PATH } } });
-  assert.equal((await triageOrder(ORDER, handBuilt({ body: digestible(0.95) }))).route, "digest");
-  assert.equal((await triageOrder(ORDER, handBuilt({ body: mixed({ "informational-only": ["yes", 0.7] }, { "asks-this-seat": "no" }) }))).route, "digest", "the host's floor no longer decides the route: the probabilities do");
+  const digestibleReply: Reply = { body: digestible(0.95) };
+  const floorReply: Reply = { body: mixed({ "informational-only": ["yes", 0.7] }, { "asks-this-seat": "no" }) };
+  assert.equal(await routeOf(ORDER, handBuilt(digestibleReply)), "digest");
+  assert.equal(await routeOf(ORDER, handBuilt(floorReply)), "digest", "the host's floor no longer decides the route: the probabilities do");
 });
 
 test("the request is five atomic yes/no questions over six structured fields, and the order's text is not among them", async () => {
@@ -312,7 +342,7 @@ test("the red main's OWN order and a chairman direction wake BEFORE anything is 
   assert.deepEqual([other.route, other.via, red.net.calls.length], ["digest", "jev", 1]);
   assert.equal(JSON.parse(red.net.calls[0].init.body).state.mainRed, true, "`mainRed` is still a fact the provider is told");
   const control = rig(JEV, { body: digestible(0.99) });
-  assert.equal((await triageOrder(ORDER, control.deps)).route, "digest");
+  assert.equal((await routeOf(ORDER, control.deps)), "digest");
   assert.equal(control.net.calls.length, 1);
 });
 
@@ -320,7 +350,7 @@ test("the provider naming a red main or a chairman direction wakes an order whos
   for (const name of ["names-red-main", "names-chairman-direction"] as const) {
     for (const confidence of [0.3, 0.6, 0.95]) {
       const { deps } = rig(JEV, { body: mixed({ [name]: ["yes", confidence] }, { "asks-this-seat": "no", "informational-only": "yes" }) });
-      assert.equal((await triageOrder(ORDER, deps)).route, "wake", `${name} at ${confidence}`);
+      assert.equal((await routeOf(ORDER, deps)), "wake", `${name} at ${confidence}`);
     }
   }
 });
@@ -336,16 +366,28 @@ test("THE RECORDED SHAPE (#4889): the answers a flat 0.7 woke digest on their pr
   assert.ok((triaged.probabilities?.["names-red-main"] ?? 1) < DIGEST_MAX_P_GUARD);
   assert.equal(triaged.said?.["informational-only"]?.confidence, 0.75);
   const red = mixed({ "informational-only": ["yes", 0.75], "asks-this-seat": ["no", 0.8], "names-red-main": ["yes", 0.8] });
-  assert.equal((await triageOrder(ORDER, rig(HOST_07, { body: red }).deps)).route, "wake");
+  assert.equal((await routeOf(ORDER, rig(HOST_07, { body: red }).deps)), "wake");
 });
 
+/**
+ * The digestible answers with one of them replaced by `answer`.
+ * @param name the question whose answer is replaced
+ * @param answer the malformed answer put in its place
+ */
+const malformed = (name: QuestionName, answer: unknown): Reply => {
+  const body = digestible(0.9);
+  (body.answers as Record<string, unknown>)[name] = answer;
+  return { body };
+};
+
+/**
+ * The route an order gets when one of the five answers is malformed.
+ * @param name the question whose answer is malformed
+ * @param answer the malformed answer
+ */
+const wakes = async (name: QuestionName, answer: unknown) => routeOf(ORDER, rig(JEV, malformed(name, answer)).deps);
+
 test("a malformed answer among five is `not given` and wakes when it is one of the four that decide", async () => {
-  const malformed = (name: QuestionName, answer: unknown) => {
-    const body = digestible(0.9);
-    (body.answers as Record<string, unknown>)[name] = answer;
-    return { body };
-  };
-  const wakes = async (name: QuestionName, answer: unknown) => (await triageOrder(ORDER, rig(JEV, malformed(name, answer)).deps)).route;
   for (const name of ["informational-only", "asks-this-seat", "names-red-main", "names-chairman-direction"] as const) {
     assert.equal(await wakes(name, { type: "choice", choice: "maybe", confidence: 0.99 }), "wake", `${name} malformed`);
   }
@@ -358,5 +400,5 @@ test("the use switched off: a host with a provider and a key asks nobody and wak
   const { deps, net, lines } = rig(JEV, { body: digestible(0.99) });
   const off = await triageOrder(ORDER, { ...deps, switches: { "wake-triage": false } });
   assert.deepEqual([off.route, off.via, off.reason, net.calls.length, lines], ["wake", "none", "the use is switched off", 0, []]);
-  assert.equal((await triageOrder(ORDER, deps)).route, "digest", "CONTROL: the same host with no switch is on, because its declaration is the opt-in");
+  assert.equal((await routeOf(ORDER, deps)), "digest", "CONTROL: the same host with no switch is on, because its declaration is the opt-in");
 });

@@ -20,9 +20,11 @@
  * Test files are not scanned: a fixture is a STRING holding a spawn, as this file's own are. This file READS source as text and spawns nothing.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
-import { toolSources, type ToolFile } from "./tool-source.ts";
+import { toolSources } from "./tool-source.ts";
+import type { Hit, SpawnShape } from "./no-npm-spawn.types.ts";
+import type { ToolFile } from "./tool-source.types.ts";
+import assert from "node:assert/strict";
 
 /** The named files that keep npm, and why. The reason is for a reader; the test pins the FILE NAMES. */
 const ALLOWED: Record<string, string> = {
@@ -42,14 +44,12 @@ const STAYS_MARKER = /\/\/ STAYS npm\b/;
  *     so `join(dir, "node_modules", "npm", "bin")` is not mistaken for one.
  * And a bare `pnpm`, which is the Windows hazard the helper exists for, spelled the new way.
  */
-const SPAWN_SHAPES: ReadonlyArray<{ name: string; pattern: RegExp }> = [
+const SPAWN_SHAPES: ReadonlyArray<SpawnShape> = [
   { name: "an npm/npx spawn", pattern: /\b[\w$.]+\(\s*["'`](npm|npx)["'`]\s*[,)]/g },
   { name: "an npm/npx command with an argv array", pattern: /(?<=,\s*)["'`](npm|npx)["'`]\s*,\s*\[/g },
   { name: "an npm/npx command string", pattern: /\b(?:execSync|exec|execFileSync|execFile|spawnSync|spawn)\(\s*["'`](npm|npx)\s/g },
   { name: "a bare pnpm spawn", pattern: /\b(?:execFileSync|execFile|spawnSync|spawn)\(\s*["'`](pnpm)["'`]/g },
 ];
-
-type Hit = { line: number; spelling: string; shape: string };
 
 /**
  * `file:line: shape` for every spawn in a file that is not allowlisted.
@@ -69,11 +69,11 @@ function refusals(
 function spawnsOf(source: string): Hit[] {
   const code = stripComments(source);
   return SPAWN_SHAPES.flatMap(({ name, pattern }) =>
-    [...code.matchAll(pattern)].map((match) => ({
+    code.matchAll(pattern).map((match) => ({
       line: code.slice(0, match.index).split("\n").length,
       spelling: match[1],
       shape: name,
-    })));
+    })).toArray());
 }
 
 test("a fixture spawnSync(\"npm\", ...) is REFUSED, naming the file and the line", () => {
@@ -130,7 +130,7 @@ test("positive control: the walk is not empty, and finds the spawn that IS exemp
   const sources = scannedSources();
   assert.ok(Object.keys(sources).length > 100, "too few files scanned: the walk is broken, and an empty walk passes everything");
   for (const path of Object.keys(ALLOWED)) {
-    assert.ok(path in sources, `${path} is not in the scanned population`);
+    assert.ok(Object.hasOwn(sources, path), `${path} is not in the scanned population`);
     assert.ok(spawnsOf(sources[path]).length > 0, `${path} no longer spawns npm: it is a stale entry, delete it`);
   }
 });

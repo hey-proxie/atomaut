@@ -1,15 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a stand-in process, and one `node` child that runs a fixture file written to a temporary directory
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { runCommand, type CommandProcess } from "./command-exit.ts";
+import { runCommand } from "./command-exit.ts";
+import type { CommandProcess, ExitRecord } from "./command-exit.types.ts";
+import assert from "node:assert/strict";
 
 function fakeProcess() {
   const written: string[] = [];
   const events = new EventEmitter();
-  const exit: { code: number | undefined } = { code: undefined };
-  const proc: CommandProcess = { events, stderr: { write: (text: string) => written.push(text) }, setExitCode: (code) => { exit.code = code; } };
+  const exit: ExitRecord = { code: undefined };
+  const proc: CommandProcess = { events, stderr: { write: (text: string) => { written.push(text); } }, setExitCode: (code) => { exit.code = code; } };
   return { proc, events, exit, written };
 }
 

@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ChairmanBriefArguments } from "./chairman-brief.types.ts";
 
 /**
  * Put `label` on pull request `number` of `repo` and post `body` as its comment: the label and the brief the chairman reads.
@@ -10,7 +10,8 @@ import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.t
  * @param request.body the comment to post
  * @param request.run the `gh` runner the writes go through
  */
-export function briefChairmanOnPull({ repo, number, label, body, run }: { repo: string; number: number; label: string; body: string; run: RowsRun }): void {
+export function briefChairmanOnPull({ repo, number, label, body, run }: ChairmanBriefArguments): void {
+
   run(["pr", "edit", String(number), "--repo", repo, "--add-label", label]);
   run(["pr", "comment", String(number), "--repo", repo, "--body", body]);
 }

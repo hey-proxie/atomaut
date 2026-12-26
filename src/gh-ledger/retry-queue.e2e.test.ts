@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { inOneHour, host, GRAPHQL_REFUSAL, WRAPPER } from "./wrapper-host-fixture.ts";
 import { spawnSync } from "node:child_process";
 import { ghQueueTick } from "./queue-tick.ts";
-import { withEnv } from "./retry-queue.test.support.ts";
+import { withEnvironment } from "./retry-queue.test.support.ts";
 
 test("#4898 END TO END: a refused `gh` write is queued by the wrapper, the gate's tick makes it after the reset from its own directory with its stdin, and clears it", () => {
   const reset = inOneHour();
@@ -33,8 +33,8 @@ test("#4898 END TO END: a refused `gh` write is queued by the wrapper, the gate'
   assert.equal(readQueue(join(account, QUEUE_DIR)).length, 1);
   const before = rig.calls();
 
-  const tickEnv = { PATH: `${bin}:${process.env.PATH}`, A11Y_GH_QUEUE_HOME: home };
-  withEnv(tickEnv, () => {
+  const tickEnvironment = { PATH: `${bin}:${process.env.PATH}`, A11Y_GH_QUEUE_HOME: home };
+  withEnvironment(tickEnvironment, () => {
     assert.deepEqual(ghQueueTick({ home, nowMs: (reset + 4) * 1000 }), [], "before the reset: nothing is asked of GitHub");
     assert.equal(rig.calls(), before);
 
@@ -45,7 +45,7 @@ test("#4898 END TO END: a refused `gh` write is queued by the wrapper, the gate'
   });
   const made = rig.calls().slice(before.length);
   assert.match(made, /ARGS<issue><comment><7><--body-file><->/, "the same call");
-  assert.match(made, new RegExp(`CWD ${rig.root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), "from the directory it was made in");
+  assert.match(made, new RegExp(`CWD ${RegExp.escape(rig.root)}`), "from the directory it was made in");
   assert.match(made, /IN the comment/, "with the stdin it was given");
   assert.equal(readQueue(join(account, QUEUE_DIR)).length, 0);
   assert.equal(ghQueueTick({ home, nowMs: (reset + 600) * 1000 }).length, 0, "and it is made once");

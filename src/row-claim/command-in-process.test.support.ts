@@ -10,10 +10,9 @@ import { runCommand } from "../row-claim.ts";
 import { ledgerPathFrom } from "../wake/seat-reset.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
+import type { ClaimHome, CommandCapture, CommandRun, RestoreEnvironment, StreamCapture } from "./command-in-process.test.support.types.ts";
 
-export type CommandRun = { stdout: string; stderr: string; status: number };
-
-export type ClaimHome = { home: string; registry: string; close: () => void };
+export type { ClaimHome } from "./command-in-process.test.support.types.ts";
 
 /**
  * A home of its own and a state directory in it, named through the override `stateEntryPath` reads at every call (the host's declaration is read once a process, so
@@ -33,7 +32,7 @@ export function openClaimHome(): ClaimHome {
  * Makes `home` the process's home, its state directory beside it.
  * @param home the directory
  */
-function enterHome(home: string): () => void {
+function enterHome(home: string): RestoreEnvironment {
   const state = join(home, "state");
   mkdirSync(state);
   writeFileSync(join(state, SHADOW_COPY_MARKER), "");
@@ -41,11 +40,11 @@ function enterHome(home: string): () => void {
   process.env.HOME = home;
   process.env[SHADOW_STATE_DIR_ENV] = state;
   return () => {
-    for (const [name, value] of before) restoreEnv(name, value);
+    for (const [name, value] of before) restoreEnvironment(name, value);
   };
 }
 
-function restoreEnv(name: string, value: string | undefined): void {
+function restoreEnvironment(name: string, value: string | undefined): void {
   if (value === undefined) delete process.env[name];
   else process.env[name] = value;
 }
@@ -65,7 +64,7 @@ export function runRowClaim(argv: string[]): CommandRun {
 }
 
 /** Takes over both streams and the exit status, until `stop` gives them back. */
-function startCapture(): { said: () => Pick<CommandRun, "stdout" | "stderr">; stop: () => void } {
+function startCapture(): CommandCapture {
   const stdout = captured("stdout");
   const stderr = captured("stderr");
   const exitBefore = process.exitCode;
@@ -82,12 +81,12 @@ function startCapture(): { said: () => Pick<CommandRun, "stdout" | "stderr">; st
  * Collects one stream's writes until `stop` is called.
  * @param name which stream
  */
-function captured(name: "stdout" | "stderr"): { text: () => string; stop: () => void } {
+function captured(name: "stdout" | "stderr"): StreamCapture {
   const stream = process[name];
   const write = stream.write;
   const chunks: string[] = [];
   stream.write = ((chunk: string) => {
-    chunks.push(String(chunk));
+    chunks.push(chunk);
     return true;
   }) as typeof stream.write;
   return { text: () => chunks.join(""), stop: () => { stream.write = write; } };

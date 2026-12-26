@@ -2,20 +2,12 @@
  * What `check_in`, `board_status` and `doctor` say of Codex's limits (HEY-397), in the same words. PURE.
  */
 import { agoWords } from "../../lib/ago-words.ts";
-import type { CodexLimits, LimitReading } from "./codex-limits.ts";
-import { type Pace, spentWindows, WINDOW_KEYS, WINDOW_NAMES, type WindowKey } from "./limit-rules.ts";
+import type { LimitReading } from "./codex-limits.types.ts";
+import { spentWindows, WINDOW_KEYS, WINDOW_NAMES } from "./limit-rules.ts";
+import type { Following, LimitsSaid, ReviewLimits } from "./limit-words.types.ts";
 
 /** A reading older than this is called old: reviews write one far more often, and another host may have spent the plan since. */
 const OLD_AFTER_MS = 3 * 60 * 60_000;
-
-/** What is reported of the limits: the newest reading, the pace of each window, and whether Claude Code is set to review while Codex is spent. */
-export type ReviewLimits = Readonly<{ limits: CodexLimits; pace: Readonly<Record<WindowKey, Pace>>; fallback: boolean }>;
-
-/** The line, and what it amounts to: `short` when a limit is spent or runs out before its reset, `unknown` when no current reading says, else `read`. */
-export type LimitsSaid = Readonly<{ line: string; state: "read" | "unknown" | "short" }>;
-
-/** What decides what follows a limit that is spent or runs short. */
-type Following = Pick<ReviewLimits, "fallback">;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -27,7 +19,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export function limitsSaid(report: ReviewLimits, now: number): LimitsSaid {
   const { limits } = report;
   if (limits.kind === "missing") return { line: "Codex limits: not known: no session has been read yet", state: "unknown" };
-  if (limits.kind === "unreadable") return { line: `Codex limits: not known: ${limits.why.split("\n")[0]}`, state: "unknown" };
+  if (limits.kind === "unreadable") return { line: `Codex limits: not known: ${limits.why.split("\n", 1)[0]}`, state: "unknown" };
   const spent = spentLine(limits, report, now);
   if (spent !== null) return { line: spent, state: "short" };
   const figures = figureWords(limits, now);
@@ -52,10 +44,11 @@ function spentLine(reading: LimitReading, report: Following, now: number): strin
 
 /** What the pace of `report` adds as at `now`: each window that runs out before its reset, and each whose pace is not known. */
 function paceWords(report: ReviewLimits, now: number): string {
-  const short = WINDOW_KEYS.flatMap((key) => {
+  const short: string[] = [];
+  for (const key of WINDOW_KEYS) {
     const runsOutAt = report.pace[key];
-    return typeof runsOutAt === "number" ? [`; at this pace the ${WINDOW_NAMES[key]} limit runs out about ${timeWords(runsOutAt, now)}, before it resets: ${whatFollows(report)}`] : [];
-  });
+    if (typeof runsOutAt === "number") short.push(`; at this pace the ${WINDOW_NAMES[key]} limit runs out about ${timeWords(runsOutAt, now)}, before it resets: ${whatFollows(report)}`);
+  }
   const unknown = WINDOW_KEYS.filter((key) => report.pace[key] === "unknown").map((key) => WINDOW_NAMES[key]);
   const notKnown = unknown.length === 0 ? [] : [`; the pace of the ${unknown.join(" and ")} ${unknown.length === 1 ? "limit" : "limits"} is not known`];
   return [...short, ...notKnown].join("");

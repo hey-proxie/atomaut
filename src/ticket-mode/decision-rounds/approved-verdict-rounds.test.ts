@@ -7,9 +7,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { blockedAt50, EDITED, holdSlots, KEY, queuedBoard, rules, watch } from "../pool/standoff/body-change-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-
-type Run = Awaited<ReturnType<typeof queuedBoard>>;
+import type { FreshReadOptions, Run, RoundOver } from "./approved-verdict-rounds.types.ts";
 
 const dropsOf = (run: Run) => run.events().filter((event) => event.kind === "round-dropped");
 
@@ -50,7 +48,7 @@ test("HEY-363: a re-review that still requests changes leaves the round", async 
 testEach("HEY-363: a round that answers more than the block stays", [
   { name: "a Decisions change joined it", over: { decisions: true } },
   { name: "a Respond joined it", over: { asked: true } },
-], async ({ over }: { over: Partial<Entry> }) => {
+], async ({ over }: RoundOver) => {
   const run = await queuedBoard();
   await approveEdited(run);
   const queue = run.fixture.store.get();
@@ -61,7 +59,7 @@ testEach("HEY-363: a round that answers more than the block stays", [
 });
 
 test("HEY-363: a round that also answers a conflict is not marked, and stays", async () => {
-  const run = await queuedBoard({}, { feedback: { conflicting: true } });
+  const run = await queuedBoard({ dependencies: {}, over: { feedback: { conflicting: true } } });
   await approveEdited(run);
   await watch(run);
   assert.equal(run.entry().phase, "queued");
@@ -122,5 +120,5 @@ test("HEY-363: reviews that cannot be read keep the round", async () => {
 /** Makes the code `host` of a run answer no fresh read of a pull request's reviews. */
 function failFreshReads({ host }: Run): void {
   const read = host.readReviewState.bind(host);
-  Object.assign(host, { readReviewState: async (url: string, options?: { fresh?: boolean }) => (options?.fresh === true ? null : read(url, options)) });
+  Object.assign(host, { readReviewState: async (url: string, options?: FreshReadOptions) => (options?.fresh === true ? null : read(url, options)) });
 }

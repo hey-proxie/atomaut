@@ -3,12 +3,13 @@
  * @module
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { missingPluginBuild, pluginRelease, stagedReleaseDir, stageRelease } from "./terminal-release.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { missingPluginBuild, pluginRelease, stagedReleaseDirectory, stageRelease } from "./terminal-release.ts";
 import { addRelease } from "./terminal-release-fixture.ts";
+import { byText } from "../../lib/by-text.ts";
+import assert from "node:assert/strict";
 
 const ON_DISK = { exists: existsSync };
 
@@ -22,7 +23,7 @@ test("HEY-78: a release is found through the plugin's bin link, and is named for
 
 test("HEY-78: a bin link that leads outside releases/ is no release", () => {
   const { root } = machine();
-  const elsewhere = addRelease(tmpDir("terminal-release-other-"), "0.5.16-aaaa");
+  const elsewhere = addRelease(temporaryDirectory("terminal-release-other-"), "0.5.16-aaaa");
   mkdirSync(join(root, ".ovis", "server", "releases"), { recursive: true });
   symlinkSync(elsewhere, join(root, ".ovis", "server", "bin"));
   assert.equal(pluginRelease(root, ON_DISK), null);
@@ -58,8 +59,8 @@ function assertBroken(file: string): void {
 
 /** A temporary plugin root and an agent-org home, both empty. */
 function machine() {
-  const home = tmpDir("terminal-release-home-");
-  return { root: tmpDir("terminal-release-root-"), home, env: { ATOMAUT_HOME: join(home, "agent-org") } };
+  const home = temporaryDirectory("terminal-release-home-");
+  return { root: temporaryDirectory("terminal-release-root-"), home, env: { ATOMAUT_HOME: join(home, "agent-org") } };
 }
 
 test("HEY-78: the launcher is optional, as it is to the plugin's installer; a copy made without it is made again once the release has it", () => {
@@ -89,7 +90,7 @@ test("HEY-78: the release is copied under the agent-org home once, and the copy 
   const release = pluginRelease(root, ON_DISK)!;
   const staged = stageRelease(release, env, home);
   assert.equal(staged, join(env.ATOMAUT_HOME, "terminal", "releases", "0.5.16-aaaa"));
-  assert.equal(staged, stagedReleaseDir(env, home, release.name));
+  assert.equal(staged, stagedReleaseDirectory(env, home, release.name));
   assert.equal(statSync(join(staged, "bin", "ovis-launcher")).mode & 0o777, statSync(join(release.directory, "bin", "ovis-launcher")).mode & 0o777);
   writeFileSync(join(staged, "ovis-server"), "as copied the first time");
   assert.equal(stageRelease(release, env, home), staged);
@@ -120,5 +121,5 @@ test("HEY-78: two copies are kept, the new one and the one used before it, and w
   const [abandoned, running] = [".stage-999999999", `.stage-${process.ppid}`];
   for (const stage of [abandoned, running]) mkdirSync(join(releases, stage));
   stageNew("0.5.18-cccc");
-  assert.deepEqual(readdirSync(releases).toSorted(), [running, "0.5.16-aaaa", "0.5.18-cccc"], "the last used of the older two stays, whatever its version");
+  assert.deepEqual(readdirSync(releases).toSorted(byText), [running, "0.5.16-aaaa", "0.5.18-cccc"], "the last used of the older two stays, whatever its version");
 });

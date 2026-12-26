@@ -1,4 +1,5 @@
 // @ts-check
+import type { Clock, LabelledRow, NowOption, OpenRow, StateLabelFinding, DatedRow } from "./claim-labels.types.ts";
 /**
  * A leaf that imports nothing, so nothing that depends on it can form a cycle through it. `close-rows-for-merged-pr.ts` runs with no `pnpm install` or build and imports it directly.
  */
@@ -7,7 +8,7 @@ export const READY_LABEL = "ready";
 /**
  * Records a fact about the row's history, which only `declineRow` (`row-claim.ts`) writes, in the same edit that restores `ready`. A row carrying it while neither `ready` nor claimed is a decline whose restore did not happen, which `strandedByIncompleteDecline` (`ready-label-audit.ts`) finds.
  */
-export const WAS_READY_LABEL = "was-ready";
+export const DECLINED_FROM_READY_LABEL = "was-ready";
 
 export const CLAIM_LABEL = "in-progress";
 export const STARTED_LABEL = "started";
@@ -43,13 +44,16 @@ export const FILING_GRACE_MS = 5 * 60 * 1000;
  * @param when.now #4048: GIVEN `now`, a `NONE` row younger than `FILING_GRACE_MS` is not a finding (see `rowsBeingFiled`, which names those).
  * @returns the held state labels, in `STATE_LABELS` order
  */
-export function stateLabelFindings(openRows: { number: number; state?: string; createdAt?: string; labels?: (string | { name?: string; })[]; }[], { now }: { now?: number; } = {}): { number: number; labels: string[]; kind: "NONE" | "MANY"; }[] {
-  return openRows.filter((row) => row.state !== "CLOSED").flatMap((row) => {
-    const held = heldStatesOf(row);
-    const nothingToReport = held.length === 1 || (held.length === 0 && isBeingFiled(row, now));
-    if (nothingToReport) return [];
-    return [{ number: row.number, labels: held, kind: held.length === 0 ? ("NONE" as const) : ("MANY" as const) }];
-  });
+export function stateLabelFindings(openRows: OpenRow[], { now }: NowOption = {}): StateLabelFinding[] {
+  return openRows.filter((row) => row.state !== "CLOSED").map((row) => findingOf(row, now))
+    .filter((finding): finding is StateLabelFinding => finding !== null);
+}
+
+function findingOf(row: OpenRow, now: number | undefined): StateLabelFinding | null {
+  const held = heldStatesOf(row);
+  const nothingToReport = held.length === 1 || (held.length === 0 && isBeingFiled(row, now));
+  if (nothingToReport) return null;
+  return { number: row.number, labels: held, kind: held.length === 0 ? "NONE" : "MANY" };
 }
 
 /**
@@ -59,7 +63,7 @@ export function stateLabelFindings(openRows: { number: number; state?: string; c
  * @param row.createdAt ABSENCE IS NOT PROOF: a `createdAt` that is missing or does not parse is NOT "new", so a malformed read judges the row and never hides it.
  * @param now epoch ms; absent means no row is excused
  */
-function isBeingFiled(row: { createdAt?: string; }, now: number | undefined) {
+function isBeingFiled(row: DatedRow, now: number | undefined) {
   if (now === undefined) return false;
   const created = Date.parse(row.createdAt ?? "");
   return Number.isFinite(created) && Math.abs(now - created) < FILING_GRACE_MS;
@@ -70,9 +74,9 @@ function isBeingFiled(row: { createdAt?: string; }, now: number | undefined) {
  * @param row.labels the list of string or object with `name`
  * @returns the held state labels, in `STATE_LABELS` order
  */
-function heldStatesOf(row: { labels?: (string | { name?: string; })[]; }): string[] {
-  const names = (row.labels ?? []).map((label) => (typeof label === "string" ? label : String(label?.name)));
-  return STATE_LABELS.filter((state) => names.includes(state));
+function heldStatesOf(row: LabelledRow): string[] {
+  const names = new Set((row.labels ?? []).map((label) => (typeof label === "string" ? label : String(label?.name))));
+  return STATE_LABELS.filter((state) => names.has(state));
 }
 
 /**
@@ -83,6 +87,6 @@ function heldStatesOf(row: { labels?: (string | { name?: string; })[]; }): strin
  * @param when.now the clock a row's age is measured against
  * @returns the row numbers
  */
-export function rowsBeingFiled(openRows: { number: number; state?: string; createdAt?: string; labels?: (string | { name?: string; })[]; }[], { now }: { now: number; }): number[] {
+export function rowsBeingFiled(openRows: OpenRow[], { now }: Clock): number[] {
   return openRows.filter((row) => row.state !== "CLOSED" && heldStatesOf(row).length === 0 && isBeingFiled(row, now)).map((row) => row.number);
 }

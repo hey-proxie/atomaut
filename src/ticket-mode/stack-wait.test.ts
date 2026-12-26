@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stackedOnItNote, stackWaitNote } from "./board-view/stack-wait.ts";
 import type { PullHead, ViewEntry } from "./board-view/view-types-and-filters.ts";
+import type { BaseOptions, RunFields } from "./stack-wait.types.ts";
 import { nextStarts } from "./queue-store/queue.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { noteOf } from "../../ui/src/runs/runs-model.ts";
@@ -13,16 +14,16 @@ const REPO = "agent-org";
 const BASE_URL = "https://github.com/a11ign/agent-org/pull/1982";
 const MEMBER_URL = "https://github.com/a11ign/agent-org/pull/1984";
 
-const run = (fields: Partial<ViewEntry> & { ticket: { key: string } }): ViewEntry => ({ phase: "finished", ...fields }) as ViewEntry;
+const run = (fields: RunFields): ViewEntry => ({ phase: "finished", ...fields }) as ViewEntry;
 const reviewed = (url: string) => ({ kind: "reviewed", prs: [{ url, repo: REPO }] }) as ViewEntry["outcome"];
 const stackOn = (key: string) => ({ key, repo: REPO, branch: `${key.toLowerCase()}-branch`, sha: "a".repeat(40) });
 
 /**
- * #1982, the base: finished, one open pull request, read as `head` says.
- * @param head the base's pull request as the code host read it, or undefined when it has not been read
- * @param over the fields of the run that replace its defaults
+ * #1982, the base: finished, one open pull request, read as `pullHead` says.
+ * @param options the fields of the run that replace its defaults
+ * @param options.pullHead the base's pull request as the code host read it, or undefined when it has not been read
  */
-const base = (head?: PullHead, over: Partial<ViewEntry> = {}) => run({ ticket: { key: "A11-363" }, outcome: reviewed(BASE_URL), pullHeads: head === undefined ? undefined : { [BASE_URL]: head }, ...over });
+const base = ({ pullHead, ...over }: BaseOptions = {}) => run({ ticket: { key: "A11-363" }, outcome: reviewed(BASE_URL), pullHeads: pullHead === undefined ? undefined : { [BASE_URL]: pullHead }, ...over });
 /**
  * #1984, stacked on A11-363.
  * @param over the fields of the run that replace its defaults
@@ -40,26 +41,27 @@ test("a stacked pull request's card reads 'waits on #<base> (<state of the base>
     [undefined, "awaiting review"],
   ];
   for (const [head, state] of states) {
-    const entries = [base(head), member()];
+    const entries = [base({ pullHead: head }), member()];
     assert.equal(stackWaitNote(entries[1], entries), `waits on #1982 (${state})`);
   }
 });
 
 test("a base whose run is at work says so, whatever its pull request was last read as", () => {
   const read: PullHead = { head: "h", approved: false, review: "changes-requested" };
-  assert.equal(stackWaitNote(member(), [base(read, { phase: "running" }), member()]), "waits on #1982 (being worked on)");
-  assert.equal(stackWaitNote(member(), [base(read, { phase: "queued" }), member()]), "waits on #1982 (queued for a round)");
+  assert.equal(stackWaitNote(member(), [base({ pullHead: read, phase: "running" }), member()]), "waits on #1982 (being worked on)");
+  assert.equal(stackWaitNote(member(), [base({ pullHead: read, phase: "queued" }), member()]), "waits on #1982 (queued for a round)");
 });
 
 test("the card says nothing of a wait once the base has merged, when the member has no open pull request, or when it is stacked on nothing", () => {
-  const merged = base({ head: "h", approved: true }, { pullStates: { [BASE_URL]: "merged" } });
+  const merged = base({ pullHead: { head: "h", approved: true }, pullStates: { [BASE_URL]: "merged" } });
   assert.equal(stackWaitNote(member(), [merged, member()]), null, "the base merged: the board moves the member to main");
   assert.equal(stackWaitNote(member({ pullStates: { [MEMBER_URL]: "merged" } }), [base(), member()]), null, "the member's own pull request is merged");
   const unstacked = withoutKeys(member(), "stackBase");
   assert.equal(stackWaitNote(unstacked as ViewEntry, [base(), unstacked as ViewEntry]), null);
   assert.equal(stackWaitNote(member(), [member()]), null, "the base is not on the queue");
-  assert.equal(stackWaitNote(member(), [base(undefined, { pullStates: { [BASE_URL]: "closed" } }), member()]), "waits on #1982 (closed without merging)", "a base closed unmerged strands the member, and the card says so");
-  assert.equal(stackWaitNote(member({ stackBase: { ...stackOn("A11-363"), repo: "other" } }), [base(), member()]), null, "the base has no pull request in the member's repository");
+  assert.equal(stackWaitNote(member(), [base({ pullStates: { [BASE_URL]: "closed" } }), member()]), "waits on #1982 (closed without merging)", "a base closed unmerged strands the member, and the card says so");
+  const otherRepository = member({ stackBase: { ...stackOn("A11-363"), repo: "other" } });
+  assert.equal(stackWaitNote(otherRepository, [base(), member()]), null, "the base has no pull request in the member's repository");
 });
 
 test("the base's card names the pull requests stacked on it, and says nothing when none is", () => {
@@ -68,11 +70,11 @@ test("the base's card names the pull requests stacked on it, and says nothing wh
   const second = run({ ticket: { key: "A11-380" }, outcome: reviewed("https://github.com/a11ign/agent-org/pull/1990"), stackBase: stackOn("A11-363") });
   assert.equal(stackedOnItNote(entries[0], [...entries, second]), "#1984 (A11-366), #1990 (A11-380) are stacked on it");
   assert.equal(stackedOnItNote(entries[1], entries), null, "the member has nothing stacked on it");
-  assert.equal(stackedOnItNote(base(undefined, { pullStates: { [BASE_URL]: "merged" } }), entries), null, "a merged base has no open pull request to be stacked on");
+  assert.equal(stackedOnItNote(base({ pullStates: { [BASE_URL]: "merged" } }), entries), null, "a merged base has no open pull request to be stacked on");
 });
 
 test("both notes reach the run's card, in the note the runs page draws", () => {
-  const entries = [base({ head: "h", approved: false, conflict: { base: "main" } }), member()];
+  const entries = [base({ pullHead: { head: "h", approved: false, conflict: { base: "main" } } }), member()];
   const context = { queue: { entries, pulls: {} }, publisher: undefined, now: 0 } as unknown as Parameters<typeof noteOf>[1];
   assert.match(noteOf(entries[1] as never, context) ?? "", /waits on #1982 \(conflicting\)/);
   assert.match(noteOf(entries[0] as never, context) ?? "", /#1984 \(A11-366\) is stacked on it/);

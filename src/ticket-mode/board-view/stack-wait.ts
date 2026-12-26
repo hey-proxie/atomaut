@@ -2,15 +2,15 @@
 import { parsePull } from "./pull-url.ts";
 import { stackedOn } from "./pull-status-and-notes.ts";
 import { openPulls, pullsOf, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
+import type { StackPull } from "./stack-wait.types.ts";
 
-type StackPull = Readonly<{ url: string }>;
 
 /**
  * The open pull requests of a run in the repository the stack is in. PURE.
  * @param entry the run whose open pull requests are read
- * @param repo the repository the stack is in
+ * @param repository the repository the stack is in
  */
-const pullsIn = (entry: ViewEntry, repo: string): StackPull[] => openPulls(entry).filter((pull) => parsePull(pull.url)?.repo === repo);
+const pullsIn = (entry: ViewEntry, repository: string): StackPull[] => openPulls(entry).filter((pull) => parsePull(pull.url)?.repo === repository);
 
 /**
  * A pull request's number with its hash, as a card names it, or its whole address when it is no GitHub pull request.
@@ -24,9 +24,9 @@ const numberedOf = (url: string): string => {
 /**
  * The run's pull request in the stack's repository, or null when it has none open. PURE.
  * @param entry the run whose pull request is read
- * @param repo the repository the stack is in
+ * @param repository the repository the stack is in
  */
-const baseOf = (entry: ViewEntry, repo: string): StackPull | null => pullsIn(entry, repo)[0] ?? null;
+const baseOf = (entry: ViewEntry, repository: string): StackPull | null => pullsIn(entry, repository)[0] ?? null;
 
 /** The tickets that have a run stacked on them, or queued to be, read once for all of `entries`. PURE. */
 export function keysWithStackAbove(entries: readonly ViewEntry[]): ReadonlySet<string> {

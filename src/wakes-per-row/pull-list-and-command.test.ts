@@ -2,15 +2,16 @@
  * The pull request list that `readMergedPulls` reads, and the script's entry with its `gh` answered (the real start is in the end-to-end file): the tests that read outside the module's own fixtures.
  */
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { main, readMergedPulls } from "../readings/wakes-per-row.ts";
+import { test } from "node:test";
+import { readMergedPulls, main } from "../readings/wakes-per-row.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { WINDOW } from "./wakes-per-row-fixture.ts";
-import { answeringPrograms, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.test.support.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 const listed = (number: any, mergedAt: any, updatedAt = mergedAt) => ({ number, created_at: "2026-10-01T00:00:00Z", merged_at: mergedAt, updated_at: updatedAt, body: null });
 
@@ -20,9 +21,9 @@ const listed = (number: any, mergedAt: any, updatedAt = mergedAt) => ({ number, 
  */
 function pullsList(pulls: any) {
   const paths: any[] = [];
-  const gh = (args: any) => {
-    paths.push(args[args.indexOf("GET") + 1]);
-    const page = Number(args.find((arg: any) => arg.startsWith("page="))?.slice("page=".length) ?? 1);
+  const gh = (commandArguments: any) => {
+    paths.push(commandArguments[commandArguments.indexOf("GET") + 1]);
+    const page = Number(commandArguments.find((commandArgument: any) => commandArgument.startsWith("page="))?.slice("page=".length) ?? 1);
     return pulls.slice((page - 1) * 100, page * 100);
   };
   return { gh, paths };
@@ -48,21 +49,27 @@ test("readMergedPulls refuses a window the list cannot finish in its page limit,
   assert.equal(endless.paths.length, 30, "thirty pages were read, then it stopped");
 });
 
+const broken = () => { throw new Error("gh api repos/a11ign/a11ign/pulls: HTTP 403 rate limit exceeded"); };
+
 test("readMergedPulls lets any other failure through as it came, with no flag advice added to it", async () => {
-  const broken = () => { throw new Error("gh api repos/a11ign/a11ign/pulls: HTTP 403 rate limit exceeded"); };
   await assert.rejects(readMergedPulls("a11ign/a11ign", WINDOW, broken), (error: any) => error.message === "gh api repos/a11ign/a11ign/pulls: HTTP 403 rate limit exceeded");
 });
 
+/**
+ * A `gh` that is refused by the rate limit, and answers no other program.
+ * @param request the program that is run
+ */
+const refused: StandIn = (request) => (request.file === "gh" ? { status: 1, stderr: "HTTP 403 rate limit exceeded\n" } : undefined);
+
 test("run as a command a failed read exits 1 with the error on stderr, never 0 and never silent", async () => {
-  const home = tmpDir("wakes-per-row-");
+  const home = temporaryDirectory("wakes-per-row-");
   mkdirSync(join(home, ".claude", "projects"), { recursive: true });
   mkdirSync(join(home, ".cache", "atomaut"), { recursive: true });
   for (const file of ["wake-ledger", "spare-cycles"]) writeFileSync(join(home, ".cache", "atomaut", file), "");
   writeFileSync(join(home, ".cache", "atomaut", "spare-instances.json"), "{}");
-  const refused: StandIn = ({ file }) => (file === "gh" ? { status: 1, stderr: "HTTP 403 rate limit exceeded\n" } : undefined);
   const argv = ["--from", "2026-10-04T00:00:00Z", "--to", "2026-10-04T13:00:00Z", "--repos", "a11ign/a11ign"];
   const script = new URL("../readings/wakes-per-row.ts", import.meta.url);
-  const run = await answeringPrograms(refused, () => inProcess(asProgram(script, argv, () => crashingAsNode(main)()), { HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir() }));
+  const run = await answeringPrograms(refused, () => inProcess(asProgram(script, argv, () => crashingAsNode(main)()), { HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory() }));
   assert.equal(run.status, 1, `stderr: ${run.stderr}`);
   assert.match(run.stderr, /rate limit exceeded|gh/i, "the cause is printed");
   assert.equal(run.stdout, "", "no reading is printed from a failed read");

@@ -5,27 +5,24 @@ import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { herdrRun } from "../agents/herdr-agents.ts";
 import type { Finding } from "./host-drift-findings-and-notes.ts";
+import type { HerdrRunner, LiveClaudeSession, SessionModelDependencies, SessionModelReading } from "./session-model-reading.types.ts";
 
 /**
  * The transcript directory Claude Code keeps for a working directory: every `/` and `.` becomes `-`.
  * @param cwd the working directory of the session
  */
-const transcriptDir = (cwd: string) => cwd.replace(/[/.]/g, "-");
+const transcriptDirectory = (cwd: string) => cwd.replaceAll(/[/.]/g, "-");
 
 /** The tail of a transcript is enough to say what model answered last, and a transcript can run to megabytes. */
 const TRANSCRIPT_TAIL_BYTES = 262_144;
 
-export type SessionModelDeps = { sessions?: ReturnType<typeof liveClaudeSessions>, projectsDir?: string, tail?: (path: string) => string, declared?: Record<string, { id: string }>, rowLabels?: (row: number) => readonly string[] | null, seatModels?: () => Readonly<Record<string, string>> | null,
-  /** The keys of the trackers beyond the first that the project declares: the only keys a `worker-<key>-<n>` can carry. Defaults to the declaration's own, {@link readTrackerKeys}. */
-  trackerKeys?: () => readonly string[] };
-
 /**
  * Sessions whose model could not be read: reported, never counted.
- * @param deps the same reads {@link readSessionModels} takes
+ * @param dependencies the same reads {@link readSessionModels} takes
  * @returns the findings
  */
-export function sessionModelNotes(deps: SessionModelDeps = {}): Finding[] {
-  return readSessionModels(deps).filter((r) => r.model === null).map(({ name, path }) => ({
+export function sessionModelNotes(dependencies: SessionModelDependencies = {}): Finding[] {
+  return readSessionModels(dependencies).filter((r) => r.model === null).map(({ name, path }) => ({
     unit: `session ${name}`, problem: "MODEL UNKNOWN",
     detail: `no assistant message could be read from ${path}, so its model is unknown rather than correct.` }));
 }
@@ -41,10 +38,10 @@ export function sessionModelNotes(deps: SessionModelDeps = {}): Finding[] {
  * @param deps.projectsDir the directory Claude Code keeps its transcripts in
  * @param deps.tail reads the last bytes of a transcript
  */
-export function readSessionModels({ sessions = liveClaudeSessions(), projectsDir = `${process.env.HOME ?? ""}/.claude/projects`,
-  tail = readTail }: SessionModelDeps = {}): { name: string; path: string; model: string | null; }[] {
+export function readSessionModels({ sessions = liveClaudeSessions(), projectsDir: projectsDirectory = `${process.env.HOME ?? ""}/.claude/projects`,
+  tail = readTail }: SessionModelDependencies = {}): SessionModelReading[] {
   return (sessions ?? []).map(({ name, cwd, sessionId }) => {
-    const path = join(projectsDir, transcriptDir(cwd), `${sessionId}.jsonl`);
+    const path = join(projectsDirectory, transcriptDirectory(cwd), `${sessionId}.jsonl`);
     try {
       return { name, path, model: lastModelIn(tail(path)) };
     } catch {
@@ -107,7 +104,7 @@ function modelOfLine(line: string): string | null {
  * never `[]`, which would read as "nothing is running". Codex reviewers are a different product and are left out.
  * @param run runs herdr with the arguments given and returns its output
  */
-export function liveClaudeSessions(run: (args: string[]) => string = (args) => herdrRun(args)): { name: string; cwd: string; sessionId: string; }[] | null {
+export function liveClaudeSessions(run: HerdrRunner = (commandArguments) => herdrRun(commandArguments)): LiveClaudeSession[] | null {
   try {
     return claudeSessionsIn(JSON.parse(run(["--session", "org", "agent", "list"]))?.result?.agents);
   } catch {

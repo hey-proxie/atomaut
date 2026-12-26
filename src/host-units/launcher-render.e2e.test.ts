@@ -13,43 +13,43 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import "../packaging/host-units-project.ts";
 import { installTool, renderedIn } from "./launcher-render.test.support.ts";
 
 /**
  * Runs the launcher under `sh` with a stand-in `node` first on PATH, which prints its first argument and the two variables, `unset` when one is not set.
  * @param text the launcher's text
- * @param env the whole environment but PATH
+ * @param environment the whole environment but PATH
  * @returns the lines the stand-in printed
  */
-function runLauncher(text: string, env: Record<string, string>): string[] {
-  const dir = tmpDir("launcher-run-");
-  mkdirSync(join(dir, "bin"));
-  writeFileSync(join(dir, "bin", "node"), '#!/bin/sh\nprintf \'%s\\n\' "$1" "${ATOMAUT_HOME-unset}" "${ATOMAUT_HOST-unset}"\n');
-  chmodSync(join(dir, "bin", "node"), 0o755);
-  writeFileSync(join(dir, "launcher"), text);
-  const run = spawnSync("/bin/sh", [join(dir, "launcher")], { cwd: dir, encoding: "utf8", env: { PATH: `${join(dir, "bin")}:/usr/bin:/bin`, ...env } });
+function runLauncher(text: string, environment: Record<string, string>): string[] {
+  const directory = temporaryDirectory("launcher-run-");
+  mkdirSync(join(directory, "bin"));
+  writeFileSync(join(directory, "bin", "node"), '#!/bin/sh\nprintf \'%s\\n\' "$1" "${ATOMAUT_HOME-unset}" "${ATOMAUT_HOST-unset}"\n');
+  chmodSync(join(directory, "bin", "node"), 0o755);
+  writeFileSync(join(directory, "launcher"), text);
+  const run = spawnSync("/bin/sh", [join(directory, "launcher")], { cwd: directory, encoding: "utf8", env: { PATH: `${join(directory, "bin")}:/usr/bin:/bin`, ...environment } });
   assert.equal(run.status, 0, run.stderr);
   return run.stdout.trimEnd().split("\n");
 }
 
 test("a shell with neither variable set starts the tool in the launcher's home and host file", () => {
-  const home = join(tmpDir("launcher-render-"), "custom-home");
+  const home = join(temporaryDirectory("launcher-render-"), "custom-home");
   const current = installTool(home);
   writeFileSync(join(home, "host.json"), "{}");
   assert.deepEqual(runLauncher(renderedIn(home), {}), [`${current}/src/bin.ts`, home, join(home, "host.json")]);
 });
 
 test("a home or host file the shell already sets is kept", () => {
-  const home = join(tmpDir("launcher-render-"), "custom-home");
+  const home = join(temporaryDirectory("launcher-render-"), "custom-home");
   const current = installTool(home);
   writeFileSync(join(home, "host.json"), "{}");
   assert.deepEqual(runLauncher(renderedIn(home), { ATOMAUT_HOME: "/set/home", ATOMAUT_HOST: "/set/host.json" }), [`${current}/src/bin.ts`, "/set/home", "/set/host.json"]);
 });
 
 test("a home with no host.json leaves ATOMAUT_HOST unset", () => {
-  const home = join(tmpDir("launcher-render-"), "custom-home");
+  const home = join(temporaryDirectory("launcher-render-"), "custom-home");
   const current = installTool(home);
   assert.deepEqual(runLauncher(renderedIn(home), {}), [`${current}/src/bin.ts`, home, "unset"]);
 });

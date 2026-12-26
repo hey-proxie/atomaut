@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { HERE, queueingConfig, queueOf, standFetch, ticket, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
-import type { QueueView, TicketView } from "../api/types.ts";
+import { HERE, queueingConfig, queueOf, standFetch, ticket } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
+import type { QueueView } from "../api/types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 import { TicketsPage } from "./TicketsPage.tsx";
@@ -18,10 +19,10 @@ export const BACKLOG = [
 
 /**
  * An instance's answers: the config of a machine that queues and plans, the tickets given, a queue with nothing on it that is not paused, and no new-ticket request (the page reads them beside the tickets).
- * @param tickets the tickets the instance lists
- * @param more answers that replace or add to the defaults
+ * @param options the answers that replace or add to the defaults
+ * @param options.tickets the tickets the instance lists, the backlog by default
  */
-export const answers = (tickets: readonly TicketView[] = BACKLOG, more: InstanceAnswers = {}): InstanceAnswers => ({
+export const answers = ({ tickets = BACKLOG, ...more }: InstanceAnswers = {}): InstanceAnswers => ({
   config: queueingConfig(), tickets, queue: { ...queueOf(), paused: false } as unknown as QueueView, writer: { runs: [] }, ...more,
 });
 export const standOf = (instance: InstanceAnswers = answers()): Stand => ({ connections: [HERE], instances: { here: instance } });

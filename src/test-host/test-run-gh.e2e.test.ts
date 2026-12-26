@@ -10,18 +10,18 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { summaryOf } from "./test-run-gh.ts";
 import { withGuard, recordingGh } from "./test-run-gh.test.support.ts";
 
-function sh(command: string, env: NodeJS.ProcessEnv) {
-  return spawnSync("/bin/sh", ["-c", command], { env, encoding: "utf8" });
+function sh(command: string, environment: NodeJS.ProcessEnv) {
+  return spawnSync("/bin/sh", ["-c", command], { env: environment, encoding: "utf8" });
 }
 
 test("a `gh api` call that inherits the run's environment is refused: exit 1, one line, and the next gh never starts", () => {
   const next = recordingGh();
-  withGuard(next.dir, {}, (env) => {
-    const result = sh("gh api repos/o/r/pulls/1", env);
+  withGuard(next.directory, {}, (environment) => {
+    const result = sh("gh api repos/o/r/pulls/1", environment);
     assert.equal(result.status, 1);
     assert.equal(result.stderr, "gh: refused by the test run (HEY-178): api repos/o/r/pulls/1. A test gives gh a stub of its own, first on PATH.\n");
     assert.deepEqual(next.calls(), []);
@@ -30,10 +30,10 @@ test("a `gh api` call that inherits the run's environment is refused: exit 1, on
 
 test("every other subcommand is refused too, and a call that only starts like an allowed one is not allowed", () => {
   const next = recordingGh();
-  withGuard(next.dir, {}, (env) => {
-    for (const args of ["pr create --title x", "extension install owner/gh-x", "version --json"]) {
-      const refused = sh(`gh ${args}`, env);
-      assert.deepEqual([refused.status, refused.stderr.split(". A test")[0]], [1, `gh: refused by the test run (HEY-178): ${args}`], `gh ${args}`);
+  withGuard(next.directory, {}, (environment) => {
+    for (const arguments_ of ["pr create --title x", "extension install owner/gh-x", "version --json"]) {
+      const refused = sh(`gh ${arguments_}`, environment);
+      assert.deepEqual([refused.status, refused.stderr.split(". A test", 1)[0]], [1, `gh: refused by the test run (HEY-178): ${arguments_}`], `gh ${arguments_}`);
     }
     assert.deepEqual(next.calls(), []);
   });
@@ -41,20 +41,20 @@ test("every other subcommand is refused too, and a call that only starts like an
 
 test("`--version`, `version`, `help` and `extension list` reach the next gh, whose GH_CONFIG_DIR is the run's empty directory", () => {
   const next = recordingGh();
-  withGuard(next.dir, { GH_CONFIG_DIR: "/the/callers/own" }, (env, guard) => {
+  withGuard(next.directory, { GH_CONFIG_DIR: "/the/callers/own" }, (environment, guard) => {
     const allowed = ["--version", "version", "help", "help api", "extension list"];
-    for (const args of allowed) assert.equal(sh(`gh ${args}`, env).status, 0, `gh ${args}`);
-    const config = join(guard.dir, "config");
-    assert.deepEqual(next.calls(), allowed.map((args) => `${config}|none|${args}`));
+    for (const arguments_ of allowed) assert.equal(sh(`gh ${arguments_}`, environment).status, 0, `gh ${arguments_}`);
+    const config = join(guard.directory, "config");
+    assert.deepEqual(next.calls(), allowed.map((arguments_) => `${config}|none|${arguments_}`));
     assert.deepEqual(readdirSync(config), []);
   });
 });
 
 test("a call that is passed on says so when no gh follows the shim", () => {
-  const onlyTr = tmpDir("test-run-gh-tools-");
+  const onlyTr = temporaryDirectory("test-run-gh-tools-");
   symlinkSync("/usr/bin/tr", join(onlyTr, "tr"));
-  withGuard(tmpDir("test-run-gh-empty-"), {}, (env, guard) => {
-    const result = sh("gh --version", { ...env, PATH: `${guard.dir}${delimiter}${onlyTr}` });
+  withGuard(temporaryDirectory("test-run-gh-empty-"), {}, (environment, guard) => {
+    const result = sh("gh --version", { ...environment, PATH: `${guard.directory}${delimiter}${onlyTr}` });
     assert.equal(result.status, 127);
     assert.match(result.stderr, /no gh after the test run's shim/);
   });
@@ -62,20 +62,20 @@ test("a call that is passed on says so when no gh follows the shim", () => {
 
 test("a stub a test prepends to the inherited PATH is reached instead of the shim", () => {
   const own = recordingGh();
-  withGuard(recordingGh().dir, {}, (env, guard) => {
-    assert.equal(sh("gh api repos/o/r/pulls/1", { ...env, PATH: `${own.dir}${delimiter}${env.PATH}` }).status, 0);
+  withGuard(recordingGh().directory, {}, (environment, guard) => {
+    assert.equal(sh("gh api repos/o/r/pulls/1", { ...environment, PATH: `${own.directory}${delimiter}${environment.PATH}` }).status, 0);
     assert.equal(own.calls().length, 1);
-    assert.equal(readFileSync(join(guard.dir, "ledger"), "utf8"), "");
+    assert.equal(readFileSync(join(guard.directory, "ledger"), "utf8"), "");
   });
 });
 
 test("the summary of a laid guard reads what the shim recorded, from the run's private TMPDIR", () => {
-  const runRoot = tmpDir("test-run-gh-run-");
-  const fileDir = join(runRoot, "src@-x.test.ts");
-  mkdirSync(fileDir);
-  withGuard(recordingGh().dir, { TMPDIR: fileDir, A11Y_PRIVATE_TMP_RUN: runRoot }, (env, guard) => {
-    sh("gh pr comment 1; gh extension list", env);
-    assert.deepEqual(summaryOf(guard.dir, env), [
+  const runRoot = temporaryDirectory("test-run-gh-run-");
+  const fileDirectory = join(runRoot, "src@-x.test.ts");
+  mkdirSync(fileDirectory);
+  withGuard(recordingGh().directory, { TMPDIR: fileDirectory, A11Y_PRIVATE_TMP_RUN: runRoot }, (environment, guard) => {
+    sh("gh pr comment 1; gh extension list", environment);
+    assert.deepEqual(summaryOf(guard.directory, environment), [
       "test run gh guard (HEY-178): 1 test files called gh: 1 calls refused, 1 passed to the next gh",
       "  src/x.test.ts: refused 1, passed 1 (pr comment; extension list)",
     ]);

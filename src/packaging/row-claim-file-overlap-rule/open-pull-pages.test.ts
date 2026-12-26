@@ -1,6 +1,7 @@
 /** The open pull requests' file lists: one bulk read, the REST pages of a short list, and a failed page that keeps the list and says so (#1419). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { PullFileList } from "./open-pull-pages.types.ts";
 import { fileOverlapReason, lookupOpenPrFiles, unreached, openPull, oneRepository, pr, fakeWorld } from "./row-claim-file-overlap-fixture.ts";
 
 test("lookupOpenPrFiles reads every open PR's files AND their count in one read, and pages nothing when lists are complete", () => {
@@ -69,7 +70,7 @@ test("#1419 DONE-WHEN 4: the empty-list path, decided -- a count of 0 is the not
 
 test("#1419 a list with NO count is not comparable either -- the count is what makes a list checkable", () => {
   const { reason } = fileOverlapReason(["packages/agent-org/src/row-claim.ts"],
-    [{ number: 9, files: ["packages/agent-org/src/row-claim.ts"] } as unknown as { number: number; files: string[]; changedFiles: number }]);
+    [{ number: 9, files: ["packages/agent-org/src/row-claim.ts"] } as unknown as PullFileList]);
   assert.match(reason as string, /cannot compare with #9: its file list came back with 1 of no changed-file count/);
 });
 
@@ -92,7 +93,7 @@ test("#1419 a FAILED page keeps the short list and says so -- the rule then refu
   openPull({ world, number: 1412, files: [...CHANGESETS_100, ...REAL_13] });
   world.rules.listings.set(1412, { listed: CHANGESETS_100, changedFiles: 113 });
   world.rules.pagedFilesRefused.set(1412, new Error("HTTP 502"));
-  const others = lookupOpenPrFiles({ run: unreached, log: (line) => said.push(line), repos: oneRepository(world), trackerRepo: world.repo });
+  const others = lookupOpenPrFiles({ run: unreached, log: (line) => { said.push(line); }, repos: oneRepository(world), trackerRepo: world.repo });
   assert.notEqual(others, null, "a null read skips B4 entirely, which is this row's defect by another door");
   assert.equal(others?.[0].files.length, 100);
   assert.match(said.join("\n"), /could not page #1412's files past 100 \(HTTP 502\)/);

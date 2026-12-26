@@ -1,40 +1,20 @@
 // @ts-check
 /** A room for the listener's tests (`listen.test.ts`, `listen-voiceprint.test.ts`): frames are made here, and each utterance's loudness says which words Whisper "hears" in it. */
-import type { InboundEvent, ListenOptions } from "../../src/messaging/providers/provider-contract.ts";
-import { type ListenerPorts, runListener } from "./listen.ts";
+import type { FrontAnswer } from "./front.types.ts";
+import type { TextCarrier } from "./index.types.ts";
+import { runListener } from "./listen.ts";
+import type { ListenerPorts } from "./listen.types.ts";
+import type { Room, Run, SayOptions, Scene, Wake } from "./room.test.support.types.ts";
 import { DEFAULTS } from "./settings.ts";
 import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";
+import type { InboundEvent, ListenOptions } from "../../src/messaging/providers/provider-contract.types.ts";
 
 export const BASE_AMPLITUDE = 6000;
 const AMPLITUDE_STEP = 100;
 const settle = () => new Promise<void>((resolve) => { setImmediate(resolve); });
 
-export type Room = {
-  /** The room is speaking: `words` are what Whisper will hear in it (null for noise), over the milliseconds `options` says. */
-  say(words: string | null, options?: { ms?: number }): Promise<void>;
-  /** The room is speaking `words` for `ms`, and has not finished: the utterance is still being heard. `hush` is what ends it. */
-  talk(words: string | null, ms: number): Promise<void>;
-  hush(): Promise<void>;
-  quiet(ms: number): Promise<void>;
-  /** A sound of the plugin's own starts (`on`) or stops. */
-  playing(on: boolean): void;
-  queued(on: boolean): void;
-};
-
-export type Run = Partial<typeof DEFAULTS> & {
-  reply?: (event: InboundEvent) => string | null;
-  forward?: (accepted: Readonly<Record<string, unknown>>) => Promise<void> | void;
-  offset?: number;
-  onIntent?: ListenOptions["onIntent"];
-  endWhenQuiet?: ListenOptions["endWhenQuiet"];
-  front?: ListenerPorts["front"];
-  isEnrolledVoice?: (words: string | null) => boolean;
-  /** The turn model's answer for what was heard so far, by its words; the samples it was given are kept in `turnAsked`. */
-  finishedTurn?: (words: string | null) => Promise<boolean | null>;
-};
-
 /** What happens when `said` is said to a listener whose voice front answers `answer`: what the front was asked and said, and what reached the liaison. */
-export async function withFront(said: string, answer: { say: string; pass: boolean }) {
+export async function withFront(said: string, answer: FrontAnswer) {
   const front: string[] = [];
   const { did } = await listen(async (room) => { await room.say(`hey claude, ${said}`); },
     { front: { answer: async (heard) => { front.push(`asked ${heard}`); return answer; }, say: async ({ say, pass }) => { front.push(`says ${say}${pass ? "" : " alone"}`); } } });
@@ -42,14 +22,23 @@ export async function withFront(said: string, answer: { say: string; pass: boole
 }
 
 /** Runs the listener over `scene`, and answers everything it did, in order. `run` holds the classifier's answer (`reply`), core's consumer (`forward`), the stored offset, core's intent handler, the voice front, the voiceprint (asked of the words heard), and the rest are settings. */
-export async function listen(scene: (room: Room, did: string[]) => Promise<void>, run: Run = {}) {
+export async function listen(scene: Scene, run: Run = {}) {
   const room = new FakeRoom(run);
-  const running = runListener(room.options(), room.ports()).finally(() => room.markEnded());
+  const running = runToEnd(room);
   await scene(room, room.did);
   const endedByItself = room.ended;
   room.end();
   await running;
   return { endedByItself, did: room.did, accepted: room.accepted, logged: room.logged, transcribed: room.transcribed, offset: room.offset };
+}
+
+/** Runs the listener of `room` until it ends, and marks the room ended then. */
+async function runToEnd(room: FakeRoom): Promise<void> {
+  try {
+    await runListener(room.options(), room.ports());
+  } finally {
+    room.markEnded();
+  }
 }
 
 /** What of `run` is settings: everything but the room's own keys. */
@@ -71,10 +60,12 @@ class FakeRoom implements Room {
   #at = 1_000_000;
   #isPlaying = false;
   #isQueued = false;
-  #wake: (() => void) | undefined;
+  #wake: Wake | undefined;
 
   constructor(run: Run) {
-    [this.#run, this.#offset, this.#settings] = [run, run.offset, { ...DEFAULTS, ...settingsIn(run) }];
+    this.#run = run;
+    this.#offset = run.offset;
+    this.#settings = { ...DEFAULTS, ...settingsIn(run) };
   }
 
   /** Whether the listener has ended: frames sent after it are never taken, and are not waited for. */
@@ -97,7 +88,7 @@ class FakeRoom implements Room {
     return this.#offset;
   }
 
-  async say(heard: string | null, { ms = 900 }: { ms?: number } = {}): Promise<void> {
+  async say(heard: string | null, { ms = 900 }: SayOptions = {}): Promise<void> {
     await this.talk(heard, ms);
     await this.hush();
   }
@@ -116,12 +107,13 @@ class FakeRoom implements Room {
     return this.#feed(0, Math.ceil(ms / FRAME_MS));
   }
 
-  playing(on: boolean): void {
-    [this.#isPlaying, this.#isQueued] = [on, on];
+  playing(isPlaying: boolean): void {
+    this.#isPlaying = isPlaying;
+    this.#isQueued = isPlaying;
   }
 
-  queued(on: boolean): void {
-    this.#isQueued = on;
+  queued(isQueued: boolean): void {
+    this.#isQueued = isQueued;
   }
 
   /** Ends the frames, so the listener ends. */
@@ -150,8 +142,8 @@ class FakeRoom implements Room {
       ...(endWhenQuiet === undefined ? {} : { endWhenQuiet }),
       inbound: { handle: () => ({ action: "drop", reason: "unused" }), accept: (event) => this.#accepted(event) },
       offsets: { read: () => this.#offset, write: (value) => { this.#offset = value; this.did.push("offset"); } },
-      chairman: { userId: 1, chatId: 1 }, sleep: async () => {}, log: (line) => this.logged.push(line),
-      onForward: forward ?? ((message) => { this.did.push(`forward ${String((message as { text?: string }).text)}`); }),
+      chairman: { userId: 1, chatId: 1 }, sleep: async () => {}, log: (line) => { this.logged.push(line); },
+      onForward: forward ?? ((message) => { this.did.push(`forward ${String((message as TextCarrier).text)}`); }),
       onIntent: onIntent ?? (({ kind }) => { this.did.push(`intent ${kind}`); }),
     };
   }
@@ -164,7 +156,8 @@ class FakeRoom implements Room {
 
   #interrupted(): void {
     this.did.push("interrupt");
-    [this.#isPlaying, this.#isQueued] = [false, false];
+    this.#isPlaying = false;
+    this.#isQueued = false;
   }
 
   #transcribe(samples: Int16Array): string | null {
@@ -174,7 +167,8 @@ class FakeRoom implements Room {
 
   /** The words the loudness of `samples` stands for. */
   #wordsIn(samples: Int16Array): string | null {
-    const loudest = samples.reduce((most, sample) => Math.max(most, sample), 0);
+    let loudest = 0;
+    for (const sample of samples) loudest = Math.max(loudest, sample);
     return this.#words[Math.round((loudest - BASE_AMPLITUDE) / AMPLITUDE_STEP)] ?? null;
   }
 

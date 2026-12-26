@@ -14,27 +14,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { isEntryScript } from "./lint-cache.ts";
+import type { FileRow, Instances, Options, ParsedFlags, Report, RuleTotals, SuppressionCount, Suppressions } from "./lint-report.types.ts";
+export type { Suppressions } from "./lint-report.types.ts";
 
 const SUPPRESSIONS_FILE = "eslint-suppressions.json";
 const DEFAULT_TOP = 15;
 const PERCENT = 100;
 const INSTANCE_COLUMN = 7;
 const FILE_COLUMN = 5;
-
-/** `eslint-suppressions.json`'s shape: each file, each rule that file reports, and how many times it reports it. */
-export type Suppressions = Record<string, Record<string, { count?: number }>>;
-
-/** One rule's share of the debt: how many suppressed instances, how many files report it, and its share of the total. */
-export interface RuleRow { rule: string; instances: number; files: number; share: number }
-
-/** One file's share: the file's path and how many suppressed instances it holds. */
-export interface FileRow { file: string; instances: number }
-
-/** The whole debt: the totals, the rules most-first, and the `top` files holding the most. */
-export interface Report { totalInstances: number; files: number; rules: number; byRule: RuleRow[]; topFiles: FileRow[] }
-
-/** The CLI as parsed: `--json`, and `--top` a whole number of 0 or more. */
-export interface Options { json: boolean; top: number }
 
 /** The CLI over the checkout at `root`. Exit code 2 for an `argv` it does not take. */
 export function main(argv: readonly string[], root: string): number {
@@ -53,11 +40,11 @@ export function parseOptions(argv: readonly string[]): Options | null {
   const values = parseFlags(argv);
   if (values === null) return null;
   const top = values.top === undefined ? DEFAULT_TOP : Number(values.top);
-  return Number.isInteger(top) && top >= 0 ? { json: values.json === true, top } : null;
+  return Number.isSafeInteger(top) && top >= 0 ? { json: values.json === true, top } : null;
 }
 
 /** The flags of `argv` as parseArgs reads them, or null for one this tool does not take. */
-function parseFlags(argv: readonly string[]): { json?: boolean; top?: string } | null {
+function parseFlags(argv: readonly string[]): ParsedFlags | null {
   try {
     return parseArgs({ args: [...argv], options: { json: { type: "boolean" }, top: { type: "string" } } }).values;
   } catch {
@@ -75,9 +62,10 @@ export function buildReport(data: Suppressions, top: number): Report {
   const files = fileTotals(data);
   const rules = ruleTotals(data);
   const totalInstances = files.reduce((sum, row) => sum + row.instances, 0);
-  const byRule = [...rules.entries()]
+  const byRule = rules.entries()
     .map(([rule, totals]) => ({ rule, instances: totals.instances, files: totals.files, share: shareOf(totals.instances, totalInstances) }))
-    .sort(mostFirst);
+    .toArray()
+    .toSorted(mostFirst);
   return { totalInstances, files: files.length, rules: rules.size, byRule, topFiles: topFilesOf(files, top) };
 }
 
@@ -87,24 +75,24 @@ function fileTotals(data: Suppressions): FileRow[] {
 }
 
 /** How many suppressed instances one file's `ruleCounts` hold. */
-function instancesOf(ruleCounts: Record<string, { count?: number }>): number {
+function instancesOf(ruleCounts: Record<string, SuppressionCount>): number {
   return Object.values(ruleCounts).reduce((sum, info) => sum + (info?.count ?? 0), 0);
 }
 
 /** Each rule in `data`: how many suppressed instances, and how many files report it. */
-function ruleTotals(data: Suppressions): Map<string, { instances: number; files: number }> {
-  const rules = new Map<string, { instances: number; files: number }>();
+function ruleTotals(data: Suppressions): Map<string, RuleTotals> {
+  const rules = new Map<string, RuleTotals>();
   for (const ruleCounts of Object.values(data)) addRulesTo(rules, ruleCounts);
   return rules;
 }
 
 /** Adds one file's `ruleCounts` into `rules`. */
-function addRulesTo(rules: Map<string, { instances: number; files: number }>, ruleCounts: Record<string, { count?: number }>): void {
+function addRulesTo(rules: Map<string, RuleTotals>, ruleCounts: Record<string, SuppressionCount>): void {
   for (const [rule, info] of Object.entries(ruleCounts)) addRuleTo(rules, rule, info?.count ?? 0);
 }
 
 /** Adds `count` suppressed instances of `rule` to `rules`, opening its entry when this is the first file to report it. */
-function addRuleTo(rules: Map<string, { instances: number; files: number }>, rule: string, count: number): void {
+function addRuleTo(rules: Map<string, RuleTotals>, rule: string, count: number): void {
   const totals = rules.get(rule) ?? { instances: 0, files: 0 };
   totals.instances += count;
   totals.files += 1;
@@ -118,11 +106,11 @@ function shareOf(instances: number, total: number): number {
 
 /** The `top` files of `files` holding the most suppressed instances, most-first. */
 function topFilesOf(files: FileRow[], top: number): FileRow[] {
-  return [...files].sort(mostFirst).slice(0, top);
+  return files.toSorted(mostFirst).slice(0, top);
 }
 
 /** `a` before `b` when `a` holds more suppressed instances than `b`. */
-function mostFirst(a: { instances: number }, b: { instances: number }): number {
+function mostFirst(a: Instances, b: Instances): number {
   return b.instances - a.instances;
 }
 
@@ -166,5 +154,6 @@ function fileSection(report: Report): string[] {
 }
 
 if (isEntryScript(import.meta.url)) {
-  process.exit(main(process.argv.slice(2), join(dirname(fileURLToPath(import.meta.url)), "..")));
+  const checkout = join(dirname(fileURLToPath(import.meta.url)), "..");
+  process.exit(main(process.argv.slice(2), checkout));
 }

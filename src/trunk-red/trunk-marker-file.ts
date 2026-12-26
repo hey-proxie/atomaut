@@ -4,9 +4,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { stateEntryPath } from "../host/host-config.ts";
-
-/** What a source's marker file holds: `present` once its runs read answered 200 (the workflow exists), `absent` once it answered 404, and when. */
-export type WorkflowMarker = { state: "present" | "absent", at: number };
+import type { MarkerReport, WorkflowMarker } from "./trunk-marker-file.types.ts";
 
 /**
  * NEVER THROWS INTO THE TICK: a marker that could not be written is said, and the next tick asks again.
@@ -14,28 +12,28 @@ export type WorkflowMarker = { state: "present" | "absent", at: number };
  * @param marker the marker to write
  * @param report where the line about a marker that was not written goes
  */
-export function writeMarker(path: string | null, marker: WorkflowMarker, report: (line: string) => void): void {
+export function writeMarker(path: string | null, marker: WorkflowMarker, report: MarkerReport): void {
   if (path !== null) writeMarkerFile(path, marker, report);
 }
 
-function writeMarkerFile(path: string, marker: WorkflowMarker, report: (line: string) => void): void {
+function writeMarkerFile(path: string, marker: WorkflowMarker, report: MarkerReport): void {
   try {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, JSON.stringify(marker));
-  } catch (cause) {
-    report(`trunk-red: the marker ${path} was not written (${String((cause as Error)?.message ?? cause).split("\n")[0]}), so the read is made again next tick`);
+  } catch (error) {
+    report(`trunk-red: the marker ${path} was not written (${String((error as Error)?.message ?? error).split("\n", 1)[0]}), so the read is made again next tick`);
   }
 }
 
 /**
- * @param repo the repository whose marker it is
+ * @param repository the repository whose marker it is
  * @param workflow the workflow whose marker it is
- * @param stateDir the state directory, or `undefined` for the default
+ * @param stateDirectory the state directory, or `undefined` for the default
  * @returns where the source's marker is, or `null` when the state directory cannot be resolved: the read is then made and said every tick, never thrown into the tick
  */
-export function markerPathOf(repo: string, workflow: string, stateDir: string | undefined): string | null {
+export function markerPathOf(repository: string, workflow: string, stateDirectory: string | undefined): string | null {
   try {
-    return join(stateDir ?? stateEntryPath(""), `trunk-workflow-${`${repo}-${workflow}`.replace(/[^A-Za-z0-9._-]/g, "-")}`);
+    return join(stateDirectory ?? stateEntryPath(""), `trunk-workflow-${`${repository}-${workflow}`.replaceAll(/[^A-Za-z0-9._-]/g, "-")}`);
   } catch {
     return null;
   }
@@ -52,7 +50,7 @@ export function readMarker(path: string | null): WorkflowMarker | null {
 function markerFileOf(path: string): WorkflowMarker | null {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8"));
-    return readableMarker(parsed) ? parsed : null;
+    return isReadableMarker(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -63,6 +61,6 @@ function markerFileOf(path: string): WorkflowMarker | null {
  * @param parsed the marker file's parsed content, as it was read
  * @returns whether the marker can be read
  */
-function readableMarker(parsed: any): boolean {
+function isReadableMarker(parsed: any): boolean {
   return (parsed?.state === "present" || parsed?.state === "absent") && Number.isFinite(parsed.at);
 }

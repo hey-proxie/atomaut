@@ -2,22 +2,24 @@
  * The paged read of the issue listing, and the proof that it is complete: every page is walked by its cursor, and the rows are counted against the tracker's own total before any consumer reads them.
  */
 import { rows } from "../plugins/rows.ts";
+import type { GhRun } from "../board/board-data.types.ts";
+import type { IssueWalk, IssueWalkSource } from "./issue-listing.types.ts";
 
 /**
  * A backstop against a cursor that never ends, not a cap on the tracker: 500 pages is 50,000 issues.
  */
 const MAX_ISSUE_PAGES = 500;
 
-export function walkedTotalOf({ run, repo, nodes }: { run: (args: string[]) => string; repo: string; nodes: any[]; }): number {
+export function walkedTotalOf({ run, repo, nodes }: IssueWalkSource): number {
   try {
     return walkIssuePages({ run, repo, nodes });
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`board-data: the issue listing failed after ${nodes.length} rows, so it could not be proved `
-      + `complete and this document would report on part of the tracker: ${(cause as Error).message}`, { cause });
+      + `complete and this document would report on part of the tracker: ${(error as Error).message}`, { cause: error });
   }
 }
 
-function walkIssuePages({ run, repo, nodes }: { run: (args: string[]) => string; repo: string; nodes: any[] }): number {
+function walkIssuePages({ run, repo, nodes }: IssueWalkSource): number {
   let walk: IssueWalk = { after: null, totalCount: 0, done: false };
   for (let pageIndex = 0; pageIndex < MAX_ISSUE_PAGES; pageIndex++) {
     walk = nextWalk(walk, { run, repo, nodes });
@@ -26,9 +28,7 @@ function walkIssuePages({ run, repo, nodes }: { run: (args: string[]) => string;
   return walk.totalCount;
 }
 
-type IssueWalk = { after: string | null; totalCount: number; done: boolean; };
-
-function nextWalk(walk: IssueWalk, { run, repo, nodes }: { run: (args: string[]) => string; repo: string; nodes: any[] }): IssueWalk {
+function nextWalk(walk: IssueWalk, { run, repo, nodes }: IssueWalkSource): IssueWalk {
   const page = issuePage(run, walk.after, repo);
   nodes.push(...page.nodes);
   if (!page.pageInfo.hasNextPage) return { after: walk.after, totalCount: page.totalCount, done: true };
@@ -42,12 +42,12 @@ function nextWalk(walk: IssueWalk, { run, repo, nodes }: { run: (args: string[])
  *
  * @param run the gh listing
  * @param after the cursor of the page before, or null for the first page
- * @param repo the tracker, as owner/name
+ * @param repository the tracker, as owner/name
  */
-function issuePage(run: (args: string[]) => string, after: string | null, repo: string) {
-  const body = rows().issuePageOf({ repo, after, run });
+function issuePage(run: GhRun, after: string | null, repository: string) {
+  const body = rows().issuePageOf({ repo: repository, after, run });
   const page = body?.data?.repository?.issues;
-  const isMalformedPage = !page || !Array.isArray(page.nodes) || !Number.isInteger(page.totalCount)
+  const isMalformedPage = !page || !Array.isArray(page.nodes) || !Number.isSafeInteger(page.totalCount)
     || typeof page.pageInfo?.hasNextPage !== "boolean";
   if (isMalformedPage) {
     throw new Error(`unexpected response shape: ${JSON.stringify(body).slice(0, 200)}`);

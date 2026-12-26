@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { parseMergePaths, readMergePaths } from "../trace.ts";
 import { ROW_REPO } from "./aggregate-fixture.ts";
 
@@ -30,7 +30,7 @@ test("readMergePaths: the command as run, on a real merge whose first parent hol
 });
 
 function mergeBesideOtherWork(checkout: string) {
-  const git = (...args: string[]) => execFileSync("git", ["-C", checkout, "-c", "user.email=a@b", "-c", "user.name=n", "-c", "commit.gpgsign=false", ...args], { env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+  const git = (...commandArguments: string[]) => execFileSync("git", ["-C", checkout, "-c", "user.email=a@b", "-c", "user.name=n", "-c", "commit.gpgsign=false", ...commandArguments], { env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
   const commitFile = (path: string, message: string) => { mkdirSync(join(checkout, path, ".."), { recursive: true }); writeFileSync(join(checkout, path), message); git("add", "."); git("commit", "-qm", message); };
   git("init", "-q", "-b", "main");
   commitFile("README", "base");

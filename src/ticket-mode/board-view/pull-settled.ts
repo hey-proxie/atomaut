@@ -1,7 +1,8 @@
 // @ts-check
 /** Split from `pull-status-and-notes.ts`, whose public API is at the 50 members a module may export. The page loads this folder as one script, so a name is exported once, here. */
 import { canonicalPull } from "./pull-url.ts";
-import { pullsOf, type RunStatus, type ViewEntry } from "./view-types-and-filters.ts";
+import { pullsOf, type ViewEntry } from "./view-types-and-filters.ts";
+import type { RunStatus } from "./view-types-and-filters.types.ts";
 
 /**
  * Whether the tracker finished a ticket whose work is not finished (A11-178): the run is finished, the tracker reads Completed, and no person is known to have completed it, while the run's last merged
@@ -11,12 +12,12 @@ import { pullsOf, type RunStatus, type ViewEntry } from "./view-types-and-filter
  *
  * @param entry the run, with its outcome, its pull requests and the tracker's state of its ticket
  */
-export function completedEarly(entry: ViewEntry): boolean {
+export function isCompletedEarly(entry: ViewEntry): boolean {
   if (entry.phase !== "finished" || entry.trackerState !== "completed" || entry.completedBy === "person") return false;
   const settled = settledByPulls(entry);
-  const partialMerged = entry.partial !== undefined && entry.declared !== undefined && settled === "completed";
-  const laterStepOpen = ((entry.steps ?? []).length > 0 || entry.continues !== undefined) && pullsOf(entry).length > 0 && settled === null;
-  return partialMerged || laterStepOpen;
+  const isPartialMerged = entry.partial !== undefined && entry.declared !== undefined && settled === "completed";
+  const isLaterStepOpen = ((entry.steps ?? []).length > 0 || entry.continues !== undefined) && pullsOf(entry).length > 0 && settled === null;
+  return isPartialMerged || isLaterStepOpen;
 }
 
 /**
@@ -28,7 +29,7 @@ export function completedEarly(entry: ViewEntry): boolean {
  */
 export function settledByPulls(entry: ViewEntry): RunStatus | null {
   const states = pullsOf(entry).map(({ url }) => stateOf(entry, url));
-  if (states.length === 0 || !states.every((state) => state === "merged" || state === "closed")) return null;
+  if (states.length === 0 || states.some((state) => !(state === "merged" || state === "closed"))) return null;
   return states.includes("merged") ? "completed" : "cancelled";
 }
 

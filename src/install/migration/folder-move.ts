@@ -15,23 +15,9 @@ import { dirname, join, resolve } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { levelLine } from "../../lib/level-line.ts";
 import { nameStamp } from "../write-atomic.ts";
-import type { StandingFacts } from "./standing-facts.ts";
-
-/** Where a line for the person goes. */
-export type Warn = (line: string) => void;
-
-/** A folder that took a new name: where it was and where it goes. */
-export type FolderPaths = Readonly<{ old: string; next: string }>;
-
-/** A folder to move, and what is known of an old one that stands beside the new one. */
-export type MovableFolder = FolderPaths & Readonly<{
-  /** What the folder is called in a warning, such as `tool home`. */
-  what: string;
-  /** Whether `dir` holds only what a process with an old path wrote after the move, so it is set aside. */
-  isLeftover: (dir: string) => boolean;
-  /** Whether `dir` is known to be written by an outside process, so it is left where it is without a word. */
-  isWrittenOutside: (dir: string) => boolean;
-}>;
+import type { StandingFacts } from "./standing-facts.types.ts";
+import type { Warn, MovableFolder } from "./index.types.ts";
+import type { FolderPaths } from "./folder-move.types.ts";
 
 /**
  * Move `folder` and leave a link at its old path, finishing first a move that was cut short. A folder that is not there, or has moved, is left as it is.
@@ -44,7 +30,7 @@ export function moveFolder(folder: MovableFolder, warn: Warn, standing: Standing
   finishMove(folder, warn);
   standing(`pair:${folder.old}`, bothStandLine(folder), warn);
   if (hasMoved(folder)) return [];
-  if (!standsAtNext(folder)) return moveWhole(folder, warn);
+  if (!isPresentAtNext(folder)) return moveWhole(folder, warn);
   return folder.isLeftover(folder.old) ? setAside(folder, warn) : [];
 }
 
@@ -57,7 +43,7 @@ const bothStandLine = (folder: MovableFolder): string | null =>
   isStandingPair(folder) ? levelLine(`atomaut update: ${folder.old} and ${folder.next} are both there, so the ${folder.what} was not moved`, "info") : null;
 
 /** Whether both paths of `folder` hold a folder of their own, which only a person can merge. */
-export const isStandingPair = (folder: MovableFolder): boolean => !hasMoved(folder) && standsAtNext(folder) && !folder.isLeftover(folder.old) && !folder.isWrittenOutside(folder.old);
+export const isStandingPair = (folder: MovableFolder): boolean => !hasMoved(folder) && isPresentAtNext(folder) && !folder.isLeftover(folder.old) && !folder.isWrittenOutside(folder.old);
 
 /**
  * Finish a move that was killed between the folder's rename and the link's. Nothing else moves, so it can be called before it is known whether the folder may.
@@ -139,16 +125,16 @@ export function linkBackToOld(folder: FolderPaths): void {
 }
 
 /** Whether a call of {@link moveFolder} would move something: the `folder` itself, or what was left at its old path. */
-export const isWaitingToMove = (folder: MovableFolder): boolean => !hasMoved(folder) && (!standsAtNext(folder) || folder.isLeftover(folder.old));
+export const isWaitingToMove = (folder: MovableFolder): boolean => !hasMoved(folder) && (!isPresentAtNext(folder) || folder.isLeftover(folder.old));
 
 /** Whether the `folder` moved and is there, so a path that names the old one can be written as the new one. */
-export const standsMoved = (folder: FolderPaths): boolean => hasMoved(folder) && standsAtNext(folder);
+export const isMovedAndPresent = (folder: FolderPaths): boolean => hasMoved(folder) && isPresentAtNext(folder);
 
 /** Whether the `folder` is no longer at its old path: nothing is there, or only the link a move leaves. */
 export const hasMoved = (folder: FolderPaths): boolean => !isPresent(folder.old) || isLinkTo(folder.old, folder.next);
 
 /** Whether the new path of `folder` holds the folder itself: something is there, and it is not the link back to a folder that was not moved. */
-const standsAtNext = (folder: FolderPaths): boolean => isPresent(folder.next) && !isLinkTo(folder.next, folder.old);
+const isPresentAtNext = (folder: FolderPaths): boolean => isPresent(folder.next) && !isLinkTo(folder.next, folder.old);
 
 /** Whether `path` is a link whose own target, not what that target leads to, is `target`. */
 function isLinkTo(path: string, target: string): boolean {

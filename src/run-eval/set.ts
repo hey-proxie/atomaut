@@ -1,7 +1,5 @@
+import type { EvalEntry, FieldRule } from "./set.types.ts";
 // @ts-check
-
-/** One ticket of a set. */
-export type EvalEntry = Readonly<{ repo: string; ticket: string; baseSha: string; mergedPr: number; test?: string }>;
 
 /** The most tickets one set may hold. A longer list is refused, never cut, so a set that ran is the set that was checked in. */
 export const MAX_SET_SIZE = 10;
@@ -14,11 +12,11 @@ const TICKET = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 const SHA = /^[0-9a-f]{40}$/;
 
 /** What a field of an entry must be, and how it is told. */
-const FIELDS: Readonly<Record<"repo" | "ticket" | "baseSha" | "mergedPr", { valid: (value: unknown) => boolean; wants: string }>> = {
+const FIELDS: Readonly<Record<"repo" | "ticket" | "baseSha" | "mergedPr", FieldRule>> = {
   repo: { valid: (value) => typeof value === "string" && REPO.test(value), wants: "owner/name" },
   ticket: { valid: (value) => typeof value === "string" && TICKET.test(value), wants: "a ticket key such as A11-431" },
   baseSha: { valid: (value) => typeof value === "string" && SHA.test(value), wants: "a full commit sha, 40 lowercase hex (git fetches a commit only by its full name)" },
-  mergedPr: { valid: (value) => Number.isInteger(value) && (value as number) > 0, wants: "a pull request number" },
+  mergedPr: { valid: (value) => Number.isSafeInteger(value) && (value as number) > 0, wants: "a pull request number" },
 };
 
 /**
@@ -28,7 +26,7 @@ const FIELDS: Readonly<Record<"repo" | "ticket" | "baseSha" | "mergedPr", { vali
  */
 export function parseSet(text: string): readonly EvalEntry[] {
   const value = jsonOfSet(text);
-  if (!Array.isArray(value)) throw new Error("the set is not a JSON list");
+  if (!Array.isArray(value)) throw new TypeError("the set is not a JSON list");
   if (value.length === 0) throw new Error("the set is empty");
   if (value.length > MAX_SET_SIZE) throw new Error(`the set holds ${value.length} tickets, and a set holds at most ${MAX_SET_SIZE}`);
   const entries = value.map(entryOf);
@@ -63,8 +61,8 @@ function entryOf(value: unknown, at: number): EvalEntry {
   for (const [field, { valid, wants }] of Object.entries(FIELDS)) {
     if (!valid(record[field])) throw new Error(`entry ${at + 1}'s ${field} is ${JSON.stringify(record[field])}, and wants ${wants}`);
   }
-  const testRefused = record.test !== undefined && (typeof record.test !== "string" || record.test.trim() === "");
-  if (testRefused) throw new Error(`entry ${at + 1}'s test is not a command`);
+  const isTestRefused = record.test !== undefined && (typeof record.test !== "string" || record.test.trim() === "");
+  if (isTestRefused) throw new Error(`entry ${at + 1}'s test is not a command`);
   const { repo, ticket, baseSha, mergedPr, test } = record as EvalEntry;
   return { repo, ticket, baseSha, mergedPr, ...(test === undefined ? {} : { test }) };
 }

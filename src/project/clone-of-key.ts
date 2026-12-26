@@ -10,9 +10,7 @@ import { readFileSync } from "node:fs";
 import { cloneOfDeclared } from "./declared-clone.ts";
 import { hostConfigPath, readHostConfig } from "../host/host-config.ts";
 import { declaredCodeOrNone } from "./project-config.ts";
-
-/** Where a keyed repository's clone lives, or why it cannot be said. */
-export type CloneAnswer = { clone: string } | { refusal: string };
+import type { CloneAnswer, CloneOfKeyOptions, HostDeclarationRead } from "./clone-of-key.types.ts";
 
 /**
  * #2969: WHERE A DECLARED KEY'S CLONE LIVES, from `host.json`'s `clones` (`{ "<key>": "<absolute path>" }`), or why it cannot be said. A clone is a
@@ -23,7 +21,7 @@ export type CloneAnswer = { clone: string } | { refusal: string };
  *
  * `key` is the declared key. `path` is the host file (its default path when absent), `read` how it is read and `declared` the repositories the project declares.
  */
-export function cloneOfKey(key: string, { path = hostConfigPath(), read = readFileSync, declared = declaredCodeOrNone }: { path?: string; read?: typeof readFileSync; declared?: () => readonly { key: string; repo: string; }[]; } = {}): CloneAnswer {
+export function cloneOfKey(key: string, { path = hostConfigPath(), read = readFileSync, declared = declaredCodeOrNone }: CloneOfKeyOptions = {}): CloneAnswer {
   const declaration = hostDeclarationAt(path, read);
   if ("refusal" in declaration) return declaration;
   const found = cloneOfDeclared(declaration.host.clones, key, declared());
@@ -32,10 +30,10 @@ export function cloneOfKey(key: string, { path = hostConfigPath(), read = readFi
   return { refusal: `${path} declares no absolute \`clones.${key}\` path${name === undefined ? "" : ` (nor \`clones.${name}\`, the name of the declared repository)`}` };
 }
 
-function hostDeclarationAt(path: string, read: typeof readFileSync): { host: Readonly<import("../host/host-config.ts").HostConfig>; } | { refusal: string; } {
+function hostDeclarationAt(path: string, read: typeof readFileSync): HostDeclarationRead {
   try {
     return { host: readHostConfig(path, read) };
-  } catch (err) {
-    return { refusal: `${path} cannot be read as the host declaration (${String((err as any)?.message ?? err).split("\n")[0]})` };
+  } catch (error) {
+    return { refusal: `${path} cannot be read as the host declaration (${String((error as any)?.message ?? error).split("\n", 1)[0]})` };
   }
 }

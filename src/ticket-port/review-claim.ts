@@ -3,6 +3,7 @@
  */
 
 import { setTimeout as delay } from "node:timers/promises";
+import type { ClaimEntry, ClaimDescription, ClaimStep, ClaimAnswer, Claim, Listing, Looking, HeadEntriesOfInstance, InstanceAndTime, ClaimEntriesRead, ErrorWithStderr, AloneOrRefusedOptions, ListingAndReads, EndedByAnswer, ClaimWinner, HeadEntriesAtTime, ClaimOverFreeHeadOptions, ClaimHeadOptions, FinishedDescriptionOptions, AttemptAction, AttemptResult } from "./review-claim.types.ts";
 
 /** The commit status context a claim is written under, and the one the door writes the verdict to. ONE SPELLING WITH `pr-review-verdict.sh`. */
 export const REVIEW_CLAIM_CONTEXT = "agent-org/review";
@@ -24,16 +25,6 @@ export const READBACK_WAITS_MS: readonly number[] = [500, 1_000, 2_000, 2_000];
 /** How long after the first read-back another one may still begin (HEY-337). A read that hangs is cut only after many seconds, and the sweep waits on it, so slow reads are not made five times. */
 export const READBACK_LIMIT_MS = 10_000;
 
-/** One status under the claim's context: its id (GitHub's order between two of the same second), its description, and when GitHub wrote it, in ms. */
-export type ClaimEntry = Readonly<{ id: number; description: string; created: number }>;
-
-/**
- * What a claim's description says, or null for a description that is neither form. A claim reads `claimed by <instance> at <time>, lease <N> min`;
- * the finished form the door writes reads `<verdict> by <instance> at <time>`, with the verdict `convinced` or `not-convinced`.
- */
-export type ClaimDescription = Readonly<{ kind: "claim"; instance: string }> | Readonly<{ kind: "finished"; instance: string; verdict: string }>
-  | Readonly<{ kind: "released"; instance: string }>;
-
 /**
  * The description the door writes once the review posts: the verdict, the instance that posted it, and the time.
  * @param given the verdict, the instance and the time of the posted review
@@ -41,7 +32,7 @@ export type ClaimDescription = Readonly<{ kind: "claim"; instance: string }> | R
  * @param given.instance the instance that posted the review
  * @param given.now when the review posted, in ms
  */
-export function finishedDescriptionOf({ verdict, instance, now }: { verdict: string; instance: string; now: number }): string {
+export function finishedDescriptionOf({ verdict, instance, now }: FinishedDescriptionOptions): string {
   return `${verdict} by ${instance} at ${new Date(now).toISOString()}`;
 }
 
@@ -52,32 +43,15 @@ export function finishedDescriptionOf({ verdict, instance, now }: { verdict: str
  * @param given.instance the instance whose reviewer could not start
  * @param given.now when the claim is given up, in ms
  */
-export function releasedDescriptionOf({ instance, now }: { instance: string; now: number }): string {
+export function releasedDescriptionOf({ instance, now }: InstanceAndTime): string {
   return `released by ${instance} at ${new Date(now).toISOString()}`;
 }
-
-/** The step of a claim that failed: the `read` before it, the `write` of the claim itself, or the `readback` that checks it landed (A11-172). */
-export type ClaimStep = "read" | "write" | "readback";
-
-/**
- * What a claim attempt answers. `won`: this instance holds the head, and `tookOver` names the expired claim it took over, if one was. `held`: another
- * instance holds it, since `since`. `finished`: the review is already posted, so nothing is started. `unclaimed`: the claim could not be read or written,
- * so nothing is started either, and `step` says which step failed. `alone` (A11-172): GitHub refused the write of the claim after a clean read, no other
- * instance holds the head, and none has been seen within the lease, so the reviewer may start without a claim; `reason` is GitHub's.
- */
-export type ClaimAnswer =
-  Readonly<{ outcome: "won"; tookOver: string | null }> | Readonly<{ outcome: "held"; instance: string; since: number }>
-  | Readonly<{ outcome: "finished"; description: string }> | Readonly<{ outcome: "unclaimed"; reason: string; step: ClaimStep }>
-  | Readonly<{ outcome: "alone"; reason: string }>;
 
 /**
  * The claim entries of a head in GitHub's order (oldest first, ties by id), which every instance reads the same way.
  * @param entries the claim entries of one head, in any order
  */
-const inOrder = (entries: readonly ClaimEntry[]): ClaimEntry[] => [...entries].sort((a, b) => a.created - b.created || a.id - b.id);
-
-/** A claim: the instance that wrote it and when GitHub did. */
-type Claim = Readonly<{ instance: string; created: number }>;
+const inOrder = (entries: readonly ClaimEntry[]): ClaimEntry[] => [...entries].toSorted((a, b) => a.created - b.created || a.id - b.id);
 
 const minutesOf = (ms: number): string => `${Math.floor(ms / MINUTE_MS)} min`;
 
@@ -85,9 +59,6 @@ const minutesOf = (ms: number): string => `${Math.floor(ms / MINUTE_MS)} min`;
 const MAX_REASON_CHARACTERS = 200;
 
 const firstLineOf = (text: string): string => text.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
-
-/** What a listing of a head's claim entries came to: the entries to decide on, or the answer that ends the claim. */
-type Listing = Readonly<{ entries: readonly ClaimEntry[] }> | Readonly<{ answer: ClaimAnswer }>;
 
 /**
  * Claims a head for `instance` (A11-149), or says why it cannot. PURE: `read` answers a promise of the claim's entries, and `write` posts a claim with the description it
@@ -120,21 +91,17 @@ type Listing = Readonly<{ entries: readonly ClaimEntry[] }> | Readonly<{ answer:
  * @param given.rereview true for a re-review, which claims the head again after the verdict that stands
  * @param given.otherSeen the time another instance was last seen, in ms, or null for none
  */
-export async function claimHead({ instance, now, read, write, wait = delay, clock = () => performance.now(), rereview = false, otherSeen = () => now }: {
-  instance: string; now: number; read: () => Promise<readonly ClaimEntry[]>; write: (description: string) => Promise<void>; wait?: (ms: number) => Promise<void>; clock?: () => number; rereview?: boolean; otherSeen?: () => number | null;
-}): Promise<ClaimAnswer> {
+export async function claimHead({ instance, now, read, write, wait = delay, clock = () => performance.now(), rereview = false, otherSeen = () => now }: ClaimHeadOptions): Promise<ClaimAnswer> {
   const listingOfHead = rereview ? listingAfterVerdict : listingOf;
   const first = await listingOfHead(read, "read");
   if ("answer" in first) return first.answer;
-  const live = claimsIn(first.entries).filter((claim) => now - claim.created < REVIEW_LEASE_MS);
-  if (live[0]?.instance === instance) return { outcome: "won", tookOver: null };
-  if (live[0] !== undefined) return { outcome: "held", instance: live[0].instance, since: live[0].created };
+  const live = claimsIn(first.entries).find((claim) => now - claim.created < REVIEW_LEASE_MS);
+  if (live?.instance === instance) return { outcome: "won", tookOver: null };
+  if (live !== undefined) return { outcome: "held", instance: live.instance, since: live.created };
   return claimOverFreeHead({ instance, now, read, write, wait, clock, otherSeen, listingOfHead, entries: first.entries });
 }
 
-async function claimOverFreeHead({ instance, now, read, write, wait, clock, otherSeen, listingOfHead, entries }: {
-  instance: string; now: number; read: () => Promise<readonly ClaimEntry[]>; write: (description: string) => Promise<void>; wait: (ms: number) => Promise<void>; clock: () => number; otherSeen: () => number | null; listingOfHead: typeof listingOf; entries: readonly ClaimEntry[];
-}): Promise<ClaimAnswer> {
+async function claimOverFreeHead({ instance, now, read, write, wait, clock, otherSeen, listingOfHead, entries }: ClaimOverFreeHeadOptions): Promise<ClaimAnswer> {
   const tookOver = tookOverOf({ entries, instance, now });
   const written = await attempt("write", () => write(claimDescriptionOf({ instance, now })));
   if ("unclaimed" in written) return aloneOrRefused({ refused: written.unclaimed, instance, now, read: () => listingOfHead(read, "write"), otherSeen });
@@ -145,8 +112,8 @@ async function claimOverFreeHead({ instance, now, read, write, wait, clock, othe
   return { outcome: "won", tookOver };
 }
 
-function tookOverOf({ entries, instance, now }: { entries: readonly ClaimEntry[]; instance: string; now: number }): string | null {
-  const expired = claimsIn(entries).filter((claim) => now - claim.created >= REVIEW_LEASE_MS && claim.instance !== instance).at(-1);
+function tookOverOf({ entries, instance, now }: HeadEntriesAtTime): string | null {
+  const expired = claimsIn(entries).findLast((claim) => now - claim.created >= REVIEW_LEASE_MS && claim.instance !== instance);
   return expired === undefined ? null : `took over the claim of ${expired.instance}, ${minutesOf(now - expired.created)} old with no verdict`;
 }
 
@@ -157,7 +124,7 @@ const holderIn = (entries: readonly ClaimEntry[], now: number): Claim | undefine
  * What the reads after the claim's write come to, at `now`, by the reads `looking` describes (HEY-337): the claim that holds the head, or the answer that ends it, which after the last read
  * is that read's own failure or that the claim never showed. Our own claim was written a moment ago, so a listing that has it shows a holder unless GitHub's clock says it is older than the lease.
  */
-async function readBack({ now, ...looking }: Looking): Promise<Readonly<{ winner: Claim }> | Readonly<{ answer: ClaimAnswer }>> {
+async function readBack({ now, ...looking }: Looking): Promise<Readonly<ClaimWinner> | Readonly<EndedByAnswer>> {
   const { listed, reads } = await readUntilDecided({ now, ...looking });
   if ("answer" in listed) return listed;
   const winner = holderIn(listed.entries, now);
@@ -165,11 +132,8 @@ async function readBack({ now, ...looking }: Looking): Promise<Readonly<{ winner
   return { answer: { outcome: "unclaimed", reason: `the claim was not on the head after it was written, read back ${reads} times`, step: "readback" } };
 }
 
-/** What the looking for a claim just written is made of. */
-type Looking = Readonly<{ now: number; read: () => Promise<Listing>; wait: (ms: number) => Promise<void>; clock: () => number }>;
-
 /** The first listing `read` gives that decides at `now`, or the last one made, and how many were made: one after each `wait`, none beginning past the limit by `clock`. */
-async function readUntilDecided({ now, read, wait, clock }: Looking): Promise<Readonly<{ listed: Listing; reads: number }>> {
+async function readUntilDecided({ now, read, wait, clock }: Looking): Promise<Readonly<ListingAndReads>> {
   const until = clock() + READBACK_LIMIT_MS;
   let listed = await read();
   let reads = 1;
@@ -224,9 +188,7 @@ export function describedClaimOf(description: string): ClaimDescription | null {
  * @param given.read answers a promise of the head's listing, read again after the refusal
  * @param given.otherSeen the time another instance was last seen, in ms, or null for none
  */
-async function aloneOrRefused({ refused, instance, now, read, otherSeen }: {
-  refused: Extract<ClaimAnswer, { outcome: "unclaimed" }>; instance: string; now: number; read: () => Promise<Listing>; otherSeen: () => number | null;
-}): Promise<ClaimAnswer> {
+async function aloneOrRefused({ refused, instance, now, read, otherSeen }: AloneOrRefusedOptions): Promise<ClaimAnswer> {
   const again = await read();
   if ("answer" in again) return again.answer.outcome === "finished" ? again.answer : refused;
   const holder = holderIn(again.entries, now);
@@ -236,23 +198,23 @@ async function aloneOrRefused({ refused, instance, now, read, otherSeen }: {
 }
 
 /** What `action` returns, or the unclaimed answer for an action that threw at `step`. */
-async function attempt<T>(step: ClaimStep, action: () => Promise<T>): Promise<Readonly<{ value: T }> | Readonly<{ unclaimed: Extract<ClaimAnswer, { outcome: "unclaimed" }> }>> {
+async function attempt<T>(step: ClaimStep, action: AttemptAction<T>): Promise<AttemptResult<T>> {
   try {
     return { value: await action() };
-  } catch (err) {
-    return { unclaimed: { outcome: "unclaimed", reason: reasonOf(err), step } };
+  } catch (error) {
+    return { unclaimed: { outcome: "unclaimed", reason: reasonOf(error), step } };
   }
 }
 
 /**
  * Why a `gh` call failed (A11-172): the first line `gh` printed on stderr, which is GitHub's own reason (`gh: Resource not accessible by integration (HTTP 403)`), and only
  * when it printed none the first line of the error's message (`Command failed: gh api ...`, which names the command and tells a reader nothing of why).
- * @param err the error the failed call threw
+ * @param error the error the failed call threw
  */
-export function reasonOf(err: unknown): string {
-  const stderr = (err as { stderr?: unknown } | null)?.stderr;
-  const printed = firstLineOf(typeof stderr === "string" ? stderr : Buffer.isBuffer(stderr) ? stderr.toString("utf8") : "");
-  const reason = printed !== "" ? printed : firstLineOf(String((err as Error)?.message ?? err));
+export function reasonOf(error: unknown): string {
+  const stderr = (error as ErrorWithStderr | null)?.stderr;
+  const printed = firstLineOf(typeof stderr === "string" ? stderr : (Buffer.isBuffer(stderr) ? stderr.toString("utf8") : ""));
+  const reason = printed === "" ? firstLineOf(String((error as Error)?.message ?? error)) : printed;
   return reason.length > MAX_REASON_CHARACTERS ? `${reason.slice(0, MAX_REASON_CHARACTERS)}...` : reason;
 }
 
@@ -262,7 +224,7 @@ export function reasonOf(err: unknown): string {
  * @param read answers a promise of the head's claim entries
  * @param step the claim step a failed read is reported as
  */
-async function listingAfterVerdict(read: () => Promise<readonly ClaimEntry[]>, step: ClaimStep): Promise<Listing> {
+async function listingAfterVerdict(read: ClaimEntriesRead, step: ClaimStep): Promise<Listing> {
   const listed = await attempt(step, read);
   return "unclaimed" in listed ? { answer: listed.unclaimed } : afterNewestVerdict(listed.value);
 }
@@ -286,7 +248,7 @@ function afterNewestVerdict(entries: readonly ClaimEntry[]): Listing {
  * @param read answers a promise of the head's statuses under the claim's context
  * @param step the claim step a failed read is reported as
  */
-async function listingOf(read: () => Promise<readonly ClaimEntry[]>, step: ClaimStep): Promise<Listing> {
+async function listingOf(read: ClaimEntriesRead, step: ClaimStep): Promise<Listing> {
   const listed = await attempt(step, read);
   if ("unclaimed" in listed) return { answer: listed.unclaimed };
   const finished = listed.value.find((entry) => describedClaimOf(entry.description)?.kind === "finished");
@@ -294,7 +256,7 @@ async function listingOf(read: () => Promise<readonly ClaimEntry[]>, step: Claim
 }
 
 /** The description a claim is written with, for `instance` at `now`. Within GitHub's 140 characters for any instance name the settings allow (40). */
-export function claimDescriptionOf({ instance, now }: { instance: string; now: number }): string {
+export function claimDescriptionOf({ instance, now }: InstanceAndTime): string {
   return `claimed by ${instance} at ${new Date(now).toISOString()}, lease ${REVIEW_LEASE_MINUTES} min`;
 }
 
@@ -305,7 +267,7 @@ export function claimDescriptionOf({ instance, now }: { instance: string; now: n
  * @param given.entries the statuses of one head, under the claim's context
  * @param given.instance the instance that asks, which is not counted among the others
  */
-export function othersSeenIn({ entries, instance }: { entries: readonly ClaimEntry[]; instance: string }): Map<string, number> {
+export function othersSeenIn({ entries, instance }: HeadEntriesOfInstance): Map<string, number> {
   const seen = new Map<string, number>();
   for (const { description, created } of entries) {
     const described = describedClaimOf(description);

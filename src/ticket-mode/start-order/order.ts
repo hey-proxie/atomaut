@@ -7,6 +7,7 @@
  */
 import { keysWithStackAbove } from "../board-view/stack-wait.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { IsPassed, KeyOf, OrderReading, StartKind } from "./order.types.ts";
 import { isQueuedRound } from "../queue/queue-round-pulls.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 
@@ -19,17 +20,8 @@ export const NOT_RECORDED = 0;
 const URGENT = 1;
 const NONE = 5;
 
-/**
- * What a queued run is for: a Decisions round, a run the board stopped at work and queued again, a talk session, any other review round, a later step of its plan, the first step of an urgent run that
- * has been planned, or its first start.
- */
-export type StartKind = "decisions" | "interrupted" | "talk" | "round" | "step" | "planned" | "first";
-
 /** The order the kinds start in within one level: the first step of an urgent run that has been planned, as it goes on in its planner's slot, a Decisions round, a run that was at work when the board stopped it, other work already begun, then a first start. */
 const KIND_RANK: Readonly<Record<StartKind, number>> = { planned: 0, decisions: 1, interrupted: 2, talk: 3, round: 3, step: 3, first: 4 };
-
-/** What an order is worked out from: the clock, when there is one, and which queued runs can start, since a batch counts at the level of its best member that can. */
-type OrderReading = Readonly<{ now?: number; ready: ReadonlySet<Entry> }>;
 
 /**
  * The queued runs of `entries` in the order a free slot is offered to them, worked out from `reading`. Equal runs keep their places in the queue, and within a level a run with a pull request stacked on it goes ahead of the others of its
@@ -39,10 +31,10 @@ export function inStartOrder(entries: readonly Entry[], reading: OrderReading): 
   const leaders = leadersOf(entries, reading);
   const leaderOf = (entry: Entry): Entry => leaders.get(runOf(entry)) ?? entry;
   const compare = byStanding(reading.now);
-  const sorted = entries.filter(({ phase }) => phase === "queued").sort((first, second) => compare(leaderOf(first), leaderOf(second)));
+  const sorted = entries.filter(({ phase }) => phase === "queued").toSorted((first, second) => compare(leaderOf(first), leaderOf(second)));
   const levels = groupedBy(sorted, (entry) => levelGroup(leaderOf(entry), reading.now));
   const stacked = keysWithStackAbove(entries);
-  return [...levels.values()].flatMap((level) => stackedFirst(level, stacked));
+  return levels.values().flatMap((level) => stackedFirst(level, stacked)).toArray();
 }
 
 /** Whether `entry` is a queued review round whose pull requests are approved (HEY-325): minutes of work that free a finished change. PURE. */
@@ -56,8 +48,9 @@ export const isApprovedRound = (entry: Entry): boolean => entry.approvedPulls ==
 export function approvedRoundsAhead(ordered: readonly Entry[], couldStart: ReadonlySet<Entry>): Entry[] {
   const moved = [...ordered];
   const filed = filedRanks(ordered);
-  const isNewTicketAt = (rank: number) => (entry: Entry): boolean => couldStart.has(entry) && startKindOf(entry) === "first" && filed.get(runOf(entry)) === rank;
-  for (const round of ordered.filter(isApprovedRound)) movePast(moved, round, isNewTicketAt(priorityRank(round.ticket.priority)));
+  const newTicketAt = (rank: number) => (entry: Entry): boolean => couldStart.has(entry) && startKindOf(entry) === "first" && filed.get(runOf(entry)) === rank;
+  const approved = ordered.filter(isApprovedRound);
+  for (const round of approved) movePast(moved, round, newTicketAt(priorityRank(round.ticket.priority)));
   return moved;
 }
 
@@ -66,7 +59,7 @@ const filedRanks = (entries: readonly Entry[]): ReadonlyMap<string, number> =>
   new Map([...groupedBy(entries, runOf)].map(([run, members]) => [run, Math.min(...members.map((member) => priorityRank(member.ticket.priority)))]));
 
 /** Moves `round` in `order` to just before the first entry ahead of it that `isPassed`, when there is one. */
-function movePast(order: Entry[], round: Entry, isPassed: (entry: Entry) => boolean): void {
+function movePast(order: Entry[], round: Entry, isPassed: IsPassed): void {
   const at = order.indexOf(round);
   const ahead = order.slice(0, at).findIndex(isPassed);
   if (ahead === -1) return;
@@ -81,7 +74,7 @@ export function leadersOf(entries: readonly Entry[], reading: OrderReading): Rea
   const compare = byStanding(reading.now);
   const leaderAmong = (members: readonly Entry[]): Entry => {
     const able = members.filter((member) => reading.ready.has(member));
-    return [...(able.length > 0 ? able : members)].sort(compare)[0];
+    return (able.length > 0 ? able : members).toSorted(compare)[0];
   };
   const runs = groupedBy(entries.filter(({ phase }) => phase === "queued"), runOf);
   return new Map([...runs].map(([run, members]) => [run, leaderAmong(members)]));
@@ -140,7 +133,7 @@ function stackedFirst(entries: readonly Entry[], stacked: ReadonlySet<string>): 
 }
 
 /** The `items` by what `keyOf` says of each: the groups in the order their first item came, and each group in the order given. PURE. */
-function groupedBy<Item, Key>(items: readonly Item[], keyOf: (item: Item) => Key): Map<Key, Item[]> {
+function groupedBy<Item, Key>(items: readonly Item[], keyOf: KeyOf<Item, Key>): Map<Key, Item[]> {
   const groups = new Map<Key, Item[]>();
   for (const item of items) groups.set(keyOf(item), [...(groups.get(keyOf(item)) ?? []), item]);
   return groups;

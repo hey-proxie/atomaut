@@ -20,8 +20,9 @@ import { EXIT } from "../work-tick.ts";
 import { COMPLETION_FILE, completionPath, readCompletion, writeCompletion } from "../lib/tick-completion.ts";
 import { DEFAULT_INCIDENT_CONFIG, gateCrashEvents } from "../messaging/sources/incidents.ts";
 import { TICK_INTERVAL_MS } from "../messaging/sources/stall.ts";
-import { withTempDir } from "../work-tick-cost/tick-run-fixture.ts";
+import { withTemporaryDirectory } from "../work-tick-cost/tick-run-fixture.ts";
 import { tickHere, type TickAnswers } from "../work-tick-cost/tick-in-process.test.support.ts";
+import type { TickPreparation } from "./work-tick-completion-record.types.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const TICKS = 63;
@@ -31,10 +32,10 @@ const TICKS = 63;
  * @param answers what the gate and `wake` answer
  * @param prepare lays anything in the tick's folder before it starts
  */
-function runTick(answers: TickAnswers = {}, prepare: (dir: string) => void = () => undefined) {
-  return withTempDir("tick-record-", (dir) => {
-    prepare(dir);
-    const { status, stderr, record } = tickHere(dir, answers);
+function runTick(answers: TickAnswers = {}, prepare: TickPreparation = () => undefined) {
+  return withTemporaryDirectory("tick-record-", (directory) => {
+    prepare(directory);
+    const { status, stderr, record } = tickHere(directory, answers);
     return { ran: { status, stderr }, record };
   });
 }
@@ -75,17 +76,17 @@ test("#3040: a gate or a `wake` that ended with the crash status leaves no recor
 });
 
 test("#3040: a record that cannot be WRITTEN is said on stderr and does not turn a finished tick into a failure", () => {
-  const { ran } = runTick({}, (dir) => mkdirSync(completionPath(join(dir, "ledger.jsonl"))));
+  const { ran } = runTick({}, (directory) => mkdirSync(completionPath(join(directory, "ledger.jsonl"))));
   assert.equal(ran.status, EXIT.QUIET, "the tick did its work");
   assert.match(ran.stderr, /COMPLETION NOT RECORDED at .*work-tick-completion\.json/);
 });
 
-function assertRecordReadsBackInTempDir() {
-  const dir = mkdtempSync(join(tmpdir(), "tick-record-read-"));
+function assertRecordReadsBackInTemporaryDirectory() {
+  const directory = mkdtempSync(join(tmpdir(), "tick-record-read-"));
   try {
-    assertRecordReadsBack(join(dir, COMPLETION_FILE));
+    assertRecordReadsBack(join(directory, COMPLETION_FILE));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -99,7 +100,7 @@ function assertRecordReadsBack(path: string) {
 
 test("#3040: the record sits beside the ledger, and an absent or unreadable one is a TypeError", () => {
   assert.equal(completionPath("/state/agent-org/wake-ledger"), `/state/agent-org/${COMPLETION_FILE}`);
-  assertRecordReadsBackInTempDir();
+  assertRecordReadsBackInTemporaryDirectory();
 });
 
 test("#3040 end to end: after a real completed tick, 63 intervals in which the unit keeps RUNNING and no record is written are the incident, and it names that tick", () => {

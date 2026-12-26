@@ -3,7 +3,9 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { readJsonObject, type ClaimFacts, type Reading, type StallState } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import { readJsonObject, type Reading, type StallState } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import type { ReadingOfClaim } from "./claim-stall.types.ts";
+import type { IdleMark, MemoryEntry, MemoryMarks, NudgesMark, TextWriter } from "./nudge-memory.types.ts";
 
 /**
  * The nudge memory, from `claim-stalls.json`.
@@ -25,7 +27,7 @@ export function readStallState(path: string, read: typeof readFileSync = readFil
  * @param readings @param {number} now
  * @returns
  */
-export function nextStallState(before: StallState, readings: { facts: ClaimFacts; reading: Reading; }[], now: number): StallState {
+export function nextStallState(before: StallState, readings: ReadingOfClaim[], now: number): StallState {
   const after: StallState = {};
   for (const { facts, reading } of readings) {
     const memory = memoryOf(reading, now);
@@ -33,12 +35,6 @@ export function nextStallState(before: StallState, readings: { facts: ClaimFacts
   }
   return JSON.stringify(after) === JSON.stringify(before) ? before : after;
 }
-
-/** What a reading's marks carry into the memory: whether the holder was idle (#2999), the unanswered-nudge count (agent-org#743), and the tick the holder was first found idle. */
-type MemoryMarks = { idle?: boolean; count?: number; idleSince?: number; };
-
-/** What one reading leaves in the memory: when it was nudged, when it was first found idle or gone, and the marks above. */
-type MemoryEntry = { nudgedAt?: number; goneSince?: number; idleSince?: number; idle?: boolean; nudges?: number; };
 
 /**
  * What one reading leaves in the memory, or `null` for nothing. A NUDGE is recorded at `now` (`idle` when it was the idle-claimant's, #2999), a
@@ -74,7 +70,7 @@ function nudgedMemoryOf(nudgedAt: number, reading: MemoryMarks): MemoryEntry {
  * The idle mark (#2999) a memory keeps when the reading's holder was idle, and nothing otherwise.
  * @param reading the reading's marks
  */
-function idleMarkOf(reading: MemoryMarks): { idle: true } | {} {
+function idleMarkOf(reading: MemoryMarks): IdleMark {
   return reading.idle === true ? { idle: true } : {};
 }
 
@@ -82,7 +78,7 @@ function idleMarkOf(reading: MemoryMarks): { idle: true } | {} {
  * The unanswered-nudge count (agent-org#743) a memory keeps: ABSENT is 1, so the first nudge of a stall writes what it always wrote.
  * @param reading the reading's marks
  */
-function nudgesMarkOf(reading: MemoryMarks): { nudges: number } | {} {
+function nudgesMarkOf(reading: MemoryMarks): NudgesMark {
   return reading.count !== undefined && reading.count > 1 ? { nudges: reading.count } : {};
 }
 
@@ -92,7 +88,7 @@ function nudgesMarkOf(reading: MemoryMarks): { nudges: number } | {} {
  * @param state the memory to write
  * @param writer writes the text, `writeFileSync` unless a test passes its own
  */
-export function writeStallState(path: string, state: StallState, writer: (path: string, data: string) => void = writeFileSync) {
+export function writeStallState(path: string, state: StallState, writer: TextWriter = writeFileSync) {
   writeJsonObject(path, state, writer);
 }
 
@@ -103,7 +99,7 @@ export function writeStallState(path: string, state: StallState, writer: (path: 
  * @param state the object written as JSON
  * @param writer writes the text, so a test writes nowhere
  */
-export function writeJsonObject(path: string, state: object, writer: (path: string, data: string) => void = writeFileSync) {
+export function writeJsonObject(path: string, state: object, writer: TextWriter = writeFileSync) {
   mkdirSync(dirname(path), { recursive: true });
   writer(`${path}.tmp`, `${JSON.stringify(state)}\n`);
   renameSync(`${path}.tmp`, path);

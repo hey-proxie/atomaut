@@ -17,6 +17,8 @@ import { withPrOwners } from "../work-gate/pr-owners.ts";
 import { waitTickFacts, orgHealthNow } from "../work-gate/org-health.ts";
 import { idleHoldIncidents, idleHoldOrders } from "../work-gate/idle-hold-incidents.ts";
 import { ORG_HEALTH_CLASSES } from "../work-gate/org-health-suppression.ts";
+import type { BlockingOrder } from "../blocking-impact/gate-orders.types.ts";
+import type { HeldPrOptions, TargetRowOptions, TickOptions } from "./idle-hold-detector-in-gate.types.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -37,21 +39,20 @@ const marker = (minutes: number, condition = `closed #${TARGET}`) => ({ author: 
 
 /**
  * The held pull request: green, approved and carrying `hold:ceo`.
- * @param given the held pull request's age, condition and extra fields
+ * @param given the held pull request's age and condition
  * @param given.minutes how long before `NOW` the hold was taken
  * @param given.condition the condition the hold waits for, `closed #N` by default
- * @param given.extra fields merged over the pull request
  */
-const heldPr = ({ minutes = 16, condition = `closed #${TARGET}`, extra = {} }: { minutes?: number; condition?: string; extra?: Record<string, unknown> } = {}) => ({
-  number: HELD_PR, labels: [{ name: "hold:ceo" }], body: "", comments: [marker(minutes, condition)], updatedAt: ISO(NOW - minutes * MINUTE_MS), ...extra });
+const heldPr = ({ minutes = 16, condition = `closed #${TARGET}` }: HeldPrOptions = {}) => ({
+  number: HELD_PR, labels: [{ name: "hold:ceo" }], body: "", comments: [marker(minutes, condition)], updatedAt: ISO(NOW - minutes * MINUTE_MS) });
 
 /**
  * The target row, open and last touched an hour ago (so its own clock does not start the count: the hold's does).
- * @param labels the label names of the row, `ready` by default
- * @param extra fields merged over the row
+ * @param given the row's labels
+ * @param given.labels the label names of the row, `ready` by default
  */
-const targetRow = (labels: string[] = ["ready"], extra: Record<string, unknown> = {}) => ({ number: TARGET, labels: labels.map((name) => ({ name })), body: "", comments: [],
-  updatedAt: ISO(NOW - HOUR_MS), ...extra });
+const targetRow = ({ labels = ["ready"] }: TargetRowOptions = {}) => ({ number: TARGET, labels: labels.map((name) => ({ name })), body: "", comments: [],
+  updatedAt: ISO(NOW - HOUR_MS) });
 
 /**
  * A pull request that DECLARES it closes the target, as the claim and the milestone clock read it.
@@ -67,18 +68,18 @@ const closingPr = (extra: Record<string, unknown> = {}) => ({ number: 4600, labe
  * @param given.rows the open rows
  * @param given.at the time of the tick, `NOW` by default
  */
-function tick({ prs, rows, at = NOW }: { prs: Record<string, unknown>[]; rows: Record<string, unknown>[]; at?: number }) {
+function tick({ prs, rows, at = NOW }: TickOptions) {
   const calls: string[][] = [];
   const released: [number, string][] = [];
-  const run = (args: string[]): string => { calls.push(args); throw new Error("refused"); };
+  const run = (commandArguments: string[]): string => { calls.push(commandArguments); throw new Error("refused"); };
   const owners = withPrOwners(prs as never, rows as never, { stampOf: () => null });
-  const decideArgs = { prs: owners, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+  const decideArguments = { prs: owners, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
   const decided = decide({ prs: owners, readyRows: [], openRows: rows } as never);
-  const orders = orgHealthNow({ prsRead: prs, readyRead: [], openRowsRead: rows, decideArgs, decided } as never,
+  const orders = orgHealthNow({ prsRead: prs, readyRead: [], openRowsRead: rows, decideArgs: decideArguments, decided } as never,
     { now: at, lastMergedAt: () => at - HOUR_MS, log: () => {}, readCaptures: (() => undefined) as never,
-      readWaits: ((args: never) => waitTickFacts({ ...(args as Parameters<typeof waitTickFacts>[0]), run })) as never,
+      readWaits: ((waitRead: never) => waitTickFacts({ ...(waitRead as Parameters<typeof waitTickFacts>[0]), run })) as never,
       release: ((n: number, s: string) => { released.push([n, s]); return true; }) as never, teamAccess: () => undefined });
-  const idle = (orders as { causeKey: string; session: string; subject: string; cause: string; discriminator: string; prompt: string }[])
+  const idle = (orders as BlockingOrder[])
     .filter((o) => o.causeKey.includes(`/org-health/${CLASS}@`));
   return { idle, calls, released };
 }
@@ -115,8 +116,8 @@ test("CONTROL: the same hold at 15 minutes yields no signal (strictly more than 
 });
 
 test("CONTROL: the same hold with `in-progress` on #N yields no signal; so does a `session:` label alone, and so does an open pull request that closes #N", () => {
-  assert.deepEqual(tick({ prs: [heldPr()], rows: [targetRow(["ready", "in-progress"])] }).idle, [], "in-progress");
-  assert.deepEqual(tick({ prs: [heldPr()], rows: [targetRow(["ready", "session:worker-9"])] }).idle, [], "a claim recorded before in-progress is still a claim");
+  assert.deepEqual(tick({ prs: [heldPr()], rows: [targetRow({ labels: ["ready", "in-progress"] })] }).idle, [], "in-progress");
+  assert.deepEqual(tick({ prs: [heldPr()], rows: [targetRow({ labels: ["ready", "session:worker-9"] })] }).idle, [], "a claim recorded before in-progress is still a claim");
   assert.deepEqual(tick({ prs: [heldPr(), closingPr()], rows: [targetRow()] }).idle, [], "a pull request that closes it is the row in flight");
   assert.equal(tick({ prs: [heldPr(), closingPr({ body: "Closes #1" })], rows: [targetRow()] }).idle.length, 1, "but one that closes some OTHER row is not");
 });

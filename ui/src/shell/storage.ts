@@ -1,4 +1,5 @@
 import { recall, remember } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { Recalled } from "./storage.types.ts";
 
 /** The browser's `localStorage`, or null where it is refused (a private window, a blocked site): the shell works without it, it only forgets. */
 export function browserStorage(): Storage | null {
@@ -28,15 +29,12 @@ export const recalled = (storage: Storage | null, name: string): string | null =
  */
 export const remembered = (storage: Storage | null, name: string, value: string): void => remember(storage, name, new Set([value]));
 
-/** What reading a JSON value back says: nothing is kept under the name, the value kept, or why it could not be read (the browser refused, or what is kept is not JSON). */
-export type Recalled = Readonly<{ kind: "absent" }> | Readonly<{ kind: "kept"; value: unknown }> | Readonly<{ kind: "unreadable"; reason: string }>;
-
 /** Why nothing can be kept or read: the browser refuses the page its storage (a private window, a blocked site). */
 export const STORAGE_REFUSED = "this browser refuses to keep anything for this page";
 
 const ABSENT: Recalled = { kind: "absent" };
 const unreadable = (reason: string): Recalled => ({ kind: "unreadable", reason });
-const reasonOf = (error: unknown): string => (error instanceof Error && error.message !== "" ? error.message : STORAGE_REFUSED);
+const reasonOf = (error: unknown): string => (Error.isError(error) && error.message !== "" ? error.message : STORAGE_REFUSED);
 
 /**
  * The JSON value kept under `name`, told apart from no value and from a value that cannot be read.

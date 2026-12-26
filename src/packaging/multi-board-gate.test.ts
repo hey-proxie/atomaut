@@ -19,6 +19,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { decide, readLanes, scopeTick, unreadLanes } from "../work-gate/tick/tick-decisions-and-flags.ts";
+import type { AskedFlip, CallRecord, NumberedRow, Order, Readings, RepositoryAnswers, RowAnswer } from "./multi-board-gate.types.ts";
 import { scopesOf } from "../work-gate/vocabulary.ts";
 import { greenUnarmedOrders } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { performActions } from "../work-gate/orders.ts";
@@ -51,8 +52,11 @@ const COMPLETE_BODY = "## Region\n\n```\nsrc/x.ts\n```\n\n## Acceptance\n\n```ba
  */
 const rowOf =(number: number, title = `row ${number}`) => ({ number, title });
 const row = (number: number, extra: Record<string, unknown> = {}) => ({ number, title: `row ${number}`, labels: [{ name: "ready" }], ...extra });
-type Order = { session: string, cause: string, subject: string, discriminator: string, causeKey: string, prompt: string, title?: string,
-  action?: Record<string, unknown> };
+const tag = <T extends object>(list: T[], key: string) => list.map((item) => ({ ...item, repoKey: key, repo: `acme/${key}` }));
+const unkeyed = (o: Order) => ({ ...o, causeKey: o.causeKey.replaceAll("other#", "").replaceAll("reviewer-other-", "reviewer-"),
+  session: o.session.replace("reviewer-other-", "reviewer-"), subject: o.subject.replaceAll("other#", ""), discriminator: o.discriminator.replaceAll("other#", "") });
+const order = (action: Record<string, unknown>) => ({ session: "product-manager", cause: "draft-convinced-not-ready", causeKey: "k", prompt: "p", action });
+const quiet = () => undefined;
 const asOrders = (orders: unknown) => orders as Order[];
 /** A ledger reader that returns `text`, typed as the `readFileSync` the ledger functions default to. */
 const reads = (text: string) => (() => text) as never;
@@ -63,8 +67,6 @@ const OTHER_DECLARATION = { tracker: [{ key: "other", repo: "acme/other" }], cod
 
 afterEach(() => forgetActivation());
 
-/** A fake of the per-tick reads, deliberately partial: the real ones return more fields than these tests read. */
-type Readings = NonNullable<NonNullable<Parameters<typeof scopeTick>[1]>["readings"]>;
 const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null }),
   tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null }) } as unknown as Readings;
 
@@ -79,40 +81,46 @@ function ordersOf(scope: ReturnType<typeof scopesOf>[number], gh: ReturnType<typ
   return { lanes, tick: scopeTick(scope, { drain: false, read: lanes, readings: NO_READINGS, identities: DECLARED }) };
 }
 
-type RepoAnswers = { prs?: unknown[] | Error, ready?: { number: number; title: string }[], open?: { number: number; title: string }[] };
-
 /**
  * The world of each repository: the rows a tracker holds (Ready ones, and the open list's) in a fake code host of its own, and the open pull requests the gate's executor is told when it reads that repository's
  * list. A scope reads the tracker it is of, so `activate(scope)` installs the host of THAT tracker's repository before the lanes are read (the Ready rows are the world's, whatever the aim of the `run`);
  * the open pull request list is still the executor's own read: the code host builds its arguments (a stand-in line in the fake) and `run` answers the repository it was AIMED at, which `calls` records.
- * @param byRepo each repository's open pull requests (or an error to throw) and its Ready and open rows
+ * @param byRepository each repository's open pull requests (or an error to throw) and its Ready and open rows
  */
-function fakeWorlds(byRepo: Record<string, RepoAnswers>) {
-  const calls: { args: string[], repo: string | undefined }[] = [];
+function fakeWorlds(byRepository: Record<string, RepositoryAnswers>) {
+  const calls: CallRecord[] = [];
   const hosts = new Map<string, ReturnType<typeof createFakeCodeHost>>();
-  for (const [repo, answers] of Object.entries(byRepo)) hosts.set(repo, hostHolding(repo, answers));
-  const run = (args: string[], repo?: string) => {
-    calls.push({ args, repo });
-    const value = byRepo[repo ?? "acme/main"].prs;
-    if (args[0] !== "fake-open-pull-list") return "[]";
-    if (value instanceof Error) throw value;
+  for (const [repository, answers] of Object.entries(byRepository)) hosts.set(repository, hostHolding(repository, answers));
+  const run = (commandArguments: string[], repository?: string) => {
+    calls.push({ args: commandArguments, repo: repository });
+    if (commandArguments[0] !== "fake-open-pull-list") return "[]";
+    const value = byRepository[repository ?? "acme/main"].prs;
+    if (Error.isError(value)) throw value;
     return JSON.stringify(value ?? []);
   };
   const activate = (scope: ReturnType<typeof scopesOf>[number]) => substituteCodeHost(hosts.get(scope.tracker?.repo ?? scope.code?.repo ?? "acme/main")!);
   return { run, calls, activate };
 }
 
-function hostHolding(repo: string, answers: RepoAnswers) {
+function hostHolding(repository: string, answers: RepositoryAnswers) {
   const host = createFakeCodeHost();
-  host.rowsWorld.repo = repo;
+  host.rowsWorld.repo = repository;
   for (const [labels, list] of [[["ready"], answers.ready ?? []], [[], answers.open ?? []]] as const) {
-    list.forEach(({ number, title }) => {
-      const held = host.rowsWorld.rows.get(number);
-      if (held !== undefined) { held.labels = [...new Set([...held.labels, ...labels])]; return; }
-      host.rowsWorld.rows.set(number, { number, title, body: COMPLETE_BODY, state: "OPEN", labels: [...labels], createdAt: "2026-10-01T00:00:00Z", closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null });
-    });
+    for (const row of list) holdRow(host, row, labels);
   }
   return host;
+}
+
+/**
+ * Puts `row` in the fake's world with `labels`, or adds the labels to the row it already holds.
+ * @param host the fake code host whose world holds the rows
+ * @param row the row's number and title
+ * @param labels the labels the row carries
+ */
+function holdRow(host: ReturnType<typeof createFakeCodeHost>, row: RowAnswer, labels: readonly string[]) {
+  const held = host.rowsWorld.rows.get(row.number);
+  if (held !== undefined) { held.labels = [...new Set([...held.labels, ...labels])]; return; }
+  host.rowsWorld.rows.set(row.number, { number: row.number, title: row.title, body: COMPLETE_BODY, state: "OPEN", labels: [...labels], createdAt: "2026-10-01T00:00:00Z", closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null });
 }
 
 test("the scopes: one per KEY, the primary's (empty) key FIRST, and a key declared twice REFUSES naming it", () => {
@@ -139,7 +147,7 @@ test("DONE-WHEN 1: with two projects, one open pull request in each with the SAM
   assert.equal(mine[0].causeKey, "reviewer-7/draft-awaiting-verdict/pr-7/abc12345");
   assert.equal(theirs[0].causeKey, "reviewer-other-7/draft-awaiting-verdict/pr-other#7/abc12345");
   assert.notEqual(mine[0].causeKey, theirs[0].causeKey, "two cause keys");
-  const keys = [mine[0], theirs[0]].map((o) => ledgerLine(1, o.causeKey).trim().split("\t")[1]);
+  const keys = [mine[0], theirs[0]].map((o) => ledgerLine(1, o.causeKey).trim().split("\t", 2)[1]);
   assert.equal(new Set(keys).size, 2, "two ledger keys");
   assert.deepEqual(keys.map((k) => /pr-([a-z#0-9-]+)\//.exec(k)?.[1]), ["7", "other#7"], "the subject token is `<n>` and `<key>#<n>`");
   assert.equal(subjectRef("", 7), "7");
@@ -151,7 +159,6 @@ test("DONE-WHEN 1: with two projects, one open pull request in each with the SAM
 
 test("the collision holds over EVERY cause: the same fixture in two repositories shares no cause key, and differs only in the naming", () => {
   const { BUSY_INPUT } = fixtures();
-  const tag = <T extends object>(list: T[], key: string) => list.map((item) => ({ ...item, repoKey: key, repo: `acme/${key}` }));
   const asKey = (input: ReturnType<typeof fixtures>["BUSY_INPUT"], key: string) => ({ ...input, prs: tag(input.prs, key), readyRows: tag(input.readyRows, key), answerOwed: tag(input.answerOwed, key),
     openRows: tag(input.openRows, key), key, repo: `acme/${key}` });
   const primary = asOrders(decide(BUSY_INPUT));
@@ -161,8 +168,6 @@ test("the collision holds over EVERY cause: the same fixture in two repositories
   const primaryKeys = new Set(primary.map((o) => o.causeKey));
   const shared = other.filter((o) => primaryKeys.has(o.causeKey)).map((o) => o.causeKey);
   assert.deepEqual(shared, [], "NO cause key is shared: a `RESET` or a delivery for one repository can never silence the other");
-  const unkeyed = (o: Order) => ({ ...o, causeKey: o.causeKey.replaceAll("other#", "").replaceAll("reviewer-other-", "reviewer-"),
-    session: o.session.replace("reviewer-other-", "reviewer-"), subject: o.subject.replaceAll("other#", ""), discriminator: o.discriminator.replaceAll("other#", "") });
   assert.deepEqual(other.map((o) => unkeyed(o).causeKey), primary.map((o) => o.causeKey));
   assert.deepEqual(other.map((o) => unkeyed(o).session), primary.map((o) => o.session));
   assert.deepEqual(other.map((o) => unkeyed(o).discriminator), primary.map((o) => o.discriminator));
@@ -234,9 +239,9 @@ test("DONE-WHEN 4: today's ledger lines are READ by the new code unchanged, and 
 });
 
 function assertDeliveryLineKept(line: string): boolean {
-  const [at, first, second] = line.trimEnd().split("\t");
+  const [at, first, second = "no recipient"] = line.trimEnd().split("\t", 3);
   if (first === "RESET" || first === "ESCALATED") return false;
-  assert.ok(readLedger("ledger", { read: () => line, now: Number(at) + 1000 }).has(first), `the ledger reader keeps \`${first}\` exactly as written (${second ?? "no recipient"})`);
+  assert.ok(readLedger("ledger", { read: () => line, now: Number(at) + 1000 }).has(first), `the ledger reader keeps \`${first}\` exactly as written (${second})`);
   return true;
 }
 
@@ -327,14 +332,15 @@ test("DONE-WHEN 4: with one project the orders EQUAL the recorded fixture of tod
   assert.ok(new Set(RECORDED_BUSY.map((o) => o.cause)).size >= 8, "and its causes are varied");
   assert.deepEqual(asOrders(decide(BUSY_INPUT)).map(view), RECORDED_BUSY);
   assert.deepEqual(asOrders(decide(EMPTY_SHELF_INPUT)).map(view), RECORDED_EMPTY_SHELF);
-  for (const o of asOrders(decide(BUSY_INPUT))) assert.ok(!o.prompt.includes("REPOSITORY `"), `${o.causeKey} says nothing of a repository`);
+  const busyOrders = asOrders(decide(BUSY_INPUT));
+  for (const o of busyOrders) assert.ok(!o.prompt.includes("REPOSITORY `"), `${o.causeKey} says nothing of a repository`);
   const gh = fakeWorlds({ "acme/main": { prs: [pr(101)], ready: [rowOf(201)], open: [rowOf(201)] } });
   const [primary] = scopesOf([PRIMARY_DECLARATION]);
   gh.activate(primary);
   const lanes = readLanes(primary, gh.run);
   assert.deepEqual(lanes.prs, [pr(101)]);
-  assert.deepEqual(lanes.readyRows?.map((r: { number: number }) => r.number), [201], "POSITIVE CONTROL: the Ready lane holds the row");
-  assert.deepEqual(lanes.openRows?.map((r: { number: number }) => r.number), [201]);
+  assert.deepEqual(lanes.readyRows?.map((r: NumberedRow) => r.number), [201], "POSITIVE CONTROL: the Ready lane holds the row");
+  assert.deepEqual(lanes.openRows?.map((r: NumberedRow) => r.number), [201]);
   for (const member of [...(lanes.prs ?? []), ...(lanes.readyRows ?? []), ...(lanes.openRows ?? [])]) assert.ok(!("repoKey" in member) && !("repo" in member), "no tag on any member");
   assert.ok(gh.calls.length > 0 && gh.calls.every((c) => c.repo === undefined), "and every call the executor made is AIMED at nothing: the checkout's own repository, as before");
 });
@@ -446,12 +452,10 @@ test("`pr-green-unarmed` for another repository names ITS number and ITS reposit
 test("the ready flip for a pull request of another repository is aimed at THAT repository; the primary's names none", () => {
   const host = createFakeCodeHost();
   substituteCodeHost(host);
-  const asked: { number: number | string; repo?: string }[] = [];
-  const recordFlip = ({ number, repo }: { number: number | string; repo?: string }) => { asked.push({ number, ...(repo === undefined ? {} : { repo }) }); };
+  const asked: AskedFlip[] = [];
+  const recordFlip = ({ number, repo }: AskedFlip) => { asked.push({ number, ...(repo === undefined ? {} : { repo }) }); };
   host.rows!.markPullReady = recordFlip;
   host.rowsWorld.pulls.set(12, { number: 12, body: "", headRefName: "agent/draft-12", labels: [], isDraft: true, armed: false, merged: false, mergedAt: null, createdAt: "t", comments: [] });
-  const order = (action: Record<string, unknown>) => ({ session: "product-manager", cause: "draft-convinced-not-ready", causeKey: "k", prompt: "p", action });
-  const quiet = () => undefined;
   performActions([order({ kind: "ready", pr: 12 }), order({ kind: "ready", pr: 12, repo: "acme/other" })], () => { throw new Error("the fake code host acts on its own state: no gh is run"); }, quiet);
   assert.deepEqual(asked, [{ number: 12 }, { number: 12, repo: "acme/other" }]);
   forgetActivation();

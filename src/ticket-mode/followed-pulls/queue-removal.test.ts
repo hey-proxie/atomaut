@@ -10,10 +10,11 @@ import { queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import { mergeHoldsPath, writeHolds } from "../merge-holds/store.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { followBoard } from "./fixture.ts";
+import type { FollowedRun } from "./fixture.types.ts";
+import type { KeptPull } from "./index.types.ts";
 import { RETRY_MS } from "./look.ts";
 import { FOLLOWED_FILE } from "./store.ts";
 
-type Run = Awaited<ReturnType<typeof followBoard>>;
 
 const TEN_MINUTES = 10 * 60_000;
 const JOB = "https://github.com/o/r/actions/runs/7/job/8";
@@ -21,10 +22,10 @@ const RUN_URL = "https://github.com/o/r/actions/runs/7";
 const CAUSE = "`ui` failed, first failing test: `opens the board`";
 
 const removal = (n: number, over: Partial<QueueRemoval> = {}): QueueRemoval => ({ at: 100 + n, reason: "failed_checks", actor: "github-merge-queue", groupCommit: `group${n}`, ...over });
-const approval = (head: string): Run["pull"]["reviews"][number] => ({ author: REVIEWER_LOGIN, state: "APPROVED", commit: head, at: 500, body: "Fine." });
+const approval = (head: string): FollowedRun["pull"]["reviews"][number] => ({ author: REVIEWER_LOGIN, state: "APPROVED", commit: head, at: 500, body: "Fine." });
 
 /** A followed, approved, green pull request at `h1` that is in no queue, whose merge group runs name a failing UI test. */
-async function approved(): Promise<Run> {
+async function approved(): Promise<FollowedRun> {
   const run = await followBoard({ settled: true, reviews: [approval("h1")], queue: { queued: false, removals: [] } });
   run.host.checksAndClaims.logs.set(JOB, "not ok 1 - opens the board\n##[error]Process completed with exit code 1.");
   for (const n of [1, 2, 3]) run.host.queues.failures.set(queueFailureKey(run.url, `group${n}`), { runId: 7, runUrl: RUN_URL, jobs: [{ name: "ui", step: "Test", detailsUrl: JOB }] });
@@ -33,9 +34,9 @@ async function approved(): Promise<Run> {
   return run;
 }
 
-const removedBy = (run: Run, ...removals: QueueRemoval[]): void => { Object.assign(run.pull, { queue: { queued: false, removals } }); };
-const asks = (run: Run): number => run.host.stackMerges.requests.length;
-const reasons = (run: Run): string[] => run.items().map(({ reason }) => reason.replace(/^.+? at \w+ /, ""));
+const removedBy = (run: FollowedRun, ...removals: QueueRemoval[]): void => { Object.assign(run.pull, { queue: { queued: false, removals } }); };
+const asks = (run: FollowedRun): number => run.host.stackMerges.requests.length;
+const reasons = (run: FollowedRun): string[] => run.items().map(({ reason }) => reason.replace(/^.+? at \w+ /, ""));
 
 test("a removal for failed checks is an item that names the job and its first failing test, and one requeue of the head", async () => {
   const run = await approved();
@@ -203,7 +204,7 @@ test("a following ended while the look is made asks nothing", async () => {
 test("a record kept before the merge queue was recorded loads", async () => {
   const run = await approved();
   const path = join(run.stateDir, FOLLOWED_FILE);
-  const kept = JSON.parse(readFileSync(path, "utf8")) as { look: Record<string, unknown> }[];
+  const kept = JSON.parse(readFileSync(path, "utf8")) as KeptPull[];
   writeFileSync(path, JSON.stringify(kept.map((pull) => ({ ...pull, look: { ...pull.look, queue: undefined } }))));
   removedBy(run, removal(1));
   await run.sweep();

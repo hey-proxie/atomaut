@@ -2,16 +2,17 @@
  * Which rows a pull request body closes: its `Closes` lines read as `#n` and `owner/repo#n` references, and each one named as the row of the declared tracker it is in.
  */
 import { rowName } from "./reading-report.ts";
-import type { RowRef, TrackerRef } from "./wakes-types.ts";
+import type { RowRef, TrackerRef } from "./index.types.ts";
+import type { ClosingReference, KeyedRow, TrackerRow } from "./closing-rows.types.ts";
 
 /**
  * The rows a pull request body closes. `Closes: none -- ...` closes nothing, and a reference to another repository's issue is not a row.
  * @param body the string
- * @param rowRepo the repository rows live in (the project's own tracker): a bare `#n` is one of ITS rows
+ * @param rowRepository the repository rows live in (the project's own tracker): a bare `#n` is one of ITS rows
  */
-export function rowsClosedBy(body: string, rowRepo: string): number[] {
+export function rowsClosedBy(body: string, rowRepository: string): number[] {
   const rows = new Set<number>();
-  for (const ref of closingReferences(body)) if (!ref.repo || ref.repo === rowRepo) rows.add(ref.number);
+  for (const ref of closingReferences(body)) if (!ref.repo || ref.repo === rowRepository) rows.add(ref.number);
   return [...rows];
 }
 
@@ -19,16 +20,16 @@ export function rowsClosedBy(body: string, rowRepo: string): number[] {
  * Every `#n` or `owner/repo#n` a body's `Closes` lines name, `repo` absent for a bare one. `Closes: none -- ...` closes nothing.
  * @param body the pull request body
  */
-function closingReferences(body: string): { repo: string | undefined; number: number; }[] {
-  const found: { repo: string | undefined; number: number; }[] = [];
+function closingReferences(body: string): ClosingReference[] {
+  const found: ClosingReference[] = [];
   for (const line of body.split("\n")) found.push(...closingReferencesOfLine(line));
   return found;
 }
 
-function closingReferencesOfLine(line: string): { repo: string | undefined; number: number; }[] {
+function closingReferencesOfLine(line: string): ClosingReference[] {
   const closing = /^\s*closes\b:?\s*(.*)$/i.exec(line);
   if (!closing || /^none\b/i.test(closing[1])) return [];
-  return [...closing[1].matchAll(/(?:([\w.-]+\/[\w.-]+))?#(\d+)/g)].map((ref) => ({ repo: ref[1], number: Number(ref[2]) }));
+  return closing[1].matchAll(/(?:([\w.-]+\/[\w.-]+))?#(\d+)/g).map((ref) => ({ repo: ref[1], number: Number(ref[2]) })).toArray();
 }
 
 /**
@@ -37,7 +38,7 @@ function closingReferencesOfLine(line: string): { repo: string | undefined; numb
  */
 export const rowRef = (key: string, row: number): RowRef => (key === "" ? row : rowName(key, row));
 
-export const refOf = (entry: { key?: string; row: number; }) => rowRef(entry.key ?? "", entry.row);
+export const refOf = (entry: KeyedRow) => rowRef(entry.key ?? "", entry.row);
 
 /**
  * The rows a pull request body closes in ANY declared tracker (#4080), each as `{ key, row }`. A bare `#n` is the project's own tracker's row (the empty key), as
@@ -45,12 +46,12 @@ export const refOf = (entry: { key?: string; row: number; }) => rowRef(entry.key
  * @param body the pull request body
  * @param trackers the declared trackers
  */
-export function rowsClosedInTrackers(body: string, trackers: TrackerRef[]): { key: string; row: number; }[] {
+export function rowsClosedInTrackers(body: string, trackers: TrackerRef[]): TrackerRow[] {
   const own = trackers.find((tracker) => tracker.key === "");
-  const rows: Map<RowRef, { key: string; row: number; }> = new Map();
+  const rows: Map<RowRef, TrackerRow> = new Map();
   for (const ref of closingReferences(body)) {
     const tracker = ref.repo ? trackers.find((candidate) => candidate.repo === ref.repo) : own;
     if (tracker) rows.set(rowRef(tracker.key, ref.number), { key: tracker.key, row: ref.number });
   }
-  return [...rows.values()];
+  return rows.values().toArray();
 }

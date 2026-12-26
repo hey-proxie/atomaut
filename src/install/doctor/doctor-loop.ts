@@ -11,8 +11,11 @@
  * A FAILING ROW SAYS WHEN ITS LATEST SLOW MINUTE ENDED (`at`). The row looks back an hour, so a window that has just begun would otherwise fail on minutes from before it.
  */
 import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
-import { parseMinutes, routeOf, type LoopMinute, type ReadDurations } from "../../ticket-mode/instance-health/loop-minutes.ts";
-import type { Check } from "./rows/check-row.ts";
+import { parseMinutes, routeOf } from "../../ticket-mode/instance-health/loop-minutes.ts";
+import type { Check } from "./rows/check-row.types.ts";
+import type { JudgedRow, Route } from "./doctor-loop.types.ts";
+import type { LoopMinute } from "../../ticket-mode/instance-health/loop-minute.types.ts";
+import type { ReadDurations } from "../../ticket-mode/instance-health/loop-minute.types.ts";
 
 const HOUR_MS = 60 * 60_000;
 /** A minute with a run live whose request-thread p99 is this or more fails the "event loop" row. */
@@ -23,8 +26,6 @@ const READ_LIMIT_MS = 200;
 const SLOW_LINEAR_MS = 1000;
 /** How many routes after the slowest the "page reads" row names. */
 const OTHER_ROUTES = 3;
-
-type Route = Readonly<{ route: string; count: number; p99Ms: number }>;
 
 /** The two rows over the hour before `now`, or why they are not there. `text` is the file at `path`, null when it cannot be read. PURE. */
 export function loopRows(text: string | null, now: number, path: string): Check[] {
@@ -40,7 +41,8 @@ const unmeasured = (why: string): Check => ({ name: "live-run hour", ok: true, w
 
 /** The worst p99 of the minutes with a run live (`live` holds at least one), and the minute it was. PURE. */
 function eventLoopRow(live: readonly LoopMinute[]): Check {
-  const worst = live.reduce((most, minute) => (minute.p99Ms > most.p99Ms ? minute : most));
+  let worst = live[0];
+  for (const minute of live) if (minute.p99Ms > worst.p99Ms) worst = minute;
   return judged("event loop", {
     failedAt: latest(live.filter((minute) => minute.p99Ms >= LOOP_LIMIT_MS)),
     detail: `worst request-thread p99 ${worst.p99Ms} ms at ${clock(worst.at)}, over ${counted(live.length, "minute")} with a run live in the last hour`,
@@ -49,7 +51,7 @@ function eventLoopRow(live: readonly LoopMinute[]): Check {
 }
 
 /** The row of `name` that says `detail`: `ok` when nothing failed it, else with its `fix` and, as its `at`, when the latest thing that did was (`failedAt`). PURE. */
-const judged = (name: string, { failedAt, detail, fix }: Readonly<{ failedAt: number | undefined; detail: string; fix: string }>): Check =>
+const judged = (name: string, { failedAt, detail, fix }: JudgedRow): Check =>
   (failedAt === undefined ? { name, ok: true, detail, fix: null } : { name, ok: false, detail, fix, at: failedAt });
 
 /** When the last of `minutes` ended, or undefined for none. PURE. */
@@ -61,7 +63,7 @@ function pageReadsRow(minutes: readonly LoopMinute[]): Check {
   if (routes.length === 0) return unmeasured("no page read in the last hour, so page reads are not measured");
   const slow = routes.filter((route) => route.p99Ms >= READ_LIMIT_MS);
   return judged("page reads", {
-    failedAt: latest(minutes.filter((minute) => hadSlowRead(minute, slow))),
+    failedAt: latest(minutes.filter((minute) => hasSlowRead(minute, slow))),
     detail: `${slowestWords(routes)}, ${counted(routes.reduce((sum, { count }) => sum + count, 0), "read")} in the last hour${waitWords(minutes)}`,
     fix: "the request thread answers this route too slowly: file a ticket naming it",
   });
@@ -71,7 +73,7 @@ function pageReadsRow(minutes: readonly LoopMinute[]): Check {
 const ownOf = (minute: LoopMinute): ReadDurations => minute.own ?? minute.reads;
 
 /** Whether `minute` holds a read of one of `routes` the board itself spent the limit or more on. PURE. */
-const hadSlowRead = (minute: LoopMinute, routes: readonly Route[]): boolean =>
+const hasSlowRead = (minute: LoopMinute, routes: readonly Route[]): boolean =>
   Object.entries(ownOf(minute)).some(([name, durations]) => routes.some(({ route }) => route === routeOf(name)) && durations.some((ms) => ms >= READ_LIMIT_MS));
 
 /** The route that waited longest on Linear in `minutes`, by the p99 of its reads that waited, or nothing when no read did. PURE. */
@@ -84,13 +86,14 @@ function waitWords(minutes: readonly LoopMinute[]): string {
 
 /** The routes of `reads`, one entry for each minute, the slowest p99 first. PURE. */
 function routesOf(reads: readonly ReadDurations[]): Route[] {
-  return [...durationsByRoute(reads)].map(([route, durations]) => ({ route, count: durations.length, p99Ms: nearestRank(durations, 0.99) })).sort((a, b) => b.p99Ms - a.p99Ms);
+  return [...durationsByRoute(reads)].map(([route, durations]) => ({ route, count: durations.length, p99Ms: nearestRank(durations, 0.99) })).toSorted((a, b) => b.p99Ms - a.p99Ms);
 }
 
 /** Every duration of `reads`, by route. PURE. */
 function durationsByRoute(reads: readonly ReadDurations[]): Map<string, number[]> {
   const routes = new Map<string, number[]>();
-  for (const [name, durations] of reads.flatMap((each) => Object.entries(each))) {
+  const readings = reads.flatMap((each) => Object.entries(each));
+  for (const [name, durations] of readings) {
     const route = routeOf(name);
     routes.set(route, [...(routes.get(route) ?? []), ...durations]);
   }

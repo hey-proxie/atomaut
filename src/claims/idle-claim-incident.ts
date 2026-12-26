@@ -2,8 +2,9 @@
 /**
  * Pure, and a leaf (`idle-claimant.ts`, `failure-ledger.ts` and the vocabulary only): claims, pull requests, the herdr listing and the clock in, events out.
  */
-import { type Agent, type IdlePr, idleClaimantReading } from "./idle-claimant.ts";
-import type { FailureEvent } from "../failures/failure-ledger.ts";
+import { idleClaimantReading } from "./idle-claimant.ts";
+import type { FailureEvent } from "../failures/failure-ledger.types.ts";
+import type { ClaimedRow, EpisodeRef, IdleClaimedHours, IdleClaimedHoursInput, IdleClaimIncident, IdleClaimReading, IdleClaimSince, IdleClaimsReading, IdleMinutesInput, IdleTotals, IncidentSummary, PauseSpan, PrIdleInput } from "./idle-claim-incident.types.ts";
 
 /** The failure-ledger class key, an event kind like `main-red` (the ledger's keys are event kinds, not `failure-classes.json`'s row-defect ids). */
 export const ROW_NOT_FINISHABLE = "row-not-finishable";
@@ -17,15 +18,6 @@ const MINUTE_MS = 60_000;
 export const IDLE_CLAIM_INCIDENT_MINUTES = 60;
 export const IDLE_CLAIM_INCIDENT_MS = IDLE_CLAIM_INCIDENT_MINUTES * MINUTE_MS;
 
-/**
- * One claimed row. `idleSince` is the first tick of its holder's unbroken idle run, which the gate keeps (`claim-stalls.json`; `herdr` reports a status and never since
- * when): `null` is a holder whose idle start nobody recorded, and that is CANNOT TELL, never "idle for 0". `waitKinds` are the ROW's declared waits as the gate decides them.
- */
-export type IdleClaim = { row: number, session: string, idleSince: number | null, waitKinds?: string[], prs?: IdlePr[] };
-
-/** `no-pr`: idle, nothing open. `pr-idle`: a pull request is open and nothing is pending on it. */
-export type IdleClaimIncident = { kind: "no-pr" | "pr-idle", row: number, session: string, pr: number | null, idleMinutes: number, ref: string };
-
 const isoSecond = (ms: number): string => `${new Date(ms).toISOString().slice(0, 19)}Z`;
 
 /**
@@ -38,11 +30,11 @@ const isoSecond = (ms: number): string => `${new Date(ms).toISOString().slice(0,
  * @param reading.agents the list of Agent or literal
  * @param reading.now the number
  */
-export function idleClaimIncidents({ claims, agents, now }: { claims: IdleClaim[], agents: Agent[] | null, now: number }): IdleClaimIncident[] {
+export function idleClaimIncidents({ claims, agents, now }: IdleClaimsReading): IdleClaimIncident[] {
   return claims.flatMap((claim) => incidentsOfClaim({ claim, agents, now }));
 }
 
-function incidentsOfClaim({ claim, agents, now }: { claim: IdleClaim, agents: Agent[] | null, now: number }): IdleClaimIncident[] {
+function incidentsOfClaim({ claim, agents, now }: IdleClaimReading): IdleClaimIncident[] {
   const { idleSince } = claim;
   if (idleSince === null) return [];
   const open = claim.prs ?? [];
@@ -50,13 +42,13 @@ function incidentsOfClaim({ claim, agents, now }: { claim: IdleClaim, agents: Ag
   return open.flatMap((pr) => prIncidentsOf({ claim, idleSince, pr, agents, now }));
 }
 
-function noPrIncidentsOf({ claim, idleSince, agents, now }: { claim: IdleClaim, idleSince: number, agents: Agent[] | null, now: number }): IdleClaimIncident[] {
+function noPrIncidentsOf({ claim, idleSince, agents, now }: IdleClaimSince): IdleClaimIncident[] {
   const { row, session } = claim;
   const idleMinutes = idleMinutesPastM({ claim, prs: [], agents, now });
   return idleMinutes === null ? [] : [{ kind: "no-pr", row, session, pr: null, idleMinutes, ref: refOf({ pr: null, row, idleSince }) }];
 }
 
-function prIncidentsOf({ claim, idleSince, pr, agents, now }: { claim: IdleClaim, idleSince: number, pr: IdlePr, agents: Agent[] | null, now: number }): IdleClaimIncident[] {
+function prIncidentsOf({ claim, idleSince, pr, agents, now }: PrIdleInput): IdleClaimIncident[] {
   const { row, session } = claim;
   const idleMinutes = idleMinutesPastM({ claim, prs: [pr], agents, now });
   const number = Number(pr.number);
@@ -73,7 +65,7 @@ function prIncidentsOf({ claim, idleSince, pr, agents, now }: { claim: IdleClaim
  * @param input.now the clock, in ms
  * @returns the minutes this claim has been idle with nothing pending against `prs`, or null when it is not (or cannot be said to be) past M
  */
-function idleMinutesPastM({ claim, prs, agents, now }: { claim: IdleClaim, prs: IdlePr[], agents: Agent[] | null, now: number }): number | null {
+function idleMinutesPastM({ claim, prs, agents, now }: IdleMinutesInput): number | null {
   if (claim.idleSince === null) return null;
   const reading = idleClaimantReading({ session: claim.session, waitKinds: claim.waitKinds, prs }, { now, agents, idleSince: claim.idleSince });
   if (reading.kind !== "stall" && reading.kind !== "watching") return null;
@@ -88,7 +80,7 @@ function idleMinutesPastM({ claim, prs, agents, now }: { claim: IdleClaim, prs: 
  * @param episode.row the claimed row's number
  * @param episode.idleSince when the holder's idle run began, in ms
  */
-function refOf({ pr, row, idleSince }: { pr: number | null, row: number, idleSince: number }): string {
+function refOf({ pr, row, idleSince }: EpisodeRef): string {
   return `${pr === null ? `#${row}` : `PR#${pr}`}@${isoSecond(idleSince)}`;
 }
 
@@ -106,21 +98,12 @@ const FIRST_REFS = 3;
  * What the daily pass prints: the count and the first three refs (`null` is a read nobody could make, which says `unknown` and never 0).
  * @param incidents the reading's incidents, or null for a read nobody could make
  */
-export function incidentSummary(incidents: IdleClaimIncident[] | null | undefined): { count: number, first: string[] } | null {
+export function incidentSummary(incidents: IdleClaimIncident[] | null | undefined): IncidentSummary | null {
   if (incidents === null || incidents === undefined) return null;
   return { count: incidents.length, first: incidents.slice(0, FIRST_REFS).map(({ ref }) => ref) };
 }
 
 const HOUR_MS = 3_600_000;
-
-/**
- * One claimed row of one declared tracker, as the daily retro reads it (#4957): who holds it, since when, and what the holder has declared. `claimedAt` is the newest claim
- * record's own time; `null` is a record nobody could date, which is CANNOT TELL and not a claim that began today.
- */
-export type ClaimedRow = { repo: string, row: number, session: string, claimedAt: number | null };
-
-/** A holder's last `worker:state` declaration (`at` in ms) and when the holder's last turn began, if the wake ledger says (`turnStartedAt`, `lastDeliveredTo`'s). */
-export type HolderState = { declaredAt: number | null, turnStartedAt: number | null };
 
 /**
  * WORKER-HOURS IDLE ON A CLAIMED ROW WITH NO DECLARATION, over `[since, now]` (#4957, the chairman's headline metric). For every claimed row of every declared tracker:
@@ -139,16 +122,13 @@ export type HolderState = { declaredAt: number | null, turnStartedAt: number | n
  * @param input.now the window's end, in ms
  * @param input.paused the Claude allowance's pauses, read by the caller
  */
-export function idleClaimedHours({ claims, sessionsWithPr, holders, since, now, paused = [] }: {
-  claims: ClaimedRow[], sessionsWithPr: ReadonlySet<string>, holders: ReadonlyMap<string, HolderState>, since: number, now: number,
-  paused?: readonly { from: number, to: number }[],
-}): { hours: number, claims: number, idleClaims: number, undated: string[] } {
+export function idleClaimedHours({ claims, sessionsWithPr, holders, since, now, paused = [] }: IdleClaimedHoursInput): IdleClaimedHours {
   const { ms, idleClaims, undated } = idleTotalsOf({ claims, sessionsWithPr, holders, since, now, paused });
   return { hours: Math.round((ms / HOUR_MS) * 10) / 10, claims: claims.length, idleClaims, undated };
 }
 
-function idleTotalsOf({ claims, ...window }: Parameters<typeof idleClaimedHours>[0]): { ms: number, idleClaims: number, undated: string[] } {
-  const totals: { ms: number, idleClaims: number, undated: string[] } = { ms: 0, idleClaims: 0, undated: [] };
+function idleTotalsOf({ claims, ...window }: IdleClaimedHoursInput): IdleTotals {
+  const totals: IdleTotals = { ms: 0, idleClaims: 0, undated: [] };
   for (const claim of claims) {
     const idle = idleMsOf(claim, window);
     if (idle === null) totals.undated.push(`${claim.repo}#${claim.row}`);
@@ -160,7 +140,7 @@ function idleTotalsOf({ claims, ...window }: Parameters<typeof idleClaimedHours>
   return totals;
 }
 
-function idleMsOf(claim: ClaimedRow, { sessionsWithPr, holders, since, now, paused = [] }: Omit<Parameters<typeof idleClaimedHours>[0], "claims">): number | null {
+function idleMsOf(claim: ClaimedRow, { sessionsWithPr, holders, since, now, paused = [] }: Omit<IdleClaimedHoursInput, "claims">): number | null {
   const { session, claimedAt } = claim;
   if (claimedAt === null) return null;
   if (sessionsWithPr.has(session)) return 0;
@@ -176,6 +156,6 @@ function idleMsOf(claim: ClaimedRow, { sessionsWithPr, holders, since, now, paus
  * @param from the start of the span, in ms
  * @param to the end of the span, in ms
  */
-function pausedWithin(paused: readonly { from: number, to: number }[], from: number, to: number): number {
+function pausedWithin(paused: readonly PauseSpan[], from: number, to: number): number {
   return paused.reduce((sum, span) => sum + Math.max(0, Math.min(span.to, to) - Math.max(span.from, from)), 0);
 }

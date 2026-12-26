@@ -10,7 +10,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readlinkSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import type { Git } from "./test-host-project-tree.types.ts";
 
 /** The opt-in: a path to a checkout of a project. Unset or empty, the run serves the fixture project. */
 export const PROJECT_TREE_ENV = "ATOMAUT_TEST_PROJECT_TREE";
@@ -19,9 +20,6 @@ const NO_MACHINE_SETTINGS = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTE
 /** How the entry of a committed symlink begins in `git ls-files --stage`: its file mode. */
 const SYMLINK_ENTRY = "120000 ";
 
-/** Runs `git` with `args` in `cwd` and returns what it printed; it throws where git fails. */
-export type Git = (cwd: string, args: readonly string[]) => string;
-
 /** What the opt-in names cannot be served. It fails the run: falling back to the fixture would skip in silence. */
 export class ProjectTreeRefusal extends Error {
   constructor(path: string, why = "which is not a git checkout") {
@@ -29,9 +27,12 @@ export class ProjectTreeRefusal extends Error {
   }
 }
 
-/** The absolute path of the checkout `env` names, a relative one read from the working directory, or `null` when it names none. */
-export function namedTreeIn(env: NodeJS.ProcessEnv): string | null {
-  const named = env[PROJECT_TREE_ENV];
+/**
+ * The absolute path of the checkout `env` names, a relative one read from the working directory, or `null` when it names none.
+ * @param environment the environment that names the checkout, if any
+ */
+export function namedTreeIn(environment: NodeJS.ProcessEnv): string | null {
+  const named = environment[PROJECT_TREE_ENV];
   return named ? resolve(named) : null;
 }
 
@@ -53,7 +54,7 @@ export function cloneProjectTree(named: string, into: string, git: Git = machine
 /** Refuse the checkout `named` when a committed symlink of its `clone` leads out of it: a test's write through that link would pass the clone by. `git` reads the links. */
 function refuseLinksThatLeave(clone: string, named: string, git: Git): void {
   const root = realpathSync(clone);
-  const leaving = committedLinksIn(root, git).find((link) => leavesTree(root, join(root, link)));
+  const leaving = committedLinksIn(root, git).find((link) => isLeavingTree(root, join(root, link)));
   if (leaving !== undefined) throw new ProjectTreeRefusal(named, `whose committed symlink \`${leaving}\` leads out of the clone`);
 }
 
@@ -64,7 +65,7 @@ function committedLinksIn(root: string, git: Git): string[] {
 }
 
 /** Whether the symlink at `link` ends outside `root`. An absolute target does: a commit cannot know where its clone will be. */
-function leavesTree(root: string, link: string): boolean {
+function isLeavingTree(root: string, link: string): boolean {
   const target = readlinkSync(link);
   if (isAbsolute(target)) return true;
   const end = existsSync(link) ? realpathSync(link) : resolve(dirname(link), target);
@@ -87,7 +88,11 @@ function topAndHeadOf(path: string, git: Git): string[] {
   }
 }
 
-/** Run `git` with `args` in `cwd`, with the machine's git settings out, and return what it printed. */
-function machineGit(cwd: string, args: readonly string[]): string {
-  return execFileSync("git", args, { cwd, env: sandboxGitEnv(NO_MACHINE_SETTINGS), encoding: "utf8", stdio: "pipe", maxBuffer: 256 * 1024 * 1024 });
+/**
+ * Run `git` with `args` in `cwd`, with the machine's git settings out, and return what it printed.
+ * @param cwd the folder git runs in
+ * @param commandArguments the arguments to run git with
+ */
+function machineGit(cwd: string, commandArguments: readonly string[]): string {
+  return execFileSync("git", commandArguments, { cwd, env: sandboxGitEnvironment(NO_MACHINE_SETTINGS), encoding: "utf8", stdio: "pipe", maxBuffer: 256 * 1024 * 1024 });
 }

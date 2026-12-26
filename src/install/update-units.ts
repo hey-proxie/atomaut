@@ -19,21 +19,15 @@ import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { hostSettings } from "./instance-queue.ts";
 import { hostFilePath } from "./paths.ts";
-import { runProgram, type Run } from "./programs/plugin-install.ts";
-import { defaultServiceDeps } from "./service.ts";
+import { runProgram } from "./programs/plugin-install.ts";
+import type { Run } from "./programs/plugin-install.types.ts";
+import { defaultServiceDependencies } from "./service.ts";
 import { migrateHostFormat } from "./migration/host-format.ts";
 import { hostAfterMove, migrateInstall } from "./tool-copy/tool-migrate.ts";
-import { currentLink, toolDir } from "./tool-copy/tool-versions.ts";
+import { currentLink, toolDirectory } from "./tool-copy/tool-versions.ts";
+import type { MainOptions, Overrides, Through, Warn } from "./update-units.types.ts";
 
 const PROGRAM = join("src", "install", "update-units.ts");
-
-type RunProgram = (file: string, args: string[], env?: Record<string, string | undefined>) => ReturnType<Run>;
-
-/** What `migrateThroughCurrent` is given: the install, the code the update runs from, the in-process fallback, and the seams a test replaces. */
-type Through = Readonly<{
-  tool: string; oldRoot: string; inProcess: () => string[];
-  run?: RunProgram; exists?: (path: string) => boolean; node?: string; env?: NodeJS.ProcessEnv; warn?: (line: string) => void;
-}>;
 
 /** The words of `text`, one line each, without the empty ones. */
 const linesOf = (text: string): string[] => text.split("\n").map((line) => line.trimEnd()).filter((line) => line !== "");
@@ -44,10 +38,10 @@ const linesOf = (text: string): string[] => text.split("\n").map((line) => line.
  * @returns the lines it printed (`sayMigrated` says them); none when it failed, after saying why on `warn`. `inProcess` runs when `current` has no such program.
  */
 export function migrateThroughCurrent(through: Through): string[] {
-  const { tool, oldRoot, inProcess, run = runProgram, exists = existsSync, node = process.execPath, env = process.env, warn = console.error } = through;
+  const { tool, oldRoot, inProcess, run = runProgram, exists = existsSync, node = process.execPath, env: environment = process.env, warn = console.error } = through;
   const program = join(currentLink(tool), PROGRAM);
   if (!exists(program)) return inProcess();
-  return saidBy(run(node, [program, "--from", oldRoot], { ATOMAUT_HOST: hostFilePath(env) }), currentLink(tool), warn);
+  return saidBy(run(node, [program, "--from", oldRoot], { ATOMAUT_HOST: hostFilePath(environment) }), currentLink(tool), warn);
 }
 
 /**
@@ -56,32 +50,41 @@ export function migrateThroughCurrent(through: Through): string[] {
  * @param current the release the program belongs to
  * @param warn where warnings go
  */
-function saidBy(result: ReturnType<Run>, current: string, warn: (line: string) => void): string[] {
-  const failed = result.status !== 0;
+function saidBy(result: ReturnType<Run>, current: string, warn: Warn): string[] {
+  const isFailed = result.status !== 0;
   const why = result.status === null ? "it could not start" : `it exited ${result.status}`;
-  if (failed) warn(`atomaut update: the units of ${current} were not rewritten (${why}):`);
-  linesOf(result.stderr).forEach((line) => warn(line));
-  return failed ? [] : linesOf(result.stdout);
+  if (isFailed) warn(`atomaut update: the units of ${current} were not rewritten (${why}):`);
+  for (const line of linesOf(result.stderr)) warn(line);
+  return isFailed ? [] : linesOf(result.stdout);
 }
-
-/** What `migrateInstall` is given when it is not the host's own: a test's stand-in machine. */
-type Overrides = Partial<Parameters<typeof migrateInstall>[0]>;
 
 /**
  * The program: migrate the install from `--from` and then the host file's format, printing one line per thing rewritten.
  * @param argv the arguments after the file
- * @param out where the lines go
- * @param overrides replace the host's own arguments (a test's)
+ * @param options where the lines go, and the arguments that replace the host's own (a test's)
+ * @param options.out where the lines go
+ * @param options.overrides replace the host's own arguments (a test's)
  * @returns the exit code: 0, or 1 with the message on `out.error`
  */
-export async function main(argv: string[], out: Pick<Console, "log" | "error"> = console, overrides: Overrides = {}): Promise<number> {
+export async function main(argv: string[], { out = console, overrides = {} }: MainOptions = {}): Promise<number> {
   try {
-    (await migrateFrom(argv, out, overrides)).forEach((line) => out.log(line));
+    await printMigration(argv, out, overrides);
     return 0;
-  } catch (err) {
-    out.error((err as Error).message);
+  } catch (error) {
+    out.error((error as Error).message);
     return 1;
   }
+}
+
+/**
+ * Prints each line the migration of `argv` gives, to `out`.
+ * @param argv the arguments after the file
+ * @param out where the lines go
+ * @param overrides replace the host's own arguments (a test's)
+ */
+async function printMigration(argv: string[], out: Required<MainOptions>["out"], overrides: Required<MainOptions>["overrides"]): Promise<void> {
+  const lines = await migrateFrom(argv, out, overrides);
+  for (const line of lines) out.log(line);
 }
 
 /**
@@ -95,7 +98,7 @@ async function migrateFrom(argv: string[], out: Pick<Console, "error">, override
   if (values.from === undefined) throw new Error("--from <the root of the code that runs the update> is required");
   const home = homedir();
   const install = {
-    oldRoot: values.from, tool: toolDir(process.env, home), home, env: process.env, services: defaultServiceDeps(), hostPath: hostFilePath(process.env),
+    oldRoot: values.from, tool: toolDirectory(process.env, home), home, env: process.env, services: defaultServiceDependencies(), hostPath: hostFilePath(process.env),
     binDir: hostSettings()?.binDir ?? join(home, ".local", "bin"), warn: (line: string) => out.error(line), ...overrides,
   };
   const units = migrateInstall(install);

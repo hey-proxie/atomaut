@@ -8,11 +8,11 @@ import assert from "node:assert/strict";
 import { realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import { TICKET_ENV, main } from "./worktree-command.ts";
 
-const scratch = realpathSync(tmpDirForFile("ticket-worktree-command-e2e-"));
+const scratch = realpathSync(temporaryDirectoryForFile("ticket-worktree-command-e2e-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 test("real git: the command makes the ticket's worktree, says where, and refuses a repository it does not have", async () => {
@@ -21,9 +21,10 @@ test("real git: the command makes the ticket's worktree, says where, and refuses
   fixtureGit(remote, "commit", "-q", "--allow-empty", "-m", "on develop");
   fixtureGit(scratch, "clone", "-q", remote, join(scratch, "repo-a"));
   const settings = () => parseTicketSettings({ clones: { "repo-a": join(scratch, "repo-a") }, stateDir: join(scratch, "state"), tickets: { worktreeRoot: join(scratch, "tickets") } });
-  const env = { [TICKET_ENV.key]: "NBF-1", [TICKET_ENV.branch]: "nbf-1-fix" };
+  const environment = { [TICKET_ENV.key]: "NBF-1", [TICKET_ENV.branch]: "nbf-1-fix" };
   const path = join(scratch, "tickets", "NBF-1", "repo-a");
-  const made = await main(["repo-a"], env, { settings });
+  const made = await main(["repo-a"], environment, { settings });
   assert.deepEqual(made, { code: 0, out: `worktree for repo-a: ${path} (branch nbf-1-fix, from develop). Work and commit only there.` });
-  assert.equal((await main(["nope"], env, { settings })).code, 1);
+  const nope = await main(["nope"], environment, { settings });
+  assert.equal(nope.code, 1);
 });

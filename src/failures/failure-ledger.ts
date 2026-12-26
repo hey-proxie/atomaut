@@ -4,6 +4,8 @@
  */
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { EpisodeSettlement, FailureEntry, FailureRef, KindRepeat, LedgerIo, MainRedEpisode, MainRedReadingsOptions, RecordFailureOptions, RecordFailuresOptions, MainRedEvents, MainRedReadings, RecordResult, RepeatWindow, SaveEpisodesOptions, StandingRedsWrite, TrunkReading, TrunkRedFacts } from "./failure-ledger.types.ts";
 
 /** The log's file name, beside `wake-deferral-log`. */
 export const FAILURE_LEDGER_FILE = "failure-ledger";
@@ -69,14 +71,9 @@ export const SWEEP_WINDOW_RELEASED_KIND = "sweep-window-released";
  */
 export const SPEC_LINT_REFUSED_KIND = "spec-lint-refused";
 
-export type FailureEntry ={ classKey: string, at: number, ref: string };
-/** `at` is epoch ms; absent means the tick's own `now` (an event dated by its source, such as a hand fix, carries its own) */
-export type FailureEvent = { classKey: string, ref: string, at?: number };
-export type RecordResult = { appended: number, skipped: number, refused: string | null };
-type Io = { append?: typeof appendFileSync, read?: (path: string) => string, report?: (line: string) => void };
 
 const reportToStderr = (line: string) => process.stderr.write(`${line}\n`);
-const firstLine = (cause: unknown): string => String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160);
+const firstLine = (cause: unknown): string => String((cause as Error)?.message ?? cause).split("\n", 1)[0].slice(0, 160);
 const lineOf = ({ classKey, at, ref }: FailureEntry): string => `${classKey}\t${at}\t${ref}\n`;
 
 /**
@@ -84,10 +81,11 @@ const lineOf = ({ classKey, at, ref }: FailureEntry): string => `${classKey}\t${
  * The same ref twice is NOT a repeat.
  * @param entries @param {{ windowMs: number, now?: number }} window
  */
-export function repeatsIn(entries: FailureEntry[], { windowMs, now }: { windowMs: number, now?: number }): { classKey: string, refs: string[] }[] {
+export function repeatsIn(entries: FailureEntry[], { windowMs, now }: RepeatWindow): KindRepeat[] {
   const end = now ?? Math.max(0, ...entries.map((entry) => entry.at));
   const refsByKey = new Map<string, string[]>();
-  for (const { classKey, at, ref } of [...entries].sort((a, b) => a.at - b.at)) {
+  const oldestFirst = entries.toSorted((a, b) => a.at - b.at);
+  for (const { classKey, at, ref } of oldestFirst) {
     if (at < end - windowMs || at > end) continue;
     addDistinctRef(refsByKey, classKey, ref);
   }
@@ -110,13 +108,13 @@ function addDistinctRef(refsByKey: Map<string, string[]>, classKey: string, ref:
  * @param opts.read reads the ledger
  * @param opts.report receives the lines for what is not recorded
  */
-export function recordFailures({ logPath, events, now, append = appendFileSync, read = (path) => readFileSync(path, "utf8"), report = reportToStderr }: { logPath: string, events: FailureEvent[], now: number } & Io): RecordResult {
+export function recordFailures({ logPath, events, now, append = appendFileSync, read = (path) => readFileSync(path, "utf8"), report = reportToStderr }: RecordFailuresOptions): RecordResult {
   let result: RecordResult = { appended: 0, skipped: 0, refused: null };
   if (events.length === 0) return result;
   const logged = loggedPairs(logPath, { read, report });
-  for (const { classKey, ref, at } of events) {
-    if (!addIfUnlogged(logged, classKey, ref)) result.skipped += 1;
-    else result = sumRecords(result, recordFailure({ logPath, classKey, ref, now: at ?? now, append, report }));
+  for (const { classKey, ref, at = now } of events) {
+    if (addIfUnlogged(logged, classKey, ref)) result = sumRecords(result, recordFailure({ logPath, classKey, ref, now: at, append, report }));
+    else result.skipped += 1;
   }
   return result;
 }
@@ -139,11 +137,11 @@ function sumRecords(total: RecordResult, one: RecordResult): RecordResult {
  * @param opts.read reads the ledger's text
  * @param opts.report receives the line for a log that cannot be read
  */
-function loggedPairs(logPath: string, { read, report }: Required<Pick<Io, "read" | "report">>): Set<string> {
+function loggedPairs(logPath: string, { read, report }: Required<Pick<LedgerIo, "read" | "report">>): Set<string> {
   try {
     return new Set(parseFailureLedger(read(logPath), logPath).map(({ classKey, ref }) => `${classKey}\t${ref}`));
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException)?.code !== "ENOENT") report(`failure-ledger: could not read ${logPath} to skip what is logged (${firstLine(cause)}); recording without that check`);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") report(`failure-ledger: could not read ${logPath} to skip what is logged (${firstLine(error)}); recording without that check`);
     return new Set();
   }
 }
@@ -158,7 +156,7 @@ export function parseFailureLedger(text: string, source: string = FAILURE_LEDGER
     const [classKey, at, ref, ...extra] = line.split("\t");
     const isMalformedEntry = !classKey || !/^\d+$/.test(at ?? "") || !ref || extra.length > 0;
     if (isMalformedEntry) {
-      throw new Error(`${source} has a line that is not "<classKey>\\t<ts ms>\\t<ref>": ${line.slice(0, 120)}`);
+      throw new Error(String.raw`${source} has a line that is not "<classKey>\t<ts ms>\t<ref>": ${line.slice(0, 120)}`);
     }
     return { classKey, at: Number(at), ref };
   });
@@ -174,7 +172,7 @@ export function parseFailureLedger(text: string, source: string = FAILURE_LEDGER
  * @param opts.append appends the line
  * @param opts.report receives the line for an event that is not recorded
  */
-export function recordFailure({ logPath, classKey, ref, now, append = appendFileSync, report = reportToStderr }: { logPath: string, classKey: string, ref: string, now: number } & Pick<Io, "append" | "report">): RecordResult {
+export function recordFailure({ logPath, classKey, ref, now, append = appendFileSync, report = reportToStderr }: RecordFailureOptions): RecordResult {
   const refused = unwritable({ classKey, ref }) ?? appendRefusal(logPath, lineOf({ classKey, at: now, ref }), append);
   if (refused !== null) report(`failure-ledger: NOT RECORDED ${classKey} ${ref}: ${refused}`);
   return { appended: refused === null ? 1 : 0, skipped: 0, refused };
@@ -190,8 +188,8 @@ function appendRefusal(logPath: string, text: string, append: typeof appendFileS
   try {
     appendMakingFolder(logPath, text, append);
     return null;
-  } catch (cause) {
-    return firstLine(cause);
+  } catch (error) {
+    return firstLine(error);
   }
 }
 
@@ -207,19 +205,9 @@ function appendMakingFolder(logPath: string, text: string, append: typeof append
  * @param event.ref the event's ref
  * @returns the reason, or null
  */
-function unwritable({ classKey, ref }: { classKey: string, ref: string }): string | null {
+function unwritable({ classKey, ref }: FailureRef): string | null {
   return [classKey, ref].every((field) => field !== "" && !/[\t\r\n]/.test(field)) ? null : `a failure-ledger field must be non-empty and free of tabs and newlines: ${JSON.stringify({ classKey, ref }).slice(0, 160)}`;
 }
-
-/** What `trunk-red.ts`'s `readTrunkRed` says of a red, as far as the ledger reads it. */
-export type TrunkRedFacts = { url?: string, runId?: number, repo?: string, failedJobs?: string[], leg?: string };
-/**
- * `readTrunkRed`'s three answers, which the ledger must keep apart: the red itself; `null`, `main` READ and not red (a green, which ends a standing red); and `undefined`, NOT READ
- * (a refused call, no completed verdict run yet, a green run whose jobs could not be read, or a scope with no code repository), which says nothing and so changes nothing.
- */
-export type TrunkReading = TrunkRedFacts | null | undefined;
-/** One repository's STANDING red: the run that opened it (the ref its ledger line points at) and the failed jobs it is made of, sorted. */
-export type MainRedEpisode = { ref: string, jobs: string[] };
 
 /**
  * The ledger's name for the run a red reading names; `undefined` for a red that names none.
@@ -230,7 +218,7 @@ const refOfRed = (red: TrunkRedFacts): string | undefined => red.url ?? (red.run
  * The jobs a red is made of: the run's failed jobs, and the cross-repo leg's name where a green run is red only by it. Sorted and distinct, so a set compares as an array.
  * @param red the red reading, with its failed jobs and leg
  */
-const jobsOfRed = (red: TrunkRedFacts): string[] => [...new Set([...(red.failedJobs ?? []), ...(red.leg === undefined ? [] : [red.leg])])].sort();
+const jobsOfRed = (red: TrunkRedFacts): string[] => [...new Set([...(red.failedJobs ?? []), ...(red.leg === undefined ? [] : [red.leg])])].toSorted(compareCodeUnits);
 
 /**
  * Where the standing reds are kept between ticks (each is a fresh process), beside the ledger. Its own file: the ledger's format is `<classKey>\t<ts>\t<ref>` and has no room for a state.
@@ -249,37 +237,34 @@ export const mainRedEpisodesPath = (logPath: string): string => `${logPath}-main
  * @param opts.write writes the standing reds
  * @param opts.report receives the line for a file that cannot be read or written
  */
-export function readMainRedReadings({ episodesPath, readings, read = (path) => readFileSync(path, "utf8"), write = writeFileSync, report = reportToStderr }: { episodesPath: string, readings: { repo: string | undefined, red: TrunkReading }[] }
-  & Pick<Io, "read" | "report"> & { write?: typeof writeFileSync }): { events: FailureEvent[], commit: () => void } {
+export function readMainRedReadings({ episodesPath, readings, read = (path) => readFileSync(path, "utf8"), write = writeFileSync, report = reportToStderr }: MainRedReadingsOptions): MainRedReadings {
   const before = readMainRedEpisodes(episodesPath, { read, report });
-  let settled: Settled = { episodes: { ...before }, events: [] };
+  let settled: EpisodeSettlement = { episodes: { ...before }, events: [] };
   for (const { repo, red } of readings) {
     if (repo !== undefined) settled = settleReading(settled, repo, red);
   }
   return { events: settled.events, commit: () => saveChangedEpisodes({ episodesPath, before, after: settled.episodes, write, report }) };
 }
 
-type Settled = { episodes: Record<string, MainRedEpisode>, events: FailureEvent[] };
-
-function settleReading(settled: Settled, repo: string, red: TrunkReading): Settled {
-  const seen = mainRedEvents(red, settled.episodes[repo] ?? null);
+function settleReading(settled: EpisodeSettlement, repository: string, red: TrunkReading): EpisodeSettlement {
+  const seen = mainRedEvents(red, settled.episodes[repository] ?? null);
   const episodes = { ...settled.episodes };
-  if (seen.open === null) delete episodes[repo];
-  else episodes[repo] = seen.open;
+  if (seen.open === null) delete episodes[repository];
+  else episodes[repository] = seen.open;
   return { episodes, events: [...settled.events, ...seen.events] };
 }
 
-function saveChangedEpisodes({ episodesPath, before, after, write, report }: { episodesPath: string, before: Record<string, MainRedEpisode>, after: Record<string, MainRedEpisode>, write: typeof writeFileSync, report: (line: string) => void }): void {
+function saveChangedEpisodes({ episodesPath, before, after, write, report }: SaveEpisodesOptions): void {
   if (JSON.stringify(after) === JSON.stringify(before)) return;
   writeStandingReds({ episodesPath, text: `${JSON.stringify(after)}\n`, write, report });
 }
 
-function writeStandingReds({ episodesPath, text, write, report }: { episodesPath: string, text: string, write: typeof writeFileSync, report: (line: string) => void }): void {
+function writeStandingReds({ episodesPath, text, write, report }: StandingRedsWrite): void {
   try {
     mkdirSync(dirname(episodesPath), { recursive: true });
     write(episodesPath, text);
-  } catch (cause) {
-    report(`failure-ledger: NOT RECORDED the standing red of ${episodesPath}: ${firstLine(cause)}`);
+  } catch (error) {
+    report(`failure-ledger: NOT RECORDED the standing red of ${episodesPath}: ${firstLine(error)}`);
   }
 }
 
@@ -290,17 +275,18 @@ function writeStandingReds({ episodesPath, text, write, report }: { episodesPath
  * @param opts.read reads the file
  * @param opts.report receives the line for a file that cannot be read
  */
-function readMainRedEpisodes(path: string, { read, report }: Required<Pick<Io, "read" | "report">>): Record<string, MainRedEpisode> {
+function readMainRedEpisodes(path: string, { read, report }: Required<Pick<LedgerIo, "read" | "report">>): Record<string, MainRedEpisode> {
   try {
     return episodesOf(JSON.parse(read(path)));
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException)?.code !== "ENOENT") report(`failure-ledger: could not read ${path} (${firstLine(cause)}); reading no red as standing`);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") report(`failure-ledger: could not read ${path} (${firstLine(error)}); reading no red as standing`);
     return {};
   }
 }
 
 function episodesOf(parsed: unknown): Record<string, MainRedEpisode> {
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object of repositories");
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- a JSON null episode is read as an empty one, which a destructuring default (it takes only undefined) would not do
   return Object.fromEntries(Object.entries(parsed).filter(([, episode]) => {
     const { ref, jobs } = (episode ?? {}) as Partial<MainRedEpisode>;
     return typeof ref === "string" && ref !== "" && Array.isArray(jobs) && jobs.every((job) => typeof job === "string");
@@ -324,15 +310,15 @@ function episodesOf(parsed: unknown): Record<string, MainRedEpisode> {
  * @param open the red standing for the repository, or `null` for none
  * @returns the events to record, and the red standing after this reading (`null` for none)
  */
-export function mainRedEvents(reading: TrunkReading, open: MainRedEpisode | null = null): { events: FailureEvent[], open: MainRedEpisode | null } {
+export function mainRedEvents(reading: TrunkReading, open: MainRedEpisode | null = null): MainRedEvents {
   if (reading === undefined) return { events: [], open };
   if (reading === null) return { events: [], open: null };
   const ref = refOfRed(reading);
   if (ref === undefined) return { events: [], open };
   const jobs = jobsOfRed(reading);
   if (open === null) return { events: [{ classKey: "main-red", ref }], open: { ref, jobs } };
-  const unknown = jobs.length === 0 || open.jobs.length === 0;
-  if (unknown || jobs.every((job) => open.jobs.includes(job))) return { events: [], open: { ref: open.ref, jobs: jobs.length === 0 ? open.jobs : jobs } };
+  const isUnknown = jobs.length === 0 || open.jobs.length === 0;
+  if (isUnknown || jobs.every((job) => open.jobs.includes(job))) return { events: [], open: { ref: open.ref, jobs: jobs.length === 0 ? open.jobs : jobs } };
   return { events: [{ classKey: "main-red", ref }], open: { ref, jobs } };
 }
 
@@ -343,9 +329,9 @@ export function mainRedEvents(reading: TrunkReading, open: MainRedEpisode | null
 export function lastRun(markerPath: string): number {
   try {
     return Number(readFileSync(markerPath, "utf8")) || 0;
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException)?.code === "ENOENT") return 0;
-    throw cause;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return 0;
+    throw error;
   }
 }
 

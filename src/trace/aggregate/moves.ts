@@ -1,7 +1,8 @@
 /** The two packages that left the primary repository, and where each week's rows sit against the move: before it, after it, or in its week, by the paths each row's pull requests changed. */
-import { type rowFigures, cutFigures } from "./row-figures.ts";
+import { cutFigures } from "./row-figures.ts";
 import { weekStart } from "./tallies.ts";
-import type { MergedRow, Move } from "./report-types.ts";
+import type { MergedRow } from "./index.types.ts";
+import type { MoveOfWeekInput, PlacementOptions } from "./moves.types.ts";
 
 export const MOVES = [
   { name: "agent-org", repo: "a11ign/agent-org", row: 2974, oldDir: "packages/agent-org/" },
@@ -19,7 +20,7 @@ export const MOVES = [
  * @param input.pullPaths the changed paths of each pull request, by `<repo>#<number>`
  * @param input.held the store's first transcript time and why it is known
  */
-export function moveOfWeek({ move, start, rows, merged, rowRepo, pullPaths, held }: { move: Move; start: number; rows: ReturnType<typeof rowFigures>[]; merged: MergedRow[]; rowRepo: string; pullPaths: Map<string, string[]>; held: Parameters<typeof cutFigures>[1]; }) {
+export function moveOfWeek({ move, start, rows, merged, rowRepo, pullPaths, held }: MoveOfWeekInput) {
   const base = { name: move.name, row: move.row, at: move.at };
   if (move.at === null) return { ...base, side: ("not held" as const), cut: null, placed: null };
   const moveWeek = weekStart(move.at);
@@ -40,7 +41,7 @@ export function moveOfWeek({ move, start, rows, merged, rowRepo, pullPaths, held
  * @param options.move the package that left the repository
  * @param options.pullPaths the changed paths of each pull request, by `<repo>#<number>`
  */
-function placement(merged: MergedRow, { move, pullPaths }: { move: Move; pullPaths: Map<string, string[]>; }): "package" | "mixed" | "other" | "unread" {
+function placement(merged: MergedRow, { move, pullPaths }: PlacementOptions): "package" | "mixed" | "other" | "unread" {
   const lists = merged.pulls.map((pull) => pullPaths.get(`${merged.repo}#${pull}`));
   if (lists.some((paths) => paths === undefined || paths.length === 0)) return "unread";
   const paths = lists.flatMap((list) => (list as string[]));

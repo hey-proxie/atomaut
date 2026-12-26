@@ -4,11 +4,11 @@
  */
 import { levelLine } from "../../lib/level-line.ts";
 import type { CiRun, QueueFailure } from "../../plugins/contracts/code-host.ts";
-import type { QueueHead } from "../board-view/queue-head.ts";
+import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { failedTestOf } from "./failure-words.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { RERUN_SETTLE_MS } from "./red-check-transitions.ts";
-import type { FailedRead, On, QueuePull, QueueStep, ReadJob } from "./merge-queue-types.ts";
+import type { FailedRead, On, QueuePull, QueueStep, ReadJob } from "./merge-queue-types.types.ts";
 import { HOLD_AFTER, MAX_REARMS, RETRY_WAIT_MS } from "./merge-queue-types.ts";
 import { answer, carriedFrom, headOf, holdStep, noArmBecause, rearmStep, sayingFirst, toTheRun } from "./merge-queue-removals.ts";
 
@@ -58,7 +58,7 @@ export function onRuns(pull: QueuePull, { known, runs, now }: On<"runs">): Queue
     return sayingFirst([levelLine(`${ejectedNote(names)}: the rerun had not concluded ${RETRY_WAIT_MS / 60_000} minutes after it was made (${pull.url})`, "error")], toTheRun(pull, known));
   }
   const rest = withoutKeys(known, "retry", "note");
-  return { do: "record-flakes", head: known.head, candidates: retry.candidates, then: rearmStep(pull, { ...rest, step: "rearmed", rerunPassed: true }, `${names.join(", ")} passed on rerun`) };
+  return { do: "record-flakes", head: known.head, candidates: retry.candidates, followUp: rearmStep(pull, { ...rest, step: "rearmed", rerunPassed: true }, `${names.join(", ")} passed on rerun`) };
 }
 
 /**
@@ -103,7 +103,7 @@ function roundStep(pull: QueuePull, seen: FailedRead): QueueStep {
   const names = namesOf(seen);
   const sent = prior?.retried === true ? { note: `${ejectedNote(names)}, sent to the run` } : {};
   const record: QueueHead = { head: headOf(pull), step: "round", removals: count, jobs: names, roundStarted: true, ...carriedFrom(prior), ...sent };
-  return holdStep({ pull, record, count, then: { round: { kind: "fix", seen, rearms: prior?.rearms ?? 0, willRearm: pull.canRearm && count < HOLD_AFTER } } });
+  return holdStep({ pull, record, count, followUp: { round: { kind: "fix", seen, rearms: prior?.rearms ?? 0, willRearm: pull.canRearm && count < HOLD_AFTER } } });
 }
 
 /**
@@ -129,7 +129,7 @@ function onInfrastructureRemoval(pull: QueuePull, seen: FailedRead, infrastructu
   const because = `${names.join(", ")} failed for an infrastructure reason (${reasonsOf(infrastructure)})`;
   if (!pull.canRearm) {
     const note = `removed from the merge queue: ${because}`;
-    return sayingFirst([`${note} (${pull.url})`], holdStep({ pull, record: { head: headOf(pull), step: "named", removals: count, jobs: names, note }, count, then: {} }));
+    return sayingFirst([`${note} (${pull.url})`], holdStep({ pull, record: { head: headOf(pull), step: "named", removals: count, jobs: names, note }, count, followUp: {} }));
   }
   if (count < HOLD_AFTER && (prior?.rearms ?? 0) < MAX_REARMS) return rearmStep(pull, { head: headOf(pull), step: "rearmed", removals: count, jobs: names, ...carriedFrom(prior) }, because);
   return null;

@@ -63,14 +63,18 @@ import { LATEST, chooseReleaseTag, isReleaseTag } from "./lib/release-tag.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 import { gitIn } from "./lib/tool-version.ts";
 import { isPrimaryWorktree } from "./lib/primary-worktree.ts";
-import { dependenciesPendingFinding, dependencyDrift, type DependencyInstall, installDependencies } from "./update-tool/dependency-install.ts";
-export { dependenciesAt, dependencyDrift, type DependencyDrift, type DependencyInstall, installCommand, installDependencies, satisfies } from "./update-tool/dependency-install.ts";
+import { dependenciesPendingFinding, dependencyDrift, installDependencies } from "./update-tool/dependency-install.ts";
+import type { FailedInstall, LostPrograms, PendingFinding, PendingFindingsOptions, PendingFindingsWithRun, ProgramHolder, ProgramReaders, ProgramsLostQuery, RecordingInstaller, ReleaseAndTool, RestartDependencies, RestartUnitOptions, UpdateToolOptions, InstalledPrograms } from "./update-tool.types.ts";
+import type { GitRunner } from "./update-primary.types.ts";
+import type { DependencyInstall } from "./update-tool/dependency-install.types.ts";
+export { dependenciesAt, dependencyDrift, installCommand, installDependencies, satisfies } from "./update-tool/dependency-install.ts";
+export type { DependencyDrift, DependencyInstall } from "./update-tool/dependency-install.types.ts";
 
 /** The directory this file is in, real-pathed: the tool is reached through a symlink on some hosts, and git resolves the real one. */
 const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
 
 /** @param run @returns {string[]} */
-const tagNames = (run: (args: string[]) => string): string[] => run(["tag", "--list"]).split("\n").filter((name) => name !== "");
+const tagNames = (run: GitRunner): string[] => run(["tag", "--list"]).split("\n").filter((name) => name !== "");
 
 /**
  * THE INSTALL THE HELD CHECKOUT IS WAITING FOR, as `host:check` findings (`host-units.ts` adds them to `hostUnitDrift`, so the gate's `hostDriftOrders` wakes `orchestrator` with the
@@ -93,22 +97,16 @@ const tagNames = (run: (args: string[]) => string): string[] => run(["tag", "--l
  * @param where.run git, run in `tool`; `gitIn(tool)` by default
  * @returns
  */
-export function installPendingFindings({ tool, toolVersion, binDir, prefix, installedDir, read, readDir, run = gitIn(tool) }: {
-  tool: string; toolVersion: string; binDir: string; prefix: string; installedDir: string;
-  read?: typeof readFileSync; readDir?: typeof readdirSync; run?: (args: string[]) => string;
-}): { unit: string; problem: string; detail: string }[] {
+export function installPendingFindings({ tool, toolVersion, binDir, prefix, installedDir, read, readDir, run = gitIn(tool) }: PendingFindingsOptions): PendingFinding[] {
   try {
     return pendingFindingsOf({ tool, toolVersion, binDir, prefix, installedDir, read, readDir, run });
-  } catch (err) {
-    process.stderr.write(`CANNOT TELL whether a host install is pending (${String((err as any)?.message ?? err).split("\n")[0]}).\n`);
+  } catch (error) {
+    process.stderr.write(`CANNOT TELL whether a host install is pending (${String((error as any)?.message ?? error).split("\n", 1)[0]}).\n`);
     return [];
   }
 }
 
-function pendingFindingsOf({ tool, toolVersion, binDir, prefix, installedDir, read, readDir, run }: {
-  tool: string; toolVersion: string; binDir: string; prefix: string; installedDir: string;
-  read?: typeof readFileSync; readDir?: typeof readdirSync; run: (args: string[]) => string;
-}): ReturnType<typeof installPendingFindings> {
+function pendingFindingsOf({ tool, toolVersion, binDir, prefix, installedDir, read, readDir, run }: PendingFindingsWithRun): PendingFinding[] {
   const tag = chooseReleaseTag(tagNames(run), toolVersion);
   if (tag === null) return [];
   const holders = readProgramHolders({ installedDir, prefix, launcher: join(binDir, "atomaut") }, { read, readDir });
@@ -122,7 +120,7 @@ function pendingFindingsOf({ tool, toolVersion, binDir, prefix, installedDir, re
  * @param lost.holder the holder
  * @param lost.programs the programs
  */
-function hostInstallPendingFinding({ holder, programs }: LostPrograms, { tag, tool }: { tag: string; tool: string }): { unit: string; problem: string; detail: string } {
+function hostInstallPendingFinding({ holder, programs }: LostPrograms, { tag, tool }: ReleaseAndTool): PendingFinding {
   const fresh = `${tool}-install-${tag}`;
   return { unit: holder, problem: "host-install-pending",
     detail: `it runs ${programs.join(", ")}, which release ${tag} deletes or renames, so \`update-tool\` HOLDS the tool's checkout (${tool}) where it is and the unit still works. `
@@ -137,9 +135,6 @@ const PROGRAM_FILE = /\.(?:[cm]?[jt]s|sh)$/;
 /** Where a relative path in a unit resolves when the unit names no `WorkingDirectory`: nowhere under a checkout. */
 const NO_DIRECTORY = "/";
 
-/** A unit file or the launcher, with the text the service manager or the shell will read. */
-export type ProgramHolder = { holder: string; text: string };
-
 /**
  * Every installed service of the project's prefix and the installed launcher, as text. A launcher that is not there is skipped (a host without one has nothing to break);
  * any other read failure is thrown, so the caller says it could not look rather than reading "no holders" as "nothing at risk".
@@ -148,20 +143,17 @@ export type ProgramHolder = { holder: string; text: string };
  * @param deps.prefix the string
  * @param deps.launcher the string
  */
-export function readProgramHolders({ installedDir, prefix, launcher }: { installedDir: string; prefix: string; launcher: string },
-  { read = readFileSync, readDir = readdirSync }: { read?: typeof readFileSync; readDir?: typeof readdirSync } = {}): ProgramHolder[] {
-  const units = (readDir(installedDir) as string[]).map(String).filter((name) => name.startsWith(prefix) && name.endsWith(".service"))
+export function readProgramHolders({ installedDir, prefix, launcher }: InstalledPrograms,
+  { read = readFileSync, readDir: readDirectory = readdirSync }: ProgramReaders = {}): ProgramHolder[] {
+  const units = (readDirectory(installedDir) as string[]).map(String).filter((name) => name.startsWith(prefix) && name.endsWith(".service"))
     .map((name) => ({ holder: name, text: String(read(join(installedDir, name), "utf8")) }));
   try {
     return [...units, { holder: "the atomaut launcher", text: String(read(launcher, "utf8")) }];
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT") return units;
-    throw new Error(`cannot read the installed launcher ${launcher}`, { cause: err });
+  } catch (error) {
+    if ((error as any)?.code === "ENOENT") return units;
+    throw new Error(`cannot read the installed launcher ${launcher}`, { cause: error });
   }
 }
-
-/** What a move to `tag` would take from one holder: the programs it runs that HEAD has and the tag does not. */
-export type LostPrograms = { holder: string; programs: string[] };
 
 /**
  * The programs the holders run that the tracked tree has at HEAD and `tag` lacks. Git's tree, not the disk: an untracked `node_modules/tsx/...` is named by the same unit
@@ -172,7 +164,7 @@ export type LostPrograms = { holder: string; programs: string[] };
  * @param move.root the string
  * @param move.run the function
  */
-export function programsLostByMove({ tag, holders, root, run }: { tag: string; holders: ProgramHolder[]; root: string; run: (args: string[]) => string }): LostPrograms[] {
+export function programsLostByMove({ tag, holders, root, run }: ProgramsLostQuery): LostPrograms[] {
   const filesAt = (ref: string) => new Set(run(["ls-tree", "-r", "--name-only", ref]).split("\n"));
   const [now, then] = [filesAt("HEAD"), filesAt(`refs/tags/${tag}`)];
   return holders
@@ -187,10 +179,10 @@ export function programsLostByMove({ tag, holders, root, run }: { tag: string; h
  * @param text @param {string} root @returns {string[]}
  */
 export function programsNamedBy(text: string, root: string): string[] {
-  const directory = [...text.matchAll(/^WorkingDirectory=-?(.*)$/gm)].map((m) => m[1].trim()).at(-1) || NO_DIRECTORY;
-  const commands = [...text.matchAll(/^(?:Exec[A-Za-z]*=|exec\s)(.*)$/gm)].map((m) => m[1]);
+  const directory = text.matchAll(/^WorkingDirectory=-?(.*)$/gm).map((m) => m[1].trim()).toArray().at(-1) || NO_DIRECTORY;
+  const commands = text.matchAll(/^(?:Exec[A-Za-z]*=|exec\s)(.*)$/gm).map((m) => m[1]).toArray();
   const named = commands.flatMap((command) => command.split(/[\s=]+/))
-    .map((token) => token.replace(/^["']|["']$/g, ""))
+    .map((token) => token.replaceAll(/^["']|["']$/g, ""))
     .filter((token) => PROGRAM_FILE.test(token))
     .map((token) => relative(root, resolve(directory, token)));
   return [...new Set(named.filter((path) => path !== "" && !path.startsWith("..") && !isAbsolute(path)))];
@@ -227,9 +219,9 @@ async function updateFromCommandLine(): Promise<void> {
  * @param root the tool's checkout
  * @param run git, run in `root`
  */
-function recordingInstaller(root: string, run: (args: string[]) => string): { installDeps: (tag: string) => DependencyInstall; state: { installed: boolean } } {
+function recordingInstaller(root: string, run: GitRunner): RecordingInstaller {
   const state = { installed: false };
-  const installDeps = (tag: string): DependencyInstall => {
+  const installDeclared = (tag: string): DependencyInstall => {
     const result = installDependencies({ root, tag, run });
     if (result.state === "installed") {
       state.installed = true;
@@ -237,7 +229,7 @@ function recordingInstaller(root: string, run: (args: string[]) => string): { in
     }
     return result;
   };
-  return { installDeps, state };
+  return { installDeps: installDeclared, state };
 }
 
 /**
@@ -245,7 +237,7 @@ function recordingInstaller(root: string, run: (args: string[]) => string): { in
  * The fetch NAMES TAGS (`--tags`): a release commit is reachable from no branch, so a plain fetch never brings its tag down. `--force`, since a tag
  * the remote moved is the remote's word and this clone has no tag of its own to protect.
  * The dependencies are installed BEFORE the checkout moves, and when it is already at the release too: what the new tree imports must be there before the new tree is.
- * @param [root] the tool's checkout; the one holding this file when left to default
+ * @param root the tool's checkout
  * @param [options] git, the release to hold the host at, what the move would take from the installed units, and the install; each defaulted
  * @param [options.run] git, run in `root`
  * @param [options.toolVersion] `"latest"`, or the release tag to hold the host at (`host.json`)
@@ -253,20 +245,18 @@ function recordingInstaller(root: string, run: (args: string[]) => string): { in
  * @param [options.installDeps] puts the dependencies `tag` declares into `node_modules` BEFORE the checkout moves; nothing by default, so a caller that cannot install moves as before
  * @returns
  */
-export function updateTool(root: string = gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim(), options: {
-  run?: (args: string[]) => string; toolVersion?: string; lostByMove?: (tag: string) => LostPrograms[]; installDeps?: (tag: string) => DependencyInstall;
-} = {}): string {
-  const { run = gitIn(root), toolVersion = LATEST, lostByMove = () => [], installDeps = () => ({ state: "current" }) } = options;
+export function updateTool(root: string, options: UpdateToolOptions = {}): string {
+  const { run = gitIn(root), toolVersion = LATEST, lostByMove = () => [], installDeps: installDeclared = () => ({ state: "current" }) } = options;
   const tag = releaseToMove(root, run, toolVersion);
   const lost = lostByMove(tag);
   if (lost.length > 0) return heldRefusal(tag, run(["rev-parse", "HEAD"]).trim(), lost);
-  const install = installDeps(tag);
+  const install = installDeclared(tag);
   if (install.state === "failed") return heldOnInstall(tag, run(["rev-parse", "HEAD"]).trim(), install);
   run(["checkout", "--detach", `refs/tags/${tag}`, "--quiet"]);
   return `atomaut ${tag} (${run(["rev-parse", "HEAD"]).trim()})`;
 }
 
-function releaseToMove(root: string, run: (args: string[]) => string, toolVersion: string): string {
+function releaseToMove(root: string, run: GitRunner, toolVersion: string): string {
   assertPrimaryCheckout(root);
   assertCleanCheckout(root, run);
   run(["fetch", "--force", "--tags", "--quiet", "origin"]);
@@ -283,7 +273,7 @@ function assertPrimaryCheckout(root: string): void {
   }
 }
 
-function assertCleanCheckout(root: string, run: (args: string[]) => string): void {
+function assertCleanCheckout(root: string, run: GitRunner): void {
   const dirty = dirtyPaths(run);
   if (dirty.length > 0) {
     throw new Error(`${root} has uncommitted changes to tracked files, so it was NOT moved:\n${dirty.join("\n")}\nThe tool's `
@@ -312,7 +302,7 @@ function heldRefusal(tag: string, sha: string, lost: LostPrograms[]): string {
  * @param install.reason the last lines of the install's output
  * @returns
  */
-function heldOnInstall(tag: string, sha: string, { names, command, reason }: { names: string[]; command: string; reason: string }): string {
+function heldOnInstall(tag: string, sha: string, { names, command, reason }: FailedInstall): string {
   return `atomaut HELD at ${sha}, NOT moved to ${tag} (host-install-pending): its dependencies (${names.join(", ")}) are not in node_modules and the install FAILED: ${reason}. `
     + `The command was \`${command}\`. \`host:check\` reports host-install-pending with it; the checkout advances on the next update once the install succeeds.`;
 }
@@ -334,7 +324,7 @@ function noTagRefusal(root: string, toolVersion: string, tags: string[]) {
  * The tracked files a checkout has modified, staged or not: what makes it dirty. A list, so a refusal can name them.
  * @param run @returns {string[]}
  */
-function dirtyPaths(run: (args: string[]) => string): string[] {
+function dirtyPaths(run: GitRunner): string[] {
   return run(["status", "--porcelain", "--untracked-files=no"]).split("\n").filter((line) => line !== "");
 }
 
@@ -348,8 +338,8 @@ async function longRunningUnits(): Promise<string[]> {
   try {
     const names = await renderedLongRunningNames();
     return names;
-  } catch (err) {
-    console.error(`CANNOT NAME THE LONG-RUNNING UNITS (${String((err as any)?.message ?? err).split("\n")[0]}): none will be restarted if the checkout moves.`);
+  } catch (error) {
+    console.error(`CANNOT NAME THE LONG-RUNNING UNITS (${String((error as any)?.message ?? error).split("\n", 1)[0]}): none will be restarted if the checkout moves.`);
     return [];
   }
 }
@@ -369,8 +359,8 @@ async function installedProgramHolders(): Promise<ProgramHolder[]> {
   try {
     const { homeHostConfig, readUnitsDeclaration } = await import("./host/host-config.ts");
     return readProgramHolders({ installedDir: `${process.env.HOME ?? ""}/.config/systemd/user`, prefix: readUnitsDeclaration().prefix, launcher: join(homeHostConfig().binDir, "atomaut") });
-  } catch (err) {
-    console.error(`CANNOT NAME THE INSTALLED PROGRAMS (${String((err as any)?.message ?? err).split("\n")[0]}): the checkout moves without checking them.`);
+  } catch (error) {
+    console.error(`CANNOT NAME THE INSTALLED PROGRAMS (${String((error as any)?.message ?? error).split("\n", 1)[0]}): the checkout moves without checking them.`);
     return [];
   }
 }
@@ -384,25 +374,25 @@ async function installedProgramHolders(): Promise<ProgramHolder[]> {
  * @param deps.exec the function
  * @param deps.out the Pick
  */
-export function restartLongRunning(units: string[], { exec = execService, out = console }: { exec?: (file: string, args: string[], options: object) => unknown; out?: Pick<Console, "log" | "error">; } = {}) {
+export function restartLongRunning(units: string[], { exec = execService, out = console }: RestartDependencies = {}) {
   for (const unit of units) restartUnit({ unit, exec, out });
 }
 
-/** `execFileSync` for the service manager, as `file` with `args` and `options`: a test run is refused before anything starts (HEY-373). */
-function execService(file: string, args: string[], options: object): unknown {
-  assertServiceManagerAllowed(file, args);
-  return execFileSync(file, args, options);
+/** `execFileSync` for the service manager, as `file` with `commandArguments` and `options`: a test run is refused before anything starts (HEY-373). */
+function execService(file: string, commandArguments: string[], options: object): unknown {
+  assertServiceManagerAllowed(file, commandArguments);
+  return execFileSync(file, commandArguments, options);
 }
 
-function restartUnit({ unit, exec, out }: { unit: string; exec: (file: string, args: string[], options: object) => unknown; out: Pick<Console, "log" | "error">; }): void {
+function restartUnit({ unit, exec, out }: RestartUnitOptions): void {
   try {
     exec("systemctl", ["--user", "try-restart", unit], { encoding: "utf8", stdio: ["ignore", "inherit", "pipe"] });
     out.log(`restarted ${unit} (try-restart) so it runs the version above`);
-  } catch (err) {
-    if ((err as any)?.status === NOT_INSTALLED) {
+  } catch (error) {
+    if ((error as any)?.status === NOT_INSTALLED) {
       out.log(`${unit} is not installed; nothing to restart`);
       return;
     }
-    out.error(`COULD NOT RESTART ${unit}: ${String((err as any)?.message ?? err)}. It still runs the PREVIOUS atomaut version.`);
+    out.error(`COULD NOT RESTART ${unit}: ${String((error as any)?.message ?? error)}. It still runs the PREVIOUS atomaut version.`);
   }
 }

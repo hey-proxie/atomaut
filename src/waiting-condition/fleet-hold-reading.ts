@@ -2,7 +2,7 @@
  * Reads the `Fleet-hold-until:` line of a row body: the instant a capture sequence holds the fleet, and the named workers the hold is scoped to.
  * `waiting-condition.ts` re-exports both, so every importer is unchanged.
  */
-import { roundTripsUtc } from "../readings/reading-schedule.ts";
+import { isCalendarUtc } from "../readings/reading-schedule.ts";
 
 /**
  * The workers a `Fleet-hold-until:` line names, or `[]` when it names none -- `[]` MEANS "the whole
@@ -23,9 +23,10 @@ import { roundTripsUtc } from "../readings/reading-schedule.ts";
  *
  * @param body the row's body text
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a body too (a row with none), and a default parameter covers only undefined
 export function fleetHoldWorkers(body: string | null | undefined): string[] {
   const match = FLEET_HOLD_LINE.exec(String(body ?? ""));
-  if (!match || !roundTripsUtc(match[1])) return [];
+  if (!match || !isCalendarUtc(match[1])) return [];
   return match[2] ? match[2].split(",") : [];
 }
 
@@ -66,7 +67,7 @@ const FLEET_HOLD_LINE = /^[ \t]*#{0,6}[ \t]*Fleet-hold-until:[ \t]*(\d{4}-\d{2}-
  * A MALFORMED TIMESTAMP IS NOT A HOLD -- it fails OPEN, matching `notBeforeDate`'s rule for a malformed
  * date: a typo must leave the row visible to a human, never hide a live sequence silently.
  *
- * DIGIT-SHAPED IS NOT CALENDAR-VALID -- `roundTripsUtc`, which both fields now share, records why
+ * DIGIT-SHAPED IS NOT CALENDAR-VALID -- `isCalendarUtc`, which both fields now share, records why
  * (reviewer, #1841). The direction of that error is what makes it a refusal here: a typo would silently
  * EXTEND a live sequence's window rather than failing open the way this function's own rule requires.
  *
@@ -81,8 +82,9 @@ const FLEET_HOLD_LINE = /^[ \t]*#{0,6}[ \t]*Fleet-hold-until:[ \t]*(\d{4}-\d{2}-
  *
  * @param body the row's body text
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a body too (a row with none), and a default parameter covers only undefined
 export function fleetHoldUntil(body: string | null | undefined): string | null {
   const match = FLEET_HOLD_LINE.exec(String(body ?? ""));
   if (!match) return null;
-  return roundTripsUtc(match[1]) ? match[1] : null;
+  return isCalendarUtc(match[1]) ? match[1] : null;
 }

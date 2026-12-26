@@ -16,6 +16,7 @@ import { branchesWithTips, inventory } from "../worktree/branch-inventory-report
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import type { SeededRow } from "./branch-inventory.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -72,14 +73,19 @@ test("#623: the owner's SOURCE is returned beside it, and the precedence is live
     { owner: null, source: "unknown" });
 });
 
+/**
+ * The row state of `branch` at the test tip, given the row it names (or none).
+ * @param branch the branch's name
+ * @param row the row the branch names, or null when none does
+ */
+const rowStateOf = (branch: string, row: SeededRow | null) => branchFacts({ branch, ahead: 3, lastCommit: tip, row }).rowState;
+
 test("#623: rowState separates the three cases a reader would otherwise conflate", () => {
-  const facts = (branch: string, row: { number: number, state: string, labels: string[] } | null) =>
-    branchFacts({ branch, ahead: 3, lastCommit: tip, row }).rowState;
-  assert.equal(facts("agent/x-42", { number: 42, state: "OPEN", labels: [] }), "#42 OPEN");
-  assert.equal(facts("agent/x-42", { number: 42, state: "CLOSED", labels: [] }), "#42 CLOSED");
-  assert.equal(facts("agent/x-42", null), "#42 does not exist",
+  assert.equal(rowStateOf("agent/x-42", { number: 42, state: "OPEN", labels: [] }), "#42 OPEN");
+  assert.equal(rowStateOf("agent/x-42", { number: 42, state: "CLOSED", labels: [] }), "#42 CLOSED");
+  assert.equal(rowStateOf("agent/x-42", null), "#42 does not exist",
     "a number that names no row is a fact about the branch, not a failure of the sweep");
-  assert.equal(facts("agent/no-number", null), "no row number in the name");
+  assert.equal(rowStateOf("agent/no-number", null), "no row number in the name");
 });
 
 test("#623: a trailing number that names a PULL REQUEST is not read as a row", () => {
@@ -101,7 +107,7 @@ test("#623: UNKNOWN is never omitted and sorts LAST", () => {
   ];
   const groups = groupByOwner(facts);
   assert.equal(groups.length, 3);
-  assert.match(groups[groups.length - 1][0], /^UNKNOWN/, "unknown last, so it is not buried mid-table");
+  assert.match(groups.at(-1)![0], /^UNKNOWN/, "unknown last, so it is not buried mid-table");
   assert.equal(groups[0][0], "worker-capture",
     "an owner who can ANSWER comes first, whatever the group sizes are");
   assert.deepEqual(groups.map(([, rows]) => rows.length).reduce((a, b) => a + b, 0), facts.length,
@@ -158,30 +164,31 @@ test("#623: the rendered table carries all four facts AND the owner's source", (
   }
 });
 
-let sweeps = 0;
-const forEachRefCalls = () => sweeps;
+/** The sweeps the current drift run has made, counted by the branch-list reads. */
+const sweepCount = { sweeps: 0 };
+const forEachRefCalls = () => sweepCount.sweeps;
 /**
  * A run whose branch list GROWS between the two sweeps: one branch lands mid-inventory, after the first reads.
  * @param firstCallsBeforeDrift how many branch reads see the list before the new branch lands
  */
 const runWithDriftAfter = (firstCallsBeforeDrift: number) => {
-  sweeps = 0;
-  let forEachRefCalls = 0;
+  sweepCount.sweeps = 0;
+  let branchListReads = 0;
   codeHost();
-  return (_cmd: string, args: string[]): string => {
-    if (args[0] === "for-each-ref") {
-      forEachRefCalls += 1;
-      return sweptBranchList(forEachRefCalls, firstCallsBeforeDrift);
+  return (_command: string, commandArguments: string[]): string => {
+    if (commandArguments[0] === "for-each-ref") {
+      branchListReads += 1;
+      return sweptBranchList(branchListReads, firstCallsBeforeDrift);
     }
-    if (args[0] === "rev-list") return "3";
+    if (commandArguments[0] === "rev-list") return "3";
     return "";
   };
 };
 
-const sweptBranchList = (call: number, firstCallsBeforeDrift: number): string => {
-  sweeps += 1;
+const sweptBranchList = (read: number, firstCallsBeforeDrift: number): string => {
+  sweepCount.sweeps += 1;
   const rows = ["agent/a\taaaaaaa\t2026-09-13T00:00:00Z"];
-  if (call > firstCallsBeforeDrift) rows.push("agent/b\tbbbbbbb\t2026-09-13T00:01:00Z");
+  if (read > firstCallsBeforeDrift) rows.push("agent/b\tbbbbbbb\t2026-09-13T00:01:00Z");
   return rows.join("\n");
 };
 
@@ -219,10 +226,10 @@ test("#1278: ownerOfBranch tolerates `row: undefined` rather than throwing", () 
 const recordingRun = () => {
   codeHost();
   const calls: string[][] = [];
-  const run = (cmd: string, args: string[]): string => {
-    calls.push([cmd, ...args]);
-    if (args[0] === "for-each-ref") return "agent/a\taaaaaaa\t2026-09-13T00:00:00Z";
-    if (args[0] === "rev-list") return "3";
+  const run = (command: string, arguments_: string[]): string => {
+    calls.push([command, ...arguments_]);
+    if (arguments_[0] === "for-each-ref") return "agent/a\taaaaaaa\t2026-09-13T00:00:00Z";
+    if (arguments_[0] === "rev-list") return "3";
     return "";
   };
   return { calls, run };
@@ -247,17 +254,33 @@ test("#1282: in a whole inventory, EVERY branch read is immediately preceded by 
   }
 });
 
+/**
+ * The git runner for a branch list of five, one of them with an open pull request.
+ * @param _command the git command, which this runner ignores
+ * @param commandArguments the arguments of the git call
+ */
+const pullRequestAndClaimRun = (_command: string, commandArguments: string[]): string => {
+  if (commandArguments[0] === "for-each-ref") return ["agent/closed-7", "agent/live-8", "agent/has-pr-20", "agent/gone-9", "agent/no-number"].map((branch) => `${branch}\tabc1234\t2026-09-05T00:00:00Z`).join("\n");
+  return commandArguments[0] === "rev-list" ? "2" : "";
+};
+
+/**
+ * The git runner for a branch list of two, whose closed row's history cannot be read.
+ * @param _command the git command, which this runner ignores
+ * @param commandArguments the arguments of the git call
+ */
+const unreadableHistoryRun = (_command: string, commandArguments: string[]): string => {
+  if (commandArguments[0] === "for-each-ref") return ["agent/closed-7", "agent/live-8"].map((branch) => `${branch}\tabc1234\t2026-09-05T00:00:00Z`).join("\n");
+  return commandArguments[0] === "rev-list" ? "2" : "";
+};
+
 test("the inventory leaves out a branch with an open pull request, and names the owner of a closed row from its claim history", () => {
   const world = codeHost();
   world.rows.set(7, fakeRow(world, 7, { state: "CLOSED", labels: ["backlog"] }));
   world.rows.set(8, fakeRow(world, 8, { labels: ["in-progress", "session:worker-judge"] }));
   world.gate.events.set(7, [{ event: "labeled", label: "backlog", actor: null, at: "2026-09-01T00:00:00Z" }, { event: "labeled", label: "session:worker-audit", actor: null, at: "2026-09-02T00:00:00Z" }, { event: "unlabeled", label: "session:worker-audit", actor: null, at: "2026-09-03T00:00:00Z" }]);
   world.pulls.set(20, { number: 20, body: "", headRefName: "agent/has-pr-20", labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-09-04T00:00:00Z", comments: [] });
-  const run = (_cmd: string, args: string[]): string => {
-    if (args[0] === "for-each-ref") return ["agent/closed-7", "agent/live-8", "agent/has-pr-20", "agent/gone-9", "agent/no-number"].map((branch) => `${branch}\tabc1234\t2026-09-05T00:00:00Z`).join("\n");
-    return args[0] === "rev-list" ? "2" : "";
-  };
-  const { facts, counts } = inventory({ run });
+  const { facts, counts } = inventory({ run: pullRequestAndClaimRun });
   assert.equal(counts.candidates, 5);
   assert.equal(counts.noOpenPR, 4, "the branch with an open pull request is not a candidate");
   assert.deepEqual(facts.map((f) => [f.branch, f.rowState, f.owner, f.source]), [
@@ -266,7 +289,7 @@ test("the inventory leaves out a branch with an open pull request, and names the
     ["agent/gone-9", "#9 does not exist", null, "unknown"],
     ["agent/no-number", "no row number in the name", null, "unknown"],
   ]);
-  assert.deepEqual(world.calls.filter((call) => call.startsWith("rowTimelineEventsOf")).map((call) => call.split("#")[1]), ["7"], "the history is read for the one row whose live labels name no session");
+  assert.deepEqual(world.calls.filter((call) => call.startsWith("rowTimelineEventsOf")).map((call) => call.split("#", 2)[1]), ["7"], "the history is read for the one row whose live labels name no session");
 });
 
 test("the history of a row is read only for a row whose live labels name no session, and a history that cannot be read leaves the owner unknown", () => {
@@ -274,11 +297,7 @@ test("the history of a row is read only for a row whose live labels name no sess
   world.rows.set(7, fakeRow(world, 7, { state: "CLOSED", labels: ["backlog"] }));
   world.rows.set(8, fakeRow(world, 8, { labels: ["session:worker-judge"] }));
   world.gate.events.set(7, new Error("HTTP 502"));
-  const run = (_cmd: string, args: string[]): string => {
-    if (args[0] === "for-each-ref") return ["agent/closed-7", "agent/live-8"].map((branch) => `${branch}\tabc1234\t2026-09-05T00:00:00Z`).join("\n");
-    return args[0] === "rev-list" ? "2" : "";
-  };
-  const { facts } = inventory({ run });
+  const { facts } = inventory({ run: unreadableHistoryRun });
   assert.deepEqual(facts.map((f) => [f.branch, f.owner, f.source]), [["agent/closed-7", null, "unknown"], ["agent/live-8", "worker-judge", "row-label"]]);
   assert.ok(world.calls.every((call) => !call.startsWith("rowTimelineEventsOf") || call.includes("#7")), "the live row's history is never asked for");
 });

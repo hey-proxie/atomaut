@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { appendOutcome, latestOutcomes, outcomeRecordOf, outcomesPath, readOutcomes } from "./outcome-record.ts";
 
 const spent = (input: number) => ({ m: { input, output: 1, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 } });
@@ -18,7 +18,7 @@ test("a run's record adds up its rounds: tokens of the rounds read, the rounds t
 });
 
 test("the log keeps every line, a reader takes each run's latest, and a line that is not a record is an error, not empty", () => {
-  const path = outcomesPath(tmpDir("outcomes-"));
+  const path = outcomesPath(temporaryDirectory("outcomes-"));
   assert.deepEqual(readOutcomes(path), [], "no log yet: no runs");
   const first = outcomeRecordOf(subject, { since: 1, rounds: [{ startedAt: 1, endedAt: 2, outcome: "ready-pr", tokens: spent(1) }] });
   const second = outcomeRecordOf(subject, { since: 1, rounds: [...first.rounds, { startedAt: 3, endedAt: 4, outcome: "reviewed", tokens: spent(1) }] });

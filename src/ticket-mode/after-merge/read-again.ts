@@ -1,4 +1,5 @@
 import { closeCheck, EVIDENCE_CHARS, type ChecksFile } from "./checks.ts";
+import type { ReadAgain } from "./read-again.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 /** The soonest and the latest a check is read again after a `read-again`: an hour stops a run at every refresh, 7 days is the longest a single wait should hide a check. */
@@ -7,9 +8,6 @@ export const READ_AGAIN_MAX_MS = 7 * 24 * 60 * 60_000;
 
 /** How many times a check is read again before the board closes it failed. */
 export const MAX_READS_AGAIN = 3;
-
-/** What a verifier run said when the data did not cover enough yet (HEY-220): the check `id`, when to read it again and what it saw. */
-export type ReadAgain = Readonly<{ id: string; readAgainAt: number; evidence: string }>;
 
 /**
  * The file `file` with open check `id` left open and due again at `readAgainAt`, held between an hour and 7 days after `now`; the read is counted and the verifier's tries reset (a `read-again` is a result). Once `MAX_READS_AGAIN` are spent

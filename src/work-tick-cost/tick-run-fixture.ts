@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tickCostPath } from "../work-tick.ts";
+import type { DirectoryUse, ScriptedReadings, Tick } from "./tick-run-fixture.types.ts";
 
 export const SRC = fileURLToPath(new URL("..", import.meta.url));
 const PRELOAD = join(SRC, "lib", "crash-exit.ts");
@@ -19,8 +20,6 @@ const PRELOAD = join(SRC, "lib", "crash-exit.ts");
  */
 export const burnCpu = (ms: number): string =>
   `const budget = ${ms * 1000}; while (process.cpuUsage().user + process.cpuUsage().system < budget);`;
-
-export type Tick = { gate: string; wake?: string; costIsADirectory?: boolean; ticks?: number };
 
 /**
  * The same checkout-of-one-file's-worth as `packaging/work-tick-completion-record.test.ts`, returning the cost lines the tick left beside its ledger.
@@ -34,37 +33,38 @@ export type Tick = { gate: string; wake?: string; costIsADirectory?: boolean; ti
  * @param given.ticks how many ticks run in a row
  */
 export function runTick(given: Tick) {
-  return withTempDir("tick-cost-", (dir) => runTickInFolder(dir, given));
+  return withTemporaryDirectory("tick-cost-", (directory) => runTickInFolder(directory, given));
 }
 
-function runTickInFolder(dir: string, { gate, wake = "process.exit(0);", costIsADirectory = false, ticks = 1 }: Tick) {
-  const src = writeTickCopy(dir, gate, wake);
-  const ledger = join(dir, "ledger.jsonl");
+function runTickInFolder(directory: string, { gate, wake = "process.exit(0);", costIsADirectory = false, ticks = 1 }: Tick) {
+  const source = writeTickCopy(directory, gate, wake);
+  const ledger = join(directory, "ledger.jsonl");
   const cost = tickCostPath(ledger);
   if (costIsADirectory) mkdirSync(cost);
-  const env = tickEnv(dir);
-  const run = () => spawnSync(process.execPath, [`--import=${PRELOAD}`, join(src, "work-tick.ts"), `--ledger=${ledger}`], { encoding: "utf8", cwd: dir, env });
+  const environment = tickEnvironment(directory);
+  const run = () => spawnSync(process.execPath, [`--import=${PRELOAD}`, join(source, "work-tick.ts"), `--ledger=${ledger}`], { encoding: "utf8", cwd: directory, env: environment });
   let ran = run();
   for (let tick = 1; tick < ticks; tick += 1) ran = run();
   const lines = !costIsADirectory && existsSync(cost) ? readFileSync(cost, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
   return { ran, lines };
 }
 
-function writeTickCopy(dir: string, gate: string, wake: string): string {
-  const src = join(dir, "src");
-  mkdirSync(src);
-  writeFileSync(join(src, "package.json"), '{"type":"module"}');
-  linkSharedSources(src);
-  writeFileSync(join(src, "work-tick.ts"), readFileSync(join(SRC, "work-tick.ts"), "utf8"));
-  writeFileSync(join(src, "work-gate.ts"), gate);
-  writeFileSync(join(src, "wake.ts"), wakeStub(wake));
-  mkdirSync(join(dir, "empty"));
-  return src;
+function writeTickCopy(directory: string, gate: string, wake: string): string {
+  const source = join(directory, "src");
+  mkdirSync(source);
+  writeFileSync(join(source, "package.json"), '{"type":"module"}');
+  linkSharedSources(source);
+  writeFileSync(join(source, "work-tick.ts"), readFileSync(join(SRC, "work-tick.ts"), "utf8"));
+  writeFileSync(join(source, "work-gate.ts"), gate);
+  writeFileSync(join(source, "wake.ts"), wakeStub(wake));
+  mkdirSync(join(directory, "empty"));
+  return source;
 }
 
-function linkSharedSources(src: string): void {
+function linkSharedSources(source: string): void {
   const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-  for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
+  const names = readdirSync(SRC).filter((entry) => !own.has(entry));
+  for (const name of names) symlinkSync(join(SRC, name), join(source, name));
 }
 
 function wakeStub(wake: string): string {
@@ -73,19 +73,19 @@ function wakeStub(wake: string): string {
     + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  ${wake}\n}\n`;
 }
 
-function tickEnv(dir: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: join(dir, "empty") };
-  delete env.INVOCATION_ID;
-  delete env.GH_CONFIG_DIR;
-  return env;
+function tickEnvironment(directory: string): NodeJS.ProcessEnv {
+  const environment: NodeJS.ProcessEnv = { ...process.env, PATH: join(directory, "empty") };
+  delete environment.INVOCATION_ID;
+  delete environment.GH_CONFIG_DIR;
+  return environment;
 }
 
-export function withTempDir<T>(prefix: string, use: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+export function withTemporaryDirectory<T>(prefix: string, use: DirectoryUse<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), prefix));
   try {
-    return use(dir);
+    return use(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -95,7 +95,7 @@ export function withTempDir<T>(prefix: string, use: (dir: string) => T): T {
  * @param readings.wall the wall-clock readings in milliseconds, one per read
  * @param readings.cpu the CPU readings in milliseconds, one per read
  */
-export function scripted(readings: { wall: number[]; cpu: number[] }) {
+export function scripted(readings: ScriptedReadings) {
   const wall = [...readings.wall];
   const cpu = [...readings.cpu];
   return { clock: () => wall.shift() as number, cpu: () => ({ selfMs: cpu.shift() as number, childrenMs: 0 }) };

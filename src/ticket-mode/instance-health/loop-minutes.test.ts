@@ -2,20 +2,25 @@
 // no-token: gh -- a real request thread's server on a free port, over a throwaway host whose tracker is offline; the board thread is a stand-in
 /** HEY-28: the request thread keeps each minute of its loop and its page reads in a file, which outlives a restart. */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { loopRows } from "../../install/doctor/doctor-loop.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { captureHost } from "../ui-server/capture.ts";
-import { createLoopRecorder, loopMinutesPath, parseMinutes, READS_A_ROUTE, TRIM_ABOVE_LINES, TRIM_TO_LINES, type LoopRecorder } from "./loop-minutes.ts";
-import { serveRequests, type BoardPort } from "../request-thread.ts";
-import { outsideClient } from "../outside-calls/outside-client.ts";
+import { createLoopRecorder, loopMinutesPath, parseMinutes, READS_A_ROUTE, TRIM_ABOVE_LINES, TRIM_TO_LINES } from "./loop-minutes.ts";
+import { serveRequests } from "../request-thread.ts";
+import type { BoardPort } from "../request-thread.types.ts";
 import { claimantOf, parseTicketSettings } from "../settings/settings.ts";
-import { REQUEST_THREAD, type RequestThreadData, type ToRequests } from "../thread-messages.ts";
+import { REQUEST_THREAD } from "../thread-messages.ts";
+import type { RequestThreadData } from "../thread-messages.ts";
+import type { Callback } from "./index.types.ts";
+import type { ListeningAddress, LoopRecorder, MessageListener, StandInBoard } from "./loop-minutes.types.ts";
+import { outsideClient } from "../outside-calls/outside-client.ts";
+import assert from "node:assert/strict";
 
+const noop = (): void => undefined;
 const MINUTE = 60_000;
 const START = Date.UTC(2026, 11, 16, 14, 0);
 const KEY = "a".repeat(48);
@@ -34,7 +39,7 @@ async function recordMinute(recorder: LoopRecorder, at: number): Promise<void> {
 }
 
 test("a restart keeps the hour: a second recorder appends to the first one's file, and the doctor counts them all", async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   const first = createLoopRecorder({ path, live: () => 1 });
   await recordFortyMinutes(first);
   await createLoopRecorder({ path, live: () => 1 }).minute({ at: START + 41 * MINUTE, p99Ms: 1 });
@@ -44,7 +49,7 @@ test("a restart keeps the hour: a second recorder appends to the first one's fil
 });
 
 test("a minute holds its own reads, to 0.1 ms, and the runs live as it ends", async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   let live = 2;
   const recorder = createLoopRecorder({ path, live: () => live });
   recorder.read("/api/config", 12.345);
@@ -56,7 +61,7 @@ test("a minute holds its own reads, to 0.1 ms, and the runs live as it ends", as
 });
 
 test("HEY-42: a minute holds the board's hour figure and the forwarded reads, apart from the reads the doctor judges", async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   const recorder = createLoopRecorder({ path, live: () => 1, boardHourP99Ms: () => 62 });
   recorder.forwarded("/api/lessons", 500);
   await recorder.minute({ at: START, p99Ms: 1 });
@@ -71,7 +76,7 @@ test("HEY-42: a line written before the two fields still reads, and one whose fi
 });
 
 test("HEY-402: a minute holds each read's own time and each wait on the tracker above zero, by path", async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   const recorder = createLoopRecorder({ path, live: () => 1 });
   recorder.read("/api/search", 4235, 10);
   recorder.read("/api/config", 4);
@@ -107,7 +112,7 @@ async function assertRecordsTheWaitApart({ port, path, endMinute }: Awaited<Retu
 }
 
 test(`a minute keeps at most ${READS_A_ROUTE} durations of a route, the longest`, async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   const recorder = createLoopRecorder({ path, live: () => 1 });
   Array.from({ length: READS_A_ROUTE + 10 }, (_, index) => recorder.read("/api/queue", index + 1));
   await recorder.minute({ at: START, p99Ms: 1 });
@@ -116,7 +121,7 @@ test(`a minute keeps at most ${READS_A_ROUTE} durations of a route, the longest`
 });
 
 test(`a file past ${TRIM_ABOVE_LINES} lines is cut to its newest ${TRIM_TO_LINES}`, async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   writeFileSync(path, Array.from({ length: TRIM_ABOVE_LINES - 1 }, (_, at) => `${JSON.stringify({ at, p99Ms: 1, live: 0, reads: {} })}\n`).join(""));
   const recorder = createLoopRecorder({ path, live: () => 0 });
   await recorder.minute({ at: 1000, p99Ms: 1 });
@@ -127,17 +132,17 @@ test(`a file past ${TRIM_ABOVE_LINES} lines is cut to its newest ${TRIM_TO_LINES
 });
 
 test("a line a stopped instance cut short does not take the next minute with it", async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   appendFileSync(path, "{\"at\":1,\"p99");
   await createLoopRecorder({ path, live: () => 1 }).minute({ at: START, p99Ms: 1 });
   assert.deepEqual(read(path).map(({ at }) => at), [START]);
 });
 
 test("a write that fails is said once, never thrown, and the next minute is written when it can be", async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   mkdirSync(path, { recursive: true });
   const said: string[] = [];
-  const recorder = createLoopRecorder({ path, live: () => 1, err: (line) => said.push(line) });
+  const recorder = createLoopRecorder({ path, live: () => 1, err: (line) => { said.push(line); } });
   await recorder.minute({ at: START, p99Ms: 1 });
   await recorder.minute({ at: START + MINUTE, p99Ms: 1 });
   assert.equal(said.length, 1);
@@ -148,20 +153,20 @@ test("a write that fails is said once, never thrown, and the next minute is writ
 });
 
 test("a state folder that is not there yet is made", async () => {
-  const path = loopMinutesPath(join(tmpDir("loop-minutes-"), "state"));
+  const path = loopMinutesPath(join(temporaryDirectory("loop-minutes-"), "state"));
   await createLoopRecorder({ path, live: () => 1 }).minute({ at: START, p99Ms: 1 });
   assert.equal(read(path).length, 1);
 });
 
 const freePort = (): Promise<number> => new Promise((done) => {
   const server = createServer().listen(0, "127.0.0.1", () => {
-    const { port } = server.address() as { port: number };
+    const { port } = server.address() as ListeningAddress;
     server.close(() => done(port));
   });
 });
 
 test("the request thread writes each minute the reads it answered itself, by path: no /api/health, forwarded request, write or refused caller", async () => {
-  const thread = await startedThread();
+  const thread = await startedThread(null, QUIET_PLUGINS);
   try {
     await assertRecordsItsOwnReads(thread);
   } finally {
@@ -170,7 +175,7 @@ test("the request thread writes each minute the reads it answered itself, by pat
 });
 
 test("HEY-42: a forced re-check of the plugins is timed apart from the read a page opens with", async () => {
-  const thread = await startedThread();
+  const thread = await startedThread(null, QUIET_PLUGINS);
   try {
     await assertTimesAReCheckApart(thread);
   } finally {
@@ -178,14 +183,20 @@ test("HEY-42: a forced re-check of the plugins is timed apart from the read a pa
   }
 });
 
-test("HEY-42: a minute records the hour figure of the board thread's latest snapshot", async () => {
-  const thread = await startedThread({ loop: { lastHour: { p99Ms: 62 } } });
+/** Ends the minute of `thread` once its line is written, and stops the thread whether or not the write succeeded. */
+async function endMinuteAndStop(thread: Awaited<ReturnType<typeof startedThread>>): Promise<void> {
   try {
     thread.endMinute();
-    await written(thread.path).then(() => assert.equal(read(thread.path)[0].boardHourP99Ms, 62));
+    await written(thread.path);
   } finally {
     thread.stop();
   }
+}
+
+test("HEY-42: a minute records the hour figure of the board thread's latest snapshot", async () => {
+  const thread = await startedThread({ loop: { lastHour: { p99Ms: 62 } } }, QUIET_PLUGINS);
+  await endMinuteAndStop(thread);
+  assert.equal(read(thread.path)[0].boardHourP99Ms, 62);
 });
 
 /** Reads the plugins on `port` as a page opens them and then with a forced re-check, ends the minute with `endMinute` and asserts the file at `path` holds each under its own name. */
@@ -222,8 +233,10 @@ async function assertRecordsItsOwnReads({ port, path, endMinute }: Awaited<Retur
 }
 
 /** The status the server on `port` answers a request of `method` for `path` with, asked with `key`. */
-const statusOf = async (port: number, path: string, { method = "GET", key = KEY } = {}): Promise<number> =>
-  (await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { "x-ticket-token": key } })).status;
+const statusOf = async (port: number, path: string, { method = "GET", key = KEY } = {}): Promise<number> => {
+  const response = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { "x-ticket-token": key } });
+  return response.status;
+};
 
 /** Waits, for two seconds at most, for the file at `path` to hold a minute: the file exists as soon as its append opens it, a moment before the line is in it. */
 async function written(path: string): Promise<void> {
@@ -234,12 +247,14 @@ async function written(path: string): Promise<void> {
  * A started request thread on a free port whose board thread sent `figures`, whose Plugins section is `plugins`, its minutes ended by hand. Its Plugins section is a stand-in's: the plugins'
  * own checks run programs, and more of them the longer the server lives.
  */
-async function startedThread(figures: unknown = null, plugins = { read: async () => ({}) as never }) {
+const QUIET_PLUGINS = { read: async () => ({}) as never };
+
+async function startedThread(figures: unknown, plugins: NonNullable<Parameters<typeof serveRequests>[2]>["plugins"]) {
   const port = await freePort();
   const data = requestData(port, figures);
   const board = standInBoard();
-  const minutes: (() => void)[] = [];
-  const server = await serveRequests(data, board.port, { every: (run) => { minutes.push(run); return () => undefined; }, plugins });
+  const minutes: Callback[] = [];
+  const server = await serveRequests(data, board.port, { every: (run) => { minutes.push(run); return noop; }, plugins });
   await board.listening;
   const stop = () => {
     server.closeAllConnections();
@@ -250,28 +265,27 @@ async function startedThread(figures: unknown = null, plugins = { read: async ()
 
 /** What the request thread starts with over a throwaway host on `port`: one run running and one queued, and the board thread's `figures`. */
 function requestData(port: number, figures: unknown): RequestThreadData {
-  const dir = tmpDir("request-minutes-");
-  const keyPath = join(dir, "linear-key");
+  const directory = temporaryDirectory("request-minutes-");
+  const keyPath = join(directory, "linear-key");
   writeFileSync(keyPath, "placeholder\n", { mode: 0o600 });
-  const settings = parseTicketSettings(captureHost({ checkout: dir, stateDir: join(dir, "state"), binDir: join(dir, "bin"), port, uiPort: port + 1, keyPath }));
+  const settings = parseTicketSettings(captureHost({ checkout: directory, stateDir: join(directory, "state"), binDir: join(directory, "bin"), port, uiPort: port + 1, keyPath }));
   const queue = { max: 2, paused: false, entries: [{ ticket: { key: "NBF-1" }, phase: "running" }, { ticket: { key: "NBF-2" }, phase: "queued" }] };
   const snapshot = { queue, held: null, pullReviews: {}, claimWarning: null, hostAlerts: [], reviewerState: null, terminal: null, update: { version: "v1", note: null, next: null }, loop: null, blocking: [],
     figures, githubCalls: null, at: 0 } as unknown as RequestThreadData["snapshot"];
-  return { role: REQUEST_THREAD, settings, key: KEY, claimant: claimantOf(settings), paths: { queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json") },
+  return { role: REQUEST_THREAD, settings, key: KEY, claimant: claimantOf(settings), paths: { queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json") },
     snapshot, toolVersion: "v0.1.0", agentOrgVersion: "0.1.0" };
 }
 
 /** A board thread that answers each forwarded request with a 200 and says when the request thread listens. */
-function standInBoard(): { port: BoardPort; listening: Promise<void> } {
-  let tell: (message: ToRequests) => void = () => undefined;
-  let heard: () => void = () => undefined;
-  const listening = new Promise<void>((done) => { heard = done; });
+function standInBoard(): StandInBoard {
+  let tell: MessageListener = noop;
+  const { promise: listening, resolve: heard } = Promise.withResolvers<void>();
   const forwardedAnswer = (id: number) => tell({ kind: "answer", id, status: 200, value: {}, known: { tickets: [], claims: [] } });
   const port: BoardPort = {
     on: (_event, listener) => { tell = listener; },
     postMessage: (message) => {
       if (message.kind === "listening") heard();
-      if (message.kind === "call") setImmediate(forwardedAnswer, message.id);
+      else if (message.kind === "call") setImmediate(forwardedAnswer, message.id);
     },
   };
   return { port, listening };

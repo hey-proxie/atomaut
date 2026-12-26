@@ -1,46 +1,29 @@
-#!/usr/bin/env node
 // @ts-check
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { agentOrgHome, type Env } from "../paths.ts";
+import { agentOrgHome } from "../paths.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import { agoWords } from "../../lib/ago-words.ts";
 import { attempt } from "../../lib/attempt.ts";
+import type { Environment } from "../paths.types.ts";
+import type { StatusFile, StatusReader, UpdateStatus } from "./update-safety.types.ts";
 
 export const HOUR_MS = 3600e3;
 
 /** How old the auto-update's last check may be before it says nothing about now (HEY-280): six of its ten-minute runs. */
 export const UPDATE_STALE_MS = HOUR_MS;
 
-/** What `update` last saw, for `doctor` to say how far behind the install is, and since when, without the network. */
-export type UpdateStatus = Readonly<{
-  checkedAt: string;
-  channel: "release" | "main";
-  /** The version `current` names (`v0.273.0`, or `main-<sha>`), or the checkout's release tag or short commit before the install has migrated. */
-  installed: string;
-  /** The newest release tag, or `main` on the main channel. */
-  latest: string;
-  /** When `latest` was cut: its commit's date. */
-  latestSince: string;
-}>;
-
-export const updateStatusPath = (env: Env, home: string): string => join(agentOrgHome(env, home), "update-status.json");
+export const updateStatusPath = (environment: Environment, home: string): string => join(agentOrgHome(environment, home), "update-status.json");
 
 /**
  * The file that says a person turned automatic updates off (HEY-280): `atomaut stop auto-update` and `onboard --no-auto-update` write it, and `atomaut start auto-update` removes it.
- * @param env the environment that may name the home
+ * @param environment the environment that may name the home
  * @param home the person's home directory
  */
-export const updatesOffPath = (env: Env, home: string): string => join(agentOrgHome(env, home), "auto-update-off");
+export const updatesOffPath = (environment: Environment, home: string): string => join(agentOrgHome(environment, home), "auto-update-off");
 export const UPDATES_OFF_TEXT = "Automatic updates were turned off on purpose. `atomaut start auto-update` turns them on.\n";
 
-/**
- * What the status file holds: nothing yet (`absent`), a status, or a file that cannot be read or is not a status (`unreadable`). The last is never
- * read as clean: `doctor` fails on it, and the run that reads it writes the file again.
- */
-export type StatusFile = { kind: "absent" } | { kind: "unreadable"; why: string } | { kind: "status"; status: UpdateStatus };
-
-export function readUpdateStatus(path: string, read: (path: string) => string | null = readStatusText): StatusFile {
+export function readUpdateStatus(path: string, read: StatusReader = readStatusText): StatusFile {
   const reading = attempt(() => read(path));
   if (!reading.ok) return { kind: "unreadable", why: (reading.error as Error).message };
   const text = reading.value;
@@ -55,7 +38,7 @@ export function readUpdateStatus(path: string, read: (path: string) => string | 
  * @param file the status file as read
  */
 export function lastCheckOf(file: StatusFile): number | null {
-  const at = file.kind === "status" ? Date.parse(file.status.checkedAt) : Number.NaN;
+  const at = file.kind === "status" ? Date.parse(file.status.checkedAt) : NaN;
   return Number.isNaN(at) ? null : at;
 }
 
@@ -83,9 +66,9 @@ export function checkedWords(checkedAt: string, now: number): string {
 export function readStatusText(path: string): string | null {
   try {
     return readFileSync(path, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw err;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
   }
 }
 

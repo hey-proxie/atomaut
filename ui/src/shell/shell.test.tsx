@@ -1,10 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { HERE, OTHER, PERSONAL, queueOf, standFetch, ticket, WORK, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
+import { HERE, OTHER, PERSONAL, queueOf, standFetch, ticket, WORK } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { TicketsPage } from "../tickets/TicketsPage.tsx";
 import { EmptyState } from "../lifecycle/EmptyState.tsx";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
 import { ListSkeleton } from "../lifecycle/Skeleton.tsx";
-import type { Page } from "./routes.ts";
+import type { Page } from "./routes.types.ts";
+import type { MutableStand } from "./shell.types.ts";
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
 import { ShellFrame } from "./ShellFrame.tsx";
 import { ShellProvider, useShell } from "./ShellProvider.tsx";
 
@@ -12,6 +15,12 @@ beforeEach(() => {
   localStorage.clear();
   history.replaceState(null, "", "/tickets");
 });
+
+async function expectNoSubNav(page: Parameters<typeof shellOn>[0]): Promise<void> {
+  const { unmount } = await shellOn(page);
+  expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull();
+  unmount();
+}
 
 /**
  * The shell on `page`, reading from a stand-in instance; resolves once the sidebar has its first answers.
@@ -45,6 +54,7 @@ function QueuePage() {
 }
 
 const textOf = (element: HTMLElement): string => element.textContent ?? "";
+
 const sidebar = () => screen.getByRole("complementary", { name: "Atomaut" });
 /** The connection pill: the sidebar's status that says Connected or Unreachable (a skeleton is a status too). */
 const pill = (): HTMLElement => {
@@ -56,22 +66,25 @@ const pill = (): HTMLElement => {
  * The top bar's mark and tabs: in the document at every width, drawn only at 1024px and below, which a component check, with no stylesheet, does not see.
  * @param element the element to test
  */
-const inTopBar = (element: Element): boolean => element.closest(".tabs, .topbar-brand") !== null;
+const isInTopBar = (element: Element): boolean => element.closest(".tabs, .topbar-brand") !== null;
 /** The sidebar's own Main navigation, drawn above 1024px. */
 const sidebarNav = (): HTMLElement => {
-  const found = screen.getAllByRole("navigation", { name: "Main" }).find((nav) => !inTopBar(nav));
+  const found = screen.getAllByRole("navigation", { name: "Main" }).find((nav) => !isInTopBar(nav));
   if (found === undefined) throw new Error("no Main navigation in the sidebar");
   return found;
 };
 const mainNav = () => within(sidebarNav());
 /** The sidebar's own link named `name`: Tickets, Runs, Outcomes and Lessons in its Main navigation, Settings at its foot. */
 const sidebarLink = (name: string | RegExp): HTMLElement => {
-  const found = within(sidebar()).getAllByRole("link", { name }).filter((link) => !inTopBar(link));
+  const found = within(sidebar()).getAllByRole("link", { name }).filter((link) => !isInTopBar(link));
   if (found.length !== 1) throw new Error(`${found.length} sidebar links named ${String(name)}`);
   return found[0];
 };
 /** The top bar's tabs (A11-427). */
-const tabs = () => within(screen.getAllByRole("navigation", { name: "Main" }).find(inTopBar) as HTMLElement);
+const tabs = () => within(screen.getAllByRole("navigation", { name: "Main" }).find(isInTopBar) as HTMLElement);
+
+const group = (name: string) => within(screen.getByText(name).parentElement as HTMLElement);
+const rows = (name: string) => group(name).queryAllByRole("button").map((button) => button.textContent);
 
 describe("the instance switcher", () => {
   const stand: Stand = {
@@ -156,7 +169,7 @@ describe("the connections list", () => {
   });
 
   it("keeps the refusal and the list when Retry's read of the connections fails", async () => {
-    const stand: { -readonly [Key in keyof Stand]: Stand[Key] } = { refusal: "connections: work has no host" };
+    const stand: MutableStand = { refusal: "connections: work has no host" };
     await shellOn("tickets", stand);
     stand.connectionsFail = true;
     fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" }));
@@ -207,17 +220,18 @@ describe("the connection pill", () => {
   });
 });
 
+const currentItems = async (): Promise<string[]> => within(sidebar()).getAllByRole("link").filter((link) => !isInTopBar(link) && link.getAttribute("aria-current") === "page").map((link) => textOf(link).replace(/\d+$/, ""));
+
 describe("the main navigation", () => {
   const pages: readonly (readonly [Page, readonly string[]])[] = [
     ["tickets", ["Tickets"]], ["runs", ["Runs"]], ["run", ["Runs"]], ["outcomes", ["Outcomes"]], ["lessons", ["Lessons"]],
     ["models", ["Models", "Settings"]], ["workers", ["Workers", "Settings"]], ["machine", ["Machine", "Settings"]], ["plugins", ["Plugins", "Settings"]],
   ];
 
-  const currentItems = async (): Promise<string[]> => within(sidebar()).getAllByRole("link").filter((link) => !inTopBar(link) && link.getAttribute("aria-current") === "page").map((link) => textOf(link).replace(/\d+$/, ""));
-
   it.each(pages)("marks the active items on %s", async (page, items) => {
     await shellOn(page);
-    expect((await currentItems()).sort()).toEqual([...items].sort());
+    const current = await currentItems();
+    expect(current.toSorted(compareCodeUnits)).toEqual(items.toSorted(compareCodeUnits));
   });
 
   it("links Tickets, Runs, Outcomes, Lessons and Settings to their routes", async () => {
@@ -260,12 +274,8 @@ describe("the Settings sub-nav", () => {
     for (const page of ["tickets", "runs", "run"] as const) await expectNoSubNav(page);
   });
 
-  async function expectNoSubNav(page: Parameters<typeof shellOn>[0]): Promise<void> {
-    const { unmount } = await shellOn(page);
-    expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull();
-    unmount();
-  }
 });
+
 
 describe("projects and goals", () => {
   const tickets = [
@@ -274,8 +284,6 @@ describe("projects and goals", () => {
     ticket({ key: "A11-6", project: "agent-org", assignee: OTHER }), ticket({ key: "A11-7", project: null }),
   ];
   const stand: Stand = { fallback: { tickets }, instances: { here: { tickets } } };
-  const group = (name: string) => within(screen.getByText(name).parentElement as HTMLElement);
-  const rows = (name: string) => group(name).queryAllByRole("button").map((button) => button.textContent);
 
   it("lists the projects of the tickets assigned to you, most first, with the first pressed", async () => {
     await shellOn("tickets", stand);
@@ -347,7 +355,7 @@ describe("the sidebar's order", () => {
   it("runs the mark and its bell, the switcher, the pill, Tickets, Runs, Outcomes, Lessons, Projects, Goals, then Settings", async () => {
     await shellOn("tickets", { fallback: { tickets: [ticket({ key: "A11-1", goals: ["Fleet"] })] } });
     await within(sidebar()).findByRole("button", { name: /Fleet/ });
-    const focusable = [...sidebar().querySelectorAll<HTMLElement>("select, a, button")].filter((element) => !inTopBar(element)).map((element) => element.tagName === "SELECT" ? "select" : element.getAttribute("aria-label") ?? element.textContent);
+    const focusable = [...sidebar().querySelectorAll<HTMLElement>("select, a, button")].filter((element) => !isInTopBar(element)).map((element) => element.tagName === "SELECT" ? "select" : element.getAttribute("aria-label") ?? element.textContent);
     expect(focusable).toEqual(["Notifications, 0", "select", "Tickets1", "Runs", "Outcomes", "Lessons", "a11ign1", "All goals1", "Fleet1", "Settings"]);
   });
 
@@ -396,7 +404,7 @@ const probeOn = (stand: Stand) => {
 /** Shows what a page reads of the shell, and a button for Check now. */
 function Probe() {
   const { unreachable, reconnected, checkNow } = useShell();
-  return <div><output aria-label="unreachable">{unreachable ?? "none"}</output><output aria-label="reconnected">{String(reconnected)}</output><button type="button" onClick={checkNow}>Check now</button></div>;
+  return <div><output aria-label="unreachable">{unreachable === null ? "none" : unreachable}</output><output aria-label="reconnected">{String(reconnected)}</output><button type="button" onClick={checkNow}>Check now</button></div>;
 }
 const value = (name: string) => textOf(screen.getByLabelText(name));
 const refocus = () => act(async () => { globalThis.dispatchEvent(new Event("focus")); });
@@ -436,6 +444,15 @@ describe("the shell's unreachable state, which every page can use (A11-195)", ()
   });
 });
 
+async function expectNeverUnreachable(connection: typeof HERE): Promise<void> {
+  history.replaceState(null, "", `/runs?connection=${connection.name}`);
+  const fetchWith = probeOn({ connections: [connection], instances: { [connection.name]: { queueFails: { status: 502, error: REFUSAL }, ticketsFail: { status: 502, error: REFUSAL } } } });
+  await waitFor(() => expect(fetchWith.paths).toContain(`/c/${connection.name}/api/queue`));
+  await refocus();
+  expect(value("unreachable")).toBe("none");
+  document.body.innerHTML = "";
+}
+
 describe("the shell's unreachable state: what else it covers (A11-195)", () => {
   it("holds the sentence of a config read that is unreachable while the queue and the tickets answer", async () => {
     history.replaceState(null, "", "/runs?connection=personal");
@@ -463,15 +480,6 @@ describe("the shell's unreachable state: what else it covers (A11-195)", () => {
   it("is null for a local connection whose reads fail, and for an https one", async () => {
     for (const connection of [HERE, WORK]) await expectNeverUnreachable(connection);
   });
-
-  async function expectNeverUnreachable(connection: typeof HERE): Promise<void> {
-    history.replaceState(null, "", `/runs?connection=${connection.name}`);
-    const fetchWith = probeOn({ connections: [connection], instances: { [connection.name]: { queueFails: { status: 502, error: REFUSAL }, ticketsFail: { status: 502, error: REFUSAL } } } });
-    await waitFor(() => expect(fetchWith.paths).toContain(`/c/${connection.name}/api/queue`));
-    await refocus();
-    expect(value("unreachable")).toBe("none");
-    document.body.innerHTML = "";
-  }
 
   it("reads the tickets and the config again when the connection answers again, and says it is reconnected; Check now is what asks", async () => {
     const { link, fetchWith } = await droppedRemote();

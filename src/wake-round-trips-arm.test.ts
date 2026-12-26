@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { addressed, deliver } from "./wake/fyi-queue.ts";
 import { claimOrdersIn } from "./wake/merge-queue-wait.ts";
 import { armOf, tripsArmOf, ARM, TRIPS_ARM, CALM_FINISH_PARAGRAPH, ROUND_TRIPS_PARAGRAPH } from "./worker-profile.ts";
+import type { ArmedDelivery, CausedOrder } from "./wake-round-trips-arm.types.ts";
 
 const AT = 1_791_000_000_000;
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-4182-no-transcripts");
@@ -39,6 +40,8 @@ test("#4182 over rows 4000 to 4099 each of the four cells holds exactly 25 rows,
     ["calm+batched", "control+batched", "calm+control", "control+control"]);
 });
 
+const same = (text: string, row: number) => text.replaceAll(String(row), "<row>");
+
 test("#4182 the same row is the same arm on every call, and tripsArmOf is not armOf under another name", () => {
   for (const row of [4046, 4047, 4048, 4049]) assert.equal(tripsArmOf(row), tripsArmOf(row), "no randomness");
   const agreeing = Array.from({ length: 100 }, (_, i) => 4000 + i).filter((row) => (armOf(row) === ARM.CALM) === (tripsArmOf(row) === TRIPS_ARM.BATCHED));
@@ -58,7 +61,6 @@ test("#4182 the paragraph is the LAST text of a batched order, after the calm pa
 });
 
 test("#4182 a control row's order is byte-identical to the order before this row existed (the calm paragraph or nothing, and nothing after it)", () => {
-  const same = (text: string, row: number) => text.replaceAll(String(row), "<row>");
   const plain = same(spawnedOrder(CELLS.controlControl), CELLS.controlControl);
   assert.equal(same(spawnedOrder(CELLS.calmControl), CELLS.calmControl), `${plain}\n\n${CALM_FINISH_PARAGRAPH}`);
   assert.equal(same(spawnedOrder(CELLS.controlBatched), CELLS.controlBatched), `${plain}\n\n${ROUND_TRIPS_PARAGRAPH}`);
@@ -89,14 +91,15 @@ test("#4182 an order that is not a row's first contact carries neither paragraph
 const herdr = () => {
   const calls: string[][] = [];
   const prompted = new Set<string>();
-  const run = (args: string[]) => {
-    calls.push(args);
-    const verb = args.slice(2, 4).join(" ");
-    if (verb === "agent prompt") prompted.add(args[4]);
-    if (verb === "agent get") {
-      return JSON.stringify({ result: { agent: { agent_status: prompted.has(args[4]) ? "working" : "idle", interactive_ready: true, state_change_seq: 1 } } });
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    const verb = arguments_.slice(2, 4).join(" ");
+    if (verb === "agent prompt") {
+      prompted.add(arguments_[4]);
+    } else if (verb === "agent get") {
+      return JSON.stringify({ result: { agent: { agent_status: prompted.has(arguments_[4]) ? "working" : "idle", interactive_ready: true, state_change_seq: 1 } } });
     }
-    if (args.join(" ").includes("workspace create")) {
+    if (arguments_.join(" ").includes("workspace create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
     return "{}";
@@ -104,7 +107,7 @@ const herdr = () => {
   const typed = (label: string) => calls.filter((c) => c.slice(2, 4).join(" ") === "agent prompt" && c[4] === label && c[5] !== "/clear").map((c) => c[5]);
   return { run, typed };
 };
-const fakeClaimer = { claim: (order: { causeKey: string }) => claimed(Number(order.causeKey.split("/").at(-1))), release: () => "" };
+const fakeClaimer = { claim: (order: CausedOrder) => claimed(Number(order.causeKey.split("/").at(-1))), release: () => "" };
 
 test("#4182 through deliver: the typed order ends as addressed says, and the arm record carries both arms for a claimed row, once", () => {
   for (const [name, row] of Object.entries(CELLS)) {
@@ -113,15 +116,15 @@ test("#4182 through deliver: the typed order ends as addressed says, and the arm
 });
 
 function assertArmsForRow(name: string, row: number) {
-  const dir = mkdtempSync(join(tmpdir(), "wake-round-trips-arm-"));
+  const directory = mkdtempSync(join(tmpdir(), "wake-round-trips-arm-"));
   try {
-    assertDeliveredArms({ dir, name, row });
+    assertDeliveredArms({ dir: directory, name, row });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function assertDeliveredArms({ dir, name, row }: { dir: string; name: string; row: number }) {
+function assertDeliveredArms({ dir, name, row }: ArmedDelivery) {
   const fakeHerdr = herdr();
   const got = deliver([readyOrder(row)], { agents: [], roster: [] }, { run: fakeHerdr.run, claimer: fakeClaimer, claimOrders: claimOrdersIn(join(dir, "claim-orders")),
     now: () => AT, sleep: () => {}, contextRoot: NO_TRANSCRIPTS, record: () => {} });
@@ -132,7 +135,7 @@ function assertDeliveredArms({ dir, name, row }: { dir: string; name: string; ro
   assert.deepEqual(claimOrderLinesIn(dir), [{ kind: "arm", at: AT, session: `worker-${row}`, row, arm: armOf(row), tripsArm: tripsArmOf(row), model: "sonnet" }], name);
 }
 
-function claimOrderLinesIn(dir: string) {
-  const path = join(dir, "claim-orders");
+function claimOrderLinesIn(directory: string) {
+  const path = join(directory, "claim-orders");
   return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
 }

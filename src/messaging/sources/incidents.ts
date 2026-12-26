@@ -1,5 +1,8 @@
 import { TICK_INTERVAL_MS, instant, observe, requireReader, span, withMeaning } from "./stall.ts";
-import type { FixRowReader, Observation } from "./stall.ts";
+import type { FixRowReader, Observation } from "./stall.types.ts";
+import type {
+  CrashReason, FleetDownReading, FleetDriftDifference, FleetDriftReading, GateUnitReading, RunPredicate, SilentTicksQuery, UncheckedFleetState,
+} from "./incidents.types.ts";
 
 const MINUTE_MS = 60_000;
 const SHA_LENGTH = 7;
@@ -18,25 +21,6 @@ export const DEFAULT_INCIDENT_CONFIG = Object.freeze({
   /** The hourly drift check runs every hour: a record (or a mirror of it) older than two of them is not a reading of the fleet. */
   fleetDriftMaxAgeMs: 2 * 60 * MINUTE_MS,
 });
-
-/**
- * `failed` is the unit's own failed state and `failedAt` when it entered it; `lastRecordAt` is when a tick last COMPLETED (the record the tick writes at the
- *   end of `main()`), and `lastRunAt` when the unit last RAN, which a tick that died moves as well as one that finished
- */
-export type GateUnitReading = { failed: boolean; failedAt?: number | string; lastRecordAt: number | string; lastRunAt: number | string };
-
-/** One difference as control's `fleet:drift` records it, cut to what an announcement names: the box, the field, never an address. `carried` is a box that did not answer this hour. */
-export type FleetDriftDifference = { box: string; field: string; has: string | null; wants: string; carried: boolean };
-/**
- * `fleet-watch`'s mirror of control's hourly record (`runs/fleet-drift-mirror.json`), read: when the mirror was last written, and the record's own time, its
- * run of differences' start (`null` when there is none) and the facts an announcement needs. `unreadable` is true when the manifest could not be read, which
- * fails the check as a difference does. `reachable` of `total` boxes answered. `carryLost` names the boxes that did not answer and whose last known state the check
- * lost (its previous record existed and could not be read): they cannot be vouched for, so they fail the check too.
- */
-export type FleetDriftReading = {
-  readAt: number | string; checkedAt: number | string; firstSeenAt: number | string | null; unreadable: boolean; reachable: number; total: number;
-  differences: FleetDriftDifference[]; carryLost: string[];
-};
 
 /** A mirror or record this far ahead of the clock is a clock fault or a wrong file, not a fresh reading. */
 const CLOCK_SKEW_MS = 10 * MINUTE_MS;
@@ -123,7 +107,7 @@ export function ciPermissionEvents(runs: Record<string, any>[], now: number): Re
   if (broken.length === 0) {
     return completed.length === 0 ? [] : [{ ...base, firstSeenAt: now, text: "CI permission failures have stopped.", links: [], resolved: true }];
   }
-  const since = Math.min(...broken.map(({ streak }) => concludedAt(streak[streak.length - 1])));
+  const since = Math.min(...broken.map(({ streak }) => concludedAt(lastRun(streak))));
   return [{ ...base, firstSeenAt: since, resolved: false, links: broken.map(({ streak }) => streak[0].html_url).filter(Boolean).slice(0, MAX_NAMED),
     text: `CI is refused a permission (\`Resource not accessible\`) in ${broken.map(({ name }) => name).join(", ")}, since ${span(now - since)} ago.` }];
 }
@@ -141,13 +125,23 @@ function brokenWorkflowsOf(completed: Record<string, any>[]) {
  * @param runs the runs, newest first
  * @param isBad says whether a run is bad
  */
-function currentStreak(runs: Record<string, any>[], isBad: (run: Record<string, any>) => boolean) {
+function currentStreak(runs: Record<string, any>[], isBad: RunPredicate) {
   const streak = [];
   for (const run of runs) {
     if (!isBad(run)) break;
     streak.push(run);
   }
   return streak;
+}
+
+/**
+ * The oldest run of a streak, which is the last one in it. A streak is only made where a run is bad, so it is never empty.
+ * @param streak the runs, newest first
+ */
+function lastRun(streak: Record<string, any>[]): Record<string, any> {
+  const last = streak.at(-1);
+  if (last === undefined) throw new RangeError("a streak with no run has no last one");
+  return last;
 }
 
 /**
@@ -165,7 +159,7 @@ function concludedAt(run: Record<string, any>): number {
  */
 function newestFirst(runs: Record<string, any>[]): Record<string, any>[] {
   if (!Array.isArray(runs)) throw new TypeError("runs: an array is required");
-  return [...runs].sort((a, b) => concludedAt(b) - concludedAt(a));
+  return [...runs].toSorted((a, b) => concludedAt(b) - concludedAt(a));
 }
 
 /**
@@ -237,9 +231,9 @@ function clearSentence({ reachable, total }: FleetDriftReading): string {
  * @param now the current time in ms
  * @param config the incident config, for the threshold
  */
-export function fleetDownEvents(reading: { state: Record<string, number | string>; writtenAt?: number | string; }, now: number, config: typeof DEFAULT_INCIDENT_CONFIG): Record<string, unknown>[] {
+export function fleetDownEvents(reading: FleetDownReading, now: number, config: typeof DEFAULT_INCIDENT_CONFIG): Record<string, unknown>[] {
   const since = readFleetSince(reading, now, config);
-  const overdue = Object.entries(since).filter(([, at]) => now - at >= config.fleetThresholdMs).sort(([, a], [, b]) => a - b);
+  const overdue = Object.entries(since).filter(([, at]) => now - at >= config.fleetThresholdMs).toSorted(([, a], [, b]) => a - b);
   const base = { key: "incident:fleet-down", kind: "incident", severity: "critical", links: [] };
   if (overdue.length === 0) return [{ ...base, firstSeenAt: now, text: "Every worker is ready again.", resolved: true }];
   const names = overdue.slice(0, MAX_NAMED).map(([name]) => name).join(", ");
@@ -256,7 +250,7 @@ export function fleetDownEvents(reading: { state: Record<string, number | string
  * @param config the incident config, for the maximum age of the file
  */
 function readFleetSince(reading: unknown, now: number, config: typeof DEFAULT_INCIDENT_CONFIG): Record<string, number> {
-  const { state, writtenAt } = (reading ?? {}) as { state?: unknown; writtenAt?: unknown };
+  const { state, writtenAt } = (reading ?? {}) as UncheckedFleetState;
   if (state === null || typeof state !== "object" || Array.isArray(state)) throw new TypeError("the fleet-watch state must be an object of name to time");
   if (writtenAt !== undefined && now - instant(writtenAt, "writtenAt") > config.fleetStateMaxAgeMs) {
     throw new RangeError(`the fleet-watch state was written ${span(now - instant(writtenAt, "writtenAt"))} ago`);
@@ -281,17 +275,17 @@ export function gateCrashEvents(unit: GateUnitReading, now: number, config: type
     text: `The gate is down: ${reasons.map((reason) => reason.why).join(" and ")}.` }];
 }
 
-function crashReasonsOf(unit: GateUnitReading, now: number, config: typeof DEFAULT_INCIDENT_CONFIG): { at: number; why: string; }[] {
+function crashReasonsOf(unit: GateUnitReading, now: number, config: typeof DEFAULT_INCIDENT_CONFIG): CrashReason[] {
   const lastRecordAt = instant(unit.lastRecordAt, "lastRecordAt");
   const lastRunAt = instant(unit.lastRunAt, "lastRunAt");
   const staleAfter = config.gateStaleTicks * config.tickIntervalMs;
-  const reasons: { at: number; why: string; }[] = [];
+  const reasons: CrashReason[] = [];
   if (unit.failed) reasons.push({ at: instant(unit.failedAt, "failedAt"), why: "the work-tick unit has failed" });
   if (now - lastRecordAt > staleAfter) reasons.push(silentTicksReason({ lastRecordAt, lastRunAt, now, staleAfter }));
   return reasons;
 }
 
-function silentTicksReason({ lastRecordAt, lastRunAt, now, staleAfter }: { lastRecordAt: number; lastRunAt: number; now: number; staleAfter: number; }): { at: number; why: string; } {
+function silentTicksReason({ lastRecordAt, lastRunAt, now, staleAfter }: SilentTicksQuery): CrashReason {
   const completed = `the last tick that COMPLETED was at ${new Date(lastRecordAt).toISOString()} (${span(now - lastRecordAt)} ago)`;
   const since = now - lastRunAt <= staleAfter
     ? `ticks are still starting (the unit last ran ${span(now - lastRunAt)} ago) and not finishing, so they are crashing`
@@ -314,7 +308,7 @@ export function trunkRedEvents(runs: Record<string, any>[], now: number): Record
     return [{ ...base, firstSeenAt: now, text: "main is green again.", links: [verdicts[0].html_url].filter(Boolean), resolved: true }];
   }
   const streak = currentStreak(verdicts, (run) => run.conclusion === "failure");
-  const since = concludedAt(streak[streak.length - 1]);
+  const since = concludedAt(lastRun(streak));
   return [{ ...base, firstSeenAt: since, resolved: false, links: [streak[0].html_url].filter(Boolean),
     text: `main is red: trunk.yml failed at ${String(streak[0].head_sha ?? "an unknown commit").slice(0, SHA_LENGTH)}, red for ${span(now - since)}.` }];
 }

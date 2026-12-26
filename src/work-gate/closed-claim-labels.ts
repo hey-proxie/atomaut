@@ -2,8 +2,9 @@
  * The act that takes the claim labels off closed rows whose holder is no longer listed, and says on stderr what it kept, read or could not read.
  */
 import { closedClaimDebris, closedClaimLabelsWhenListed } from "./causes/rows-claims-closed.ts";
-import { defaultRun, repoNow } from "./reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "./reads/read-memo-and-exit.ts";
 import { stripClaimLabelsVia } from "../claims/claim-label-strip.ts";
+import type { ClosedClaimStripSeams } from "./closed-claim-labels.types.ts";
 
 /**
  * #3883: THE ACT, and the only place the gate takes a label off a CLOSED row. The close path strips only a close it drives itself (`close-rows-for-merged-pr.ts`, and its sweep over
@@ -23,12 +24,12 @@ import { stripClaimLabelsVia } from "../claims/claim-label-strip.ts";
  * @param given.nowMs the clock reading in milliseconds
  * @returns how many rows had their labels taken off
  */
-export function stripClosedClaims(asked: ReturnType<typeof closedClaimLabelsWhenListed>, { gh = defaultRun, say = (line) => process.stderr.write(`${line}\n`), repo = repoNow(), nowMs = Date.now() }: { gh?: (args: string[]) => unknown; say?: (line: string) => void; repo?: string; nowMs?: number; } = {}): number {
+export function stripClosedClaims(asked: ReturnType<typeof closedClaimLabelsWhenListed>, { gh = defaultRun, say = (line) => process.stderr.write(`${line}\n`), repo: repository = repositoryNow(), nowMs = Date.now() }: ClosedClaimStripSeams = {}): number {
   if (asked === null) { say("GATE: closed rows' claim labels were NOT read this tick: herdr's listing was missing or incomplete, so no holder can be called unlisted."); return 0; }
   for (const unread of asked.unread) say(`GATE: the closed rows of ${unread} still carrying a claim label were NOT read this tick (the read was refused) -- none of its was stripped.`);
   if (asked.rows === null) return 0;
   const { strip, kept } = closedClaimDebris(asked.rows, asked.agents, nowMs);
   for (const { number, holders, repo: at } of kept) say(`GATE: closed ${at === undefined ? "" : `${at}`}#${number} keeps its claim labels: ${holders.join(", ")} is listed by herdr, and releases it.`);
-  const results = strip.map(({ number, labels, repo: at }) => stripClaimLabelsVia(number, labels, { repo: at ?? repo, gh, say, logPrefix: "GATE" }));
+  const results = strip.map(({ number, labels, repo: at = repository }) => stripClaimLabelsVia(number, labels, { repo: at, gh, say, logPrefix: "GATE" }));
   return results.filter((result) => result === "stripped").length;
 }

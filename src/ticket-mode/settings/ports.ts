@@ -1,7 +1,9 @@
 /** The ports a machine listens on: the instance's and the page's loopback ports, and the tailnet ports an exposure serves on. */
-import { resolveKnownProviders, type BlockReport, type Setting } from "../providers/providers.ts";
+import type { BlockReport, Setting } from "../providers/setting-reads.types.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { isObject, positiveInteger, settingOf } from "./value-readers.ts";
+import type { PortPair } from "./ports.types.ts";
+import { resolveKnownProviders } from "../providers/providers.ts";
 
 const HIGHEST_PORT = 65_535;
 const SERVE_PORTS_SHAPE = "must be { \"ui\": <port>, \"terminal\": <port> }, each optional, each a port from 1 to 65535";
@@ -36,7 +38,7 @@ export function refuseUnservablePorts({ value, at }: Setting): Record<string, ne
  */
 function servePort(value: unknown, field: string, fallback: number): number {
   if (value === undefined) return fallback;
-  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > HIGHEST_PORT) throw new TicketSettingsRefusal(field, `must be a port from 1 to ${HIGHEST_PORT}, not ${JSON.stringify(value)}`);
+  if (!Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > HIGHEST_PORT) throw new TicketSettingsRefusal(field, `must be a port from 1 to ${HIGHEST_PORT}, not ${JSON.stringify(value)}`);
   return value as number;
 }
 
@@ -44,7 +46,7 @@ function servePort(value: unknown, field: string, fallback: number): number {
  * The instance's loopback port and the page's, from the exposure block. REFUSES naming the field when either is not a port, or they are equal.
  * @param exposure the exposure block's report
  */
-export function portsOf(exposure: BlockReport): Readonly<{ port: number; uiPort: number }> {
+export function portsOf(exposure: BlockReport): PortPair {
   const port = settingOf(exposure, "port");
   const uiPort = settingOf(exposure, "uiPort");
   const portNumber = listenPortOf(port.value, port.at, 4747);

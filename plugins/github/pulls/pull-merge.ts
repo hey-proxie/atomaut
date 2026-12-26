@@ -6,8 +6,9 @@
  * does not, and costs one call, where `readPullRecord` reads the reviews, the checks and the files too. Null is "could not ask": an address that is no pull request, a refused `gh`, and an answer that does not parse or names a state this does
  * not know are all null, never "it is open".
  */
-import type { PullMerge } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
+import type { MergeCommitValue } from "./pull-merge.types.ts";
+import type { PullMerge } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** A pull request's address: its repository (`owner/name`) and number. */
 const PULL_ADDRESS = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/;
@@ -23,16 +24,20 @@ export const PULL_MERGE_FIELDS = "state,mergedAt,mergeCommit,closedAt";
  * @param url the pull request's address
  * @param gh the plugin's `gh`, asynchronous
  */
-export function readPullMerge(url: string, gh: AsyncGh): Promise<PullMerge | null> {
-  const args = pullMergeArgs(url);
-  return args === null ? Promise.resolve(null) : gh(args).then(mergeIn).catch(() => null);
+export async function readPullMerge(url: string, gh: AsyncGh): Promise<PullMerge | null> {
+  const commandArguments = pullMergeArguments(url);
+  try {
+    return commandArguments === null ? null : mergeIn(await gh(commandArguments));
+  } catch {
+    return null;
+  }
 }
 
 /**
  * The `gh` arguments that read how the pull request at `url` ended, or none for an address that is no pull request.
  * @param url the pull request's address
  */
-export function pullMergeArgs(url: string): string[] | null {
+export function pullMergeArguments(url: string): string[] | null {
   const address = PULL_ADDRESS.exec(url);
   return address === null ? null : ["pr", "view", address[2], "-R", address[1], "--json", PULL_MERGE_FIELDS];
 }
@@ -61,6 +66,6 @@ const timeOf = (value: unknown): string | null => (typeof value === "string" && 
  * @param value the field's value
  */
 function commitOf(value: unknown): string | null {
-  const oid = typeof value === "object" && value !== null ? (value as { oid?: unknown }).oid : undefined;
+  const oid = typeof value === "object" && value !== null ? (value as MergeCommitValue).oid : undefined;
   return typeof oid === "string" && oid !== "" ? oid : null;
 }

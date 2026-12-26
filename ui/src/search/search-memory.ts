@@ -1,6 +1,8 @@
-import { inScope, type Person } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import { isInScope } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import type { Person } from "../../../src/ticket-mode/ticket-picking/assignee-filter.types.ts";
 import { recalledJson, rememberedJson } from "../shell/storage.ts";
-import type { Match, OpenTicket } from "./search-model.ts";
+import type { Match, OpenTicket } from "./search-model.types.ts";
+import type { Handoff, HandoffRead, Recent } from "./search-memory.types.ts";
 
 /** The names the palette keeps its values under. */
 export const HANDOFF_MEMORY = "atomaut.search.handoff";
@@ -13,19 +15,6 @@ export const RECENT_MAX = 3;
 /** The event the palette sends when it hands a ticket over to the Tickets page it is already on, which takes it without loading the page again. */
 export const HANDOFF_EVENT = "atomaut:search-handoff";
 
-/** A ticket opened from the palette, and where the person was before: what the Tickets page ticks, says in its banner, and goes back to. */
-export type Handoff = Readonly<{
-  key: string;
-  project: string | null;
-  assignee: Person | null;
-  /** The project and Assignee scope in effect before the jump, and what the scope is called on the page. */
-  fromProject: string | null;
-  fromScope: string;
-  fromScopeName: string;
-  /** When the handoff stops counting, in ms since the epoch. */
-  expires: number;
-}>;
-
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const isPerson = (value: unknown): value is Person => isRecord(value) && typeof value.id === "string" && typeof value.name === "string";
 const isNameOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
@@ -36,12 +25,6 @@ const isNameOrNull = (value: unknown): value is string | null => value === null 
  * @param handoff the ticket handed over to the Tickets page
  */
 export const handOver = (storage: Storage | null, handoff: Handoff): string | null => rememberedJson(storage, HANDOFF_MEMORY, handoff);
-
-/**
- * What the Tickets page finds handed over: nothing (none kept, or one that expired), a ticket, the reason what is kept cannot be read, or that the browser refuses its storage. Refused storage
- * is told apart from an unreadable handoff: no handoff can have been written there, and the palette said so when its write was refused.
- */
-export type HandoffRead = Readonly<{ kind: "none" }> | Readonly<{ kind: "refused" }> | Readonly<{ kind: "handoff"; handoff: Handoff }> | Readonly<{ kind: "unreadable"; reason: string }>;
 
 /** Why a kept handoff is not one. */
 export const NOT_A_HANDOFF = "what search handed over is not a ticket this page can read";
@@ -72,16 +55,13 @@ function isHandoff(value: unknown): value is Handoff {
  * @param handoff the handoff whose ticket is checked
  * @param viewer the person looking, or null when none is known
  */
-export const wasInScope = (handoff: Handoff, viewer: Person | null): boolean => inScope({ key: handoff.key, assignee: handoff.assignee }, handoff.fromScope, viewer);
+export const wasInScope = (handoff: Handoff, viewer: Person | null): boolean => isInScope({ key: handoff.key, assignee: handoff.assignee }, handoff.fromScope, viewer);
 
 const isOpenTicket = (value: unknown): value is OpenTicket =>
   isRecord(value) && typeof value.key === "string" && typeof value.title === "string" && typeof value.status === "string" && isNameOrNull(value.project) && (value.assignee === null || isPerson(value.assignee));
 
 const isRecent = (value: unknown): value is Omit<Match, "run"> =>
   isRecord(value) && typeof value.key === "string" && typeof value.title === "string" && (value.ticket === null || isOpenTicket(value.ticket));
-
-/** The tickets recently opened from the palette, newest first, and why the list kept could not be read (or null): any row it could read is still listed. */
-export type Recent = Readonly<{ matches: Match[]; unreadable: string | null }>;
 
 /** Why a kept Recently opened list is not one. */
 export const NOT_RECENT = "what this browser kept of Recently opened is not a list of tickets";

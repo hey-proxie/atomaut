@@ -4,8 +4,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { command, GB, serveOn, silentBoard } from "./budget-command.test.support.ts";
-import { JOBS_ENV, main } from "./budget-command.ts";
-import type { CommandDeps } from "./budget-host.ts";
+import type { HeldClock } from "./budget-command-hold.types.ts";
+import { JOBS_ENV } from "./budget-arguments.ts";
+import { main } from "./budget-command.ts";
+import type { CommandDependencies } from "./index.types.ts";
 import { NOT_ANSWERING } from "./budget-share.ts";
 import { connectJobserver } from "./client.ts";
 import { closedAfter, madeUpDesk, UNIT_A, until } from "./desk.test.support.ts";
@@ -16,8 +18,8 @@ const shortPause = (): Promise<void> => new Promise((done) => setTimeout(done, 1
 test("HEY-339: a run started while the board is down is leased once it is up, with its jobs and memory, until it ends", async () => {
   const { deps, desk, path, world } = await command({ served: false });
   const made = { desk, world };
-  const run: CommandDeps["run"] = async (_argv, env) => {
-    assert.equal(env[JOBS_ENV], "3");
+  const run: CommandDependencies["run"] = async (_argv, environment) => {
+    assert.equal(environment[JOBS_ENV], "3");
     await serveOn(path, made);
     await until(() => desk.leases().length === 1);
     assert.deepEqual(desk.leases().map(({ name, jobs, memoryBytes, scope }) => [name, jobs, memoryBytes, scope]), [["suite", 3, 3 * GB, `${UNIT_A}-cmd-771.scope`]]);
@@ -86,7 +88,7 @@ test("HEY-339: a board that never answers, whose first attempt used up the 10 s,
 });
 
 /** A clock that stands until the test under way moves it, read by `performance.now`. */
-function heldClock(): { now: number } {
+function heldClock(): HeldClock {
   const clock = { now: 0 };
   const real = performance.now.bind(performance);
   performance.now = () => clock.now;

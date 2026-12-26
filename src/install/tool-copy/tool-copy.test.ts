@@ -13,29 +13,33 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { installAt, memoryHistory } from "./tool-copy-history.test.support.ts";
-import { compareWithInstalled, copyVersion, realCopySeams, type CopyComparison, type CopySeams } from "./tool-copy.ts";
+import { compareWithInstalled, copyVersion, realCopySeams } from "./tool-copy.ts";
+import type { CopyComparison, CopySeams } from "./index.types.ts";
 
 /** Git is never asked: a case that reaches it fails by throwing. */
 const refuse = (): never => { throw new Error("git must not be asked for two release folders"); };
 const NO_GIT: CopySeams = { realpath: realCopySeams.realpath, git: { exactTag: refuse, shortHead: refuse, commitOf: refuse, ancestry: refuse }, packageVersion: () => null };
 
-const install = (installed: string) => installAt(join(tmpDir("tool-copy-"), "tool"), installed);
+const install = () => installAt(join(temporaryDirectory("tool-copy-"), "tool"), "v0.304.1");
+
+/** The name of a main-channel folder, from the first digits of the commit `sha` names. */
+const mainName = (sha: string): string => `main-${sha.slice(0, 7)}`;
 
 test("a copy that is the folder current names is the installed tool, and that needs no git", () => {
-  const { tool, folder } = install("v0.304.1");
+  const { tool, folder } = install();
   assert.deepEqual(compareWithInstalled(folder("v0.304.1"), { tool }, NO_GIT), { kind: "installed" });
   assert.deepEqual(compareWithInstalled(join(tool, "current"), { tool }, NO_GIT), { kind: "installed" }, "the link itself is the installed tool");
 });
 
 test("an install with no current link has nothing to compare with", () => {
-  const tool = join(tmpDir("tool-copy-"), "tool");
+  const tool = join(temporaryDirectory("tool-copy-"), "tool");
   assert.deepEqual(compareWithInstalled("/anywhere", { tool }, NO_GIT), { kind: "no-install" });
 });
 
 test("two release folders are ordered by their tags: v0.276.0 is older than v0.304.1, v0.310.0 is not", () => {
-  const { tool, folder } = install("v0.304.1");
+  const { tool, folder } = install();
   assert.deepEqual(compareWithInstalled(folder("v0.276.0"), { tool }, NO_GIT), { kind: "older", copy: "v0.276.0", installed: "v0.304.1" });
   assert.deepEqual(compareWithInstalled(folder("v0.310.0"), { tool }, NO_GIT), { kind: "newer-or-same", copy: "v0.310.0", installed: "v0.304.1" });
 });
@@ -52,8 +56,8 @@ function compareClone(at: "ahead" | "source" | "old"): CopyComparison {
 test("a checkout ahead of the installed release's source commit is newer-or-same, though its package.json says 0.2.0", () => {
   const result = compareClone("ahead");
   assert.equal(result.kind, "newer-or-same");
-  assert.match((result as { copy: string }).copy, /^main@[0-9a-f]{7}$/);
-  assert.equal((result as { installed: string }).installed, "v0.304.1");
+  assert.match((result as Record<"copy", string>).copy, /^main@[0-9a-f]{7}$/);
+  assert.equal((result as Record<"installed", string>).installed, "v0.304.1");
 });
 
 test("a checkout at the source commit itself is newer-or-same: the release is built on top of it", () => {
@@ -63,7 +67,7 @@ test("a checkout at the source commit itself is newer-or-same: the release is bu
 test("a checkout behind the installed release's source commit is older", () => {
   const result = compareClone("old");
   assert.equal(result.kind, "older");
-  assert.equal((result as { installed: string }).installed, "v0.304.1");
+  assert.equal((result as Record<"installed", string>).installed, "v0.304.1");
 });
 
 test("a checkout that lacks the commit is unknown, and the fix is the fetch that settles it", () => {
@@ -76,7 +80,7 @@ test("a checkout that lacks the commit is unknown, and the fix is the fetch that
   repositories.at.set(stranger, elsewhere);
   const result = compareWithInstalled(stranger, { tool }, seams);
   assert.equal(result.kind, "unknown");
-  assert.equal((result as { fix: string }).fix, `git -C ${stranger} fetch origin --tags`);
+  assert.equal((result as Record<"fix", string>).fix, `git -C ${stranger} fetch origin --tags`);
 });
 
 test("a folder that is no git checkout is unknown, and the fix names the installed tool", () => {
@@ -85,7 +89,7 @@ test("a folder that is no git checkout is unknown, and the fix names the install
   mkdirSync(join(plain, "src"), { recursive: true });
   const result = compareWithInstalled(plain, { tool }, seams);
   assert.equal(result.kind, "unknown");
-  assert.match((result as { fix: string }).fix, /\/current\/src\/bin\.ts$/);
+  assert.match((result as Record<"fix", string>).fix, /\/current\/src\/bin\.ts$/);
 });
 
 test("a copy displays as its folder, else its exact tag, else main@sha, else its package's version", () => {
@@ -98,12 +102,12 @@ test("a copy displays as its folder, else its exact tag, else main@sha, else its
 
 test("on the main channel, version folders named main-<sha> are ordered by the sha they name", () => {
   const { tool, folder, old, source, ahead, seams } = memoryHistory();
-  const short = (sha: string): string => sha.slice(0, 7);
-  for (const sha of [old, source, ahead]) mkdirSync(join(folder(`main-${short(sha)}`), "src"), { recursive: true });
+  const mainFolder = (sha: string): string => folder(mainName(sha));
+  for (const sha of [old, source, ahead]) mkdirSync(join(mainFolder(sha), "src"), { recursive: true });
   rmSync(join(tool, "current"));
-  symlinkSync(`versions/main-${short(source)}`, join(tool, "current"));
-  assert.deepEqual(compareWithInstalled(folder(`main-${short(ahead)}`), { tool }, seams), { kind: "newer-or-same", copy: `main-${short(ahead)}`, installed: `main-${short(source)}` });
-  assert.equal(compareWithInstalled(folder(`main-${short(old)}`), { tool }, seams).kind, "older");
+  symlinkSync(`versions/${mainName(source)}`, join(tool, "current"));
+  assert.deepEqual(compareWithInstalled(mainFolder(ahead), { tool }, seams), { kind: "newer-or-same", copy: mainName(ahead), installed: mainName(source) });
+  assert.equal(compareWithInstalled(mainFolder(old), { tool }, seams).kind, "older");
   assert.equal(compareWithInstalled(folder("v0.304.1"), { tool }, seams).kind, "newer-or-same", "a release cut on top of the installed commit is newer");
 });
 
@@ -114,7 +118,7 @@ test("a checkout at a release's tag displays as the tag, and a tag that is not t
 });
 
 test("a release folder of the same version as the installed one, somewhere else, is newer-or-same and not older", () => {
-  const { tool } = install("v0.304.1");
-  const elsewhere = install("v0.304.1").folder("v0.304.1");
+  const { tool } = install();
+  const elsewhere = install().folder("v0.304.1");
   assert.deepEqual(compareWithInstalled(elsewhere, { tool }, NO_GIT), { kind: "newer-or-same", copy: "v0.304.1", installed: "v0.304.1" });
 });

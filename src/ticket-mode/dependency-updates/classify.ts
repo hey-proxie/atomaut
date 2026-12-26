@@ -1,15 +1,8 @@
 // @ts-check
+import type { DependencyPullText, DependencyUpdate, MajorUpdate } from "./classify.types.ts";
 /**
  * PURE, and fed outside input: the bot copies a package's own text into a pull request's title and branch, so a field is read only when it matches a strict pattern. The pull request's author is checked before this is called (`openDependencyPulls`), so this decides what a bot's pull request is and never whether it is the bot's.
  */
-
-/** An update the agent has to make by hand: the package, the versions as the title names them, and the semver major it moves to. */
-export type MajorUpdate = Readonly<{ kind: "major"; package: string; from: string; to: string; major: number; ecosystem: string | null }>;
-/** A grouped update: its name as the title or the branch gives it. */
-export type GroupUpdate = Readonly<{ kind: "group"; group: string }>;
-/** Anything else, with why: a minor, a patch, an Actions sha move, a title that does not parse. */
-export type SkippedUpdate = Readonly<{ kind: "skip"; reason: string }>;
-export type DependencyUpdate = MajorUpdate | GroupUpdate | SkippedUpdate;
 
 /** A package name as npm, pip and GitHub Actions write one: `@scope/name`, `name`, `owner/repo`, `owner/repo/path`. */
 export const PACKAGE_NAME = /^@?[A-Za-z0-9][A-Za-z0-9._~-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*){0,3}$/;
@@ -57,7 +50,7 @@ const bumpUpdateOf = (title: string, text: string, headRefName: string): Depende
  * @param pull.title the pull request's title as the bot wrote it
  * @param pull.headRefName the branch the pull request is opened from
  */
-export function classifyDependencyPull({ title, headRefName }: Readonly<{ title: string; headRefName: string }>): DependencyUpdate {
+export function classifyDependencyPull({ title, headRefName }: DependencyPullText): DependencyUpdate {
   const text = withoutPrefix(title);
   const named = GROUP_TITLE.exec(text)?.[1] ?? GROUP_BRANCH.exec(headRefName)?.[1];
   if (named !== undefined) return GROUP_NAME.test(named) ? { kind: "group", group: named } : { kind: "skip", reason: `its group's name is not a word: ${JSON.stringify(named.slice(0, 40))}` };

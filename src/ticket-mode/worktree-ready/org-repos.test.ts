@@ -1,26 +1,27 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host is the in-memory fake, git is a recorder, and the checkouts are scratch folders each holding a `.git/config`; nothing reaches `gh` or `git`
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { addCloneToHostFile, cloneKeyOf, cloneRoot, ensureCloned, isRateLimited, namedIn, ownersOf, readOrganisation, readOrganisationAsync, unclonedOf } from "./org-repos.ts";
-import type { Git } from "./worktree.ts";
+import type { Git } from "./index.types.ts";
+import { addCloneToHostFile, cloneKeyOf, cloneRoot, ensureCloned, namedIn, ownersOf, readOrganisation, readOrganisationAsync, unclonedOf, isRateLimited } from "./org-repos.ts";
+import type { HostFileRecord, OwnerLogin, StallHandle, Unreadable } from "./org-repos.types.ts";
+import assert from "node:assert/strict";
 
 /** A machine with clones of acme/web (held as `main-app`) and acme/tools, and an organisation that also holds acme/corpus, acme/.github and an archived repository the listing leaves out. */
 function machine() {
-  const root = tmpDir("org-repos-");
+  const root = temporaryDirectory("org-repos-");
   const clones: Record<string, string> = { "main-app": checkout(join(root, "repos", "web"), "acme/web"), tools: checkout(join(root, "repos", "tools"), "acme/tools") };
   const host = createFakeCodeHost("worker");
   host.seedRepositories("acme", ["acme/web", "acme/tools", "acme/corpus", "acme/.github"]);
   const hostFile = join(root, "host.json");
   writeFileSync(hostFile, `${JSON.stringify({ _prose: "kept", clones }, null, 2)}\n`);
   const calls: string[][] = [];
-  const git: Git = async (cwd, args) => {
-    calls.push([cwd, ...args]);
-    if (args[0] === "clone") checkout(args[args.length - 1], /github\.com\/(.+?)\.git$/.exec(args[args.length - 2])![1]);
+  const git: Git = async (cwd, arguments_) => {
+    calls.push([cwd, ...arguments_]);
+    if (arguments_[0] === "clone") checkout(arguments_.at(-1)!, /github\.com\/(.+?)\.git$/.exec(arguments_.at(-2)!)![1]);
     return "";
   };
   const recordClone = (key: string, path: string): void => { clones[key] = path; };
@@ -45,14 +46,15 @@ test("A11-282: the organisation is listed through the code host's asynchronous r
   const { clones, host } = machine();
   const asked: string[] = [];
   const asynchronous = { ...host, repositories: { ...host.repositories!, readRepositories: () => { asked.push("sync"); return null; },
-    readRepositoriesAsync: (owner: { login: string }) => { asked.push(`async ${owner.login}`); return Promise.resolve(host.repositories!.readRepositories({ login: owner.login, kind: "organisation" })); } } };
+    readRepositoriesAsync: (owner: OwnerLogin) => { asked.push(`async ${owner.login}`); return Promise.resolve(host.repositories!.readRepositories({ login: owner.login, kind: "organisation" })); } } };
   const read = await readOrganisationAsync(clones, asynchronous);
   assert.deepEqual(asked, ["async acme"], "the synchronous read, which holds the process still, is not asked");
   assert.deepEqual(read, readOrganisation(clones, host), "and the answer is the one the synchronous read gives");
   assert.deepEqual(await readOrganisationAsync(clones, host), readOrganisation(clones, host), "a code host with no asynchronous read is read synchronously");
-  assert.match(((await readOrganisationAsync({ lone: join(machine().root, "nowhere") }, host)) as { unreadable: string }).unreadable, /no clone names the organisation/);
+  const lone = await readOrganisationAsync({ lone: join(machine().root, "nowhere") }, host);
+  assert.match((lone as Unreadable).unreadable, /no clone names the organisation/);
   const failing = { ...host, repositories: { ...host.repositories!, readRepositoriesAsync: () => Promise.resolve(null) } };
-  assert.match(((await readOrganisationAsync(clones, failing)) as { unreadable: string }).unreadable, /repositories of acme could not be listed/);
+  assert.match(((await readOrganisationAsync(clones, failing)) as Unreadable).unreadable, /repositories of acme could not be listed/);
 });
 
 test("a repository is cloned when no key names it and no clone's origin is it: a clone held under another key counts", () => {
@@ -67,10 +69,11 @@ test("a repository is cloned when no key names it and no clone's origin is it: a
 
 test("an organisation that cannot be listed is unreadable, never empty: no origin, a code host that lists none, and a list the host would not give", () => {
   const { clones, host, root } = machine();
-  assert.match(String((readOrganisation({ lone: join(root, "nowhere") }, host) as { unreadable: string }).unreadable), /no clone names the organisation/);
+  const lone = readOrganisation({ lone: join(root, "nowhere") }, host);
+  assert.match(String((lone as Unreadable).unreadable), /no clone names the organisation/);
   const silent = createFakeCodeHost("worker");
-  assert.match((readOrganisation(clones, silent) as { unreadable: string }).unreadable, /repositories of acme could not be listed/, "the fake cannot be asked about an owner it was not told of");
-  assert.match((readOrganisation(clones, { ...host, repositories: undefined }) as { unreadable: string }).unreadable, /lists no repositories/);
+  assert.match((readOrganisation(clones, silent) as Unreadable).unreadable, /repositories of acme could not be listed/, "the fake cannot be asked about an owner it was not told of");
+  assert.match((readOrganisation(clones, { ...host, repositories: undefined }) as Unreadable).unreadable, /lists no repositories/);
 });
 
 test("HEY-75: a code host that says why it cannot list is read with that: a rate limit's time, or the reason beside the owner; the list it gives is the organisation's", () => {
@@ -117,7 +120,7 @@ test("cloning on demand: git clones the https address beside the others, the hos
   assert.deepEqual(calls, [[join(root, "repos"), "clone", "--quiet", "https://github.com/acme/corpus.git", join(root, "repos", ".corpus.cloning")]], "git clones into a staging folder");
   assert.ok(existsSync(join(root, "repos", "corpus", ".git")) && !existsSync(join(root, "repos", ".corpus.cloning")), "which is renamed to the repository's folder once git is done");
   assert.equal(clones.corpus, join(root, "repos", "corpus"));
-  const after = JSON.parse(readFileSync(hostFile, "utf8")) as { _prose: string; clones: Record<string, string> };
+  const after = JSON.parse(readFileSync(hostFile, "utf8")) as HostFileRecord;
   assert.equal(after.clones.corpus, join(root, "repos", "corpus"));
   assert.equal(after._prose, "kept");
   assert.deepEqual(Object.keys(after.clones), ["main-app", "tools", "corpus"], "the others keep their keys and order");
@@ -149,10 +152,12 @@ test("a clone an earlier call made and never recorded is adopted, not cloned ove
   assert.equal(clones.other, undefined, "nothing is recorded for a clone that was refused");
 });
 
+/** A git that refuses every command, as git does for a repository it cannot find. */
+const refusingGit: Git = async () => { throw new Error("fatal: repository 'https://github.com/acme/corpus.git/' not found"); };
+
 test("a clone git refuses is not recorded, and a name no folder can be made from is refused before git runs", async () => {
   const { clones, recordClone, host, hostFile, calls, root } = machine();
-  const refusing: Git = async () => { throw new Error("fatal: repository 'https://github.com/acme/corpus.git/' not found"); };
-  await assert.rejects(ensureCloned({ name: "corpus", fullName: "acme/corpus" }, { clones, recordClone, hostFile, codeHost: host, git: refusing }), /not found/);
+  await assert.rejects(ensureCloned({ name: "corpus", fullName: "acme/corpus" }, { clones, recordClone, hostFile, codeHost: host, git: refusingGit }), /not found/);
   assert.equal(clones.corpus, undefined);
   assert.equal(JSON.parse(readFileSync(hostFile, "utf8")).clones.corpus, undefined);
   for (const name of ["../escape", "a/b", "-flag", "", "..", "."]) {
@@ -185,14 +190,15 @@ test("a key that shares only a name with another repository is not a clone of it
   const withFork = { ...clones, mine: checkout(join(root, "repos", "mine"), "someone/mine") };
   assert.deepEqual(ownersOf(withFork, host), ["acme"], "one clone of a fork beside the organisation's two");
   assert.deepEqual(ownersOf({ only: withFork.mine }, host), ["someone"], "the only owner is the organisation, whatever it is");
-  assert.deepEqual(ownersOf({ a: checkout(join(root, "x", "a"), "p/a"), b: checkout(join(root, "x", "b"), "q/b") }, host), ["p", "q"], "no owner has more than one clone: all are kept");
+  const twoOwners = { a: checkout(join(root, "x", "a"), "p/a"), b: checkout(join(root, "x", "b"), "q/b") };
+  assert.deepEqual(ownersOf(twoOwners, host), ["p", "q"], "no owner has more than one clone: all are kept");
 });
 
 test("a clone that stalls is given up on after the time it is given, but its folder stays taken until git ends: a second clone is refused meanwhile, and the abandoned folder is cleared when git ends", async () => {
   const { clones, recordClone, host, hostFile, git, calls, root } = machine();
   const staging = join(root, "repos", ".corpus.cloning");
-  const ends: { stop: () => void } = { stop: () => undefined };
-  const stalled: Git = async (_cwd, args) => { checkout(args[args.length - 1], "acme/corpus"); return new Promise<string>((resolve) => { ends.stop = () => { resolve(""); }; }); };
+  const ends: StallHandle = { stop: () => undefined };
+  const stalled: Git = async (_cwd, arguments_) => { checkout(arguments_.at(-1)!, "acme/corpus"); return new Promise<string>((resolve) => { ends.stop = () => { resolve(""); }; }); };
   const repository = { name: "corpus", fullName: "acme/corpus" };
   await assert.rejects(ensureCloned(repository, { clones, recordClone, hostFile, codeHost: host, git: stalled, timeoutMs: 20 }), /the clone of acme\/corpus took more than 20 ms/);
   assert.equal(clones.corpus, undefined);

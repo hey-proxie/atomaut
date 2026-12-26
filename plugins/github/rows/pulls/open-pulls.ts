@@ -7,12 +7,14 @@ import type { OpenPullRead, RowsRun } from "../../../../src/plugins/contracts/co
  * THE OPEN PULL REQUESTS OF `repo`, or `null` for "could not ask": a refused `run`, an answer that does not parse, and a list at `OPEN_PULLS_LIMIT`.
  * `null` is never "nothing is open" (#1286): a caller that refuses on an open pull request must not read a failed read as an empty list.
  * The spawn stays with the `run` the caller hands in; `index.test.ts` holds this folder to naming no `gh`.
- * @param repo the repository whose open pull requests are read
+ * @param repository the repository whose open pull requests are read
  * @param run the injected runner that executes `gh` for the caller
  */
-export function openPullsOf(repo: string, run: RowsRun): OpenPullRead[] | null {
+export function openPullsOf(repository: string, run: RowsRun): OpenPullRead[] | null {
   try {
-    return withinLimit(JSON.parse(run(["pr", "list", "--repo", repo, "--state", "open", "--limit", String(OPEN_PULLS_LIMIT), "--json", "number,body"])));
+    const pulls = JSON.parse(run(["pr", "list", "--repo", repository, "--state", "open", "--limit", String(OPEN_PULLS_LIMIT), "--json", "number,body"]));
+    return withinLimit(pulls);
+
   } catch (error) {
     void error;
     return null;

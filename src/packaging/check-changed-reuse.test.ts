@@ -17,19 +17,18 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, wr
 import { dirname, join } from "node:path";
 import { testEach } from "../lib/test-each.ts";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import type { PlanGit } from "../../scripts/plan-git.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
 import { fallbackReasonFor } from "../../scripts/rstest/select-tests.ts";
 import { describePlan, parseArguments, readPlan, suiteEnvironment } from "../../scripts/check-changed.ts";
+import type { ExecuteResult, Outcome, OtherRecord, PlanSwitches, Repository, Tree } from "./check-changed-reuse.types.ts";
+import { compareCodeUnits } from "../work-gate/code-unit-order.ts";
 import { type CheckPlan, changedSince, mergeBaseOf, planChecksIn, planWithReuse, readTree, textsAt } from "../../scripts/check-plan.ts";
 import { changedBetween, describeReuse, hashFiles, readReport, readRecord, recordPathOf, RECORD_FORMAT, runWithReuse, reuseDirectory, SUMMARY_REPORT_ENV, writeRecord } from "../../scripts/test-reuse.ts";
 import { planReuse } from "../../scripts/plan-reuse.ts";
 
-type Tree = Record<string, string>;
-
 const NODE = "v24.0.0";
-const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { tmpDir } from "../lib/tmp-fixture.ts";\n';
+const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { temporaryDirectory } from "../lib/temporary-fixture.ts";\n';
 
 /** A leaf with a three-hop chain above it, a test that imports the leaf directly, a test that names a data file, a tree reader, one that lists any directory, and one that shares nothing. */
 const TREE: Tree = {
@@ -47,26 +46,24 @@ const TREE: Tree = {
   "src/unrelated.test.ts": 'import { other } from "./other.ts";\nother;\n',
   "plugins/x/index.ts": 'import "./step.ts";\n',
   "plugins/x/step.ts": "export const step = 1;\n",
-  "src/loads.test.ts": `${IMPORTS}readdirSync(tmpDir("x-"));\n`,
-  "src/lib/tmp-fixture.ts": "export const tmpDir = (prefix: string): string => prefix;\n",
+  "src/loads.test.ts": `${IMPORTS}readdirSync(temporaryDirectory("x-"));\n`,
+  "src/lib/temporary-fixture.ts": "export const temporaryDirectory = (prefix: string): string => prefix;\n",
 };
-const SUITE = Object.keys(TREE).filter((path) => path.endsWith(".test.ts")).sort();
+const SUITE = Object.keys(TREE).filter((path) => path.endsWith(".test.ts")).toSorted(compareCodeUnits);
 
 /** The first run of a session: change the leaf and the data file, so the leaf's importers, the test that names the data and the tree readers are selected, and run them all. */
 function firstRun(): Repository {
-  const repo = repository();
-  repo.edit("src/leaf.ts", "export const leaf = 2;\n");
-  repo.edit("src/asset.json", '{"a":1}\n');
-  const plan = planAt(repo);
-  assert.deepEqual(execute(repo.root, plan).calls, [plan.reuse?.run]);
-  return repo;
+  const repository_ = repository();
+  repository_.edit("src/leaf.ts", "export const leaf = 2;\n");
+  repository_.edit("src/asset.json", '{"a":1}\n');
+  const plan = planAt(repository_);
+  assert.deepEqual(execute(repository_.root, plan).calls, [plan.reuse?.run]);
+  return repository_;
 }
-
-interface Repository { root: string; history: MemoryRepository; git: PlanGit; edit: (path: string, text: string) => void }
 
 /** A repository of `TREE` on `main` and a `feature` branch off it, as `check:changed` runs in one. */
 function repository(): Repository {
-  const root = tmpDir("check-changed-reuse-");
+  const root = temporaryDirectory("check-changed-reuse-");
   const edit = editAt(root);
   for (const [path, text] of Object.entries(TREE)) edit(path, text);
   const history = new MemoryRepository(root);
@@ -82,20 +79,18 @@ function editAt(root: string): Repository["edit"] {
   };
 }
 
-/** What a run of the check in `repo` decided, over the tree as it is now, before it runs anything. `over` changes a switch of the run: `record` is the one on disk unless given. */
-function planAt(repo: Repository, over: { fresh?: boolean; env?: NodeJS.ProcessEnv; node?: string; record?: ReturnType<typeof readRecord> } = {}): CheckPlan {
-  const { root, git } = repo;
-  const base = mergeBaseOf(root, "main", { git });
+/** What a run of the check in `repository_` decided, over the tree as it is now, before it runs anything. `over` changes a switch of the run: `record` is the one on disk unless given. */
+function planAt(repository_: Repository, over: PlanSwitches = {}): CheckPlan {
+  const { root, git } = repository_;
+  const base = mergeBaseOf(root, { base: "main", git });
   const tree = readTree(root, git);
   const plan = planChecksIn(tree, base, changedSince(root, base, git));
   const record = over.record === undefined ? readRecord(root) : over.record;
   return { ...plan, reuse: planReuse({ selection: plan.tests, tree, record, hashes: hashFiles(root, tree.present), fresh: over.fresh ?? false, env: over.env ?? {}, node: over.node ?? NODE }) };
 }
 
-interface Outcome { failing?: string[]; killed?: boolean; noReport?: boolean; exit?: number; editsWhileRunning?: { path: string; text: string } }
-
 /** Run `plan` in `root` with a stand-in for rstest that does what `outcome` says. Answers each call's files (empty for the whole suite) and the exit status. */
-function execute(root: string, plan: CheckPlan, outcome: Outcome = {}): { calls: string[][]; status: number } {
+function execute(root: string, plan: CheckPlan, outcome: Outcome = {}): ExecuteResult {
   const calls: string[][] = [];
   const failing = new Set(outcome.failing);
   const run = (files: readonly string[], summaryPath: string | null): number | null => {
@@ -127,118 +122,118 @@ testEach("a test that depends on a file changed since the last run, however it d
   { name: "it names the path of the file", edit: "src/asset.json", text: '{"a":2}\n', reruns: ["src/names.test.ts"] },
   { name: "it reads the source tree and a source file was added", edit: "src/brand-new.ts", text: "export {};\n", reruns: ["src/guard.test.ts"] },
 ], ({ edit, text, reruns }) => {
-  const repo = firstRun();
-  repo.edit(edit, text);
-  const plan = planAt(repo);
+  const repository_ = firstRun();
+  repository_.edit(edit, text);
+  const plan = planAt(repository_);
   assert.deepEqual(plan.reuse?.run, reruns);
   assert.deepEqual(plan.reuse?.reused, FIRST_SELECTION.filter((file) => !reruns.includes(file)));
-  assert.deepEqual(execute(repo.root, plan).calls, [reruns]);
+  assert.deepEqual(execute(repository_.root, plan).calls, [reruns]);
 });
 
 test("a test loaded at run time by a built path runs again when what a plugin's entry imports changes, although it passed", () => {
-  const repo = repository();
-  repo.edit("plugins/x/step.ts", "export const step = 2;\n");
-  const first = planAt(repo);
+  const repository_ = repository();
+  repository_.edit("plugins/x/step.ts", "export const step = 2;\n");
+  const first = planAt(repository_);
   assert.ok(first.reuse?.run.includes("src/loads.test.ts"), "the plugin's step selects the test that lists any directory");
-  execute(repo.root, first);
-  repo.edit("plugins/x/step.ts", "export const step = 3;\n");
-  const second = planAt(repo);
+  execute(repository_.root, first);
+  repository_.edit("plugins/x/step.ts", "export const step = 3;\n");
+  const second = planAt(repository_);
   assert.ok(second.reuse?.run.includes("src/loads.test.ts"));
   assert.deepEqual(second.reuse?.reused.includes("src/loads.test.ts"), false);
 });
 
 test("a test that passed and depends on nothing changed since is reused, and the plan says so", () => {
-  const repo = firstRun();
-  repo.edit("src/other.ts", "export const other = 2;\n");
-  const plan = planAt(repo);
+  const repository_ = firstRun();
+  repository_.edit("src/other.ts", "export const other = 2;\n");
+  const plan = planAt(repository_);
   assert.deepEqual(plan.reuse?.reused, FIRST_SELECTION.filter((file) => file !== "src/guard.test.ts" && file !== "src/unrelated.test.ts"));
-  const lines = describePlan(plan, repo.root);
+  const lines = describePlan(plan, repository_.root);
   const tests = lines.find((line) => line.startsWith("tests: "));
   assert.match(tests ?? "", /^tests: \d+ of \d+: the tests that import or name a changed file \(\d+\), and the tests that read the source tree \(\d+\)$/);
   assert.ok(lines.some((line) => /^reused: 3 of 5 passed in the last run and nothing they depend on changed since; 2 to run \(--fresh runs all 5\)$/.test(line)), lines.join("\n"));
   assert.ok(lines.includes("  src/direct.test.ts: reaches leaf in src/leaf.ts (changed) (reused: passed in the last run)"), lines.join("\n"));
-  assert.deepEqual(execute(repo.root, plan).calls, [["src/guard.test.ts", "src/unrelated.test.ts"]]);
+  assert.deepEqual(execute(repository_.root, plan).calls, [["src/guard.test.ts", "src/unrelated.test.ts"]]);
 });
 
 test("a run in which every selected test is reused runs no rstest at all, and the one after it still reuses them all", () => {
-  const repo = firstRun();
-  assert.deepEqual(execute(repo.root, planAt(repo)), { calls: [], status: 0 });
-  const again = planAt(repo);
+  const repository_ = firstRun();
+  assert.deepEqual(execute(repository_.root, planAt(repository_)), { calls: [], status: 0 });
+  const again = planAt(repository_);
   assert.deepEqual(again.reuse?.reused, FIRST_SELECTION);
-  assert.deepEqual(execute(repo.root, again), { calls: [], status: 0 });
+  assert.deepEqual(execute(repository_.root, again), { calls: [], status: 0 });
 });
 
 test("an edit to a note no test reads keeps every pass: the next run still reuses them", () => {
-  const repo = firstRun();
-  repo.edit("AGENTS.md", "notes\n");
-  const plan = planAt(repo);
+  const repository_ = firstRun();
+  repository_.edit("AGENTS.md", "notes\n");
+  const plan = planAt(repository_);
   assert.deepEqual(plan.reuse?.reused, FIRST_SELECTION);
-  assert.deepEqual(execute(repo.root, plan).calls, []);
-  assert.deepEqual(readRecord(repo.root)?.passed, FIRST_SELECTION);
-  assert.deepEqual(planAt(repo).reuse?.run, []);
+  assert.deepEqual(execute(repository_.root, plan).calls, []);
+  assert.deepEqual(readRecord(repository_.root)?.passed, FIRST_SELECTION);
+  assert.deepEqual(planAt(repository_).reuse?.run, []);
 });
 
 test("a pass is dropped when what the test depends on changed, although the test is no longer selected, and kept otherwise", () => {
-  const repo = firstRun();
-  repo.history.restore("src/asset.json");
-  const plan = planAt(repo);
+  const repository_ = firstRun();
+  repository_.history.restore("src/asset.json");
+  const plan = planAt(repository_);
   assert.deepEqual(plan.reuse?.run, [], "the selection is now the leaf's importers and the tree reader, and the data file's change does not reach them");
-  execute(repo.root, plan);
-  assert.deepEqual(readRecord(repo.root)?.passed, ["src/deep.test.ts", "src/direct.test.ts", "src/guard.test.ts"], "the test that names the data file lost its pass");
+  execute(repository_.root, plan);
+  assert.deepEqual(readRecord(repository_.root)?.passed, ["src/deep.test.ts", "src/direct.test.ts", "src/guard.test.ts"], "the test that names the data file lost its pass");
 });
 
 testEach("a change since the last run that makes the whole suite run reuses nothing", [
-  { name: "a manifest changed on the branch", change: (repo: Repository) => repo.edit("package.json", "{}\n"), path: "package.json" },
-  { name: "a path of the test runner changed", change: (repo: Repository) => repo.edit("scripts/rstest/setup.ts", "export {};\n"), path: "scripts/rstest/setup.ts" },
+  { name: "a manifest changed on the branch", change: (repository_: Repository) => repository_.edit("package.json", "{}\n"), path: "package.json" },
+  { name: "a path of the test runner changed", change: (repository_: Repository) => repository_.edit("scripts/rstest/setup.ts", "export {};\n"), path: "scripts/rstest/setup.ts" },
 ], ({ change, path }) => {
-  const repo = firstRun();
-  change(repo);
-  const plan = planAt(repo);
+  const repository_ = firstRun();
+  change(repository_);
+  const plan = planAt(repository_);
   assert.equal(plan.tests.kind, "fallback");
   assert.deepEqual(plan.reuse?.reused, []);
   assert.deepEqual(plan.reuse?.run, SUITE);
-  assert.match(describeReuse(plan.reuse!), new RegExp(`^reused: 0 of ${SUITE.length}: a path that makes the whole suite run changed since the last run \\(.*${path.replace(".", "\\.")}`));
-  assert.deepEqual(execute(repo.root, plan).calls, [[]]);
+  assert.match(describeReuse(plan.reuse!), new RegExp(String.raw`^reused: 0 of ${SUITE.length}: a path that makes the whole suite run changed since the last run \(.*${path.replace(".", String.raw`\.`)}`));
+  assert.deepEqual(execute(repository_.root, plan).calls, [[]]);
 });
 
 test("a path that makes the suite run, changed since the last run but not since the merge base, reuses nothing and keeps no pass it did not run", () => {
-  const repo = firstRun();
-  repo.history.restore("src/asset.json");
-  repo.history.commit("wip");
-  repo.history.checkout("main");
-  repo.edit("package.json", "{}\n");
-  repo.history.commit("main moves");
-  repo.history.checkout("feature");
-  repo.history.merge("main");
-  const plan = planAt(repo);
+  const repository_ = firstRun();
+  repository_.history.restore("src/asset.json");
+  repository_.history.commit("wip");
+  repository_.history.checkout("main");
+  repository_.edit("package.json", "{}\n");
+  repository_.history.commit("main moves");
+  repository_.history.checkout("feature");
+  repository_.history.merge("main");
+  const plan = planAt(repository_);
   assert.equal(plan.tests.kind, "selected", "the selection is against the new merge base, which holds the manifest");
   assert.deepEqual(plan.reuse?.reused, []);
   assert.match(plan.reuse?.reason ?? "", /package\.json/);
-  execute(repo.root, plan);
-  assert.deepEqual(readRecord(repo.root)?.passed, ["src/deep.test.ts", "src/direct.test.ts", "src/guard.test.ts"], "the test that names the data file was not run, so its pass is not kept");
+  execute(repository_.root, plan);
+  assert.deepEqual(readRecord(repository_.root)?.passed, ["src/deep.test.ts", "src/direct.test.ts", "src/guard.test.ts"], "the test that names the data file was not run, so its pass is not kept");
 });
 
 test("a failed test is never reused, and the ones that passed beside it are", () => {
-  const repo = repository();
-  repo.edit("src/leaf.ts", "export const leaf = 2;\n");
-  const first = planAt(repo);
-  assert.equal(execute(repo.root, first, { failing: ["src/direct.test.ts"] }).status, 1);
-  assert.equal(readRecord(repo.root)?.passed.includes("src/direct.test.ts"), false);
-  const second = planAt(repo);
+  const repository_ = repository();
+  repository_.edit("src/leaf.ts", "export const leaf = 2;\n");
+  const first = planAt(repository_);
+  assert.equal(execute(repository_.root, first, { failing: ["src/direct.test.ts"] }).status, 1);
+  assert.equal(readRecord(repository_.root)?.passed.includes("src/direct.test.ts"), false);
+  const second = planAt(repository_);
   assert.deepEqual(second.reuse?.run, ["src/direct.test.ts"]);
   assert.ok(second.reuse?.reused.includes("src/deep.test.ts"));
-  assert.deepEqual(execute(repo.root, second, { failing: ["src/direct.test.ts"] }).calls, [["src/direct.test.ts"]]);
+  assert.deepEqual(execute(repository_.root, second, { failing: ["src/direct.test.ts"] }).calls, [["src/direct.test.ts"]]);
 });
 
 test("a test that passed and now fails when it runs again is not reused the time after", () => {
-  const repo = firstRun();
-  repo.edit("src/leaf.ts", "export const leaf = 3;\n");
-  execute(repo.root, planAt(repo), { failing: ["src/direct.test.ts"] });
-  assert.equal(readRecord(repo.root)?.passed.includes("src/direct.test.ts"), false);
-  assert.ok(planAt(repo).reuse?.run.includes("src/direct.test.ts"));
+  const repository_ = firstRun();
+  repository_.edit("src/leaf.ts", "export const leaf = 3;\n");
+  execute(repository_.root, planAt(repository_), { failing: ["src/direct.test.ts"] });
+  assert.equal(readRecord(repository_.root)?.passed.includes("src/direct.test.ts"), false);
+  assert.ok(planAt(repository_).reuse?.run.includes("src/direct.test.ts"));
 });
 
-const OTHER_RECORDS: Array<{ name: string; spoil: (root: string) => void }> = [
+const OTHER_RECORDS: OtherRecord[] = [
   { name: "a record that is not JSON", spoil: (root) => writeFileSync(recordPathOf(root), "{not json") },
   { name: "a record of another format", spoil: (root) => writeFileSync(recordPathOf(root), JSON.stringify({ ...readRecord(root), format: RECORD_FORMAT + 1 })) },
   { name: "a record with a path whose hash is not a string", spoil: (root) => writeFileSync(recordPathOf(root), JSON.stringify({ ...readRecord(root), hashes: { "src/leaf.ts": 1 } })) },
@@ -246,110 +241,120 @@ const OTHER_RECORDS: Array<{ name: string; spoil: (root: string) => void }> = [
 ];
 
 testEach("a record that cannot be read reuses nothing", OTHER_RECORDS, ({ spoil }) => {
-  const repo = firstRun();
-  spoil(repo.root);
-  const plan = planAt(repo);
+  const repository_ = firstRun();
+  spoil(repository_.root);
+  const plan = planAt(repository_);
   assert.deepEqual(plan.reuse?.reused, []);
   assert.deepEqual(plan.reuse?.run, FIRST_SELECTION);
 });
 
 test("another Node version reuses nothing, and says which", () => {
-  const repo = firstRun();
-  const plan = planAt(repo, { node: "v25.0.0" });
+  const repository_ = firstRun();
+  const plan = planAt(repository_, { node: "v25.0.0" });
   assert.deepEqual(plan.reuse?.reused, []);
   assert.equal(plan.reuse?.reason, `the last run used Node ${NODE}, this one v25.0.0`);
 });
 
 test("--fresh runs every selected test and still leaves the record", () => {
-  const repo = firstRun();
-  const plan = planAt(repo, { fresh: true });
+  const repository_ = firstRun();
+  const plan = planAt(repository_, { fresh: true });
   assert.deepEqual(plan.reuse?.reused, []);
   assert.deepEqual(plan.reuse?.run, FIRST_SELECTION);
   assert.match(describeReuse(plan.reuse!), /^reused: 0 of 4: --fresh; 4 to run$/);
-  execute(repo.root, plan, { failing: ["src/names.test.ts"] });
-  assert.deepEqual(readRecord(repo.root)?.passed, FIRST_SELECTION.filter((file) => file !== "src/names.test.ts"));
+  execute(repository_.root, plan, { failing: ["src/names.test.ts"] });
+  assert.deepEqual(readRecord(repository_.root)?.passed, FIRST_SELECTION.filter((file) => file !== "src/names.test.ts"));
 });
 
 test("CI reuses nothing and leaves no record", () => {
-  const repo = repository();
-  repo.edit("src/leaf.ts", "export const leaf = 2;\n");
-  const plan = planAt(repo, { env: { CI: "true" } });
+  const repository_ = repository();
+  repository_.edit("src/leaf.ts", "export const leaf = 2;\n");
+  const plan = planAt(repository_, { env: { CI: "true" } });
   assert.equal(plan.reuse?.reason, "CI is set: it runs every suite");
-  execute(repo.root, plan);
-  assert.equal(existsSync(recordPathOf(repo.root)), false);
-  assert.equal(planAt(repo, { env: { CI: "false" } }).reuse?.writes, true);
+  execute(repository_.root, plan);
+  assert.equal(existsSync(recordPathOf(repository_.root)), false);
+  assert.equal(planAt(repository_, { env: { CI: "false" } }).reuse?.writes, true);
 });
 
 testEach("a run that did not finish leaves the record as it was", [
   { name: "rstest was killed", outcome: { killed: true } },
   { name: "rstest left no report", outcome: { noReport: true } },
 ], ({ outcome }) => {
-  const repo = firstRun();
-  const before = readFileSync(recordPathOf(repo.root), "utf8");
-  repo.edit("src/leaf.ts", "export const leaf = 3;\n");
-  execute(repo.root, planAt(repo), outcome);
-  assert.equal(readFileSync(recordPathOf(repo.root), "utf8"), before);
-  assert.equal(readdirNames(repo.root).some((name) => name.endsWith(".tmp") || name.startsWith("summary-")), false, "no temporary file is left behind");
+  const repository_ = firstRun();
+  const before = readFileSync(recordPathOf(repository_.root), "utf8");
+  repository_.edit("src/leaf.ts", "export const leaf = 3;\n");
+  execute(repository_.root, planAt(repository_), outcome);
+  assert.equal(readFileSync(recordPathOf(repository_.root), "utf8"), before);
+  assert.equal(readdirNames(repository_.root).some((name) => name.endsWith(".tmp") || name.startsWith("summary-")), false, "no temporary file is left behind");
 });
 
 test("a run rstest fails although no file failed (a guard of the runner) adds no pass, so nothing it ran is reused after it", () => {
-  const repo = repository();
-  repo.edit("src/leaf.ts", "export const leaf = 2;\n");
-  assert.equal(execute(repo.root, planAt(repo), { exit: 1 }).status, 1);
-  assert.deepEqual(readRecord(repo.root)?.passed, []);
-  assert.deepEqual(planAt(repo).reuse?.reused, []);
+  const repository_ = repository();
+  repository_.edit("src/leaf.ts", "export const leaf = 2;\n");
+  assert.equal(execute(repository_.root, planAt(repository_), { exit: 1 }).status, 1);
+  assert.deepEqual(readRecord(repository_.root)?.passed, []);
+  assert.deepEqual(planAt(repository_).reuse?.reused, []);
 });
 
 test("a report an earlier process left at the path this run was given is not read as this run's", () => {
-  const repo = firstRun();
-  repo.edit("src/leaf.ts", "export const leaf = 3;\n");
-  const stale = join(reuseDirectory(repo.root), `summary-${process.pid}.json`);
+  const repository_ = firstRun();
+  repository_.edit("src/leaf.ts", "export const leaf = 3;\n");
+  const stale = join(reuseDirectory(repository_.root), `summary-${process.pid}.json`);
   writeFileSync(stale, JSON.stringify({ files: SUITE.map((testPath) => ({ testPath, status: "pass" })) }));
-  const before = readFileSync(recordPathOf(repo.root), "utf8");
-  execute(repo.root, planAt(repo), { noReport: true });
-  assert.equal(readFileSync(recordPathOf(repo.root), "utf8"), before);
+  const before = readFileSync(recordPathOf(repository_.root), "utf8");
+  execute(repository_.root, planAt(repository_), { noReport: true });
+  assert.equal(readFileSync(recordPathOf(repository_.root), "utf8"), before);
 });
 
 test("a file edited while the tests ran leaves the record as it was, so an edit reverted afterwards cannot make a pass of one that ran on other content", () => {
-  const repo = firstRun();
-  const before = readFileSync(recordPathOf(repo.root), "utf8");
-  repo.edit("src/leaf.ts", "export const leaf = 3;\n");
-  execute(repo.root, planAt(repo), { editsWhileRunning: { path: "src/leaf.ts", text: "export const leaf = 4;\n" } });
-  assert.equal(readFileSync(recordPathOf(repo.root), "utf8"), before);
+  const repository_ = firstRun();
+  const before = readFileSync(recordPathOf(repository_.root), "utf8");
+  repository_.edit("src/leaf.ts", "export const leaf = 3;\n");
+  execute(repository_.root, planAt(repository_), { editsWhileRunning: { path: "src/leaf.ts", text: "export const leaf = 4;\n" } });
+  assert.equal(readFileSync(recordPathOf(repository_.root), "utf8"), before);
 });
 
 test("a file whose only change is its executable bit is a changed file", () => {
-  const repo = repository();
-  const before = hashFiles(repo.root, ["src/leaf.ts"]);
-  chmodSync(join(repo.root, "src/leaf.ts"), 0o755);
-  assert.deepEqual(changedBetween(before, hashFiles(repo.root, ["src/leaf.ts"])), ["src/leaf.ts"]);
+  const repository_ = repository();
+  const before = hashFiles(repository_.root, ["src/leaf.ts"]);
+  chmodSync(join(repository_.root, "src/leaf.ts"), 0o755);
+  assert.deepEqual(changedBetween(before, hashFiles(repository_.root, ["src/leaf.ts"])), ["src/leaf.ts"]);
 });
 
 test("a first run that did not finish leaves no record", () => {
-  const repo = repository();
-  repo.edit("src/leaf.ts", "export const leaf = 2;\n");
-  execute(repo.root, planAt(repo), { killed: true });
-  assert.equal(existsSync(recordPathOf(repo.root)), false);
+  const repository_ = repository();
+  repository_.edit("src/leaf.ts", "export const leaf = 2;\n");
+  execute(repository_.root, planAt(repository_), { killed: true });
+  assert.equal(existsSync(recordPathOf(repository_.root)), false);
 });
 
 test("the record is written whole: to a temporary file and then renamed over the old one", () => {
-  const repo = firstRun();
-  writeRecord(repo.root, { format: RECORD_FORMAT, node: NODE, hashes: { "src/a.ts": "x" }, passed: ["src/a.test.ts"] });
-  assert.deepEqual(readRecord(repo.root), { format: RECORD_FORMAT, node: NODE, hashes: { "src/a.ts": "x" }, passed: ["src/a.test.ts"] });
-  assert.equal(readdirNames(repo.root).some((name) => name.endsWith(".tmp")), false);
+  const repository_ = firstRun();
+  writeRecord(repository_.root, { format: RECORD_FORMAT, node: NODE, hashes: { "src/a.ts": "x" }, passed: ["src/a.test.ts"] });
+  assert.deepEqual(readRecord(repository_.root), { format: RECORD_FORMAT, node: NODE, hashes: { "src/a.ts": "x" }, passed: ["src/a.test.ts"] });
+  assert.equal(readdirNames(repository_.root).some((name) => name.endsWith(".tmp")), false);
 });
 
 /** The names in the directory that holds the record of the checkout at `root`. */
 const readdirNames = (root: string): string[] => readdirSync(dirname(recordPathOf(root)));
 
+/**
+ * A stand-in for rstest that passes every file it is given, and writes the pass to the summary report it is asked for.
+ * @param files the files the run is given
+ * @param summaryPath where the summary report goes, or null when none is asked for
+ */
+const passingRun = (files: readonly string[], summaryPath: string | null): null => {
+  writeFileSync(summaryPath!, JSON.stringify({ files: files.map((testPath) => ({ testPath, status: "pass" })) }));
+  return null;
+};
+
 test("rstest is asked for its report at the path the run reserved, and the report path reaches the environment the suite runs in", () => {
   assert.equal(suiteEnvironment({ PATH: "/bin", npm_lifecycle_event: "x" }, "/r/summary.json")[SUMMARY_REPORT_ENV], "/r/summary.json");
-  assert.equal(SUMMARY_REPORT_ENV in suiteEnvironment({ PATH: "/bin" }), false);
-  const repo = repository();
-  repo.edit("src/leaf.ts", "export const leaf = 2;\n");
+  assert.equal(Object.hasOwn(suiteEnvironment({ PATH: "/bin" }), SUMMARY_REPORT_ENV), false);
+  const repository_ = repository();
+  repository_.edit("src/leaf.ts", "export const leaf = 2;\n");
   const asked: Array<string | null> = [];
-  const plan = planAt(repo);
-  runWithReuse({ root: repo.root, selection: plan.tests, reuse: plan.reuse, run: (_files, summaryPath) => {
+  const plan = planAt(repository_);
+  runWithReuse({ root: repository_.root, selection: plan.tests, reuse: plan.reuse, run: (_files, summaryPath) => {
     asked.push(summaryPath);
     return null;
   } });
@@ -377,10 +382,10 @@ test("the paths that changed since a record are the ones whose content differs, 
 });
 
 test("the reason a changed path makes the suite run names three paths and counts the rest", () => {
-  const repo = firstRun();
-  for (const name of ["a", "b", "c", "d", "e"]) repo.edit(`src/${name}.json`, "{}\n");
-  repo.edit("package.json", "{}\n");
-  assert.match(planAt(repo).reuse?.reason ?? "", /\(package\.json, src\/a\.json, src\/b\.json, and 3 more\)$/);
+  const repository_ = firstRun();
+  for (const name of ["a", "b", "c", "d", "e"]) repository_.edit(`src/${name}.json`, "{}\n");
+  repository_.edit("package.json", "{}\n");
+  assert.match(planAt(repository_).reuse?.reason ?? "", /\(package\.json, src\/a\.json, src\/b\.json, and 3 more\)$/);
 });
 
 test("the module that reuses passes is outside scripts/rstest/, so editing it does not run the whole suite", () => {
@@ -405,30 +410,26 @@ testEach("a planner that did not end well, or wrote no plan, fails the run and s
 });
 
 test("a run killed after it wrote its report records no pass, because it did not finish", () => {
-  const repo = firstRun();
-  const before = readFileSync(recordPathOf(repo.root), "utf8");
-  repo.edit("src/leaf.ts", "export const leaf = 3;\n");
-  const plan = planAt(repo);
-  const run = (files: readonly string[], summaryPath: string | null): null => {
-    writeFileSync(summaryPath!, JSON.stringify({ files: files.map((testPath) => ({ testPath, status: "pass" })) }));
-    return null;
-  };
-  runWithReuse({ root: repo.root, selection: plan.tests, reuse: plan.reuse, run });
-  assert.equal(readFileSync(recordPathOf(repo.root), "utf8"), before);
+  const repository_ = firstRun();
+  const before = readFileSync(recordPathOf(repository_.root), "utf8");
+  repository_.edit("src/leaf.ts", "export const leaf = 3;\n");
+  const plan = planAt(repository_);
+  runWithReuse({ root: repository_.root, selection: plan.tests, reuse: plan.reuse, run: passingRun });
+  assert.equal(readFileSync(recordPathOf(repository_.root), "utf8"), before);
 });
 
 test("the plan made with --fresh reuses nothing of the record the checkout holds", () => {
-  const repo = firstRun();
-  writeRecord(repo.root, { ...readRecord(repo.root)!, node: process.version });
-  const fresh = planWithReuse(repo.root, mergeBaseOf(repo.root, "main", { git: repo.git }), { fresh: true, git: repo.git, env: {} });
+  const repository_ = firstRun();
+  writeRecord(repository_.root, { ...readRecord(repository_.root)!, node: process.version });
+  const fresh = planWithReuse(repository_.root, mergeBaseOf(repository_.root, { base: "main", git: repository_.git }), { fresh: true, git: repository_.git, env: {} });
   assert.deepEqual(fresh.reuse?.reused, []);
   assert.equal(fresh.reuse?.reason, "--fresh");
 });
 
 test("what a changed module held at the base is read from the base, and a module the base lacked held nothing", () => {
-  const repo = repository();
-  repo.edit("src/leaf.ts", "export const leaf = 9;\n");
-  repo.edit("src/added.ts", "export {};\n");
-  const texts = textsAt(readTree(repo.root, repo.git), mergeBaseOf(repo.root, "main", { git: repo.git }), ["src/leaf.ts", "src/added.ts", "src/asset.json"]);
+  const repository_ = repository();
+  repository_.edit("src/leaf.ts", "export const leaf = 9;\n");
+  repository_.edit("src/added.ts", "export {};\n");
+  const texts = textsAt(readTree(repository_.root, repository_.git), mergeBaseOf(repository_.root, { base: "main", git: repository_.git }), ["src/leaf.ts", "src/added.ts", "src/asset.json"]);
   assert.deepEqual([...texts], [["src/leaf.ts", TREE["src/leaf.ts"]], ["src/added.ts", null]]);
 });

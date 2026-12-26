@@ -7,16 +7,10 @@
  */
 import ts from "typescript";
 import { isJsxFile } from "../../src/lib/blank-comments.ts";
-import { type FileUnits, MAIN_GUARD, readUnits, type Unit } from "./declaration-units.ts";
-
-export interface ChangedDeclarations {
-  /** Declarations and imported names whose code or source changed, was added or was removed, and those that lost an export. */
-  names: Set<string>;
-  /** A statement with no name differs. */
-  load: boolean;
-  /** Names the removed or changed declarations were exported under before. */
-  formerExports: Map<string, string[]>;
-}
+import { MAIN_GUARD, readUnits } from "./declaration-units.ts";
+import type { FileUnits, Unit } from "./index.types.ts";
+import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
+import type { ChangedDeclarations, Compiled } from "./changed-declarations.types.ts";
 
 /**
  * What differs in the file at `path` from `before` to `after`. Null when the graph cannot say more than "the file changed": it does not compile, or what it re-exports with `*` changed.
@@ -28,8 +22,6 @@ export function changedDeclarations(path: string, before: string, after: string)
   const names = new Set([...differing(old.code, now.code), ...differing(old.links, now.links), ...exportsLost(old.units, now.units)]);
   return { names, load: old.load !== now.load, formerExports: exportsOf(old.units) };
 }
-
-interface Compiled { units: FileUnits; code: Map<string, string>; links: Map<string, string>; load: string }
 
 /** The JavaScript of `text`, the file at `path`, read into units; null when it does not compile. */
 function compiled(path: string, text: string): Compiled | null {
@@ -64,23 +56,25 @@ function linksOf({ imports, reexports }: FileUnits): Map<string, string> {
   const links = new Map<string, string>();
   const add = (name: string, link: string): void => void links.set(name, `${links.get(name) ?? ""} ${link}`);
   for (const [local, { from, imported }] of imports) add(local, `import:${from}#${imported}`);
-  for (const { from, imported, exported } of reexports.filter((each) => each.imported !== "*")) add(exported, `from:${from}#${imported}`);
+  const named = reexports.filter((each) => each.imported !== "*");
+  for (const { from, imported, exported } of named) add(exported, `from:${from}#${imported}`);
   return links;
 }
 
 /** Each name of a file to those it is exported under, by `exportedAs` and by what `reexports` only passes on: one that is gone is followed by who took it. */
 function exportsOf({ exportedAs, reexports }: FileUnits): Map<string, string[]> {
   const all = new Map(exportedAs);
-  for (const { exported } of reexports.filter((each) => each.exported !== "*")) all.set(exported, [...(all.get(exported) ?? []), exported]);
+  const named = reexports.filter((each) => each.exported !== "*");
+  for (const { exported } of named) all.set(exported, [...(all.get(exported) ?? []), exported]);
   return all;
 }
 
-const starsOf = ({ reexports }: FileUnits): string => reexports.filter((each) => each.imported === "*").map((each) => `${each.from} ${each.exported}`).sort().join("\n");
+const starsOf = ({ reexports }: FileUnits): string => reexports.filter((each) => each.imported === "*").map((each) => `${each.from} ${each.exported}`).toSorted(compareCodeUnits).join("\n");
 
 /** A new export is read by no file that did not change to import it, so only one that is in `before` and gone from `after` counts. */
 function exportsLost(before: FileUnits, after: FileUnits): string[] {
-  const lost = ([local, exported]: [string, string[]]): boolean => exported.some((name) => !(after.exportedAs.get(local) ?? []).includes(name));
-  return [...before.exportedAs].filter(lost).map(([local]) => local);
+  const isLost = ([local, exported]: [string, string[]]): boolean => exported.some((name) => !(after.exportedAs.get(local) ?? []).includes(name));
+  return [...before.exportedAs].filter(isLost).map(([local]) => local);
 }
 
 const isExportWord = (node: ts.Node): boolean => node.kind === ts.SyntaxKind.ExportKeyword || node.kind === ts.SyntaxKind.DefaultKeyword;

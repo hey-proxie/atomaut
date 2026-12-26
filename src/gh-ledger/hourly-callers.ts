@@ -1,5 +1,6 @@
 // @ts-check
-import type { LedgerEntry } from "./parse-ledger.ts";
+import type { LedgerEntry, LedgerScope } from "./index.types.ts";
+import type { CallerReading, CallerTotal, HourCallers, HourRow, HourTotal, PerHourCallersOptions } from "./hourly-callers.types.ts";
 import { readCost, points, settle } from "./settle-points.ts";
 import { callerScript, DEFAULT_TOP } from "./top-callers.ts";
 
@@ -11,12 +12,6 @@ const HOUR_CHARS = "2026-10-08T13".length;
  * @param ledgerPath the path of the ledger file
  */
 export const rollupPathOf = (ledgerPath: string) => `${ledgerPath}.hourly`;
-
-/**
- * `caller` is the script that made the calls; it is absent on a row written before the rollup kept one, whose calls have no caller to name.
- * `moved` is what the pool's own counter moved over the readings in this row, so an hour trimmed out of the ledger is read as the counter saw it and not as its floor. It is absent on a row written before it was kept, and on one no counter reading closed a movement in.
- */
-type HourRow = {hour: string, account: string, resource: string, calls: number, read: number, floor: number, caller?: string, moved?: number};
 
 /**
  * A six-field line was written before the caller was kept: it is read as it always was and its calls have no caller to name.
@@ -42,10 +37,10 @@ function rollupRowOfLine(line: string): HourRow | null {
 }
 
 /**
- * @param e the ledger's line for one call
+ * @param entry the ledger's line for one call
  * @returns the call as the row it adds to its hour
  */
-const hourRowOf = (e: LedgerEntry): HourRow => ({ hour: e.time.slice(0, HOUR_CHARS), account: e.account, resource: e.resource.replace(/\?$/, ""), calls: 1, read: readCost(e), floor: points(e), caller: callerScript(e.caller), ...(e.moved ? { moved: e.moved } : {}) });
+const hourRowOf = (entry: LedgerEntry): HourRow => ({ hour: entry.time.slice(0, HOUR_CHARS), account: entry.account, resource: entry.resource.replace(/\?$/, ""), calls: 1, read: readCost(entry), floor: points(entry), caller: callerScript(entry.caller), ...(entry.moved ? { moved: entry.moved } : {}) });
 
 /**
  * The rollup's rows and the ledger's lines, as the one kind of row they are, for one account's one resource if named. The two are added, and they never overlap, because a line is dropped from the ledger in the same step that puts it in the rollup.
@@ -56,13 +51,11 @@ const hourRowOf = (e: LedgerEntry): HourRow => ({ hour: e.time.slice(0, HOUR_CHA
  * @param where.account the account to keep, or every account when omitted
  * @param where.resource the resource to keep, or every resource when omitted
  */
-const hourRows = (entries: LedgerEntry[], rollup: HourRow[], { account, resource }: { account?: string; resource?: string; }): HourRow[] =>
+const hourRows = (entries: LedgerEntry[], rollup: HourRow[], { account, resource }: LedgerScope): HourRow[] =>
   [...rollup, ...settle(entries).map(hourRowOf)].filter((r) => (account === undefined || r.account === account) && (resource === undefined || r.resource === resource));
 
 /** What the calls of an hour that no caller is recorded for are called: a rollup row from before the caller was kept, which is never given a guess. */
 export const NO_CALLER = "(caller not recorded)";
-
-type HourCallers = { hour: string; callers: { caller: string; calls: number; read: number; floor: number }[] };
 
 /**
  * Per UTC hour, the `limit` callers with the most floor points, from the same two files `perHour` adds. A row with no caller is `NO_CALLER` and is never folded into a script it may not belong to.
@@ -74,21 +67,21 @@ type HourCallers = { hour: string; callers: { caller: string; calls: number; rea
  * @param where.limit how many callers to keep for each hour
  * @returns oldest hour first
  */
-export function perHourCallers(entries: LedgerEntry[], rollup: HourRow[], { account, resource, limit = DEFAULT_TOP }: { account?: string; resource?: string; limit?: number; } = {}): HourCallers[] {
+export function perHourCallers(entries: LedgerEntry[], rollup: HourRow[], { account, resource, limit = DEFAULT_TOP }: PerHourCallersOptions = {}): HourCallers[] {
   const byKey = callerTotalsByKey(entries, rollup, { account, resource });
-  const byHour: Map<string, HourCallers["callers"]> = new Map();
+  const byHour: Map<string, CallerReading[]> = new Map();
   for (const { hour, ...reading } of byKey.values()) byHour.set(hour, [...(byHour.get(hour) ?? []), reading]);
-  return [...byHour].sort(([a], [b]) => a.localeCompare(b))
-    .map(([hour, callers]) => ({ hour, callers: callers.sort((a, b) => b.floor - a.floor || b.calls - a.calls || a.caller.localeCompare(b.caller)).slice(0, limit) }));
+  return [...byHour].toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([hour, callers]) => ({ hour, callers: callers.toSorted((a, b) => b.floor - a.floor || b.calls - a.calls || a.caller.localeCompare(b.caller)).slice(0, limit) }));
 }
 
-function callerTotalsByKey(entries: LedgerEntry[], rollup: HourRow[], where: { account?: string; resource?: string; }): Map<string, { hour: string; caller: string; calls: number; read: number; floor: number }> {
-  const byKey: Map<string, { hour: string; caller: string; calls: number; read: number; floor: number }> = new Map();
+function callerTotalsByKey(entries: LedgerEntry[], rollup: HourRow[], where: LedgerScope): Map<string, CallerTotal> {
+  const byKey: Map<string, CallerTotal> = new Map();
   for (const hourRow of hourRows(entries, rollup, where)) addCallerRow(byKey, hourRow);
   return byKey;
 }
 
-function addCallerRow(byKey: Map<string, { hour: string; caller: string; calls: number; read: number; floor: number }>, hourRow: HourRow): void {
+function addCallerRow(byKey: Map<string, CallerTotal>, hourRow: HourRow): void {
   const caller = hourRow.caller ?? NO_CALLER;
   const row = byKey.get(`${hourRow.hour}\t${caller}`) ?? { hour: hourRow.hour, caller, calls: 0, read: 0, floor: 0 };
   row.calls += hourRow.calls;
@@ -124,13 +117,14 @@ export function renderPerHour(hours: ReturnType<typeof perHour>, callers?: HourC
  * @param where.resource the resource to keep, or every resource when omitted
  * @returns oldest hour first
  */
-export function perHour(entries: LedgerEntry[], rollup: HourRow[], { account, resource }: { account?: string; resource?: string; } = {}): { hour: string; calls: number; read: number; floor: number; moved?: number; }[] {
-  const byHour: Map<string, { hour: string; calls: number; read: number; floor: number; moved?: number; }> = new Map();
-  for (const hourRow of hourRows(entries, rollup, { account, resource })) addHourRow(byHour, hourRow);
-  return [...byHour.values()].sort((a, b) => a.hour.localeCompare(b.hour));
+export function perHour(entries: LedgerEntry[], rollup: HourRow[], { account, resource }: LedgerScope = {}): HourTotal[] {
+  const byHour: Map<string, HourTotal> = new Map();
+  const rows = hourRows(entries, rollup, { account, resource });
+  for (const hourRow of rows) addHourRow(byHour, hourRow);
+  return byHour.values().toArray().toSorted((a, b) => a.hour.localeCompare(b.hour));
 }
 
-function addHourRow(byHour: Map<string, { hour: string; calls: number; read: number; floor: number; moved?: number; }>, hourRow: HourRow): void {
+function addHourRow(byHour: Map<string, HourTotal>, hourRow: HourRow): void {
   const row = byHour.get(hourRow.hour) ?? { hour: hourRow.hour, calls: 0, read: 0, floor: 0 };
   row.calls += hourRow.calls;
   row.read += hourRow.read;

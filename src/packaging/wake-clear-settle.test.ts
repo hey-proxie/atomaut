@@ -15,6 +15,7 @@ import { deliverHandoffs } from "../wake/session-endings.ts";
 import { COMPACT_THRESHOLD_TOKENS } from "../wake/fyi-delivery-and-limits.ts";
 import { clearThenPrompt } from "../sessions/prompt-session.ts";
 import { testEach } from "../lib/test-each.ts";
+import type { DirectoryBody } from "../claims/idle-claimant-stopped.types.ts";
 
 const ROSTER = ["ceo", "product-manager", "orchestrator", "worker-capture", "worker-judge", "worker-tooling"];
 const agents = (labels: string[]) => labels.map((label) => ({ label, status: "idle" }));
@@ -24,12 +25,12 @@ const order = (session: string) => ({ session, cause: "changes-requested", cause
 /** Real `~/.claude/projects` is a shared host's live state, so this fixed path keeps every test below it off the real transcripts. */
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-2546-no-transcripts");
 
-function withTranscriptRoot(label: string, cacheRead: number | undefined, check: (dir: string) => void): void {
-  const dir = cacheRead === undefined ? NO_TRANSCRIPTS : transcriptRootFor(label, cacheRead);
+function withTranscriptRoot(label: string, cacheRead: number | undefined, check: DirectoryBody<void>): void {
+  const directory = cacheRead === undefined ? NO_TRANSCRIPTS : transcriptRootFor(label, cacheRead);
   try {
-    check(dir);
+    check(directory);
   } finally {
-    if (cacheRead !== undefined) rmSync(dir, { recursive: true, force: true });
+    if (cacheRead !== undefined) rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -39,20 +40,21 @@ function withTranscriptRoot(label: string, cacheRead: number | undefined, check:
  * @param cacheRead the cache-read tokens of the last turn
  */
 function transcriptRootFor(label: string, cacheRead: number): string {
-  const dir = mkdtempSync(join(tmpdir(), "compact-2546-"));
-  writeFileSync(join(dir, "t.jsonl"), `${[
+  const directory = mkdtempSync(join(tmpdir(), "compact-2546-"));
+  writeFileSync(join(directory, "t.jsonl"), `${[
     JSON.stringify({ type: "user", message: { role: "user", content: `You are \`${label}\`, an org session in this repository.` } }),
     JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-opus-5",
       usage: { input_tokens: 5, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0, output_tokens: 12 } } }),
   ].join("\n")}\n`);
-  return dir;
+  return directory;
 }
 
 /** One log for herdr and for the settle, so the ORDER between them is what is asserted. */
 function recorder() {
   const log: string[] = [];
-  const run = (args: string[]) => {
-    const [, , , verb, , text] = args;
+  const run = (commandArguments: string[]) => {
+    const verb = commandArguments[3];
+    const text = commandArguments[5];
     log.push(verb === "prompt" ? `prompt:${String(text).slice(0, 8)}` : verb);
     return "{}";
   };
@@ -72,9 +74,9 @@ testEach("#2546 (2) THROUGH deliver: /clear, wait, sleep(CLEAR_SETTLE_MS), and o
     between: "the settle sits BETWEEN the wait and the order, exactly as it does for /clear",
     notAgain: /^prompt:(?!\/compact)/ },
 ], (scenario) => {
-  withTranscriptRoot(scenario.label, scenario.cacheRead, (dir) => {
+  withTranscriptRoot(scenario.label, scenario.cacheRead, (directory) => {
     const recording = recorder();
-    const got = deliver([order(scenario.label)], { agents: agents([scenario.label]), roster: ROSTER }, { run: recording.run, sleep: recording.sleep, record: () => {}, contextRoot: dir });
+    const got = deliver([order(scenario.label)], { agents: agents([scenario.label]), roster: ROSTER }, { run: recording.run, sleep: recording.sleep, record: () => {}, contextRoot: directory });
     assert.deepEqual(got.refused, [], `delivered: ${JSON.stringify(got)}`);
     assert.equal(recording.log.length, 4, `exactly four events, in order: ${JSON.stringify(recording.log)}`);
     assert.deepEqual(recording.log.slice(0, 3), [`prompt:${scenario.command}`, "wait", `sleep:${CLEAR_SETTLE_MS}`], scenario.between);
@@ -87,15 +89,15 @@ testEach("#2546 (2) the same seam reaches deliverHandoffs and clearThenPrompt, e
   { name: "#2688 /compact for an over-threshold instance", handoffLabel: "worker-11", directLabel: "reviewer-2546", command: "/compact",
     cacheRead: COMPACT_THRESHOLD_TOKENS + 1 },
 ], (scenario) => {
-  withTranscriptRoot(scenario.handoffLabel, scenario.cacheRead, (handoffDir) => {
-    withTranscriptRoot(scenario.directLabel, scenario.cacheRead, (directDir) => {
+  withTranscriptRoot(scenario.handoffLabel, scenario.cacheRead, (handoffDirectory) => {
+    withTranscriptRoot(scenario.directLabel, scenario.cacheRead, (directDirectory) => {
       const handed = recorder();
-      const out = deliverHandoffs([{ id: "h1", session: scenario.handoffLabel, prompt: ORDER_TEXT, queuedAt: Date.now() }], { agents: agents([scenario.handoffLabel]), roster: ROSTER }, { run: handed.run, sleep: handed.sleep, contextRoot: handoffDir });
+      const out = deliverHandoffs([{ id: "h1", session: scenario.handoffLabel, prompt: ORDER_TEXT, queuedAt: Date.now() }], { agents: agents([scenario.handoffLabel]), roster: ROSTER }, { run: handed.run, sleep: handed.sleep, contextRoot: handoffDirectory });
       assert.deepEqual(out.refused, [], `delivered: ${JSON.stringify(out)}`);
-      assert.deepEqual(handed.log.filter((e) => e.startsWith("sleep")), [`sleep:${CLEAR_SETTLE_MS}`]);
+      assert.deepEqual(handed.log.filter((entry) => entry.startsWith("sleep")), [`sleep:${CLEAR_SETTLE_MS}`]);
 
       const direct = recorder();
-      assert.equal(clearThenPrompt(direct.run, { label: scenario.directLabel, text: ORDER_TEXT }, { sleep: direct.sleep, contextRoot: directDir }), null);
+      assert.equal(clearThenPrompt(direct.run, { label: scenario.directLabel, text: ORDER_TEXT }, { sleep: direct.sleep, contextRoot: directDirectory }), null);
       assert.deepEqual(direct.log.slice(0, 3), [`prompt:${scenario.command}`, "wait", `sleep:${CLEAR_SETTLE_MS}`]);
     });
   });
@@ -107,10 +109,10 @@ testEach("#2546 (2) CONTROL: a per-row instance is not cleared, so it does not s
   { name: "#2688 an instance below the threshold", cacheRead: COMPACT_THRESHOLD_TOKENS,
     msg: "AT the threshold is not OVER it, so nothing is sent and nothing settles" },
 ], (scenario) => {
-  withTranscriptRoot("reviewer-2546", scenario.cacheRead, (dir) => {
+  withTranscriptRoot("reviewer-2546", scenario.cacheRead, (directory) => {
     const recording = recorder();
-    deliver([order("reviewer-2546")], { agents: agents(["reviewer-2546"]), roster: ROSTER }, { run: recording.run, sleep: recording.sleep, record: () => {}, contextRoot: dir });
-    assert.deepEqual(recording.log.filter((e) => e.startsWith("sleep") || e === "wait"), [], scenario.msg);
+    deliver([order("reviewer-2546")], { agents: agents(["reviewer-2546"]), roster: ROSTER }, { run: recording.run, sleep: recording.sleep, record: () => {}, contextRoot: directory });
+    assert.deepEqual(recording.log.filter((entry) => entry.startsWith("sleep") || entry === "wait"), [], scenario.msg);
     assert.equal(recording.log.length, 1, "one event: the order itself");
   });
 });
@@ -119,10 +121,10 @@ testEach("#2546 (3) THE DEFAULT IS REAL: deliver with no sleep dependency waits 
   { name: "/clear", label: "ceo", cacheRead: undefined },
   { name: "#2688 /compact for an over-threshold instance", label: "reviewer-2546", cacheRead: COMPACT_THRESHOLD_TOKENS + 1 },
 ], (scenario) => {
-  withTranscriptRoot(scenario.label, scenario.cacheRead, (dir) => {
+  withTranscriptRoot(scenario.label, scenario.cacheRead, (directory) => {
     const recording = recorder();
     const started = process.hrtime.bigint();
-    const got = deliver([order(scenario.label)], { agents: agents([scenario.label]), roster: ROSTER }, { run: recording.run, record: () => {}, contextRoot: dir });
+    const got = deliver([order(scenario.label)], { agents: agents([scenario.label]), roster: ROSTER }, { run: recording.run, record: () => {}, contextRoot: directory });
     const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
     assert.deepEqual(got.refused, [], `delivered: ${JSON.stringify(got)}`);
     assert.ok(elapsedMs >= CLEAR_SETTLE_MS,

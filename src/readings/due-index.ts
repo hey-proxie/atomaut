@@ -10,28 +10,18 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import type { DueEntry, DueIndex, DueIndexRead, DueReposInput, ParsedIndexJson, ParsedIndexShape, WriteDueIndexInput } from "./due-index.types.ts";
 
 export const DUE_KINDS = ["not-before", "fleet-hold-until", "aged-backlog"] as const;
-export type DueKind = (typeof DUE_KINDS)[number];
-export type DueEntry = { number: number, dueAtMs: number, kind: DueKind };
-/** Entries by repository (`owner/name`). */
-export type DueIndex = Record<string, DueEntry[]>;
-
-/**
- * `missing` is an empty index (nothing was ever written, so nothing is due). `corrupt` carries `index: null` and the reason: the caller MUST treat
- * it as "everything may be due", never as nothing, because a half-written file says nothing about what passed.
- */
-export type DueIndexRead =
-  | { status: "ok", index: DueIndex }
-  | { status: "missing", index: DueIndex }
-  | { status: "corrupt", index: null, reason: string };
 
 const VERSION = 1;
+
+const compareCodeUnits = (left: string, right: string): number => (left < right ? -1 : Number(left > right));
 
 const isEntry = (candidate: unknown): candidate is DueEntry => {
   if (typeof candidate !== "object" || candidate === null) return false;
   const { number, dueAtMs, kind } = candidate as Record<string, unknown>;
-  return Number.isInteger(number) && typeof dueAtMs === "number" && Number.isFinite(dueAtMs) && (DUE_KINDS as readonly unknown[]).includes(kind);
+  return Number.isSafeInteger(number) && typeof dueAtMs === "number" && Number.isFinite(dueAtMs) && (DUE_KINDS as readonly unknown[]).includes(kind);
 };
 
 /**
@@ -58,7 +48,7 @@ function indexFromText(text: string): DueIndexRead {
   return indexFromParsed(parsed.value);
 }
 
-function parseIndexJson(text: string): { value: unknown } | { reason: string } {
+function parseIndexJson(text: string): ParsedIndexJson {
   try {
     return { value: JSON.parse(text) };
   } catch (error) {
@@ -67,8 +57,8 @@ function parseIndexJson(text: string): { value: unknown } | { reason: string } {
 }
 
 function indexFromParsed(parsed: unknown): DueIndexRead {
-  const repos = (parsed as { version?: unknown, repos?: unknown } | null)?.repos;
-  const isMalformedIndex = (parsed as { version?: unknown } | null)?.version !== VERSION || typeof repos !== "object" || repos === null || Array.isArray(repos);
+  const repos = (parsed as ParsedIndexShape | null)?.repos;
+  const isMalformedIndex = (parsed as ParsedIndexShape | null)?.version !== VERSION || typeof repos !== "object" || repos === null || Array.isArray(repos);
   if (isMalformedIndex) {
     return { status: "corrupt", index: null, reason: `not a version ${VERSION} due-index` };
   }
@@ -77,9 +67,9 @@ function indexFromParsed(parsed: unknown): DueIndexRead {
 
 function indexOfRepos(repos: object): DueIndexRead {
   const index: DueIndex = {};
-  for (const [repo, entries] of Object.entries(repos)) {
-    if (!Array.isArray(entries) || !entries.every(isEntry)) return { status: "corrupt", index: null, reason: `malformed entries for ${repo}` };
-    index[repo] = entries.map(({ number, dueAtMs, kind }) => ({ number, dueAtMs, kind }));
+  for (const [repository, entries] of Object.entries(repos)) {
+    if (!Array.isArray(entries) || !entries.every(isEntry)) return { status: "corrupt", index: null, reason: `malformed entries for ${repository}` };
+    index[repository] = entries.map(({ number, dueAtMs, kind }) => ({ number, dueAtMs, kind }));
   }
   return { status: "ok", index };
 }
@@ -93,8 +83,8 @@ function indexOfRepos(repos: object): DueIndexRead {
  * @param args.repo the repository whose entries are replaced
  * @param args.entries its new instants; an empty list removes the repository
  */
-export const writeDueIndex = ({ path, repo, entries }: { path: string, repo: string, entries: DueEntry[] }): void => {
-  const bad = entries.find((e) => !isEntry(e));
+export const writeDueIndex = ({ path, repo, entries }: WriteDueIndexInput): void => {
+  const bad = entries.find((entry) => !isEntry(entry));
   if (bad !== undefined) throw new TypeError(`writeDueIndex: not a due entry: ${JSON.stringify(bad)}`);
   const { index } = readDueIndex(path);
   const repos: DueIndex = { ...index };
@@ -114,8 +104,8 @@ export const writeDueIndex = ({ path, repo, entries }: { path: string, repo: str
  * @param args.afterMs the instant the previous tick looked, or none on the first tick
  * @param args.nowMs the instant now, in milliseconds
  */
-export const dueRepos = ({ index, afterMs, nowMs }: { index: DueIndex, afterMs?: number | null, nowMs: number }): string[] =>
+export const dueRepos = ({ index, afterMs, nowMs }: DueReposInput): string[] =>
   Object.entries(index)
-    .filter(([, entries]) => entries.some((e) => e.dueAtMs <= nowMs && (afterMs === undefined || afterMs === null || e.dueAtMs > afterMs)))
-    .map(([repo]) => repo)
-    .sort();
+    .filter(([, entries]) => entries.some((entry) => entry.dueAtMs <= nowMs && (afterMs === undefined || afterMs === null || entry.dueAtMs > afterMs)))
+    .map(([repository]) => repository)
+    .toSorted(compareCodeUnits);

@@ -3,16 +3,13 @@
 import { runStatus, waitNote } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { placeWords } from "../ticket-mode/start-order/place-words.ts";
-import type { HealthRead, QueueRead } from "./board-reads.ts";
+import type { QueuedReads } from "./queued-reason.types.ts";
 
 /** What a queued run's line says while the board holds every queued run on purpose: the reason itself is printed once, on the Holding line (A11-473). */
 export const HELD_BY_BOARD = "held by the board (see Holding)";
 
 /** What a queued run that nothing holds waits for: a slot, or, with one free, the board's next pass. */
 export const WAITS_ITS_TURN: readonly string[] = ["waits for a free slot", "waits for the board's next pass"];
-
-/** What the reason is read from: the queue the run is on, the health read (null when it could not be read) and how many slots are free. */
-export type QueuedReads = Readonly<{ queue: QueueRead; health: HealthRead | null; free: number }>;
 
 /**
  * Why a queued run is not starting, in the card's words: its place for the next free slot and why, when it can start and the board holds nothing on purpose (HEY-276); what the board's last pass held it for; that the board is paused; its wait note (a blocker, an overlap or a stack, which outlasts a board-wide hold); that the
@@ -22,7 +19,7 @@ export type QueuedReads = Readonly<{ queue: QueueRead; health: HealthRead | null
  */
 export function queuedReason(entry: ViewEntry, reads: QueuedReads): string {
   const holding = reads.health?.figures?.runs.holding;
-  if (entry.startPlace !== undefined && !holding) return placeWords(entry.startPlace);
+  if (!holding && entry.startPlace !== undefined) return placeWords(entry.startPlace);
   const note = heldNote(entry, reads);
   if (note !== null) return note;
   if (holding) return HELD_BY_BOARD;

@@ -2,10 +2,9 @@
 /**
  * Nothing here checks the `tickets.lessons` setting: `lessonsFor` in `pool-prepare.ts` does, before it calls this module.
  */
-import { type Lesson, readLessons } from "./lessons-store.ts";
-
-/** One repository's lessons, as a brief names them. */
-export type RepoLessons = Readonly<{ repo: string; lessons: readonly Lesson[] }>;
+import { readLessons } from "./lessons-store.ts";
+import type { Lesson } from "./lessons-store.types.ts";
+import type { BriefLessonsOptions, RepositoryLessons } from "./lessons-brief.types.ts";
 
 /**
  * The lessons of each of `repos`, in their order and once each, for a run starting now: a repository with no lessons or no file is left out. A file that cannot be read is said through `log`
@@ -16,14 +15,14 @@ export type RepoLessons = Readonly<{ repo: string; lessons: readonly Lesson[] }>
  * @param options.repos the repositories the run works in; a missing or empty name is skipped
  * @param options.log writes the line that says a file was left out
  */
-export function briefLessons({ stateDir, repos, log }: Readonly<{ stateDir: string; repos: readonly (string | null | undefined)[]; log: (line: string) => void }>): RepoLessons[] {
-  const named = [...new Set(repos.filter((repo): repo is string => typeof repo === "string" && repo !== ""))];
-  return named.flatMap((repo) => {
+export function briefLessons({ stateDir, repos, log }: BriefLessonsOptions): RepositoryLessons[] {
+  const named = [...new Set(repos.filter((repository): repository is string => typeof repository === "string" && repository !== ""))];
+  return named.flatMap((repository) => {
     try {
-      const lessons = readLessons(stateDir, repo);
-      return lessons.length === 0 ? [] : [{ repo, lessons }];
+      const lessons = readLessons(stateDir, repository);
+      return lessons.length === 0 ? [] : { repo: repository, lessons };
     } catch (error) {
-      log(`the lessons of ${repo} are left out of the brief: ${(error as Error).message}`);
+      log(`the lessons of ${repository} are left out of the brief: ${(error as Error).message}`);
       return [];
     }
   });
@@ -42,7 +41,7 @@ const lessonLine = ({ text, runs }: Lesson): string => `- ${text} (runs: ${runs.
  * @param found the lessons of each repository, from `briefLessons`
  * @param reader who reads the brief: a worker checks its change, a planner its plan
  */
-export function lessonsText(found: readonly RepoLessons[], reader: "worker" | "planner"): string {
+export function lessonsText(found: readonly RepositoryLessons[], reader: "worker" | "planner"): string {
   if (found.length === 0) return "";
   const work = reader === "worker" ? "your change" : "your plan";
   return `

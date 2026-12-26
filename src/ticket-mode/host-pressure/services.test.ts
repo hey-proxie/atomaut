@@ -2,10 +2,11 @@
 // no-token: none -- the files are text in a throwaway folder or made in memory; nothing is spawned
 /** HEY-143: services outside the runs are read, and a heavy one holds a CPU token and the memory it has lately used */
 import assert from "node:assert/strict";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { budgetFor } from "../jobserver/budget.ts";
@@ -22,7 +23,7 @@ const RUNS = `${MANAGER}/agent.slice/agent-org.slice/agent-org-runs.slice`;
 
 /** A user manager's cgroup tree holding the files of `units`, each a path under it with what it uses, and the runs' slice. */
 function manager(units: Readonly<Record<string, number>>) {
-  const root = tmpDir("host-services-");
+  const root = temporaryDirectory("host-services-");
   mkdirSync(join(root, RUNS), { recursive: true });
   writeFileSync(join(root, "meminfo"), MEMINFO);
   const usage = Object.entries(units).map(([path, bytes]) => ({ file: join(root, MANAGER, path, "memory.current"), bytes }));
@@ -46,7 +47,7 @@ test("HEY-143: the sample has every service of the user manager outside the runs
     "init.scope": 3,
   }));
   assert.ok(!("unavailable" in sample));
-  assert.deepEqual(sample.services.map(({ service, bytes }) => [service, bytes]).sort(), [["atomaut-herdr.service", 900], ["bookctx-mcp.service", 700], ["dbus.service", 5], ["ovis.service", 40]]);
+  assert.deepEqual(sample.services.map(({ service, bytes }) => [service, bytes]).toSorted((a, b) => compareCodeUnits(String(a), String(b))), [["atomaut-herdr.service", 900], ["bookctx-mcp.service", 700], ["dbus.service", 5], ["ovis.service", 40]]);
   assert.deepEqual(sample.scopes.map(({ unit }) => unit), ["agent-org-run-HEY_1"]);
 });
 

@@ -13,12 +13,12 @@ import { reviewerInstance, reviewerSeat } from "../review/review-attribution.ts"
 import { headMatches, reviewVerdict } from "../review/review-verdict.ts";
 import { isReviewerAuthor } from "../ticket-mode/reviewer-port/reviewer-port.ts";
 import { REVIEW_LEASE_MS, claimHead, othersSeenIn, releasedDescriptionOf } from "../ticket-port/review-claim.ts";
-import type { Active } from "./active.ts";
-import type { ReviewerBoard, ReviewerHelpers } from "./manifest.ts";
+import type { Active } from "./active.types.ts";
+import type { ReviewerHelpers } from "./manifest.types.ts";
+import type { ReviewerBoard } from "./manifest.types.ts";
 import { gateHelpers } from "./reviewing-gate.ts";
+import type { BoardCollaborators, ReviewingBeforeActivation } from "./reviewing-helpers.types.ts";
 
-/** What a board names of itself: the rest of a {@link ReviewerBoard} is core's own functions. */
-export type BoardCollaborators = Pick<ReviewerBoard, "session" | "run" | "codeHost" | "clones" | "instance" | "heads"> & Partial<Pick<ReviewerBoard, "seen" | "tmpBase" | "runAsync">>;
 
 /**
  * The helpers a reviewer plugin is given on a board: the gate's, and the board's collaborators with the functions the reviewer calls. The instances
@@ -33,6 +33,13 @@ export const reviewingHelpers = (collaborators: BoardCollaborators): ReviewerHel
   };
 };
 
+/** The reads of herdr a reviewer plugin is given. The plugin contract passes `run` first and the options second. */
+const HERDR_HELPERS: ReviewerBoard["herdr"] = {
+  ORG_SESSION, firstLine, agentName: herdrAgentName, readDialogLines,
+  readAgents: (run, options) => readAgents({ run, ...options }),
+  readAgentsAsync: (run, options) => readAgentsAsync({ run, ...options }),
+};
+
 /**
  * The board a reviewer plugin reads through. `runAsync` is core's own `herdr` unless a board gives one (a test does): `server.ts` and
  * `review-command.ts` name `run` alone.
@@ -42,10 +49,10 @@ export const reviewingHelpers = (collaborators: BoardCollaborators): ReviewerHel
 function boardOf(collaborators: BoardCollaborators, seen: Map<string, number>): ReviewerBoard {
   return {
     ...collaborators,
-    runAsync: collaborators.runAsync ?? ((args) => herdrRunAsync(args)),
+    runAsync: collaborators.runAsync ?? ((commandArguments) => herdrRunAsync(commandArguments)),
     seen,
     attribution: { reviewerInstance, reviewerSeat, cloneKeys },
-    herdr: { ORG_SESSION, firstLine, agentName: herdrAgentName, readAgents, readAgentsAsync, readDialogLines },
+    herdr: HERDR_HELPERS,
     claims: { REVIEW_LEASE_MS, claimHead, othersSeenIn, releasedDescriptionOf },
     verdict: { headMatches, reviewVerdict, isReviewerAuthor },
   };
@@ -56,7 +63,7 @@ function boardOf(collaborators: BoardCollaborators, seen: Map<string, number>): 
  * makes. So the code host is asked when it is used, and `activated` is how the board hands the activation over once it exists.
  * @param collaborators What the board names of itself, without the code host, which is asked for when it is used.
  */
-export function reviewingBeforeActivation(collaborators: Omit<BoardCollaborators, "codeHost">): Readonly<{ reviewing: ReviewerHelpers; activated: (active: Pick<Active, "codeHost">) => void }> {
+export function reviewingBeforeActivation(collaborators: Omit<BoardCollaborators, "codeHost">): ReviewingBeforeActivation {
   let activation: Pick<Active, "codeHost"> | undefined;
   const codeHost = () => {
     if (activation === undefined) throw new Error("the reviewer asked for the code host before the plugins were activated");

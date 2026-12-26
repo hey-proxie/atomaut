@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
-import type { RunnerRequest } from "../plugins/contracts/code-host-rows-facts.ts";
+import type { RunnerRequest } from "../plugins/contracts/code-host-rows-facts.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { createGithubWriter } from "./replies/github-writer.ts";
@@ -17,6 +17,9 @@ import { createGhReader } from "./watch.ts";
 afterEach(() => forgetActivation());
 
 /** The fake code host in place, its asked-for runners recorded, and an operation that runs the default `run` its caller handed it once. */
+/** The runner a fake read asks for: it prints nothing. */
+const emptyRunner = async () => "[]";
+
 function watched() {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -24,7 +27,7 @@ function watched() {
   world.rows.set(7, fakeRow(world, 7, { state: "OPEN", labels: ["ready"] }));
   const asked: RunnerRequest[] = [];
   const rows = host.rows!;
-  rows.asyncRunnerWith = (request = {}) => { asked.push(request); return async () => "[]"; };
+  rows.asyncRunnerWith = (request = {}) => { asked.push(request); return emptyRunner; };
   const readRow = rows.readRowAsync;
   rows.readRowAsync = async (request) => { await request.run(["issue", "view", "7", "-R", "o/r", "--json", "comments"]); return readRow(request); };
   const issueComments = rows.issueCommentsAsync;

@@ -6,26 +6,28 @@
  * This file imports nothing from the tool but the modules in `src/dora/` and `release-behind-main.ts`, so `org-retro.ts` can import it and the test can run it with injected readers and no network.
  */
 import { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MS_PER_DAY, MINUTES_PER_DAY } from "../dora/reading-rules.ts";
-import type { Repository, Release, MergedPr, Readers, PromotionRecords, DeclaredClones } from "../dora/reading-shapes.ts";
 import { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS, attempt, timedOutCalls, withReadLimits } from "../dora/read-budget.ts";
 import { githubReaders } from "../dora/github-readers.ts";
 import { cloneReader, declaredClones } from "../dora/clone-ancestry.ts";
 import { ancestryOf, fixingReleases } from "../dora/ancestry-history.ts";
-import { publishesStraightToLatest, channelBlocks } from "../dora/promotion-waits.ts";
-import { utcDate, fixesOf, oldestCommit, regressionInScope, timeToRestore, changeFailure, leadTime, deploymentFrequency } from "../dora/metric-measures.ts";
+import { channelBlocks, isPublishingStraightToLatest } from "../dora/promotion-waits.ts";
+import { utcDate, fixesOf, oldestCommit, timeToRestore, changeFailure, leadTime, deploymentFrequency } from "../dora/metric-measures.ts";
+import { isRegressionInScope as regressionInScope } from "../dora/metric-measures.ts";
 import { frequencyText, leadText, duration, promotionText, qualifiedText, failureText, restoreText } from "../dora/reading-text.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { isShipped, noReleaseReason } from "../trunk/release-behind-main.ts";
-
+import type { AncestryField, ChannelBlocksInput, DoraDeclaration, DoraInput, DoraMetric, DoraReport, DoraReportInput, MeasureOptions, MeasureOrUnknownInput, MeasureScopeInput, MeasuredReading, MetricState, ReadDistributionTagsInput, ReadDoraInput, ReadPromotionsInput, ReadReleasesInput, ReadRepositoryInput, ReadScopeInput, ReadSourcesInput, ReadingOfInput, RepositoryReading, RepositoryReadings, SourcesOutcome, StampedRelease } from "./dora.types.ts";
+import type { Repository, Release, MergedPr, Readers } from "../dora/index.types.ts";
 export { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, FAILURE_FOLLOW_HOURS } from "../dora/reading-rules.ts";
 export { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS } from "../dora/read-budget.ts";
 export { isNameReservation, commitFromAttestations, npmReleasesFrom, tagReleasesFrom, promotionRecordsFrom, githubReaders } from "../dora/github-readers.ts";
 export { waitOf, promotionTimeFrom } from "../dora/promotion-waits.ts";
-export type { Repository, Release, MergedPr, Regression, Readers, ReleaseWindow, PromotionRecords, Range, DeclaredClones } from "../dora/reading-shapes.ts";
-export type { Context } from "../dora/ancestry-history.ts";
-export type { Wait } from "../dora/promotion-waits.ts";
-export type { CommitReaders } from "../dora/github-readers.ts";
+export type { Repository, Release, MergedPr, Regression, Readers, ReleaseWindow, PromotionRecords, Range, DeclaredClones } from "../dora/index.types.ts";
+export type { Context } from "../dora/ancestry-history.types.ts";
+export type { Wait } from "../dora/promotion-waits.types.ts";
+export type { CommitReaders } from "../dora/github-readers.types.ts";
+
 
 /** The chairman's targets (#3911): a merge is on `next` in under 30 minutes, and a version is on `latest` in under 24 hours. */
 const NEXT_TARGET_MINUTES = 30;
@@ -53,9 +55,6 @@ const isReleasable = (pr: MergedPr, repository: Repository): boolean => {
  */
 const npmPackageOf = (repository: Repository): string | null => (repository.release.kind === "npm" ? repository.release.package : null);
 
-export type DoraReport = ReturnType<typeof dora>;
-export type RepositoryReading = DoraReport["repositories"][number];
-
 /** @param n @returns {number | null} whole units, `null` staying `null` */
 const whole = (n: number | null | undefined): number | null => (n === null || n === undefined ? null : Math.round(n));
 
@@ -63,13 +62,8 @@ const whole = (n: number | null | undefined): number | null => (n === null || n 
  * Every metric: its id, which way is better, the block of a repository's reading it comes from, and how it prints. A block that is `null` is an
  * UNKNOWN metric; one with `undefinedBecause` is an UNDEFINED one; neither is a number. Every printed line ends with its direction.
  * `targetMinutes` is the chairman's target for a duration metric (`null`: none is set), printed beside the number.
- * @type {readonly { id: string, title: string, label: string, better: "lower" | "higher", block: "deploymentFrequency" | "leadTime" | "promotionLeadTime" | "qualified" | "changeFailure" | "restore",
- *   targetMinutes: number | null, of: (block: any) => number | null, text: (block: any) => string }[]}
  */
-export const DORA_METRICS: readonly {
-    id: string; title: string; label: string; better: "lower" | "higher"; block: "deploymentFrequency" | "leadTime" | "promotionLeadTime" | "qualified" | "changeFailure" | "restore";
-    targetMinutes: number | null; of: (block: any) => number | null; text: (block: any) => string;
-}[] = Object.freeze([
+export const DORA_METRICS: readonly DoraMetric[] = Object.freeze([
   { id: "deploymentFrequency", title: "Deployment frequency", label: "Deployment frequency (releases in 14 days)", better: "higher", block: "deploymentFrequency", targetMinutes: null, of: (b) => b.value, text: frequencyText },
   { id: "leadTimeMedianMinutes", title: "Lead time for changes", label: "Lead time for changes, median (minutes)", better: "lower", block: "leadTime", targetMinutes: NEXT_TARGET_MINUTES, of: (b) => whole(b.medianMinutes), text: leadText },
   { id: "leadTimeMaxMinutes", title: "Lead time for changes", label: "Lead time for changes, max (minutes)", better: "lower", block: "leadTime", targetMinutes: null, of: (b) => whole(b.maxMinutes), text: leadText },
@@ -81,10 +75,10 @@ export const DORA_METRICS: readonly {
 
 /**
  * The id a repository's metric is trended under.
- * @param repo the repository's name
+ * @param repository the repository's name
  * @param metricId the metric's id in `DORA_METRICS`
  */
-export const doraNumberId = (repo: string, metricId: string) => `dora:${repo}:${metricId}`;
+export const doraNumberId = (repository: string, metricId: string) => `dora:${repository}:${metricId}`;
 
 /**
  * The numbers the retrospective trends: one per repository per metric, `null` for UNKNOWN and for UNDEFINED alike (the declarations say which).
@@ -103,7 +97,7 @@ export function doraNumbers(report: DoraReport | null | undefined): Record<strin
  * @param reading the repository's reading
  * @param metric the metric to read from it
  */
-export function metricState(reading: RepositoryReading, metric: (typeof DORA_METRICS)[number]): { state: "value"; value: number | null; } | { state: "undefined" | "unknown"; reason: string; } {
+export function metricState(reading: RepositoryReading, metric: DoraMetric): MetricState {
   const block = (reading as any)[metric.block];
   if (block === undefined) return { state: "unknown", reason: "this reading was taken before the metric existed" };
   if (block === null) return { state: "unknown", reason: reading.reason ?? reading.reasons[metric.block] ?? "its source could not be read" };
@@ -115,7 +109,7 @@ export function metricState(reading: RepositoryReading, metric: (typeof DORA_MET
  * The same numbers as `org-retro.ts`'s `NUMBERS` rows, for the repositories declared TODAY, plus whether the metric is `undefined` today.
  * @param report the report whose repositories are listed
  */
-export function doraDeclarations(report: DoraReport | null | undefined): { id: string; label: string; better: "lower" | "higher"; undefinedToday: boolean; }[] {
+export function doraDeclarations(report: DoraReport | null | undefined): DoraDeclaration[] {
   if (!report) return [];
   return report.repositories.flatMap((reading) => DORA_METRICS.map((metric) => ({
     id: doraNumberId(reading.repo, metric.id), label: `${reading.repo}: ${metric.label}`, better: metric.better, undefinedToday: metricState(reading, metric).state === "undefined",
@@ -126,7 +120,7 @@ export function doraDeclarations(report: DoraReport | null | undefined): { id: s
 const PRINTED = DORA_METRICS.filter((metric, index) => DORA_METRICS.findIndex((first) => first.block === metric.block) === index);
 
 /** @param metric @returns {string} ` (target under 30m)` beside the title, and nothing for a metric with no target */
-const targetNote = (metric: (typeof DORA_METRICS)[number]): string => (metric.targetMinutes === null ? "" : ` (target under ${duration(metric.targetMinutes)})`);
+const targetNote = (metric: DoraMetric): string => (metric.targetMinutes === null ? "" : ` (target under ${duration(metric.targetMinutes)})`);
 
 /**
  * The command's entry. The repositories come from the home project's declaration, because `agent-org` names no project: which repositories are read, and where each is read, come from `.agent-org/project.json` (field `dora`).
@@ -136,12 +130,10 @@ async function main() {
   refuseUnknownFlags(["--now"], { entry: import.meta.url, command: "atomaut dora" });
   const nowFlag = flagValue(process.argv, "now");
   const now = nowFlag === undefined ? Date.now() : Date.parse(nowFlag);
-  if (!Number.isFinite(now)) {
-    process.stderr.write(`dora: --now=${nowFlag} is not a date this can read.\n`);
-    process.exit(2);
-  }
+  if (!Number.isFinite(now)) { process.stderr.write(`dora: --now=${nowFlag} is not a date this can read.\n`); process.exit(2); }
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
-  process.stdout.write(`${renderDora(readDora({ repositories: homeProjectDeclaration().dora, now })).join("\n")}\n`);
+  const lines = renderDora(readDora({ repositories: homeProjectDeclaration().dora, now }));
+  process.stdout.write(`${lines.join("\n")}\n`);
 }
 
 /**
@@ -149,9 +141,9 @@ async function main() {
  * @param options the repositories, the time and the readers
  * @param options.repositories the declared repositories to read
  * @param options.now the time the window ends, in ms
- * @param options.readers the readers that fetch each source, the GitHub ones by default
+ * @param options.readers the readers that fetch each source
  */
-export function readDora({ repositories, now, readers = githubReaders }: { repositories: Repository[]; now: number; readers?: Readers; }) {
+export function readDora({ repositories, now, readers = githubReaders }: ReadDoraInput) {
   return dora({ repositories, readers, now });
 }
 
@@ -163,7 +155,7 @@ export function readDora({ repositories, now, readers = githubReaders }: { repos
  * @param options.readers the readers that fetch each source
  * @param options.now the time the window ends, in ms
  */
-export function dora({ repositories, readers, now }: { repositories: Repository[]; readers: Readers; now: number; }) {
+export function dora({ repositories, readers, now }: DoraInput) {
   return doraReport({ readings: repositories.map((repository) => readRepository({ repository, readers, now })), now });
 }
 
@@ -171,10 +163,46 @@ export function dora({ repositories, readers, now }: { repositories: Repository[
  * The report of readings already taken, in the order the repositories are declared. THE ONE PLACE a report is assembled, so a resumed read and a whole one agree.
  * @param options the readings and the time
  * @param options.readings the readings already taken
- * @param options.now the time the report is dated, in ms
+ * @param options.now the time the window ends, in ms
  */
-export function doraReport({ readings, now }: { readings: ReturnType<typeof measureRepository>[]; now: number; }) {
+export function doraReport({ readings, now }: DoraReportInput) {
   return { date: utcDate(now), now, repositories: readings };
+}
+
+/**
+ * ONE repository's reading, the unit the gate keeps as it goes (#3736). NEVER THROWS: a repository whose measure throws is `unknown` with the first line of why.
+ * Every child it starts is bounded (`timeoutMs` each, `repositoryMs` for the repository), and an `unknown` that a bound caused names the call that hit it.
+ * `clones` is where each repository is cloned (the host's declaration by default): ancestry is read from there first (#4690).
+ * @param options the repository, the readers, the time, the limits and where it is cloned
+ * @param options.repository the repository to read
+ * @param options.readers the readers that fetch each source
+ * @param options.now the time the window ends, in ms
+ * @param options.limits the timeouts, in ms, for one read and for the repository
+ * @param options.clones where each repository is cloned
+ */
+export function readRepository({ repository, readers = githubReaders, now, limits = {}, clones = declaredClones() }: ReadRepositoryInput) {
+  return withReadLimits({ timeoutMs: limits.timeoutMs ?? READ_TIMEOUT_MS, deadlineAt: Date.now() + (limits.repositoryMs ?? REPOSITORY_BUDGET_MS) }, () => namedByLimit(measureOrUnknown({ repository, readers, now, clones })));
+}
+
+function namedByLimit(reading: MeasuredReading): MeasuredReading {
+  const [first] = timedOutCalls();
+  return first !== undefined && reading.status === "unknown" ? { ...reading, reason: `${reading.reason} (${first})` } : reading;
+}
+
+/**
+ * @param options the repository, its readers, the time and where it is cloned
+ * @param options.repository the repository
+ * @param options.readers the readers that fetch each source
+ * @param options.now the time the window ends, in ms
+ * @param options.clones where each repository is cloned
+ * @returns the reading, or `unknown` with the reason when the measure threw
+ */
+function measureOrUnknown({ repository, readers, now, clones }: MeasureOrUnknownInput): MeasuredReading {
+  try {
+    return measureRepository(repository, readers, { now, clones });
+  } catch (error: any) {
+    return unknownRepository(repository, `the measurement failed (${String(error?.message ?? error).split("\n", 1)[0]})`);
+  }
 }
 
 /**
@@ -186,7 +214,7 @@ export function doraReport({ readings, now }: { readings: ReturnType<typeof meas
  * @param options.now the time the window ends, in ms
  * @param options.clones where each repository is cloned
  */
-export function measureRepository(repository: Repository, readers: Readers, options: { now: number; clones?: DeclaredClones; }) {
+export function measureRepository(repository: Repository, readers: Readers, options: MeasureOptions) {
   const { now, clones = { clones: {} } } = options;
   const windowStart = now - LOOKBACK_DAYS * MS_PER_DAY;
   const clone = cloneReader({ repository, clones });
@@ -197,7 +225,16 @@ export function measureRepository(repository: Repository, readers: Readers, opti
   return readingOf({ repository, scope, measures, windowStart, now });
 }
 
-function readScope({ repository, readers, windowStart, clone, sources }: { repository: Repository; readers: Readers; windowStart: number; clone: ReturnType<typeof cloneReader>; sources: { releases: (Release & { at: number; })[]; merged: MergedPr[] | null; }; }) {
+/**
+ * What one repository's scope is read as: its releases, its merged changes that are releasable, its regressions in the window and its ancestry.
+ * @param options the repository, its readers, the window's start, its clone reader and the sources already read
+ * @param options.repository the repository
+ * @param options.readers the readers that fetch each source
+ * @param options.windowStart the start of the window, in ms
+ * @param options.clone the clone reader of the repository
+ * @param options.sources the releases and merged pull requests already read
+ */
+export function readScope({ repository, readers, windowStart, clone, sources }: ReadScopeInput) {
   const { releases, merged } = sources;
   const releasable = merged === null ? null : merged.filter((pr) => (releases.length === 0 || Date.parse(pr.mergedAt) >= windowStart) && isReleasable(pr, repository));
   const regressions = attempt(() => readers.regressions(repository, { since: new Date(windowStart).toISOString() }));
@@ -206,7 +243,16 @@ function readScope({ repository, readers, windowStart, clone, sources }: { repos
   return { noReleaseYet: releases.length === 0, releases, releasable, inScope, ancestry, context: { releases, windowStart, contains: ancestry.contains, inHistory: ancestry.inHistory } };
 }
 
-function measureScope({ repository, readers, now, windowStart, scope }: { repository: Repository; readers: Readers; now: number; windowStart: number; scope: ReturnType<typeof readScope>; }) {
+/**
+ * The measures of one repository's scope: its deployment frequency, lead time, fixing releases, channel readings and the named reasons for what was refused.
+ * @param options the repository, its readers, the time, the window's start and its scope
+ * @param options.repository the repository
+ * @param options.readers the readers that fetch each source
+ * @param options.now the time the window ends, in ms
+ * @param options.windowStart the start of the window, in ms
+ * @param options.scope the repository's releases, changes and regressions
+ */
+export function measureScope({ repository, readers, now, windowStart, scope }: MeasureScopeInput) {
   const frequency = deploymentFrequency({ releases: scope.releases, releasable: scope.releasable, now });
   const lead = scope.releasable === null ? { block: null, reason: "its merged pull requests could not be read" } : leadTime({ releasable: scope.releasable, context: scope.context, now });
   lead.reason = namingTheLimit(lead.reason);
@@ -216,7 +262,7 @@ function measureScope({ repository, readers, now, windowStart, scope }: { reposi
   return { frequency, lead, fixing, channel, fixes: fixesOf(fixing.rows), reasons: namedReasons({ lead: lead.reason, channel: channel.reason, fixing: fixing.reason }) };
 }
 
-function readingOf({ repository, scope, measures, windowStart, now }: { repository: Repository; scope: ReturnType<typeof readScope>; measures: ReturnType<typeof measureScope>; windowStart: number; now: number; }) {
+function readingOf({ repository, scope, measures, windowStart, now }: ReadingOfInput) {
   const { frequency, lead, fixing, channel, fixes, reasons } = measures;
   return {
     repo: repository.repo, npmPackage: npmPackageOf(repository), status: scope.noReleaseYet ? ("no release yet" as const) : ("read" as const), reason: null,
@@ -228,9 +274,6 @@ function readingOf({ repository, scope, measures, windowStart, now }: { reposito
     ancestry: scope.ancestry.source(),
   };
 }
-
-/** The three readings of a repository whose refusals the report names, each `null` when that reading was taken. */
-type RepositoryReadings = { lead: string | null; channel: string | null; fixing: string | null; };
 
 /**
  * The named refusals of the readings that could not be taken, each naming the source that failed; a reading that was taken contributes no reason.
@@ -257,29 +300,29 @@ function unknownRepository(repository: Repository, reason: string) {
 /**
  * The channel readings of a repository: the dist-tags are asked FIRST, and a package with no `next` is not asked where `latest` moved (a paginated read of its Releases that
  * could only be thrown away).
- * @param options the repository and the readings it is read with
+ * @param options the repository, its readers, the window's start, its versions and the time
  * @param options.repository the repository
- * @param options.readers the readers
+ * @param options.readers the readers that fetch each source
  * @param options.windowStart the start of the window, in ms
  * @param options.versions the releases published in the window
  * @param options.now the time the window ends, in ms
  */
-function channelBlocksOf({ repository, readers, windowStart, versions, now }: { repository: Repository; readers: Readers; windowStart: number; versions: (Release & { at: number; })[]; now: number; }) {
-  const tags = readDistTags({ repository, readers, versions });
-  const decided = tags === null || publishesStraightToLatest(tags);
+function channelBlocksOf({ repository, readers, windowStart, versions, now }: ChannelBlocksInput) {
+  const tags = readDistributionTags({ repository, readers, versions });
+  const decided = tags === null || isPublishingStraightToLatest(tags);
   return channelBlocks({ repository, versions, tags, now, records: decided ? null : readPromotions({ repository, readers, windowStart, versions }) });
 }
 
 /**
  * Where `latest` moved, read only for an npm repository that published a version in the window (a tag repository has no channels, and an empty window has nothing to
  * ask about), so the ordinary reading pays no call for it. `null` for a reader that is absent or refused: nothing was read.
- * @param input @returns {PromotionRecords | null}
- * @param input.repository the Repository
- * @param input.readers the Readers
- * @param input.windowStart the number
- * @param input.versions the list of Release
+ * @param options the repository, its readers, the window's start and its versions
+ * @param options.repository the repository
+ * @param options.readers the readers that fetch each source
+ * @param options.windowStart the start of the window, in ms
+ * @param options.versions the releases published in the window
  */
-function readPromotions({ repository, readers, windowStart, versions }: { repository: Repository; readers: Readers; windowStart: number; versions: Release[]; }): PromotionRecords | null {
+function readPromotions({ repository, readers, windowStart, versions }: ReadPromotionsInput) {
   if (repository.release.kind !== "npm" || versions.length === 0) return null;
   const { promotions } = readers;
   return promotions === undefined ? null : attempt(() => promotions(repository, { since: new Date(windowStart).toISOString() }));
@@ -288,21 +331,21 @@ function readPromotions({ repository, readers, windowStart, versions }: { reposi
 /**
  * The npm package's dist-tags, read only for an npm repository that published a version in the window. `undefined` when nothing was asked (a tag repository, an empty
  * window, a reader that is absent), `null` for a read that was refused: the two never share a value.
- * @param input @returns {Record<string, string> | null | undefined}
- * @param input.repository the Repository
- * @param input.readers the Readers
- * @param input.versions the list of Release
+ * @param options the repository, its readers and its versions
+ * @param options.repository the repository
+ * @param options.readers the readers that fetch each source
+ * @param options.versions the releases published in the window
  */
-function readDistTags({ repository, readers, versions }: { repository: Repository; readers: Readers; versions: Release[]; }): Record<string, string> | null | undefined {
+function readDistributionTags({ repository, readers, versions }: ReadDistributionTagsInput) {
   const { distTags } = readers;
-  if (repository.release.kind !== "npm" || versions.length === 0 || distTags === undefined) return undefined;
+  if (distTags === undefined || versions.length === 0 || repository.release.kind !== "npm") return undefined;
   return attempt(() => distTags(repository));
 }
 
 /**
  * A refusal says so when the TIME LIMIT is what ended a read of this repository: taken the moment a metric is refused, so a limit that was hit only after it does
  * not rewrite it, and a `compare` that was refused for any other reason still reads as it always did. Without it the report blamed an ancestry for a budget (#3910).
- * @param reason @returns {string | null}
+ * @param reason the reason a metric was refused, or `null`
  */
 function namingTheLimit(reason: string | null): string | null {
   const [first] = timedOutCalls();
@@ -313,89 +356,51 @@ function namingTheLimit(reason: string | null): string | null {
  * The two reads every metric stands on, or WHY the repository is unknown. No release and no merged pull request is `no release yet`, as the row that
  * declared the repository promised: the page shows it as unfinished. It is the readers' contract that makes that safe: a read that FAILED throws or
  * answers `null`, and `[]` is only a read that found nothing.
- * @param options the repository, its readers, the start of the window and its clone
+ * @param options the repository, its readers, the start of the window and its clone reader
  * @param options.repository the repository
  * @param options.readers the readers that fetch each source
  * @param options.windowStart the start of the window, in ms
- * @param options.clone the clone reader for the repository
+ * @param options.clone the clone reader of the repository
  */
-function readSources({ repository, readers, windowStart, clone }: { repository: Repository; readers: Readers; windowStart: number; clone: ReturnType<typeof cloneReader>; }): { refusal: string; } | { releases: (Release & { at: number; })[]; merged: MergedPr[] | null; } {
+function readSources({ repository, readers, windowStart, clone }: ReadSourcesInput): SourcesOutcome {
   const listed = readReleases({ repository, readers, windowStart, clone });
   if (listed === null) return { refusal: "its releases could not be read" };
   const releases = ordered(listed);
   if (releases === null) return { refusal: "a release has no publish time that can be read" };
   const merged = attempt(() => readers.mergedPrs(repository, { since: releases.length === 0 ? null : new Date(windowStart).toISOString() }));
-  if (releases.length === 0 && merged === null) return { refusal: "it has no release and its merged pull requests could not be read" };
+  if (merged === null && releases.length === 0) return { refusal: "it has no release and its merged pull requests could not be read" };
   return { releases, merged };
 }
 
 /**
  * Releases ordered by publish time, or `null` when any release has no readable time (an order cannot be trusted).
- * @param releases @returns {(Release & { at: number })[] | null}
+ * @param releases the releases as the reader returns them
  */
-function ordered(releases: Release[]): (Release & { at: number; })[] | null {
+function ordered(releases: Release[]): StampedRelease[] | null {
   const stamped = releases.map((release) => ({ ...release, at: Date.parse(release.publishedAt) }));
-  return stamped.some((release) => Number.isNaN(release.at)) ? null : stamped.sort((a, b) => a.at - b.at);
+  return stamped.some((release) => Number.isNaN(release.at)) ? null : stamped.toSorted((a, b) => a.at - b.at);
 }
 
 /**
  * The releases, `[]` when the declared npm package was never published (the registry's 404), or `null` when the read was refused. A 404 is told from a
  * network error by the reader's `NEVER_PUBLISHED` code, and only an npm repository can have one: a tag repository's 404 is a refusal like any other.
- * @param input @returns {Release[] | null}
- * @param input.repository the Repository
- * @param input.readers the Readers
- * @param input.windowStart the number
- * @param input.clone the ReturnType
+ * @param options the repository, its readers, the window's start and its clone reader
+ * @param options.repository the repository
+ * @param options.readers the readers that fetch each source
+ * @param options.windowStart the start of the window, in ms
+ * @param options.clone the clone reader of the repository
  */
-function readReleases({ repository, readers, windowStart, clone }: { repository: Repository; readers: Readers; windowStart: number; clone: ReturnType<typeof cloneReader>; }): Release[] | null {
+function readReleases({ repository, readers, windowStart, clone }: ReadReleasesInput): Release[] | null {
   try {
     return readers.releases(repository, { since: new Date(windowStart).toISOString(), tagCommit: clone.tagCommit });
-  } catch (err: any) {
-    return err?.code === NEVER_PUBLISHED && repository.release.kind === "npm" ? [] : null;
-  }
-}
-
-/**
- * ONE repository's reading, the unit the gate keeps as it goes (#3736). NEVER THROWS: a repository whose measure throws is `unknown` with the first line of why.
- * Every child it starts is bounded (`timeoutMs` each, `repositoryMs` for the repository), and an `unknown` that a bound caused names the call that hit it.
- * `clones` is where each repository is cloned (the host's declaration by default): ancestry is read from there first (#4690).
- * @param options the repository and the reading's settings
- * @param options.repository the repository to read
- * @param options.readers the readers that fetch each source
- * @param options.now the time the window ends, in ms
- * @param options.limits the timeouts, in ms, for one read and for the repository
- * @param options.limits.timeoutMs the longest one read may run
- * @param options.limits.repositoryMs the longest the repository's reads may take in total
- * @param options.clones where each repository is cloned
- */
-export function readRepository({ repository, readers = githubReaders, now, limits = {}, clones = declaredClones() }: { repository: Repository; readers?: Readers; now: number; limits?: { timeoutMs?: number; repositoryMs?: number; }; clones?: DeclaredClones; }) {
-  return withReadLimits({ timeoutMs: limits.timeoutMs ?? READ_TIMEOUT_MS, deadlineAt: Date.now() + (limits.repositoryMs ?? REPOSITORY_BUDGET_MS) }, () => namedByLimit(measureOrUnknown({ repository, readers, now, clones })));
-}
-
-function namedByLimit(reading: ReturnType<typeof measureOrUnknown>): ReturnType<typeof measureOrUnknown> {
-  const [first] = timedOutCalls();
-  return reading.status === "unknown" && first !== undefined ? { ...reading, reason: `${reading.reason} (${first})` } : reading;
-}
-
-/**
- * @param input the repository, its readers, the time and where it is cloned
- * @param input.repository the repository to measure
- * @param input.readers the readers that fetch each source
- * @param input.now the time the window ends, in ms
- * @param input.clones where each repository is cloned
- * @returns the reading, or `unknown` with the reason when the measure threw
- */
-function measureOrUnknown({ repository, readers, now, clones }: { repository: Repository; readers: Readers; now: number; clones: DeclaredClones; }): ReturnType<typeof measureRepository> {
-  try {
-    return measureRepository(repository, readers, { now: now, clones: clones });
-  } catch (err: any) {
-    return unknownRepository(repository, `the measurement failed (${String(err?.message ?? err).split("\n")[0]})`);
+  } catch (error: any) {
+    return error?.code === NEVER_PUBLISHED && repository.release.kind === "npm" ? [] : null;
   }
 }
 
 /**
  * The DORA block as the text `ceo` is handed and posts on #928.
- * @param report @returns {string[]}
+ * @param report the report to print
  */
 export function renderDora(report: DoraReport): string[] {
   const head = `DORA ${report.date} -- the four metrics per repository, from the registry and GitHub, last ${LOOKBACK_DAYS} days (an unreadable source is "${UNKNOWN}", an empty one "undefined", neither is 0)`;
@@ -408,7 +413,7 @@ function repositoryLines(reading: RepositoryReading): string[] {
   if (reading.status === "unknown") return [`- ${reading.repo}: ${UNKNOWN} -- ${reading.reason}. Not 0: nothing was measured.`];
   const age = reading.oldestUnreleasedMinutes === null ? "" : `; oldest unreleased merge is ${duration(reading.oldestUnreleasedMinutes)} old`;
   const lines = [reading.status === "no release yet" ? `- ${reading.repo}: no release yet${age}` : `- ${reading.repo}:`];
-  const ancestry: string | null | undefined = (reading as { ancestry?: string | null }).ancestry;
+  const ancestry: string | null | undefined = (reading as AncestryField).ancestry;
   if (typeof ancestry === "string" && ancestry.startsWith("github compare")) lines.push(`  Ancestry read from ${ancestry}`);
   return [...lines, ...PRINTED.map((metric) => metricLine(reading, metric))];
 }
@@ -417,7 +422,7 @@ function repositoryLines(reading: RepositoryReading): string[] {
  * @param reading the repository's reading
  * @param metric the metric to print
  */
-const metricLine = (reading: RepositoryReading, metric: (typeof DORA_METRICS)[number]): string => {
+const metricLine = (reading: RepositoryReading, metric: DoraMetric): string => {
   const state = metricState(reading, metric);
   const body = state.state === "value" ? metric.text((reading as any)[metric.block]) : `${state.state} -- ${state.reason}`;
   return `    ${metric.title}${targetNote(metric)}: ${body} (${metric.better} is better)`;
@@ -426,16 +431,19 @@ const metricLine = (reading: RepositoryReading, metric: (typeof DORA_METRICS)[nu
 /**
  * Which npm package each npm repository's releases are read from: ONE, so a release of another package in it is not counted, and the page says so
  * rather than leaving a reader to assume every package is. A report cached before this field existed names none, and prints no line.
- * @param report @returns {string[]}
+ * @param report the report whose repositories are listed
  */
 function packagesLine(report: DoraReport): string[] {
-  const read = report.repositories.flatMap((reading) => (reading.npmPackage ? [`${reading.repo} reads \`${reading.npmPackage}\``] : []));
+  const read = report.repositories.filter((reading) => reading.npmPackage).map((reading) => `${reading.repo} reads \`${reading.npmPackage}\``);
   return read.length === 0 ? [] : [`- npm releases are read from ONE package per repository (a release of another is not a deployment here): ${read.join("; ")}`];
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  main().catch((err: any) => {
-    process.stderr.write(`dora: ${String(err?.message ?? err)}\n`);
+   
+  try {
+    await main();
+  } catch (error: any) {
+    process.stderr.write(`dora: ${String(error?.message ?? error)}\n`);
     process.exit(1);
-  });
+  }
 }

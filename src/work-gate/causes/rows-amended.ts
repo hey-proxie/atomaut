@@ -2,6 +2,9 @@ import { CLAIM_LABEL, CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { MAX_ROW_ORDERS_PER_TICK, digestOf, labelsOf, sessionOf } from "../vocabulary.ts";
+import type {
+  AmendedOrderInput, AmendedPromptInput, AmendmentMarker, ClaimedRowAmendedOrder, ClaimedRowComments, RowComment,
+} from "../rows-amended.types.ts";
 
 /**
  * A ruling lands as a comment under this heading, so a comment counts only when it carries it. A cause that fired on any comment on a claimed row would wake the holder for their own claim record and build report.
@@ -19,27 +22,25 @@ export const CONSTRAINT_BODY_PREFIX = "Constraint:";
  * @param rows every open row (`readOpenRows`)
  * @param claimedComments `readClaimedRowComments`'s answer. `[]` is "not asked or refused", which reads the body and edge markers and not the comment one: a degradation that can go quiet, never one that invents.
  */
-export function claimedRowAmendedOrders(rows: any[], claimedComments: { number?: number; comments?: { body?: string; id?: string; }[]; }[] = []): {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
+export function claimedRowAmendedOrders(rows: any[], claimedComments: ClaimedRowComments[] = []): ClaimedRowAmendedOrder[] {
   return amendedOrdersFrom(rows, commentsByRow(claimedComments));
 }
 
-function commentsByRow(claimedComments: { number?: number; comments?: { body?: string; id?: string; }[]; }[]) {
-  return new Map((claimedComments ?? []).map((r) => [Number(r?.number), r?.comments ?? []]));
+function commentsByRow(claimedComments: ClaimedRowComments[] = []) {
+  return new Map(claimedComments.map((r) => [Number(r?.number), r?.comments ?? []]));
 }
 
 function amendedOrdersFrom(rows: Parameters<typeof claimedRowAmendedOrders>[0], byRow: ReturnType<typeof commentsByRow>): ReturnType<typeof amendedOrder>[] {
   const orders: ReturnType<typeof amendedOrder>[] = [];
-  for (const row of rows ?? []) {
+  const candidateRows = rows ?? [];
+  for (const row of candidateRows) {
     const order = amendedOrderFor(row, byRow);
-    if (order && addOrderWithinLimit(orders, order)) break;
+    if (order && isLimitReachedAfterAdding(orders, order)) break;
   }
   return orders;
 }
 
-function addOrderWithinLimit(orders: ReturnType<typeof amendedOrder>[], order: ReturnType<typeof amendedOrder>): boolean {
+function isLimitReachedAfterAdding(orders: ReturnType<typeof amendedOrder>[], order: ReturnType<typeof amendedOrder>): boolean {
   orders.push(order);
   return orders.length >= MAX_ROW_ORDERS_PER_TICK;
 }
@@ -60,23 +61,23 @@ function amendedOrderFor(row: Parameters<typeof amendmentsOn>[0], byRow: ReturnT
  * @param row the row whose body and open `blockedBy` edges are read for amendments
  * @param comments this row's comments, oldest first
  */
-export function amendmentsOn(row: any, comments: { body?: string; id?: string; }[]): { kind: string; id: string; says: string; }[] {
+export function amendmentsOn(row: any, comments: RowComment[]): AmendmentMarker[] {
   return [...commentMarkers(comments), ...bodyMarkers(row), ...blockedByMarkers(row)];
 }
 
-function commentMarkers(comments: { body?: string; id?: string; }[]): ReturnType<typeof amendmentsOn> {
+function commentMarkers(comments: RowComment[]): AmendmentMarker[] {
   const newest = constraintsAfterClaim(comments).at(-1);
   if (!newest) return [];
   return [{ kind: "comment", id: String(newest.id ?? "unidentified"),
     says: `a \`${CONSTRAINT_COMMENT_MARKER}\` comment` }];
 }
 
-function bodyMarkers(row: Parameters<typeof amendmentsOn>[0]): ReturnType<typeof amendmentsOn> {
+function bodyMarkers(row: Parameters<typeof amendmentsOn>[0]): AmendmentMarker[] {
   const markers = Array.from(constraintLines(row?.body ?? ""), (line) => ({ kind: "body", id: digestOf(line), says: `the row body's \`${line}\`` }));
   return markers;
 }
 
-function blockedByMarkers(row: Parameters<typeof amendmentsOn>[0]): ReturnType<typeof amendmentsOn> {
+function blockedByMarkers(row: Parameters<typeof amendmentsOn>[0]): AmendmentMarker[] {
   const open = openBlockers(row);
   if (open.length === 0) return [];
   return [{ kind: "blocked-by", id: `blocked.${open.join(".")}`,
@@ -94,7 +95,7 @@ export function openBlockers(row: any): number[] {
   return (row?.blockedBy?.nodes ?? [])
     .filter((n: any) => String(n?.state ?? "").toUpperCase() === "OPEN")
     .map((n: any) => Number(n.number))
-    .sort((a: number, b: number) => a - b);
+    .toSorted((a: number, b: number) => a - b);
 }
 
 /**
@@ -104,9 +105,10 @@ export function openBlockers(row: any): number[] {
  *
  * @param body the row body
  */
-function constraintLines(body: string): string[] {
-  return [...(body ?? "").matchAll(new RegExp(`^${CONSTRAINT_BODY_PREFIX}\\s*(?:.*\\S)`, "gm"))]
-    .map((m) => m[0].trim());
+function constraintLines(body: string = ""): string[] {
+  return body.matchAll(new RegExp(String.raw`^${CONSTRAINT_BODY_PREFIX}\s*(?:.*\S)`, "gm"))
+    .map((m) => m[0].trim())
+    .toArray();
 }
 
 /**
@@ -116,8 +118,8 @@ function constraintLines(body: string): string[] {
  *
  * @param comments oldest first, as `gh issue list --json comments` returns
  */
-export function constraintsAfterClaim(comments: { body?: string; id?: string; }[]): { body?: string; id?: string; }[] {
-  const list = comments ?? [];
+export function constraintsAfterClaim(comments: RowComment[] = []): RowComment[] {
+  const list = comments;
   let claimedAt = -1;
   for (const [i, comment] of list.entries()) {
     if ((comment?.body ?? "").includes(CLAIM_RECORD_MARKER)) claimedAt = i;
@@ -133,7 +135,7 @@ export function constraintsAfterClaim(comments: { body?: string; id?: string; }[
  * @param body the comment body
  */
 function hasConstraintHeading(body: string) {
-  return new RegExp(`^${CONSTRAINT_COMMENT_MARKER}\\s*$`, "m").test(body);
+  return new RegExp(String.raw`^${CONSTRAINT_COMMENT_MARKER}\s*$`, "m").test(body);
 }
 
 /**
@@ -146,7 +148,7 @@ function hasConstraintHeading(body: string) {
  * @param order.session the session holding the row
  * @param order.markers the amendments the row carries, from `amendmentsOn`
  */
-function amendedOrder({ row, session, markers }: { row: any; session: string; markers: { kind: string; id: string; says: string; }[]; }) {
+function amendedOrder({ row, session, markers }: AmendedOrderInput) {
   const key = markers.map((m) => m.id).join("+");
   return {
     session,
@@ -167,7 +169,7 @@ const AMENDED_EDGE_NOTE = "`Not-before: YYYY-MM-DD` line for a date. Each clears
   + "exist then (`blocked-by-edge-rule.ts` would have refused you) -- it arrived while you held the "
   + "row, which is exactly what happened to #1918 on #2100.";
 
-function amendedPrompt({ row, markers }: { row: Parameters<typeof amendmentsOn>[0]; markers: ReturnType<typeof amendmentsOn>; }): string {
+function amendedPrompt({ row, markers }: AmendedPromptInput): string {
   return `${subjectMention(row)} IS YOURS AND IT HAS CHANGED UNDER YOU. It now carries `
     + `${markers.map((m) => m.says).join(" and ")}.\n`
     + AMENDED_READ_FIRST

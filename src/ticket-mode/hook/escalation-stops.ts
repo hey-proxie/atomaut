@@ -5,45 +5,46 @@ import { join } from "node:path";
 import { parseFindingsGiven } from "../plan-claims/blocker-findings-check.ts";
 import { escalationItem, offListRefusal, questionEscalation } from "../decisions/escalation.ts";
 import { checkOutcome } from "../ticket-source/outcome.ts";
-import type { Wait } from "../wait-on/wait-types.ts";
+import type { Wait } from "../wait-on/index.types.ts";
 import { FINDINGS_GIVEN_FILE, OUTCOME_FILE, PUBLISH_FILE, QUESTION_FILE, TALK_FILE, WRITER_FILE } from "../worker-files/worker-files.ts";
 import { firstLine } from "./refusal.ts";
-import type { Judgment, OffListQuestions, OutcomeRead, StopIo } from "./stop-types.ts";
+import type { Judgment, OffListQuestions, OutcomeRead, StopIo } from "./stop-types.types.ts";
+import type { PlanFolderRow, QuestionPath } from "./escalation-stops.types.ts";
 
 /**
  * Whether the run's stops are exempt from the escalation list (A11-257): a Talk session, which has a person in its terminal, a new-ticket run, whose grill waits for a person and whose `needs-human` reports a failure, and a
  * publish run, whose `needs-human` reports a failure too. The board leaves a mark for each beside the outcome file.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param io the filesystem the check reads
  */
-const exemptFromEscalation = (ticketDir: string, io: StopIo): boolean => [TALK_FILE, WRITER_FILE, PUBLISH_FILE].some((file) => io.exists(join(ticketDir, file)));
+const isExemptFromEscalation = (ticketDirectory: string, io: StopIo): boolean => [TALK_FILE, WRITER_FILE, PUBLISH_FILE].some((file) => io.exists(join(ticketDirectory, file)));
 /**
  * The refusal of a stop that is not on the escalation list (A11-257): a `needs-human` outcome that names no item of the list, or a `planned` one that leaves a `QUESTION.md` naming none. It is a {@link Judgment}, so it
  * is counted and bounded like every other refusal: past {@link MAX_STOP_REFUSALS} the stop is allowed, and the board marks it "Off the escalation list:" so that it is seen and counted. Null for a stop that stands, a run that is exempt,
  * and an outcome the contract refuses (the next judgment names that). Only the items of the escalation list reach a person.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param read the outcome file as it was read
  * @param read.text its text
  * @param io the filesystem the judgment reads and writes
  */
-export function offListStop(ticketDir: string, { text }: OutcomeRead, io: StopIo): Judgment | null {
-  if (exemptFromEscalation(ticketDir, io)) return null;
+export function offListStop(ticketDirectory: string, { text }: OutcomeRead, io: StopIo): Judgment | null {
+  if (isExemptFromEscalation(ticketDirectory, io)) return null;
   const checked = checkOutcome(text);
   if ("problem" in checked) return null;
   const { outcome } = checked;
-  if (outcome.kind === "needs-human") return escalationItem(outcome.escalation) === undefined ? offListOutcome(join(ticketDir, OUTCOME_FILE), outcome.escalation) : null;
-  if (outcome.kind === "working") return offListSessionWait(join(ticketDir, OUTCOME_FILE), outcome.waits ?? []);
-  return outcome.kind === "planned" ? offListQuestion(offListQuestions(ticketDir, io)) : null;
+  if (outcome.kind === "needs-human") return escalationItem(outcome.escalation) === undefined ? offListOutcome(join(ticketDirectory, OUTCOME_FILE), outcome.escalation) : null;
+  if (outcome.kind === "working") return offListSessionWait(join(ticketDirectory, OUTCOME_FILE), outcome.waits ?? []);
+  return outcome.kind === "planned" ? offListQuestion(offListQuestions(ticketDirectory, io)) : null;
 }
 
 /**
  * The `QUESTION.md` files of a planning run's plan folders (the list its brief wrote lists them) that name no item of the escalation list. A run with no such list has none to check. A list that is there and cannot be read is
  * `unread` and never an empty answer: the stop is then allowed out loud, as the other plan checks allow it, and the board's own check of a `QUESTION.md` marks one that names no item (`pool-settle.ts`).
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param io the filesystem the check reads
  */
-function offListQuestions(ticketDir: string, io: StopIo): OffListQuestions {
-  const given = join(ticketDir, FINDINGS_GIVEN_FILE);
+function offListQuestions(ticketDirectory: string, io: StopIo): OffListQuestions {
+  const given = join(ticketDirectory, FINDINGS_GIVEN_FILE);
   const listed = io.exists(given);
   return listed ? givenQuestions(given, io) : { found: [] };
 }
@@ -52,15 +53,15 @@ function givenQuestions(given: string, io: StopIo): OffListQuestions {
   try {
     const rows = parseFindingsGiven(io.read(given));
     return rows === null ? { unread: `${given} is not a list of tickets` } : { found: questionsAmong(rows, io) };
-  } catch (err) {
-    return { unread: `${given} cannot be read (${firstLine(err)})` };
+  } catch (error) {
+    return { unread: `${given} cannot be read (${firstLine(error)})` };
   }
 }
 
-function questionsAmong(rows: readonly { key: string; planDir: string }[], io: StopIo): { key: string; path: string }[] {
-  return rows.flatMap(({ key, planDir }) => {
-    const path = join(planDir, QUESTION_FILE);
-    return io.exists(path) && escalationItem(questionEscalation(io.read(path))) === undefined ? [{ key, path }] : [];
+function questionsAmong(rows: readonly PlanFolderRow[], io: StopIo): QuestionPath[] {
+  return rows.flatMap(({ key, planDir: planDirectory }) => {
+    const path = join(planDirectory, QUESTION_FILE);
+    return io.exists(path) && escalationItem(questionEscalation(io.read(path))) === undefined ? { key, path } : [];
   });
 }
 

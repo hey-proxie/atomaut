@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changesetPackageProblems } from "../lib/changeset-packages.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -26,8 +26,9 @@ const problemsOf = (text: string): string[] => changesetPackageProblems(checkout
  * @returns the checkout's root
  */
 function checkout(files: Record<string, string>): string {
-  const root = tmpDir("changeset-packages-");
-  for (const [path, text] of Object.entries({ "package.json": '{ "name": "atomaut" }', ...files })) {
+  const root = temporaryDirectory("changeset-packages-");
+  const filesWithManifest = { "package.json": '{ "name": "atomaut" }', ...files };
+  for (const [path, text] of Object.entries(filesWithManifest)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
@@ -67,13 +68,13 @@ test("frontmatter that is missing, is not YAML or is not a map is refused and na
 test("what changeset version does not read is not checked, and what it does read under pre/ is", () => {
   const wrong = "---\nagent-org: patch\n---\n";
   const root = checkout({ ".changeset/README.md": "no frontmatter\n", ".changeset/CLAUDE.md": wrong, ".changeset/config.json": "{}", ".changeset/pre/held.md": wrong });
-  assert.deepEqual(changesetPackageProblems(root).map((problem) => problem.split(" ")[0]), [".changeset/pre/held.md"]);
+  assert.deepEqual(changesetPackageProblems(root).map((problem) => problem.split(" ", 1)[0]), [".changeset/pre/held.md"]);
 });
 
 test("an instruction file spelled in another case is a changeset to changeset version, and README is not", () => {
   const wrong = "---\nagent-org: patch\n---\n";
   const root = checkout({ ".changeset/claude.md": wrong, ".changeset/readme.md": wrong });
-  assert.deepEqual(changesetPackageProblems(root).map((problem) => problem.split(" ")[0]), [".changeset/claude.md"]);
+  assert.deepEqual(changesetPackageProblems(root).map((problem) => problem.split(" ", 1)[0]), [".changeset/claude.md"]);
 });
 
 test("frontmatter after other text is read, as changeset version reads it", () => {

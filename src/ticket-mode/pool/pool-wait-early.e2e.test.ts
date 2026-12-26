@@ -4,10 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import type { Release, StderrAct } from "./index.types.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
@@ -23,8 +24,8 @@ const JOB = "fj-20261218T120413Z-3e6598";
  * running at its first read and done from its second. It lives in a directory that is NOT on PATH.
  */
 function stubClient(): string {
-  const dir = tmpDir("fleet-client-");
-  const script = join(dir, "client.sh");
+  const directory = temporaryDirectory("fleet-client-");
+  const script = join(directory, "client.sh");
   writeFileSync(script, `#!/bin/sh
 [ "$1" = "--client" ] || { echo "the command's own argument was lost: $*" >&2; exit 2; }
 shift
@@ -32,8 +33,8 @@ shift
 echo "> control@0.0.0 fleet /srv/control"
 echo "> node src/fleet-jobs/cli.ts job status ${JOB} --json"
 echo
-reads=$(cat "${dir}/reads" 2>/dev/null || echo 0)
-echo $((reads + 1)) > "${dir}/reads"
+reads=$(cat "${directory}/reads" 2>/dev/null || echo 0)
+echo $((reads + 1)) > "${directory}/reads"
 if [ "$reads" -ge 1 ]; then echo '{"id":"${JOB}","state":"done","progress":{"done":8,"total":8},"results":"/srv/fleet/jobs/${JOB}"}'; else echo '{"id":"${JOB}","state":"running","progress":{"done":2,"total":8}}'; fi
 `);
   chmodSync(script, 0o755);
@@ -48,25 +49,35 @@ async function waitingRun(fleetCommand: string[], untilMinutes: number) {
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the smoke job", waitingOn: [{ fleetJob: JOB }], until: new Date(T0 + untilMinutes * MIN).toISOString() }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(NAME, "idle");
   await pool.tick();
   await flush();
   await settle();
-  const prompts = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1)));
+  const prompts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1)));
   const pass = async () => { clock += MIN; await pool.tick(); await flush(); await settle(); };
   return { made, prompts, pass, minutes: () => (clock - T0) / MIN, woke: () => made.entry("NBF-1").working?.woke };
 }
 
 /** The lines the board writes to its log while `act` runs. */
-async function logged(act: () => Promise<void>): Promise<string[]> {
+async function logged(act: StderrAct): Promise<string[]> {
   const written: string[] = [];
+  const restore = recordStderr(written);
+  try {
+    await act();
+    return written;
+  } finally {
+    restore();
+  }
+}
+
+/** Sends each write to stderr into `written` instead, and gives the function that restores stderr. */
+function recordStderr(written: string[]): Release {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  await act().finally(() => { process.stderr.write = write; });
-  return written;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
 }
 
 test("HEY-187: a stub job that finishes early wakes the worker once, long before until", async () => {
@@ -88,7 +99,7 @@ test("HEY-187: a client the board cannot start is said once, after the third rea
   });
   const said = lines.filter((line) => line.includes("cannot read its wait"));
   assert.equal(said.length, 1, `said once: ${JSON.stringify(said)}`);
-  assert.match(said[0], new RegExp(`NBF-1 cannot read its wait on fleet job ${JOB}: .*ENOENT.*; it will wait to 2026-12-18T12:12:00\\.000Z: set tickets\\.fleetCommand to the job service's client`));
+  assert.match(said[0], new RegExp(String.raw`NBF-1 cannot read its wait on fleet job ${JOB}: .*ENOENT.*; it will wait to 2026-12-18T12:12:00\.000Z: set tickets\.fleetCommand to the job service's client`));
   assert.equal(run.made.entry("NBF-1").working?.stalled, undefined, "unreadable is not a failure: the run stays waiting");
   assert.equal(run.prompts().length, 1, "the declared time is still the upper bound: one late prompt");
   assert.equal(run.woke()?.why, "late");

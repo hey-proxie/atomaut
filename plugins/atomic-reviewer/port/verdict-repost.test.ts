@@ -6,12 +6,13 @@ import { join } from "node:path";
 import { REPO } from "../../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { PR_URL, verdictFileIn, H1, H2, verdictLine, verdictPort, verdictTree } from "./port-fixture.ts";
+import type { DoorRecord } from "./verdict-repost.types.ts";
 
 test("a verdict file is posted again through the door: the token is minted first, and the door is given the word the file opens with", async () => {
   await loadReviewerGate();
   const { tree, file } = verdictTree("reviewer-repost-", `${verdictLine(H1, "not convinced")}\n\nfindings\n`);
-  const doorCalls: { file: string; args: string[]; env: Record<string, string> }[] = [];
-  const made = verdictPort(tree, { door: async (path, args, env) => { doorCalls.push({ file: path, args, env }); } });
+  const doorCalls: DoorRecord[] = [];
+  const made = verdictPort(tree, { door: async (path, arguments_, environment) => { doorCalls.push({ file: path, args: arguments_, env: environment }); } });
   assert.deepEqual(await made.port.repostVerdict({ pr: PR_URL, head: H1 }, file), { posted: true });
   assert.deepEqual(made.order, [`mint ${tree}`, "door"], "the token is minted before the door posts");
   assert.deepEqual(doorCalls.map((call) => call.args), [["7", "not-convinced", file]]);
@@ -23,7 +24,7 @@ test("a repost names the pull request's repository to the door for a seat that i
   await loadReviewerGate();
   const { tree, file } = verdictTree("reviewer-repost-repo-", `${verdictLine(H1, "convinced")}\n\nbody\n`);
   const doorCalls: Record<string, string>[] = [];
-  const made = verdictPort(tree, { door: async (_path, _args, env) => { doorCalls.push(env); } });
+  const made = verdictPort(tree, { door: async (_path, _arguments, environment) => { doorCalls.push(environment); } });
   assert.deepEqual(await made.port.repostVerdict({ pr: PR_URL, head: H1 }, file), { posted: true });
   assert.equal(doorCalls[0].GH_REPO, REPO, "the door posts to the repository the pull request's URL names");
 });
@@ -32,7 +33,7 @@ test("a token that will not mint stops the repost before the door runs, and its 
   await loadReviewerGate();
   const { tree, file } = verdictTree("reviewer-mint-", `${verdictLine(H1, "convinced")}\n\nbody\n`);
   const doorCalls: string[][] = [];
-  const made = verdictPort(tree, { mint: async () => "the reviewer's app token could not be minted: no key", door: async (_path, args) => { doorCalls.push(args); } });
+  const made = verdictPort(tree, { mint: async () => "the reviewer's app token could not be minted: no key", door: async (_path, arguments_) => { doorCalls.push(arguments_); } });
   assert.deepEqual(await made.port.repostVerdict({ pr: PR_URL, head: H1 }, file), { refusal: "the reviewer's app token could not be minted: no key", final: false });
   assert.deepEqual(doorCalls, [], "the door is not run without a token");
 });
@@ -63,7 +64,7 @@ test("HEY-82: a `needs a decision` verdict file is found and posted again with t
   const { tree, file } = verdictTree("reviewer-asks-", `${verdictLine(H1, "needs a decision")}\n\nReading 1 and Reading 2\n`);
   assert.equal(verdictFileIn(tree, 7, H1), file);
   const doorCalls: string[][] = [];
-  const made = verdictPort(tree, { door: async (_path, args) => { doorCalls.push(args); } });
+  const made = verdictPort(tree, { door: async (_path, arguments_) => { doorCalls.push(arguments_); } });
   assert.deepEqual(await made.port.repostVerdict({ pr: PR_URL, head: H1 }, file), { posted: true });
   assert.deepEqual(doorCalls, [["7", "needs-decision", file]]);
 });

@@ -8,14 +8,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, HIT, type Host } from "./gh-read-cache.test.support.ts";
+import type { NotWriteCase } from "./gh-read-cache-writes.e2e.types.ts";
 
-const readOf = (h: Host, repo: string) => h.call({}, "issue", "view", "7", "-R", repo);
-const countOf = (h: Host, repo: string) => h.calls().filter((c) => c === `issue view 7 -R ${repo}`).length;
+const readOf = (h: Host) => h.call({}, "issue", "view", "7", "-R", "o/x");
+const countOf = (h: Host) => h.calls().filter((c) => c === "issue view 7 -R o/x").length;
 
 test("#4148: ANY write by this account drops the cache: the read after it goes to GitHub", async () => {
   const sandbox = host();
   await sandbox.call({}, "issue", "view", "7");
-  assert.equal((await sandbox.call({}, "issue", "view", "7")).stdout, `${HIT}1\n`, "POSITIVE CONTROL: it was cached");
+  const cached = await sandbox.call({}, "issue", "view", "7");
+  assert.equal(cached.stdout, `${HIT}1\n`, "POSITIVE CONTROL: it was cached");
   await sandbox.call({}, "issue", "edit", "7", "--add-label", "x");
   const after = await sandbox.call({}, "issue", "view", "7");
   assert.equal(after.stdout, `${HIT}3\n`, "the read after the write is a new call");
@@ -23,12 +25,13 @@ test("#4148: ANY write by this account drops the cache: the read after it goes t
   await sandbox.call({}, "api", "graphql", "-f", "query=mutation { addLabel }");
   await sandbox.call({}, "issue", "view", "8");
   await sandbox.call({}, "api", "graphql", "-f", "query=mutation { addLabel }");
-  assert.equal((await sandbox.call({}, "issue", "view", "8")).stdout.startsWith(HIT), true);
+  const viewed = await sandbox.call({}, "issue", "view", "8");
+  assert.equal(viewed.stdout.startsWith(HIT), true);
   assert.equal(sandbox.calls().filter((c) => c === "issue view 8").length, 2, "a graphql MUTATION is a write too");
 });
 
 test("#4148 part 6: a call that writes nothing to GitHub does not drop the cache: git-credential, and `api` with a named GET method", async () => {
-  const notWrites: Array<{ name: string; args: string[] }> = [
+  const notWrites: NotWriteCase[] = [
     { name: "auth git-credential get (the helper behind every git fetch and push)", args: ["auth", "git-credential", "get"] },
     { name: "api --method GET -f k=v", args: ["api", "--method", "GET", "-f", "k=v", "repos/o/x/issues"] },
     { name: "api -X GET", args: ["api", "-X", "GET", "repos/o/x/issues"] },
@@ -49,27 +52,28 @@ async function assertWriteDropsCache(sandbox: Host, write: string[]): Promise<vo
 }
 
 /** One host for the whole `table`, read once: after each call that writes nothing, the same read is still a hit. */
-async function assertCallsKeepCache(table: { name: string; args: string[] }[]): Promise<void> {
+async function assertCallsKeepCache(table: NotWriteCase[]): Promise<void> {
   const sandbox = host();
-  await readOf(sandbox, "o/x");
+  await readOf(sandbox);
   for (const notWrite of table) await assertCallKeepsCache(sandbox, notWrite);
 }
 
-async function assertCallKeepsCache(sandbox: Host, { name, args }: { name: string; args: string[] }): Promise<void> {
+async function assertCallKeepsCache(sandbox: Host, { name, args }: NotWriteCase): Promise<void> {
   await sandbox.call({}, ...args);
-  assert.equal((await readOf(sandbox, "o/x")).stdout, `${HIT}1\n`, `${name}: the second identical read is a cache hit`);
-  assert.equal(countOf(sandbox, "o/x"), 1, `${name}: the read reached the stub once`);
+  const second = await readOf(sandbox);
+  assert.equal(second.stdout, `${HIT}1\n`, `${name}: the second identical read is a cache hit`);
+  assert.equal(countOf(sandbox), 1, `${name}: the read reached the stub once`);
 }
 
 /** One host for the whole `table`, read once: each write's re-read stores the entry the next write has to drop. */
 async function assertWritesDropRead(table: string[][]): Promise<void> {
   const sandbox = host();
-  await readOf(sandbox, "o/x");
-  for (const [index, args] of table.entries()) await assertWriteDropsRead(sandbox, args, index + 2);
+  await readOf(sandbox);
+  for (const [index, commandArguments] of table.entries()) await assertWriteDropsRead(sandbox, commandArguments, index + 2);
 }
 
-async function assertWriteDropsRead(sandbox: Host, args: string[], reads: number): Promise<void> {
-  await sandbox.call({}, ...args);
-  await readOf(sandbox, "o/x");
-  assert.equal(countOf(sandbox, "o/x"), reads, `${args.join(" ")}: a write, and the read after it went to GitHub`);
+async function assertWriteDropsRead(sandbox: Host, commandArguments: string[], reads: number): Promise<void> {
+  await sandbox.call({}, ...commandArguments);
+  await readOf(sandbox);
+  assert.equal(countOf(sandbox), reads, `${commandArguments.join(" ")}: a write, and the read after it went to GitHub`);
 }

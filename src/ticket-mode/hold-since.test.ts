@@ -1,9 +1,10 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, the tracker, the preflight and the clock are injected; the pool is driven over fakes
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { poolFixture } from "./pool/pool-fixture.ts";
-import type { PreflightExec } from "./pool/preflight.ts";
+import type { PreflightAnswer } from "./hold-since.types.ts";
+import type { PreflightExec } from "./pool/preflight.types.ts";
+import assert from "node:assert/strict";
 
 const AT = Date.parse("2026-12-04T20:58:00Z");
 const MINUTE = 60_000;
@@ -11,11 +12,11 @@ const CORES = 16;
 const OVERLOADED = 37.5;
 const UNDER = 12;
 
-/**
- * A pool of `keys` queued over a host whose load the test moves, and a clock it moves.
- * @param keys the keys of the queued runs
- */
-function heldPool(keys: readonly string[] = ["NBF-1", "NBF-2"]) {
+const failing: PreflightExec = async () => ({ status: 1, timedOut: false, output: "EXPIRED" });
+
+/** A pool of two runs queued over a host whose load the test moves, and a clock it moves. */
+function heldPool() {
+  const keys = ["NBF-1", "NBF-2"];
   const clock = { at: AT };
   const host = { load: OVERLOADED, cores: CORES };
   const made = poolFixture({ keys, now: () => clock.at });
@@ -49,7 +50,6 @@ test("a hold whose reason changes is one hold: a run queued under it, or the loa
 
 test("a failing preflight's hold keeps when it began across passes: a pass never sets holding to null on its way to it", async () => {
   const clock = { at: AT };
-  const failing: PreflightExec = async () => ({ status: 1, timedOut: false, output: "EXPIRED" });
   const made = poolFixture({ keys: ["NBF-1"], tickets: { preflight: [{ name: "login", run: "check-login", timeoutSeconds: 30 }] }, now: () => clock.at });
   const pool = made.restart({ preflight: failing });
   await pool.tick();
@@ -63,7 +63,7 @@ test("a failing preflight's hold keeps when it began across passes: a pass never
 test("a pass that would start runs shows no ended hold while it asks the preflight", async () => {
   const clock = { at: AT };
   const host = { load: OVERLOADED, cores: CORES };
-  const answer: { pass?: () => void } = {};
+  const answer: PreflightAnswer = {};
   const slow: PreflightExec = () => new Promise((done) => { answer.pass = () => done({ status: 0, timedOut: false, output: "" }); });
   const made = poolFixture({ keys: ["NBF-1"], tickets: { preflight: [{ name: "login", run: "check-login", timeoutSeconds: 30 }] }, now: () => clock.at });
   const pool = made.restart({ load: () => host, preflight: slow });

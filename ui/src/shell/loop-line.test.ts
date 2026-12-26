@@ -1,5 +1,5 @@
-import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.ts";
-import type { HealthFigures } from "../../../src/ticket-mode/instance-health/health-figures.ts";
+import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.types.ts";
+import type { HealthFigures } from "../../../src/ticket-mode/instance-health/health-figures.types.ts";
 import { delayText } from "../../../src/ticket-mode/board-load/words.ts";
 import { ageText, figureDetails, loopLine, WARN_MS } from "./loop-line.ts";
 
@@ -86,9 +86,9 @@ describe("the figures under the loop line (A11-363)", () => {
   });
 });
 
-describe("the board's own load under the loop line (HEY-274)", () => {
-  const load = (writtenBytes: number | null) => ({ minutes: [{ endedAt: 1, writtenBytes, blockMs: 140 }], share: null, ownStalls: [] });
+const load = (writtenBytes: number | null) => ({ minutes: [{ endedAt: 1, writtenBytes, blockMs: 140 }], share: null, ownStalls: [] });
 
+describe("the board's own load under the loop line (HEY-274)", () => {
   it("says what the board wrote in the last whole minute and the longest its loop was held, after the figures", () => {
     expect(loopLine({ board: reading(18), figures: FIGURES, load: load(1_200_000) })?.details.at(-1)).toBe("Board writes 1.2 MB/min; longest loop block 140 ms");
     expect(loopLine({ board: reading(18), load: load(null) })?.details).toEqual(["Longest loop block 140 ms"]);

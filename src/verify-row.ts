@@ -3,40 +3,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 import { BACKLOG_LABEL, LANE_PREFIX, OUT_OF_RELEASE_LABEL } from "./project/project-vocabulary.ts";
-import { doneWhenItems, liveCheckItems, unfinishableItems, type LiveCheckItem, type UnfinishableItem } from "./specs/unsplit-done-when.ts";
-
-/** An item a verify row takes: a `future-time` item or a `live-check` one. */
-export type ReadingItem = LiveCheckItem | (UnfinishableItem & { kind: "future-time"; });
-/** An item that reads like a reading but is not one a verify row can take: a seat's act or another row's outcome. */
-export type DeclinedItem = { text: string; kind: "seat-act" | "row-outcome"; evidence: string; };
-
-/** An item the build's `Closes: none` reason left: a cited Done-when item, or the reason itself. `evidence` is empty: nothing classified it. */
-export type LeftoverItem = { text: string; kind: "leftover"; evidence: string; rows: number[]; };
-
-export type BuildRow = { number: number; title: string; body: string; labels: string[]; milestone: string | null; parent: number | null; };
-export type VerifyPlan = {
-  title: string; body: string; labels: string[]; milestone: string | null; parent: number | null;
-  /** The build the row waits on; `null` for a leftover row, whose build closed with the act that filed it. */
-  blockedBy: number | null;
-  /** `null` when no item names a time this could place: a leftover row is then readable at once. A reading row always has one. */
-  notBefore: string | null;
-  /** The first item; `items` is every one the row carries. */
-  item: ReadingItem | LeftoverItem; items: (ReadingItem | LeftoverItem)[];
-};
-export type VerifyEffects = {
-  /** The verify row already filed for this build, `null` when the search ANSWERED none; throws when it could not be read. */
-  findExisting: (build: BuildRow) => number | null;
-  create: (plan: VerifyPlan) => number;
-  blockBy: (child: number, build: number) => void;
-  addSubIssue: (child: number, parent: number) => void;
-  /** `null` when boarded, else why not. */
-  board: (child: number) => string | null;
-};
-export type VerifyOutcome =
-  | { kind: "none"; declined?: DeclinedItem[] }
-  | { kind: "already"; number: number }
-  | { kind: "filed"; number: number; plan: VerifyPlan; problems: string[]; declined?: DeclinedItem[] }
-  | { kind: "failed"; reason: string };
+import { doneWhenItems, liveCheckItems, unfinishableItems } from "./specs/unsplit-done-when.ts";
+import type { BuildRow, TimeOf, CreateOptions, CreateResult, DeclinedItem, FilePlanOptions, FindExistingOptions, FindExistingResult, LeftoverBodyOptions, LeftoverContext, LeftoverItem, LinkOptions, LinkStep, MergeContext, PlanContext, ReadingItem, StampedWait, VerifyBodyOptions, VerifyEffects, VerifyOutcome, VerifyPlan } from "./verify-row.types.ts";
+import type { UnfinishableItem } from "./specs/unsplit-done-when.types.ts";
 
 const MS = { minute: 60_000, hour: 3_600_000, day: 86_400_000, week: 604_800_000, month: 30 * 86_400_000 } as const;
 const WORD_COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
@@ -61,14 +30,14 @@ const doneWhenAlone = (body: string) => `## Done-when\n\n${doneWhenItems(body).m
 /**
  * THE WHOLE ACT for one closed build row: plan, then file and link. A row whose Done-when needs a live reading can neither close on merge, which loses the reading, nor stay open, which holds an engineer's claim. So the build closes and this files the reading as a row of its own.
  * @param build the closed build row
- * @param ctx the pull request that merged the build, and when
- * @param ctx.pr the pull request's reference
- * @param ctx.mergedAt when the build merged
+ * @param context the pull request that merged the build, and when
+ * @param context.pr the pull request's reference
+ * @param context.mergedAt when the build merged
  * @param effects the reads and writes the act makes
  */
-export function fileVerifyRow(build: BuildRow, ctx: { pr: string; mergedAt: string; }, effects: VerifyEffects): VerifyOutcome {
-  const plan = planVerifyRow(build, ctx);
-  const declined = declinedItems(build.body, new Date(ctx.mergedAt));
+export function fileVerifyRow(build: BuildRow, context: MergeContext, effects: VerifyEffects): VerifyOutcome {
+  const plan = planVerifyRow(build, context);
+  const declined = declinedItems(build.body, new Date(context.mergedAt));
   const said = declined.length > 0 ? { declined } : {};
   if (!plan) return { kind: "none", ...said };
   return filePlan({ build, plan, effects, said });
@@ -81,9 +50,9 @@ export function fileVerifyRow(build: BuildRow, ctx: { pr: string; mergedAt: stri
  * @param options.plan the verify row to file
  * @param options.effects the reads and writes the act makes
  * @param options.said the declined items to report with the outcome, if any
- * @param options.said.declined the items that read like a reading and cannot take one
  */
-function filePlan({ build, plan, effects, said }: { build: BuildRow; plan: VerifyPlan; effects: VerifyEffects; said: { declined?: DeclinedItem[] }; }): VerifyOutcome {
+function filePlan(options: FilePlanOptions): VerifyOutcome {
+  const { build, plan, effects, said } = options;
   const search = findExistingOrFailure({ build, effects });
   if ("kind" in search) return search;
   if (search.existing !== null) return { kind: "already", number: search.existing };
@@ -92,23 +61,23 @@ function filePlan({ build, plan, effects, said }: { build: BuildRow; plan: Verif
   return { kind: "filed", number: created.child, plan, problems: linkProblems({ child: created.child, plan, effects }), ...said };
 }
 
-function findExistingOrFailure({ build, effects }: { build: BuildRow; effects: VerifyEffects; }): { existing: number | null } | { kind: "failed"; reason: string } {
+function findExistingOrFailure({ build, effects }: FindExistingOptions): FindExistingResult {
   try {
     return { existing: effects.findExisting(build) };
-  } catch (cause) {
-    return { kind: "failed", reason: `could not check whether #${build.number} already has a verify row, so none was filed (${cause instanceof Error ? cause.message : cause})` };
+  } catch (error) {
+    return { kind: "failed", reason: `could not check whether #${build.number} already has a verify row, so none was filed (${Error.isError(error) ? error.message : error})` };
   }
 }
 
-function createOrFailure({ plan, effects }: { plan: VerifyPlan; effects: VerifyEffects; }): { child: number } | { kind: "failed"; reason: string } {
+function createOrFailure({ plan, effects }: CreateOptions): CreateResult {
   try {
     return { child: effects.create(plan) };
-  } catch (cause) {
-    return { kind: "failed", reason: `creating the verify row failed (${cause instanceof Error ? cause.message : cause})` };
+  } catch (error) {
+    return { kind: "failed", reason: `creating the verify row failed (${Error.isError(error) ? error.message : error})` };
   }
 }
 
-function linkProblems({ child, plan, effects }: { child: number; plan: VerifyPlan; effects: VerifyEffects; }): string[] {
+function linkProblems({ child, plan, effects }: LinkOptions): string[] {
   const problems: string[] = [];
   if (plan.blockedBy !== null) attempt(problems, "blocked-by edge", () => effects.blockBy(child, plan.blockedBy as number));
   if (plan.parent !== null) attempt(problems, `sub-issue of #${plan.parent}`, () => effects.addSubIssue(child, plan.parent as number));
@@ -116,33 +85,40 @@ function linkProblems({ child, plan, effects }: { child: number; plan: VerifyPla
   return problems;
 }
 
-function attempt(problems: string[], what: string, step: () => string | null | void): void {
+function attempt(problems: string[], what: string, step: LinkStep): void {
   try {
     const refused = step();
     if (typeof refused === "string") problems.push(`${what}: ${refused}`);
-  } catch (cause) {
-    problems.push(`${what}: ${cause instanceof Error ? cause.message : cause}`);
+  } catch (error) {
+    problems.push(`${what}: ${Error.isError(error) ? error.message : error}`);
   }
 }
 
 /**
  * The verify row a build would file, `null` when its Done-when names no live reading. PURE: the control for "a row with no live reading files nothing". One row carries every reading, so it is not readable before the latest of their waits. It is a sub-issue of the build's epic, so the epic counts the build done only when the verify row closes. It is filed `backlog`, because boarding refuses a row with no Region. No fixed-measurement script lines are written before their grammar exists, and only the sub-issue link is copied, since nothing in this repository reads the Roadmap field.
  * @param build the closed build row
- * @param ctx the pull request that merged the build, when, and the clock the reading is judged at
- * @param ctx.pr the pull request's reference
- * @param ctx.mergedAt when the build merged
- * @param ctx.now the instant the items are read at, the merge's by default
+ * @param context the pull request that merged the build, when, and the clock the reading is judged at
+ * @param context.pr the pull request's reference
+ * @param context.mergedAt when the build merged
+ * @param context.now the instant the items are read at, the merge's by default
  */
-export function planVerifyRow(build: BuildRow, { pr, mergedAt, now = new Date(mergedAt) }: { pr: string; mergedAt: string; now?: Date; }): VerifyPlan | null {
+export function planVerifyRow(build: BuildRow, { pr, mergedAt, now = new Date(mergedAt) }: PlanContext): VerifyPlan | null {
   const items = liveReadingItems(build.body, now, build.number);
   const [item] = items;
   if (!item) return null;
   const waits = items.map((reading) => ({ reading, ...notBeforeFor(reading, mergedAt) }));
-  const latest = waits.reduce((last, wait) => (Date.parse(wait.stamp) > Date.parse(last.stamp) ? wait : last));
+  const latest = latestBy(waits, (wait) => Date.parse(wait.stamp));
   const stamp = latest.stamp;
   const carried = build.labels.filter((label) => label.startsWith(LANE_PREFIX) || label === OUT_OF_RELEASE_LABEL);
   return { title: verifyTitle(build), body: verifyBody(build, { items, notBefore: stamp, unplaced: latest.placed ? null : latest.reading, pr }), labels: [BACKLOG_LABEL, ...carried],
     milestone: build.milestone, blockedBy: build.number, parent: build.parent, notBefore: stamp, item, items };
+}
+
+/** The latest of `values` by `time`: the first one when two are equally late, as a `reduce` keeping only a strictly later one does. */
+function latestBy<T>(values: T[], time: TimeOf<T>): T {
+  let latest = values[0];
+  for (const value of values.slice(1)) if (time(value) > time(latest)) latest = value;
+  return latest;
 }
 
 /**
@@ -156,7 +132,7 @@ export function liveReadingItems(body: string, now: Date, self?: number): Readin
   const future = unfinishableItems(alone, { now }).flatMap((item): ReadingItem[] => (item.kind === "future-time" ? [{ ...item, kind: "future-time" }] : []));
   const live = liveCheckItems(alone, { now, self });
   const order = doneWhenItems(alone);
-  return [...future, ...live].sort((a, b) => order.indexOf(a.text) - order.indexOf(b.text));
+  return [...future, ...live].toSorted((a, b) => order.indexOf(a.text) - order.indexOf(b.text));
 }
 
 /**
@@ -164,7 +140,7 @@ export function liveReadingItems(body: string, now: Date, self?: number): Readin
  * @param item the reading the stamp is for
  * @param mergedAt when the build merged
  */
-export function notBeforeFor(item: ReadingItem | UnfinishableItem, mergedAt: string): { stamp: string; placed: boolean; } {
+export function notBeforeFor(item: ReadingItem | UnfinishableItem, mergedAt: string): StampedWait {
   const at = Date.parse(mergedAt);
   const found = placed(item.evidence, at);
   return found === null ? { stamp: STAMP(at + FALLBACK_WAIT_MS), placed: false } : { stamp: STAMP(found), placed: true };
@@ -190,7 +166,7 @@ function placedSpan(evidence: string, mergedAt: number): number | null {
   const span = /^(?:(?:in|after|within)\s+(\w+)\s+(\w+)|(\w+)\s+(\w+)\s+(?:later|after|from now))$/i.exec(evidence);
   if (!span) return null;
   const [count, unit] = span[1] ? [span[1], span[2]] : [span[3], span[4]];
-  const wait = countOf(count) * (unitMs(unit) ?? Number.NaN);
+  const wait = countOf(count) * (unitMs(unit) ?? NaN);
   return Number.isFinite(wait) && wait > 0 ? mergedAt + wait : null;
 }
 
@@ -204,7 +180,7 @@ function nextWeekday(from: number, name: string): number {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) + ahead * MS.day;
 }
 
-function verifyBody(build: BuildRow, { items, notBefore, unplaced, pr }: { items: ReadingItem[]; notBefore: string; unplaced: ReadingItem | null; pr: string; }): string {
+function verifyBody(build: BuildRow, { items, notBefore, unplaced, pr }: VerifyBodyOptions): string {
   const fallback = unplaced === null ? "" : `\nThe item names no time this could place (\`${unplaced.evidence}\`), so \`Not-before:\` is a day after the merge: \`product-manager\` adjusts it.\n`;
   return `## What it is\n\nThe live reading of #${build.number} (\`${build.title}\`), taken separately because the build closed on its merge (${pr}). `
     + `Filed by the pipeline the moment it closed (#4641): the build is done for the epic only when this row passes.\n${fallback}\n`
@@ -218,7 +194,7 @@ function verifyBody(build: BuildRow, { items, notBefore, unplaced, pr }: { items
  */
 export function declinedItems(body: string, now: Date): DeclinedItem[] {
   return unfinishableItems(doneWhenAlone(body), { now }).flatMap((item) => (item.kind === "seat-act" || item.kind === "row-outcome"
-    ? [{ text: item.text, kind: item.kind, evidence: item.evidence }] : []));
+    ? { text: item.text, kind: item.kind, evidence: item.evidence } : []));
 }
 
 const CITED_DONE_WHEN = /done-when(?:\s+items?)?\s+(\d+(?:\s*(?:,|and|&)\s*\d+)*)/gi;
@@ -226,14 +202,14 @@ const CITED_DONE_WHEN = /done-when(?:\s+items?)?\s+(\d+(?:\s*(?:,|and|&)\s*\d+)*
 /**
  * THE WHOLE ACT for a build closed from its own `Closes: none`: plan what it left, then file and link.
  * @param build the closed build row
- * @param ctx the pull request, when it merged, and the reason its `Closes: none` gave
- * @param ctx.pr the pull request's reference
- * @param ctx.mergedAt when the build merged
- * @param ctx.reason the reason its `Closes: none` gave
+ * @param context the pull request, when it merged, and the reason its `Closes: none` gave
+ * @param context.pr the pull request's reference
+ * @param context.mergedAt when the build merged
+ * @param context.reason the reason its `Closes: none` gave
  * @param effects the reads and writes the act makes
  */
-export function fileLeftoverVerifyRow(build: BuildRow, ctx: { pr: string; mergedAt: string; reason: string; }, effects: VerifyEffects): VerifyOutcome {
-  return filePlan({ build, plan: planLeftoverVerifyRow(build, ctx), effects, said: {} });
+export function fileLeftoverVerifyRow(build: BuildRow, context: LeftoverContext, effects: VerifyEffects): VerifyOutcome {
+  return filePlan({ build, plan: planLeftoverVerifyRow(build, context), effects, said: {} });
 }
 
 /**
@@ -246,14 +222,14 @@ export function fileLeftoverVerifyRow(build: BuildRow, ctx: { pr: string; merged
  * @param ctx.mergedAt when the build merged
  * @param ctx.reason the reason its `Closes: none` gave
  */
-export function planLeftoverVerifyRow(build: BuildRow, { pr, mergedAt, reason }: { pr: string; mergedAt: string; reason: string; }): VerifyPlan {
+export function planLeftoverVerifyRow(build: BuildRow, { pr, mergedAt, reason }: LeftoverContext): VerifyPlan {
   const texts = leftoverItems(build, reason);
   const items: LeftoverItem[] = texts.map((text) => ({ text, kind: "leftover", evidence: "", rows: [] }));
   const now = new Date(mergedAt);
-  const stamps = texts.flatMap((text) => unfinishableItems(`## Done-when\n\n- ${text.replace(/\s*\n\s*/g, " ")}\n`, { now })
+  const stamps = texts.flatMap((text) => unfinishableItems(`## Done-when\n\n- ${text.replaceAll(/\s*\n\s*/g, " ")}\n`, { now })
     .flatMap((item) => (item.kind === "future-time" ? [notBeforeFor(item, mergedAt)] : []))
     .flatMap((wait) => (wait.placed ? [wait.stamp] : [])));
-  const notBefore = stamps.length === 0 ? null : stamps.reduce((last, stamp) => (Date.parse(stamp) > Date.parse(last) ? stamp : last));
+  const notBefore = stamps.length === 0 ? null : latestBy(stamps, (stamp) => Date.parse(stamp));
   const carried = build.labels.filter((label) => label.startsWith(LANE_PREFIX) || label === OUT_OF_RELEASE_LABEL);
   return { title: verifyTitle(build), body: leftoverBody(build, { items: texts, notBefore, reason, pr }), labels: [BACKLOG_LABEL, ...carried],
     milestone: build.milestone, blockedBy: null, parent: build.parent, notBefore, item: items[0], items };
@@ -268,14 +244,14 @@ export function planLeftoverVerifyRow(build: BuildRow, { pr, mergedAt, reason }:
  */
 export function leftoverItems(build: BuildRow, reason: string): string[] {
   const own = doneWhenItems(build.body);
-  const cited = [...new Set([...reason.matchAll(CITED_DONE_WHEN)].flatMap((match) => [...match[1].matchAll(/\d+/g)].map((n) => Number(n[0]))))].sort((a, b) => a - b);
+  const cited = [...new Set(reason.matchAll(CITED_DONE_WHEN).flatMap((match) => match[1].matchAll(/\d+/g).map((n) => Number(n[0]))))].toSorted((a, b) => a - b);
   const texts = cited.map((n) => own[n - 1]);
   return cited.length > 0 && texts.every((text) => typeof text === "string") ? texts : [reason];
 }
 
-function leftoverBody(build: BuildRow, { items, notBefore, reason, pr }: { items: string[]; notBefore: string | null; reason: string; pr: string; }): string {
+function leftoverBody(build: BuildRow, { items, notBefore, reason, pr }: LeftoverBodyOptions): string {
   const wait = notBefore === null ? "" : `Not-before: ${notBefore}\n`;
   return `## What it is\n\nWhat #${build.number} (\`${build.title}\`) left after its merge (${pr}). The pull request declared \`Closes: none\` naming the row as its own, so the build `
-    + `closed with the merge and the pipeline filed what remained here (agent-org#750). Its reason, as written:\n\n> ${reason.replace(/\n/g, "\n> ")}\n\n`
+    + `closed with the merge and the pipeline filed what remained here (agent-org#750). Its reason, as written:\n\n> ${reason.replaceAll('\n', "\n> ")}\n\n`
     + `## Done-when\n\n${items.map((item, i) => `${i + 1}. ${item}`).join("\n")}\n\n${wait}Verifies: #${build.number}\n\n${verifyMarker(build.number)}\n`;
 }

@@ -3,27 +3,25 @@
  */
 import { execFileSync } from "node:child_process";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
-
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import type { RefReading, RootFileReading, RootFilesOptions, RootListing, RootReaders, RootRef } from "./root-file-reading.types.ts";
 import { recordedListing } from "./recorded-listings.ts";
+
 
 /** The tree a region is read against by default: the project's checkout, or the worker's own tree when the host declares no project (`isTicketOnlyHost`). */
 export const defaultTree = (): string => (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? process.cwd() : HOME_CHECKOUT);
 
-export type RootFileReading = { files: Set<string>, source: "origin/main" | "HEAD" | null };
-let rootFilesReading: RootFileReading | null = null;
-
-const gitRootListing = (repo: string, ref: string): string =>
-  recordedListing(repo, ["ls-tree", ref, "--"]) ?? execFileSync("git", ["ls-tree", ref, "--"], { cwd: repo, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-let rootListing = gitRootListing;
+const gitRootListing: RootListing = (repository, ref) =>
+  recordedListing(repository, ["ls-tree", ref, "--"]) ?? execFileSync("git", ["ls-tree", ref, "--"], { cwd: repository, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+const rootReaders: RootReaders = { listing: gitRootListing, reading: null };
 
 /**
  * A test's stand-in for the one `git ls-tree` this file runs, so a unit test starts no program. What was read before is forgotten.
  * @param list what `git ls-tree <ref> --` would print in `repo`; it throws where git would fail
  */
-export function standInRootListing(list: (repo: string, ref: string) => string): void {
-  rootListing = list;
-  rootFilesReading = null;
+export function standInRootListing(list: RootListing): void {
+  rootReaders.listing = list;
+  rootReaders.reading = null;
 }
 
 /**
@@ -69,31 +67,31 @@ export function standInRootListing(list: (repo: string, ref: string) => string):
  * @param options.repoRoot `repoRoot` exists so the failure path can be DRIVEN rather than stubbed: point it at a directory git cannot answer about and the reading really does come back with no source, through the same `execFileSync` every other call uses.
  * @returns
  */
-export function rootFilesOnMain({ repoRoot }: { repoRoot?: string; } = {}): RootFileReading {
-  if (rootFilesReading && repoRoot === undefined) return rootFilesReading;
-  const repo = repoRoot ?? defaultTree();
+export function rootFilesOnMain({ repoRoot }: RootFilesOptions = {}): RootFileReading {
+  if (repoRoot === undefined && rootReaders.reading) return rootReaders.reading;
+  const repository = repoRoot ?? defaultTree();
   for (const ref of (["origin/main", "HEAD"] as const)) {
-    const reading = refReading(repo, ref);
-    if (reading !== null) return repoRoot === undefined ? (rootFilesReading = reading) : reading;
+    const reading = refReading(repository, ref);
+    if (reading !== null) return repoRoot === undefined ? (rootReaders.reading = reading) : reading;
   }
   return { files: new Set(), source: null };
 }
 
 /**
  * One ref's root files, or `null` when the ref cannot be read: an unreadable ref is "cannot say", and the next one may answer.
- * @param repo the repository to read
+ * @param repository the repository to read
  * @param ref the ref to read
  */
-function refReading(repo: string, ref: "origin/main" | "HEAD"): { files: Set<string>; source: "origin/main" | "HEAD"; } | null {
+function refReading(repository: string, ref: RootRef): RefReading | null {
   try {
-    return rootFilesFromListing(rootListing(repo, ref), ref);
+    return rootFilesFromListing(rootReaders.listing(repository, ref), ref);
   } catch (error) {
     void error;
     return null;
   }
 }
 
-function rootFilesFromListing(listing: string, ref: "origin/main" | "HEAD"): { files: Set<string>; source: "origin/main" | "HEAD"; } | null {
+function rootFilesFromListing(listing: string, ref: RootRef): RefReading | null {
   const names = listing.split("\n").filter((line) => line.includes(" blob ")).map((line) => line.slice(line.indexOf("\t") + 1).trim()).filter(Boolean);
   return names.length === 0 ? null : { files: new Set(names), source: ref };
 }

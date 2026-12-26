@@ -1,25 +1,19 @@
-import type { ViewEntry } from "./view-entry-types.ts";
-export type { AfterMergeLine, CheckHead, PullHead, PullRef, StackBaseRecord, StartPlace, ViewBlocker, ViewEdit, ViewEntry, WaitOn } from "./view-entry-types.ts";
-
-export type ViewTicket = Readonly<{
-  key: string; title: string; status: string; statusOrder: number; priority: number; project: string | null; parent?: string | null; uploads?: readonly string[];
-  /** The keys of its open sub-issues, as the tracker last read them: see `source.ts`. */
-  children?: readonly string[];
-  /** The state another instance holds it in, when this instance holds no run for it (A11-144): the server sets it (`pick-taken.ts`); absent otherwise. */
-  taken?: string;
-  /** Why it cannot be queued yet: an open decision, or a screen's behaviour not grilled. The server sets it (`open-decisions.ts`); absent when it can be queued. */
-  needsDecision?: Readonly<{ kind: string; reason: string }>;
-}>;
-
-/**
- * A ticket in the Pick list's tree, with the tickets under it. A node with tickets under it is a parent: its checkbox picks them, and it is not
- * picked itself. A `context` node is a parent that is not the person's, shown only for its children.
- */
-export type TicketNode<T extends ViewTicket = ViewTicket> = Readonly<{ ticket: T; children: readonly TicketNode<T>[]; context?: boolean }>;
+import type { ViewEntry } from "./view-entry-types.types.ts";
+import type { PickFilter, PlanChoice, Storage, TicketNode, ViewTicket, MissingPlanNote, OpenPullsOwner, ParentTickState, PlanCounts, PullsOwner, TicketPredicate, UrlHolder } from "./view-types-and-filters.types.ts";
+export type { WaitOn } from "./view-entry-types.types.ts";
+export type { ViewEntry } from "./view-entry-types.types.ts";
+export type { ViewEdit } from "./view-entry-types.types.ts";
+export type { ViewBlocker } from "./view-entry-types.types.ts";
+export type { StartPlace } from "./view-entry-types.types.ts";
+export type { StackBaseRecord } from "./view-entry-types.types.ts";
+export type { PullRef } from "./view-entry-types.types.ts";
+export type { PullHead } from "./view-entry-types.types.ts";
+export type { CheckHead } from "./view-entry-types.types.ts";
+export type { AfterMergeLine } from "./view-entry-types.types.ts";
 
 
-/** Where a browser keeps the view's settings between visits; `localStorage` in the page. */
-export type Storage = Readonly<{ getItem(name: string): string | null; setItem(name: string, value: string): void }>;
+
+
 
 /** The project a ticket with no project falls under. */
 export const NO_PROJECT = "(no project)";
@@ -34,11 +28,7 @@ export const projectOf = (ticket: ViewTicket): string => ticket.project ?? NO_PR
  */
 export const hasPlan = (ticket: ViewTicket, plan: RegExp): boolean => (ticket.uploads ?? []).some((name) => plan.test(name));
 
-/** Which tickets the plan filter keeps: those with a plan of their own, or those without one. */
-export type PlanChoice = "with" | "without";
 
-/** The plan filter in force: the pattern a plan's name matches, and which tickets to keep. */
-export type PlanFilter = Readonly<{ pattern: RegExp; choice: PlanChoice }>;
 
 /**
  * The plan filter remembered in the browser, or null, meaning every ticket, for anything else it holds.
@@ -77,8 +67,6 @@ export const childrenNote = (ticket: ViewTicket): string => {
   return `Parent · ${openCount} open sub-issue${openCount === 1 ? "" : "s"}`;
 };
 
-/** The Pick list's filters. An empty set, an empty search or no plan filter keeps every ticket. */
-export type PickFilter = Readonly<{ projects?: ReadonlySet<string>; search?: string; plan?: PlanFilter | null; priorities?: ReadonlySet<number> }>;
 
 /**
  * The tickets to show: in one of the chosen projects, matching every search word, and, for the plan and priority filters, the tickets that meet
@@ -103,12 +91,13 @@ export function visibleTickets<T extends ViewTicket>(tickets: readonly T[], { pr
  * The keys of each ticket a worker can be given that `keep` is true for, and of every ticket above it, so it still shows under its epic. An epic
  * is kept only for what it holds: what `keep` says of the epic itself does not decide it.
  * @param tickets every ticket the board holds
- * @param keep says whether a ticket is kept on its own merits
+ * @param shouldKeep says whether a ticket is kept on its own merits
  */
-function keptWithAncestors(tickets: readonly ViewTicket[], keep: (ticket: ViewTicket) => boolean): Set<string> {
-  const kept = new Set(workItems(tickets).filter(keep).map((t) => t.key));
+function keptWithAncestors(tickets: readonly ViewTicket[], shouldKeep: TicketPredicate): Set<string> {
+  const kept = new Set(workItems(tickets).filter(shouldKeep).map((t) => t.key));
   const byKey = new Map(tickets.map((t) => [t.key, t]));
-  for (const key of [...kept]) {
+  const snapshot = [...kept];
+  for (const key of snapshot) {
     for (let above = byKey.get(key)?.parent; above && byKey.has(above) && !kept.has(above); above = byKey.get(above)?.parent) kept.add(above);
   }
   return kept;
@@ -151,7 +140,7 @@ export const prioritiesOf = (remembered: ReadonlySet<string>): Set<number> =>
  * @param tickets every ticket the board holds
  * @param plan the pattern a plan's file name matches
  */
-export function planCounts(tickets: readonly ViewTicket[], plan: RegExp): Readonly<{ with: number; without: number }> {
+export function planCounts(tickets: readonly ViewTicket[], plan: RegExp): PlanCounts {
   const work = workItems(tickets);
   const planned = work.filter((t) => hasPlan(t, plan)).length;
   return { with: planned, without: work.length - planned };
@@ -164,7 +153,7 @@ export function planCounts(tickets: readonly ViewTicket[], plan: RegExp): Readon
  * @param plan the pattern a plan's file name matches
  * @param tickets every ticket the board knows, parents included
  */
-export function missingPlan(ticket: ViewTicket, plan: RegExp, tickets: readonly ViewTicket[]): Readonly<{ note: string; covered: boolean }> | null {
+export function missingPlan(ticket: ViewTicket, plan: RegExp, tickets: readonly ViewTicket[]): MissingPlanNote | null {
   if (hasPlan(ticket, plan)) return null;
   const parent = tickets.find((t) => t.key === ticket.parent);
   if (parent !== undefined && hasPlan(parent, plan)) return { note: `No plan of its own. A worker reads its parent ${parent.key}'s plan.`, covered: true };
@@ -178,7 +167,7 @@ export function missingPlan(ticket: ViewTicket, plan: RegExp, tickets: readonly 
 export function projectCounts(tickets: readonly ViewTicket[]): [string, number][] {
   const counts = new Map<string, number>();
   for (const t of tickets) counts.set(projectOf(t), (counts.get(projectOf(t)) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return [...counts].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
 /**
@@ -200,13 +189,16 @@ export function chosenProject(counts: readonly (readonly [string, number])[], re
 export const inProject = <T extends ViewTicket>(tickets: readonly T[], project: string | null): T[] =>
   tickets.filter((t) => project !== null && projectOf(t) === project);
 
+/** The rank a priority sorts by: none (0) counts as 5, after the lowest priority (4). 
+ * @param p the priority */
+const rank = (p: number): number => (p === 0 ? 5 : p);
+
 /**
  * The Pick list's order: the workflow's, then by priority (urgent first, none last).
  * @param first one ticket to compare
  * @param second the other ticket to compare
  */
 const pickOrder = (first: ViewTicket, second: ViewTicket): number => {
-  const rank = (p: number) => (p === 0 ? 5 : p);
   return first.statusOrder - second.statusOrder || rank(first.priority) - rank(second.priority);
 };
 
@@ -229,7 +221,7 @@ export function groupByStatus<T extends ViewTicket>(tickets: readonly T[], paren
  * @param parents the tickets that are not the person's, such as an epic someone else owns
  */
 export function ticketTree<T extends ViewTicket>(tickets: readonly T[], parents: readonly T[] = []): TicketNode<T>[] {
-  const sorted = [...tickets].sort(pickOrder);
+  const sorted = tickets.toSorted(pickOrder);
   const shown = new Set(sorted.map((t) => t.key));
   const node = (ticket: T): TicketNode<T> => ({ ticket, children: sorted.filter((t) => t.parent === ticket.key).map(node) });
   const roots = sorted.filter((t) => !t.parent || !shown.has(t.parent));
@@ -237,7 +229,7 @@ export function ticketTree<T extends ViewTicket>(tickets: readonly T[], parents:
     .map((p): TicketNode<T> => ({ ticket: p, context: true, children: roots.filter((t) => t.parent === p.key).map(node) }))
     .filter((n) => n.children.length > 0);
   const underContext = new Set(context.flatMap((n) => n.children.map((c) => c.ticket.key)));
-  return [...context, ...roots.filter((t) => !underContext.has(t.key)).map(node)].sort((a, b) => pickOrder(a.ticket, b.ticket));
+  return [...context, ...roots.filter((t) => !underContext.has(t.key)).map(node)].toSorted((a, b) => pickOrder(a.ticket, b.ticket));
 }
 
 /**
@@ -246,7 +238,7 @@ export function ticketTree<T extends ViewTicket>(tickets: readonly T[], parents:
  * @param nodes the tree's nodes to list
  */
 export const flatten = <T extends ViewTicket>(nodes: readonly TicketNode<T>[]): T[] =>
-  nodes.flatMap((n) => (n.children.length > 0 ? flatten(n.children) : n.context ? [] : [n.ticket]));
+  nodes.flatMap((n) => (n.children.length > 0 ? flatten(n.children) : (n.context ? [] : [n.ticket])));
 
 /**
  * How many tickets a tree holds, at any depth.
@@ -267,8 +259,8 @@ export const parentKeys = (nodes: readonly TicketNode[]): string[] =>
  * @param ticket the ticket to test
  * @param entries the queue entries it is checked against
  */
-export const selectable = (ticket: ViewTicket, entries: readonly ViewEntry[]): boolean =>
-  !isParentTicket(ticket) && ticket.needsDecision === undefined && ticket.taken === undefined && !entries.some((e) => e.ticket.key === ticket.key);
+export const isSelectable = (ticket: ViewTicket, entries: readonly ViewEntry[]): boolean =>
+  !isParentTicket(ticket) && ticket.needsDecision === undefined && ticket.taken === undefined && entries.every((entry) => entry.ticket.key !== ticket.key);
 
 /**
  * A parent's checkbox: the keys of the tickets under it, at any depth, that can still be picked, ticked when every one is selected and part
@@ -277,8 +269,8 @@ export const selectable = (ticket: ViewTicket, entries: readonly ViewEntry[]): b
  * @param selected the keys the person has picked
  * @param entries the queue entries the tickets are checked against
  */
-export function parentTick(node: TicketNode, selected: ReadonlySet<string>, entries: readonly ViewEntry[]): Readonly<{ keys: string[]; checked: boolean; indeterminate: boolean }> {
-  const keys = flatten(node.children).filter((t) => selectable(t, entries)).map((t) => t.key);
+export function parentTick(node: TicketNode, selected: ReadonlySet<string>, entries: readonly ViewEntry[]): ParentTickState {
+  const keys = flatten(node.children).filter((t) => isSelectable(t, entries)).map((t) => t.key);
   const picked = keys.filter((key) => selected.has(key)).length;
   return { keys, checked: keys.length > 0 && picked === keys.length, indeterminate: picked > 0 && picked < keys.length };
 }
@@ -320,13 +312,9 @@ export function remember(storage: Storage | null, name: string, values: Readonly
   }
 }
 
-/** A run's status on the board, after GitHub's Actions runs: each has its own icon and filter. */
-export type RunStatus =
-  "needs-you" | "talking" | "working" | "waiting" | "planning" | "reviewing" | "blocked" | "queued" | "awaiting-review" | "not-merging" | "ready-to-merge" | "publishing" | "published" | "checked"
-  | "completed" | "failed" | "cancelled";
 
 /** Every status, in the order the filters list them: what needs a person first, what is settled last. */
-export const RUN_STATUSES: readonly Readonly<{ status: RunStatus; label: string }>[] = [
+export const RUN_STATUSES = [
   { status: "needs-you", label: "Needs you" },
   { status: "talking", label: "Talking" },
   { status: "working", label: "In progress" },
@@ -344,7 +332,7 @@ export const RUN_STATUSES: readonly Readonly<{ status: RunStatus; label: string 
   { status: "completed", label: "Completed" },
   { status: "failed", label: "Failed" },
   { status: "cancelled", label: "Cancelled" },
-];
+] as const;
 
 /**
  * Outcomes that hand the ticket back to a person: the worker could not decide, the work belongs elsewhere, or it stopped without saying. The
@@ -366,8 +354,7 @@ export const RESULT_KINDS: ReadonlySet<string> = new Set(["draft-pr", "ready-pr"
  * The run's pull requests that are still open, as last read: neither merged nor closed.
  * @param entry the queue entry whose pull requests are listed
  */
-export function openPulls<T extends Readonly<{ url: string }>>(entry: Readonly<{ outcome?: Readonly<{ kind: string; prs?: readonly T[] }>; review?: readonly T[]; opened?: readonly T[];
-  pullStates?: Readonly<Record<string, string>> }>): T[] {
+export function openPulls<T extends UrlHolder>(entry: OpenPullsOwner<T>): T[] {
   return pullsOf(entry).filter(({ url }) => entry.pullStates?.[url] !== "merged" && entry.pullStates?.[url] !== "closed");
 }
 
@@ -376,9 +363,9 @@ export function openPulls<T extends Readonly<{ url: string }>>(entry: Readonly<{
  * repository is the run's even when its outcome leaves it out.
  * @param entry the queue entry the pull requests belong to
  */
-export function pullsOf<T extends Readonly<{ url: string }>>(entry: Readonly<{ outcome?: Readonly<{ kind: string; prs?: readonly T[] }>; review?: readonly T[]; opened?: readonly T[] }>): readonly T[] {
+export function pullsOf<T extends UrlHolder>(entry: PullsOwner<T>): readonly T[] {
   const { outcome } = entry;
   const named = outcome !== undefined && RESULT_KINDS.has(outcome.kind) ? (outcome.prs ?? []) : (entry.review ?? []);
-  const unnamed = (entry.opened ?? []).filter(({ url }) => !named.some((pull) => pull.url === url));
+  const unnamed = (entry.opened ?? []).filter(({ url }) => named.every((pull) => pull.url !== url));
   return unnamed.length === 0 ? named : [...named, ...unnamed];
 }

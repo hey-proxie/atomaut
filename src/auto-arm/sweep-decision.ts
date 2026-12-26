@@ -8,8 +8,10 @@ import { SESSION_PREFIX, BLOCKED_LABEL } from "../project/project-vocabulary.ts"
 import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
 import { announceBlocked, blockerVerdict } from "../pulls/arm-pr.ts";
 import { runOrOwn } from "../plugins/rows.ts";
-import { crossRepoRedVerdict } from "../pulls/cross-repo-red.ts";
+import { crossRepositoryRedVerdict } from "../pulls/cross-repository-red.ts";
 import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
+import type { Armability } from "./arm-verdicts.types.ts";
+import type { AfterAuthorshipInput, DecideAndWarnInput, DecideWarnSeams, ParityViolationInput, Refusal, RefusalBeforeArmingInput, ReportRefusalInput, SkipIfHeldInput, SweepDecisionInput } from "./sweep-decision.types.ts";
 
 /**
  * The decision for one pull request, with a warning printed for each hold lookalike first. The warnings never change the answer: this returns `sweepDecision`'s own result, so a lookalike on a green, unheld pull request still arms.
@@ -21,7 +23,7 @@ import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
  * @param io.log writes one warning line
  * @returns the arm decision and the reason it gives
  */
-export function decideAndWarn({ number, labels, checkRunCount }: { number: string | number; labels: string[]; checkRunCount: number; }, { log = console.log }: { log?: (line: string) => void; } = {}): { arm: boolean; reason: string; } {
+export function decideAndWarn({ number, labels, checkRunCount }: DecideAndWarnInput, { log = console.log }: DecideWarnSeams = {}): Armability {
   for (const label of holdLookalikes(labels)) {
     const why = label.startsWith(SESSION_PREFIX)
       ? `a \`${SESSION_PREFIX}\` label is OWNERSHIP, not a hold, since 2026-09-09`
@@ -55,10 +57,7 @@ export function holdLookalikes(labels: string[]): string[] {
  * @param given.reviewedBy the sessions that reviewed it, for the refusal to name
  * @returns whether to arm, and the reason
  */
-export function sweepDecision({ labels, checkRunCount, holdReason = null, parity, parityOwner, reviewedBy = [] }: {
-        labels: string[]; checkRunCount: number; holdReason?: string | null; parity?: string;
-        parityOwner?: string; reviewedBy?: string[];
-    }): { arm: boolean; reason: string; } {
+export function sweepDecision({ labels, checkRunCount, holdReason = null, parity, parityOwner, reviewedBy = [] }: SweepDecisionInput): Armability {
   if (labels.includes(BLOCKED_LABEL)) return blockedVerdict();
   const held = armabilityOf({ labels, holdReason });
   if (!held.arm) return held;
@@ -67,11 +66,11 @@ export function sweepDecision({ labels, checkRunCount, holdReason = null, parity
   return { arm: true, reason: `${checkRunCount} check run(s) on its head` };
 }
 
-function blockedVerdict(): { arm: boolean; reason: string; } {
+function blockedVerdict(): Armability {
   return { arm: false, reason: `labelled \`${BLOCKED_LABEL}\` -- a person refused this one, and a green \`gate\` does not answer that` };
 }
 
-function strandedVerdict(): { arm: boolean; reason: string; } {
+function strandedVerdict(): Armability {
   return {
     arm: false,
     reason: "NO CHECK RUNS EXIST for its head -- not one, ever. Nothing has tested this code; push to the "
@@ -85,14 +84,14 @@ function strandedVerdict(): { arm: boolean; reason: string; } {
  * @param given.parityOwner the session that owns the parity, when known
  * @param given.reviewedBy the sessions that reviewed it
  */
-function parityViolationReason({ parityOwner, reviewedBy }: { parityOwner?: string; reviewedBy: string[]; }) {
+function parityViolationReason({ parityOwner, reviewedBy }: ParityViolationInput) {
   const by = reviewedBy.length > 0 ? reviewedBy.map((s) => `\`${s}\``).join(", ") : "a session other than its parity owner";
   const owner = parityOwner ? `\`${parityOwner}\`` : "its parity owner";
   return `reviewed off parity -- by ${by}, and the parity rule gives this PR to ${owner}. Arming now would queue it before `
     + `${owner}'s verdict can stop it (#2079); prompt ${owner} for a verdict at this head`;
 }
 
-export function skipIfHeld({ number, repo, arm, reason, refusal, failed }: { number: string; repo: string; arm: boolean; reason: string; refusal: ReturnType<typeof refusalBeforeArming>; failed: string[]; }): boolean {
+export function shouldSkipIfHeld({ number, repo, arm, reason, refusal, failed }: SkipIfHeldInput): boolean {
   if (refusal.kind !== "clear") {
     reportRefusal({ number, repo, refusal, failed });
     return true;
@@ -104,11 +103,11 @@ export function skipIfHeld({ number, repo, arm, reason, refusal, failed }: { num
   return false;
 }
 
-export function reportRefusal({ number, repo, refusal, failed }: { number: string; repo: string; refusal: Exclude<ReturnType<typeof refusalBeforeArming>, { kind: "clear"; }>; failed: string[]; }): void {
+export function reportRefusal({ number, repo, refusal, failed }: ReportRefusalInput): void {
   console.log(`SWEEP: #${number} SKIPPED -- ${refusal.why}`);
   if (refusal.kind === "open-blocker" || refusal.kind === "cross-repo-red") announceBlocked({ number, repo, verdict: refusal, error: console.error });
   else if (refusal.kind === "deliberate") announceBlocked({ number, repo, verdict: { why: refusal.why, deliberate: true }, error: console.error });
-  if (refusal.kind === "cannot-ask") failed.push(number);
+  else if (refusal.kind === "cannot-ask") failed.push(number);
 }
 
 /**
@@ -121,19 +120,19 @@ export function reportRefusal({ number, repo, refusal, failed }: { number: strin
  * @param given.run runs `gh` with the arguments and returns its stdout
  * @returns the refusal, or `clear` when nothing holds the pull request
  */
-export function refusalBeforeArming({ number, repo, author, prBody, run }: { number: string; repo: string; author: string; prBody: string | null; run?: (ghArgs: string[]) => string; }): { kind: "clear"; } | { kind: "refused" | "ejected" | "held" | "cannot-ask"; why: string; } | { kind: "open-blocker"; why: string; blockers: number[]; } | { kind: "cross-repo-red"; why: string; files: string[]; } | { kind: "deliberate"; why: string; } {
+export function refusalBeforeArming({ number, repo, author, prBody, run }: RefusalBeforeArmingInput): Refusal {
   const runner = runOrOwn(run);
   const authorship = authorshipVerdict({ number, repo, author, run: runner });
   if (authorship.kind !== "clear") return authorship;
   return refusalAfterAuthorship({ number, repo, author, prBody, run, runner });
 }
 
-function refusalAfterAuthorship({ number, repo, author, prBody, run, runner }: { number: string; repo: string; author: string; prBody: string | null; run: ((ghArgs: string[]) => string) | undefined; runner: (ghArgs: string[]) => string; }): ReturnType<typeof refusalBeforeArming> {
+function refusalAfterAuthorship({ number, repo, author, prBody, run, runner }: AfterAuthorshipInput): Refusal {
   const ejection = ejectionVerdict({ number, repo, run });
   if (ejection.kind !== "clear") return ejection;
   const blocker = blockerVerdict({ repo, prBody, run });
   if (blocker.kind !== "clear") return blocker;
-  const crossRed = crossRepoRedVerdict({ number, repo, prBody, run: runner });
+  const crossRed = crossRepositoryRedVerdict({ number, repo, prBody, run: runner });
   if (crossRed.kind !== "clear") return crossRed;
   const deliberate = deliberateRefusalVerdict({ number, repo, author, run: runner });
   return deliberate.kind === "refused" ? { kind: "deliberate", why: deliberate.why } : deliberate;

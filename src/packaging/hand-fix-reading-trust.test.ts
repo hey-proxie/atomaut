@@ -21,6 +21,7 @@ import { buildReport, readingNumbers } from "../org-retro/journal-stats-and-verd
 import { compareReadings } from "../org-retro.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { Fixture, ReadYesterday } from "./hand-fix-reading-trust.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -30,8 +31,6 @@ const DAY = "2026-10-02T12:00:00Z";
  * A day in the window before the current one: the current window starts 14 days before NOW, on 09-19.
  */
 const PREVIOUS_DAY = "2026-09-12T12:00:00Z";
-
-interface Fixture { examined: number; unread: number; human?: number; at?: string }
 
 function assertBothSidesOfBound(examined: number) {
   assertUnknownAboveBound(examined);
@@ -44,7 +43,7 @@ function assertUnknownAboveBound(examined: number) {
   assert.equal(refused.status, "unknown", `${tooMany} of ${examined}`);
   assert.equal(refused.count, null);
   assert.equal(refused.trend, "unknown");
-  assert.match(refused.why ?? "", new RegExp(`${tooMany} of ${examined} changes \\(${(100 * tooMany / examined).toFixed(1)}%\\)`));
+  assert.match(refused.why ?? "", new RegExp(String.raw`${tooMany} of ${examined} changes \(${(100 * tooMany / examined).toFixed(1)}%\)`));
   assert.match(ledgerLine(refused), /^HAND FIXES \(last 14d, target 0\): UNKNOWN -- .*This is not zero\./);
   assert.doesNotMatch(ledgerLine(refused), /: \d+ \(/, "no count is printed");
 }
@@ -103,12 +102,13 @@ test("#3096 (1) the retrospective's own two readings: 280 of 305 is unknown, 18 
   assert.match(ledgerLine(healthy), /169 \(169 derived, 0 declared, 0 both\) of 650 changes.*18 change\(s\) UNREAD/);
 });
 
+const readOverBoundInPrevious = () => [
+  ...window({ examined: 33, unread: 0, human: 2 }),
+  ...window({ examined: 33, unread: atBound(33) + 1, human: 1, at: PREVIOUS_DAY }),
+];
+
 test("#3096 (1) the PREVIOUS window is held to the bound too, because the trend compares the two", () => {
-  const read = () => [
-    ...window({ examined: 33, unread: 0, human: 2 }),
-    ...window({ examined: 33, unread: atBound(33) + 1, human: 1, at: PREVIOUS_DAY }),
-  ];
-  const reading = readLedger({ read, now: NOW });
+  const reading = readLedger({ read: readOverBoundInPrevious, now: NOW });
   assert.equal(reading.status, "unknown");
   assert.match(reading.why ?? "", /in the previous window/);
   const clean = readLedger({ read: () => [...window({ examined: 33, unread: 0, human: 2 }), ...window({ examined: 33, unread: 0, human: 1, at: PREVIOUS_DAY })], now: NOW });
@@ -119,13 +119,23 @@ test("#3096 (1) the PREVIOUS window is held to the bound too, because the trend 
 const LOCAL = "1".repeat(40);
 const LIVE = "2".repeat(40);
 
-/** The `git` seam answering only what the gatherer asks, and the fake code host in place with `liveHead` as what `main` is there (no change merged, no commit resolved). */
+/**
+ * The `git` seam, answering only what the gatherer asks.
+ *
+ * @param commandArguments the arguments of the git call
+ */
+const git = (commandArguments: string[]) => {
+  if (commandArguments[0] === "rev-parse") return `${LOCAL}\n`;
+  if (commandArguments[0] === "log" && commandArguments.includes("--first-parent")) return "";
+  throw new Error(`unexpected git ${commandArguments.join(" ")}`);
+};
+
+/**
+ * The fake code host in place with `liveHead` as what `main` is there (no change merged, no commit resolved), and the `git` seam beside it.
+ *
+ * @param liveHead the commit `main` is on in the fake code host
+ */
 function seams(liveHead: string) {
-  const git = (args: string[]) => {
-    if (args[0] === "rev-parse") return `${LOCAL}\n`;
-    if (args[0] === "log" && args.includes("--first-parent")) return "";
-    throw new Error(`unexpected git ${args.join(" ")}`);
-  };
   const host = createFakeCodeHost();
   host.rowsWorld.tail.queue.mainSha = liveHead;
   substituteCodeHost(host);
@@ -150,7 +160,7 @@ test("#3096 (2) POSITIVE CONTROL: a base that IS the live head reads, an empty w
 
 const noOtherReads = { merged: null, openPrs: null, journal: null, ledger: null, turns: null };
 
-function assertHandFixesUnknown(name: string, handFixes: ReturnType<typeof readLedger>, yesterday: { status: "read"; numbers: { handFixes: number } }) {
+function assertHandFixesUnknown(name: string, handFixes: ReturnType<typeof readLedger>, yesterday: ReadYesterday) {
   const numbers = readingNumbers(buildReport({ ...noOtherReads, handFixes }, NOW.getTime()));
   assert.equal(numbers.handFixes, null, name);
   const row = compareReadings(numbers, yesterday as never).find((r) => r.id === "handFixes");

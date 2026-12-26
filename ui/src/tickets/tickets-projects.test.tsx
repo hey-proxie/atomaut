@@ -1,7 +1,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { OTHER, queueingConfig, ticket, type InstanceAnswers } from "../../test/fixtures.ts";
+import { OTHER, queueingConfig, ticket } from "../../test/fixtures.ts";
+import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import { MY_TICKETS_LABEL } from "../shell/shell-model.ts";
 import { answers, keysShown, openPage, posts, standOf, textOf, tick, bar } from "./tickets-harness.tsx";
+import type { QueuedKeysBody } from "./tickets-projects.types.ts";
 
 const MINE = [ticket({ key: "A11-1", project: "web" }), ticket({ key: "A11-2", project: "api" })];
 const WEB = [ticket({ key: "A11-1", project: "web" }), ticket({ key: "A11-5", project: "web", assignee: OTHER }), ticket({ key: "A11-6", project: "web", assignee: null })];
@@ -14,12 +16,10 @@ const assignee = () => screen.getByRole("group", { name: "Assignee" });
  * It searches the whole workspace, and no choice on the page asks for every open ticket of the workspace.
  * @param more the answers that replace or add to the instance's defaults
  */
-const byProject = (more: InstanceAnswers = {}): InstanceAnswers => answers(MINE, {
-  config: queueingConfig({ projects: true, search: true, scopes: false } as never),
+const byProject = (more: InstanceAnswers = {}): InstanceAnswers => answers({ tickets: MINE, config: queueingConfig({ projects: true, search: true, scopes: false } as never),
   projects: [{ id: "p-api", name: "api" }, { id: "p-web", name: "web" }, { id: "p-docs", name: "docs" }],
   pages: { "project:web": [{ tickets: WEB, next: null }] as never },
-  ...more,
-});
+  ...more });
 
 describe("the project picker", () => {
   it("opens on My tickets, all projects, then lists every project the tracker has, and reads no project until one is picked", async () => {
@@ -65,7 +65,7 @@ describe("the workspace search", () => {
     expect(textOf(found)).toContain("ops");
     tick("OPS-7");
     fireEvent.click(within(bar()).getByRole("button", { name: /^Queue/ }));
-    await waitFor(() => expect(posts(fetchWith, "/api/queue").map((request) => (request.body as { keys: string[] }).keys)).toEqual([["OPS-7"]]));
+    await waitFor(() => expect(posts(fetchWith, "/api/queue").map((request) => (request.body as QueuedKeysBody).keys)).toEqual([["OPS-7"]]));
   });
 
   it("asks the tracker nothing for one character", async () => {

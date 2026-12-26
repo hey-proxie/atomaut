@@ -1,4 +1,5 @@
 import { AlertIcon } from "./icons.tsx";
+import type { AlertActionsProps, AlertTextProps, DismissButtonProps, ErrorStateProps } from "./ErrorState.types.ts";
 
 /**
  * The boards' error banner: a `role="alert"` in the danger colours with the backend's own sentence, verbatim, and a Retry that reads again. Dismiss is for the pages whose
@@ -10,7 +11,7 @@ import { AlertIcon } from "./icons.tsx";
  * @param props.onRetry runs when Retry is pressed
  * @param props.onDismiss runs when Dismiss is pressed; the button is drawn only when it is given
  */
-export function ErrorState({ refusal, title, onRetry, onDismiss }: Readonly<{ refusal: string; title?: string; onRetry: () => void; onDismiss?: () => void }>) {
+export function ErrorState({ refusal, title, onRetry, onDismiss }: ErrorStateProps) {
   return (
     <div role="alert" className="alert-banner">
       <AlertIcon />
@@ -20,7 +21,7 @@ export function ErrorState({ refusal, title, onRetry, onDismiss }: Readonly<{ re
   );
 }
 
-function AlertText({ refusal, title }: Readonly<{ refusal: string; title?: string }>) {
+function AlertText({ refusal, title }: AlertTextProps) {
   return title === undefined ? (
     <div className="alert-banner-text">{refusal}</div>
   ) : (
@@ -31,7 +32,7 @@ function AlertText({ refusal, title }: Readonly<{ refusal: string; title?: strin
   );
 }
 
-function AlertActions({ onRetry, onDismiss }: Readonly<{ onRetry: () => void; onDismiss?: () => void }>) {
+function AlertActions({ onRetry, onDismiss }: AlertActionsProps) {
   return (
     <div className="alert-banner-actions">
       <button type="button" className="alert-button" onClick={onRetry}>
@@ -42,7 +43,7 @@ function AlertActions({ onRetry, onDismiss }: Readonly<{ onRetry: () => void; on
   );
 }
 
-function DismissButton({ onDismiss }: Readonly<{ onDismiss: () => void }>) {
+function DismissButton({ onDismiss }: DismissButtonProps) {
   return (
     <button type="button" className="alert-button alert-button-quiet" onClick={onDismiss}>
       Dismiss

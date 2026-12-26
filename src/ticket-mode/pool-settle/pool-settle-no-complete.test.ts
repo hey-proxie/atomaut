@@ -12,9 +12,12 @@ import { NOT_COMPLETED_NOTE } from "./pool-settle.ts";
 import { logOf } from "../queue/run-log.ts";
 import { WRITE_RETRY_NOTE, writeWait } from "../outside-calls/result-write-retry.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { CapturedAct } from "./pool-settled-drop.types.ts";
+import type { NoCompleteOptions } from "./pool-settle-no-complete.types.ts";
+import type { Restore } from "./pool-settled-drop.types.ts";
 
 const KEY = "NBF-1";
 const DONE = { kind: "done", reason: "every Done-when line holds on main", evidence: ["npm test: 12 pass"] } as const;
@@ -33,7 +36,7 @@ async function doneRun(source: TicketSource) {
   await made.pool.tick();
   made.status.set(herdrName(KEY), "working");
   await made.pool.tick();
-  writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify(DONE));
+  writeFileSync(join(ticketDirectory(made.settings, KEY), "outcome.json"), JSON.stringify(DONE));
   made.status.set(herdrName(KEY), "idle");
   const tick = async (after = 0) => { clock.now += after; await made.pool.tick(); await settled(); };
   const said = await logged(() => tick());
@@ -44,13 +47,13 @@ async function doneRun(source: TicketSource) {
  * What the board writes to its log while `act` runs.
  * @param act the step to run
  */
-async function logged(act: () => Promise<void>): Promise<string> {
+async function logged(act: CapturedAct): Promise<string> {
   const lines: string[] = [];
   await runWhileRecording(lines, act);
   return lines.join("");
 }
 
-async function runWhileRecording(lines: string[], act: () => Promise<void>): Promise<void> {
+async function runWhileRecording(lines: string[], act: CapturedAct): Promise<void> {
   const restore = recordStderr(lines);
   try {
     await act();
@@ -59,7 +62,7 @@ async function runWhileRecording(lines: string[], act: () => Promise<void>): Pro
   }
 }
 
-function recordStderr(lines: string[]): () => void {
+function recordStderr(lines: string[]): Restore {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
@@ -70,7 +73,7 @@ function recordStderr(lines: string[]): () => void {
  * @param options the tracker's options
  * @param options.withComment whether the tracker keeps its `comment` call
  */
-function noCompleteTracker({ withComment = true }: { withComment?: boolean } = {}) {
+function noCompleteTracker({ withComment = true }: NoCompleteOptions = {}) {
   const tracker = createFakeTracker([fakeTicket(KEY)]);
   const rest = withoutKeys(tracker, "complete", "comment");
   return { tracker, source: (withComment ? { ...rest, comment: tracker.comment } : rest) as TicketSource };
@@ -117,7 +120,7 @@ test("A11-491: a comment the tracker refuses ends under the access item with the
   const run = await doneRun({ ...source, comment: async () => { throw refusal; } });
   const outcome = run.entry(KEY).outcome;
   assert.deepEqual([outcome?.kind, outcome?.kind === "needs-human" ? outcome.escalation : undefined], ["needs-human", "access"]);
-  assert.match(outcome?.kind === "needs-human" ? outcome.reason : "", new RegExp(`the result of ${KEY} could not be posted on it \\(${refusal.message}\\): ${DONE.reason}$`));
+  assert.match(outcome?.kind === "needs-human" ? outcome.reason : "", new RegExp(String.raw`the result of ${KEY} could not be posted on it \(${refusal.message}\): ${DONE.reason}$`));
 });
 
 test("A11-491: a comment the tracker took whose response was lost is not posted again on the retry", async () => {

@@ -5,7 +5,7 @@ import { standoffPlanBriefText } from "./standoff-brief.ts";
 
 /** The deciding agent's brief for a ticket, on a machine that attaches plans, or with `over` changing what the brief is given. */
 const briefOf = (over: Partial<Parameters<typeof standoffPlanBriefText>[0]> = {}): string => standoffPlanBriefText({
-  ticket: fakeTicket("NBF-1"), folder: "/work", ticketDir: "/ticket", planDir: "/ticket/plan", pathsDir: "/ticket/paths", planNames: [], prs: [], feedback: "the review", ...over,
+  ticket: fakeTicket("NBF-1"), folder: "/work", ticketDir: "/ticket", planDir: "/ticket/plan", pathsDirectory: "/ticket/paths", planNames: [], prs: [], feedback: "the review", ...over,
 });
 
 test("A11-553: the deciding agent is told to copy and amend the plan where the tracker attaches plans, and not to amend where it attaches none", () => {

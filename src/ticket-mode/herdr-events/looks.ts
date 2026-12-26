@@ -6,21 +6,14 @@
  * before it does. At any other point of a pass it waits for the next of these two moments, because the rest of a pass stops, moves and restarts runs.
  */
 import { homedir } from "node:os";
+import { attemptAsync } from "../../lib/attempt.ts";
 import { herdrSocket } from "../../install/terminal.ts";
-import { herdrEvents, type HerdrEvents } from "./subscription.ts";
-
-/** How long after the first event a look starts, and how far apart two looks start at least. */
-export type LookTiming = Readonly<{ gatherMs: number; betweenMs: number }>;
+import { herdrEvents } from "./subscription.ts";
+import type { LogWriter, Unsubscribe } from "./index.types.ts";
+import type { Heard, LookSeams, LookTiming, OnReconnect } from "./looks.types.ts";
+import type { HerdrEvents } from "./subscription.types.ts";
 
 const TIMING: LookTiming = { gatherMs: 300, betweenMs: 1_000 };
-
-/** What a look runs against: the pass it fits around, what a look does, the pass asked for while it ran, and where a failed look is said. */
-export type LookSeams = Readonly<{
-  pass: { busy: boolean; again: boolean };
-  look: () => Promise<void>;
-  runPass: () => void;
-  log: (line: string) => void;
-}>;
 
 /** One pool's quick looks. Nothing runs until {@link Looks.fit} gave it what to run. */
 export class Looks {
@@ -32,7 +25,7 @@ export class Looks {
   private starting = 0;
   private passed = false;
   private lastAt: number;
-  private unsubscribe: (() => void) | undefined;
+  private unsubscribe: Unsubscribe | undefined;
   private readonly events: HerdrEvents | undefined;
   private readonly timing: LookTiming;
   /** When a look last declined a safety prompt, by herdr name: the same dialog, still on screen a moment later, is not declined and counted again. */
@@ -49,7 +42,7 @@ export class Looks {
   }
 
   /** Looks on each change herdr's events tell of, and asks `reconnected` for a pass when they are back after a drop. Does nothing with no events, or when it listens already. */
-  listen(reconnected: () => void): void {
+  listen(reconnected: OnReconnect): void {
     this.unsubscribe ??= this.events?.({
       changed: () => this.changed(),
       reconnected: () => {
@@ -67,8 +60,8 @@ export class Looks {
   /** Something changed. Before the first pass has ended it is dropped, because that pass reads everything. */
   changed(): void {
     if (!this.passed) return;
-    if (this.running !== undefined) this.again = true;
-    else this.schedule();
+    if (this.running === undefined) this.schedule();
+    else this.again = true;
   }
 
   /** A pass has ended: a look that waited for one runs now. */
@@ -80,9 +73,13 @@ export class Looks {
   /** Waits for `starts`, runs a pass is opening, while looks run beside them, from when `after` has settled if it is given. A pool that hears no events gets `starts` itself back, so its pass takes not one turn more. */
   beside<T>(starts: Promise<T>, after?: Promise<unknown>): Promise<T> {
     if (this.events === undefined) return starts;
-    if (after !== undefined) return Promise.allSettled([after]).then(() => this.beside(starts));
+    if (after !== undefined) {
+      // eslint-disable-next-line unicorn/prefer-await -- beside returns the starts promise itself: an await here adds turns before a pass's starts begin
+      return Promise.allSettled([after]).then(() => this.beside(starts));
+    }
     this.starting += 1;
     this.resume();
+    // eslint-disable-next-line unicorn/prefer-await -- beside returns the starts promise itself: an await here adds turns before a pass's starts begin
     return starts.finally(() => this.startsEnded());
   }
 
@@ -110,6 +107,7 @@ export class Looks {
     if (seams === undefined) return;
     if (seams.pass.busy && this.starting === 0) return void (this.waiting = true);
     this.lastAt = performance.now();
+    // eslint-disable-next-line unicorn/prefer-await -- running must be the look's own promise, which startsEnded awaits
     this.running = this.run(seams).finally(() => this.ran());
   }
 
@@ -124,21 +122,21 @@ export class Looks {
     const { pass, look, runPass, log } = seams;
     const isBetweenPasses = !pass.busy;
     pass.busy = true;
-    await look().catch((err: unknown) => log(`the quick look after a herdr event failed: ${String((err as Error)?.message ?? err).split("\n")[0]}`));
+    const looked = await attemptAsync(look);
+    if (!looked.ok) log(`the quick look after a herdr event failed: ${String((looked.error as Error)?.message ?? looked.error).split("\n", 1)[0]}`);
     if (!isBetweenPasses) return;
     pass.busy = false;
     if (pass.again) runPass();
   }
 }
 
-/** What of a pool's dependencies says which events it hears. */
-type Heard = Readonly<{ herdrEvents?: HerdrEvents; lookTiming?: LookTiming; herdr?: unknown; herdrAsync?: unknown; settings: Readonly<{ herdrSession: string }> }>;
-
 /**
- * The quick looks of the pool given `deps`, saying a lost subscription to `log`. The events are the caller's, or those of the board's own herdr session on its socket. `HERDR_SOCKET_PATH` is not used, because it can name
+ * The quick looks of the pool given `dependencies`, saying a lost subscription to `log`. The events are the caller's, or those of the board's own herdr session on its socket. `HERDR_SOCKET_PATH` is not used, because it can name
  * another session. A pool given a herdr of its own hears none unless it is given events too.
  */
-export function looksOf(deps: Heard, log: (line: string) => void): Looks {
-  const isGiven = deps.herdrEvents !== undefined || deps.herdr !== undefined || deps.herdrAsync !== undefined;
-  return new Looks(isGiven ? deps.herdrEvents : herdrEvents({ path: herdrSocket(process.env, homedir(), deps.settings.herdrSession), log }), deps.lookTiming);
+export function looksOf(dependencies: Heard, log: LogWriter): Looks {
+  const isGiven = dependencies.herdrEvents !== undefined || dependencies.herdr !== undefined || dependencies.herdrAsync !== undefined;
+  if (isGiven) return new Looks(dependencies.herdrEvents, dependencies.lookTiming);
+  const ownEvents = herdrEvents({ path: herdrSocket(process.env, homedir(), dependencies.settings.herdrSession), log });
+  return new Looks(ownEvents, dependencies.lookTiming);
 }

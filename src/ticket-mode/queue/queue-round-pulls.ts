@@ -1,15 +1,19 @@
 // @ts-check
-import { withoutBoardRecords } from "../decisions/board-records.ts";
 import type { PullState } from "../ticket-source/source.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { find, replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { briefsWorker, heldDecisionsOf, type HeldDecision } from "./held-decisions.ts";
-import { type ApprovedPull, logEvent, logHas, logOf, type RoundCause, type RunEvent } from "./run-log.ts";
+import { find, replace } from "./queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { doesBriefWorker, heldDecisionsOf } from "./held-decisions.ts";
+import type { HeldDecision } from "./held-decisions.types.ts";
+import { logEvent, hasLogEvent, logOf } from "./run-log.ts";
+import type { RunEvent } from "./run-log.types.ts";
 import { ticketTextRead } from "./queue-held-text.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import { finish, recordPullStates } from "./queue-transitions.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { ApprovedRound, DroppedRoundCause, MergedPulls, PullStatesAt, RoundEvent, RoundSettle, RoundSettled, Settlement } from "./queue-round-pulls.types.ts";
+import { withoutBoardRecords } from "../decisions/board-records.ts";
+
 
 /**
  * Whether a run is a queued review round: it answers the pull requests it names and has not started. A talk session is a person's, and keeps the pull requests it borrowed. PURE.
@@ -27,10 +31,7 @@ export const queuedRounds = (queue: Queue): Entry[] => queue.entries.filter(isQu
  * Whether a state ends a pull request's part in a round: it merged, or it closed.
  * @param state the pull request's state
  */
-const ended = (state: PullState | undefined): boolean => state === "merged" || state === "closed";
-
-/** What the board did about the round of a ticket: the pull requests that left it, and whether the round went with them. */
-export type RoundSettled = Readonly<{ left: readonly string[]; dropped: boolean }>;
+const isEnded = (state: PullState | undefined): boolean => state === "merged" || state === "closed";
 
 /**
  * The round of `key` with the states read of the pull requests that ended recorded in its `pullStates`, which is how a finished run's merged or closed pull requests stop being open ({@link openPulls}). They stay in `review`, which keeps a pull request closed with work no branch holds listed, and the round's pull requests are all judged when it ends. PURE.
@@ -40,7 +41,7 @@ export type RoundSettled = Readonly<{ left: readonly string[]; dropped: boolean 
  * @param options.left the open pull requests that ended, by URL
  * @param options.states the state read of each pull request, by URL
  */
-const settle = (queue: Queue, key: string, { left, states }: { left: readonly string[]; states: Readonly<Record<string, PullState>> }): Queue =>
+const settle = (queue: Queue, key: string, { left, states }: RoundSettle): Queue =>
   replace(queue, key, (round) => ({ ...round, pullStates: { ...round.pullStates, ...Object.fromEntries(left.map((url) => [url, states[url]])) } }));
 
 /**
@@ -53,7 +54,7 @@ const settle = (queue: Queue, key: string, { left, states }: { left: readonly st
  * @param options.states the state read of each pull request, by URL
  * @param options.now the time of the read
  */
-export function settleRoundPulls(queue: Queue, key: string, { states, now }: { states: Readonly<Record<string, PullState>>; now: number }): Queue {
+export function settleRoundPulls(queue: Queue, key: string, { states, now }: PullStatesAt): Queue {
   const settled = roundSettled(queue, key, states);
   const entry = find(queue, key);
   if (settled === null || entry === undefined) return queue;
@@ -61,12 +62,9 @@ export function settleRoundPulls(queue: Queue, key: string, { states, now }: { s
   return settled.dropped ? drop(logged, entry, { states, now }) : settle(logged, key, { left: settled.left, states });
 }
 
-/** What settles a Decisions round with no worker: the ticket's text the reviewer's approval was judged against, read at `read.readAt` before the pull requests were, the head of each pull request it approved, and `now`. */
-export type Settlement = Readonly<{ read: TicketRead; approved: readonly ApprovedPull[]; now: number }>;
-
 /**
  * `queue` with the Decisions round of `key` ended as `reviewed`, with no worker, as `settlement` proves it. The run's `briefedAgainst` moves to the text that was judged, so the same decision queues no second round and a later one still does.
- * The run ends as of `read.readAt`, so feedback posted while the pull requests were read is still new to the watch. `queue` is returned as it is when the round no longer {@link waitsOnlyForDecision}, a pull request of it is not among the
+ * The run ends as of `read.readAt`, so feedback posted while the pull requests were read is still new to the watch. `queue` is returned as it is when the round no longer {@link isWaitingOnlyForDecision}, a pull request of it is not among the
  * approved, or a newer decision landed on the run since that text was read. PURE.
  * @param queue the queue holding the rounds
  * @param key the round's ticket key
@@ -79,8 +77,8 @@ export function endSettledRound(queue: Queue, key: string, settlement: Settlemen
   const { read, approved, now } = settlement;
   const moved = ticketTextRead(queue, key, read);
   const entry = find(moved, key);
-  if (entry === undefined || !waitsOnlyForDecision(moved, entry) || withoutBoardRecords(decisionsOf(entry.ticket.description) ?? "", entry.boardRecords) !== withoutBoardRecords(decisionsOf(read.description) ?? "", entry.boardRecords)) return queue;
-  if (!openPulls(entry).every((pull) => approved.some(({ url }) => url === pull.url))) return queue;
+  if (entry === undefined || !isWaitingOnlyForDecision(moved, entry) || withoutBoardRecords(decisionsOf(entry.ticket.description) ?? "", entry.boardRecords) !== withoutBoardRecords(decisionsOf(read.description) ?? "", entry.boardRecords)) return queue;
+  if (openPulls(entry).some((pull) => approved.every(({ url }) => url !== pull.url))) return queue;
   const settled = replace(moved, key, () => ({ ...unheld(entry), briefedAgainst: read, decisionsSettled: { pulls: approved } }));
   const logged = logEvent(settled, key, { at: now, body: { kind: "round-dropped", ...droppedCause(moved, entry), approved } });
   return finish(logged, key, { outcome: { kind: "reviewed", prs: entry.review ?? [] }, now: read.readAt });
@@ -92,17 +90,17 @@ export function endSettledRound(queue: Queue, key: string, settlement: Settlemen
  * @param queue the queue holding the rounds
  * @param entry the round
  */
-export function waitsOnlyForDecision(queue: Queue, entry: Entry): boolean {
+export function isWaitingOnlyForDecision(queue: Queue, entry: Entry): boolean {
   const { decisions, feedback, asked, conflict, capRound, standoff } = entry;
-  if (!isQueuedRound(entry) || decisions !== true || asked === true) return false;
-  const answersMore = [feedback, conflict, capRound].some((other) => other !== undefined) || (standoff !== undefined && standoff.stage !== "done");
+  if (decisions !== true || asked === true || !isQueuedRound(entry)) return false;
+  const isAnswersMore = [feedback, conflict, capRound].some((other) => other !== undefined) || (standoff !== undefined && standoff.stage !== "done");
   const end = lastEndOf(queue, entry.ticket.key);
-  return !answersMore && end !== undefined && ANSWERED.has(end.outcome) && queuedRoundCause(queue, entry.ticket.key).cause === "decisions";
+  return !isAnswersMore && end !== undefined && ANSWERED.has(end.outcome) && queuedRoundCause(queue, entry.ticket.key).cause === "decisions";
 }
 
 /**
  * `queue` with the round of `key` ended as `reviewed`, with no worker, since its pull requests are `approved` (HEY-363). `briefedAgainst` does not move and no Decisions are settled, so a change of them still gets its own round. The run ends as of `readAt`, so feedback posted while the pull requests were read is still new to the watch.
- * `queue` is returned as it is when the round no longer {@link answersOnlyBlocks} or a pull request of it is not among the approved. PURE.
+ * `queue` is returned as it is when the round no longer {@link doesAnswerOnlyBlocks} or a pull request of it is not among the approved. PURE.
  * @param queue the queue holding the rounds
  * @param key the round's ticket key
  * @param settlement what proves the round settled
@@ -110,9 +108,9 @@ export function waitsOnlyForDecision(queue: Queue, entry: Entry): boolean {
  * @param settlement.readAt when the reads that saw them approved began
  * @param settlement.now the time of the settlement
  */
-export function endApprovedRound(queue: Queue, key: string, { approved, readAt, now }: Readonly<{ approved: readonly ApprovedPull[]; readAt: number; now: number }>): Queue {
+export function endApprovedRound(queue: Queue, key: string, { approved, readAt, now }: ApprovedRound): Queue {
   const entry = find(queue, key);
-  if (entry === undefined || !answersOnlyBlocks(queue, entry) || !openPulls(entry).every((pull) => approved.some(({ url }) => url === pull.url))) return queue;
+  if (entry === undefined || !doesAnswerOnlyBlocks(queue, entry) || openPulls(entry).some((pull) => approved.every(({ url }) => url !== pull.url))) return queue;
   const ended = replace(queue, key, () => withoutKeys(unheld(entry), "feedback", "capRound", "approvedPulls"));
   const logged = logEvent(ended, key, { at: now, body: { kind: "round-dropped", ...droppedCause(queue, entry), approved } });
   return finish(logged, key, { outcome: { kind: "reviewed", prs: entry.review ?? [] }, now: readAt });
@@ -123,8 +121,8 @@ export function endApprovedRound(queue: Queue, key: string, { approved, readAt, 
  * @param queue the queue holding the rounds
  * @param entry the round
  */
-export function answersOnlyBlocks(queue: Queue, entry: Entry): boolean {
-  if (!isQueuedRound(entry) || holdsOtherWork(entry)) return false;
+export function doesAnswerOnlyBlocks(queue: Queue, entry: Entry): boolean {
+  if (!isQueuedRound(entry) || hasOtherWork(entry)) return false;
   const end = lastEndOf(queue, entry.ticket.key);
   return end !== undefined && ANSWERED.has(end.outcome) && waitingRoundOf(queue, entry.ticket.key)?.blocks !== undefined;
 }
@@ -137,9 +135,9 @@ export function answersOnlyBlocks(queue: Queue, entry: Entry): boolean {
  * @param entry.conflict the conflict it resolves
  * @param entry.standoff the stand-off the run holds
  */
-function holdsOtherWork({ decisions, asked, conflict, standoff }: Entry): boolean {
-  const standsOff = standoff !== undefined && standoff.stage !== "done";
-  return decisions === true || asked === true || conflict !== undefined || standsOff;
+function hasOtherWork({ decisions, asked, conflict, standoff }: Entry): boolean {
+  const isStandsOff = standoff !== undefined && standoff.stage !== "done";
+  return decisions === true || asked === true || conflict !== undefined || isStandsOff;
 }
 
 /** The outcomes of a run that left nothing but its pull requests' review: any other may hold a question or unpushed work that the round is to take up. */
@@ -160,7 +158,7 @@ export const lastEndOf = (queue: Queue, key: string) => logOf(queue, key).findLa
  * @param options.states the state read of each pull request, by URL
  * @param options.now the time it ends
  */
-function drop(queue: Queue, entry: Entry, { states, now }: { states: Readonly<Record<string, PullState>>; now: number }): Queue {
+function drop(queue: Queue, entry: Entry, { states, now }: PullStatesAt): Queue {
   const review = entry.review ?? [];
   const dropped = logRoundDropped(replace(queue, entry.ticket.key, () => unheld(entry)), entry, { states, now });
   const ended = finish(dropped, entry.ticket.key, { outcome: { kind: "reviewed", prs: review }, now });
@@ -182,7 +180,7 @@ const unheld = (entry: Entry) => withoutKeys(entry, "waitSince", "sessionWait", 
  * @param read.states the state of each of its pull requests, by address
  * @param read.now when it was dropped
  */
-export function logRoundDropped(queue: Queue, entry: Entry, read: Readonly<{ states: Readonly<Record<string, PullState>>; now: number }>): Queue {
+export function logRoundDropped(queue: Queue, entry: Entry, read: PullStatesAt): Queue {
   const { states, now } = read;
   const urls = (entry.review ?? []).map(({ url }) => url);
   const merged = urls.filter((url) => states[url] === "merged");
@@ -195,7 +193,7 @@ export function logRoundDropped(queue: Queue, entry: Entry, read: Readonly<{ sta
  * @param queue the queue the round is in
  * @param entry the dropped round
  */
-function droppedCause(queue: Queue, entry: Entry): Readonly<{ cause: RoundCause | null; reason: string | null }> {
+function droppedCause(queue: Queue, entry: Entry): DroppedRoundCause {
   if (entry.decisionsAsked !== undefined) return { cause: "decisions", reason: entry.decisionsAsked };
   const held = heldForQueuedRound(queue, entry.ticket.key);
   return held === null ? queuedRoundCause(queue, entry.ticket.key) : { cause: "decisions", reason: held.reason };
@@ -205,14 +203,14 @@ function droppedCause(queue: Queue, entry: Entry): Readonly<{ cause: RoundCause 
  * Whether `event` queued a worker's round. A re-review and a talk session are logged as rounds and queue none. PURE.
  * @param event the run's event
  */
-const queuesWorker = (event: RunEvent): event is Extract<RunEvent, { kind: "round" }> => event.kind === "round" && event.cause !== "rereview" && event.cause !== "talk";
+const doesQueueWorker = (event: RunEvent): event is RoundEvent => event.kind === "round" && event.cause !== "rereview" && event.cause !== "talk";
 
 /**
  * The cause and reason of the newest worker's `round` event in the `queue` log of `key` with no `started` event after it: the round that was queued and never ran. Both are null when the log holds none. PURE.
  * @param queue the queue holding the rounds
  * @param key the ticket's key
  */
-function queuedRoundCause(queue: Queue, key: string): Readonly<{ cause: RoundCause | null; reason: string | null }> {
+function queuedRoundCause(queue: Queue, key: string): DroppedRoundCause {
   const queued = waitingRoundOf(queue, key);
   return queued === undefined ? { cause: null, reason: null } : { cause: queued.cause, reason: queued.reason };
 }
@@ -221,7 +219,7 @@ function queuedRoundCause(queue: Queue, key: string): Readonly<{ cause: RoundCau
 function waitingRoundOf(queue: Queue, key: string) {
   const log = logOf(queue, key);
   const started = log.findLastIndex((event) => event.kind === "started");
-  return log.slice(started + 1).findLast(queuesWorker);
+  return log.slice(started + 1).findLast(doesQueueWorker);
 }
 
 /**
@@ -232,7 +230,7 @@ function waitingRoundOf(queue: Queue, key: string) {
 function heldForQueuedRound(queue: Queue, key: string): HeldDecision | null {
   const log = logOf(queue, key);
   const started = log.findLastIndex((event) => event.kind === "started");
-  const queued = log.findIndex((event, at) => at > started && briefsWorker(event));
+  const queued = log.findIndex((event, at) => at > started && doesBriefWorker(event));
   return queued === -1 ? null : heldDecisionsOf(log.slice(0, queued)).open;
 }
 
@@ -245,9 +243,11 @@ function heldForQueuedRound(queue: Queue, key: string): HeldDecision | null {
  * @param options.states the state read of each pull request, by URL
  * @param options.now the time of the read
  */
-function logMerged(queue: Queue, key: string, { urls, states, now }: { urls: readonly string[]; states: Readonly<Record<string, PullState>>; now: number }): Queue {
-  return urls.filter((url) => states[url] === "merged" && !logHas(queue, key, (event) => event.kind === "merged" && event.url === url))
-    .reduce((next, url) => logEvent(next, key, { at: now, body: { kind: "merged", url } }), queue);
+function logMerged(queue: Queue, key: string, { urls, states, now }: MergedPulls): Queue {
+  const unlogged = urls.filter((url) => states[url] === "merged" && !hasLogEvent(queue, key, (event) => event.kind === "merged" && event.url === url));
+  let next = queue;
+  for (const url of unlogged) next = logEvent(next, key, { at: now, body: { kind: "merged", url } });
+  return next;
 }
 
 /**
@@ -270,5 +270,5 @@ export function roundSettled(queue: Queue, key: string, states: Readonly<Record<
  * @param states the state read of each pull request, by URL
  */
 function settledPulls(entry: Entry, states: Readonly<Record<string, PullState>>): string[] {
-  return openPulls(entry).map(({ url }) => url).filter((url) => ended(states[url]));
+  return openPulls(entry).map(({ url }) => url).filter((url) => isEnded(states[url]));
 }

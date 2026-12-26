@@ -278,13 +278,15 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
       # TWO PULL REQUESTS THAT EACH REMOVE A REPORT FROM ONE FILE AGREE IN GIT AND LEAVE ITS COUNT IN `eslint-suppressions.json` ONE TOO HIGH, which neither could see. ESLint fails a run on such a
       # count, so #2670, approved and green, fell out of the merge queue (2026-12-23). The whole-tree run lets a count that is too high pass; a count that is too LOW is a new report, and fails.
-      - name: npm run lint -- eslint over src/, scripts/, plugins/, ui/ and package.json, with the Clean Code plugin's rules
+      - name: npm run lint -- eslint over src/, scripts/, plugins/, ui/, package.json and eslint.config.ts, with the Clean Code plugin's rules
         run: npm run lint -- --pass-on-unpruned-suppressions
       # The pull request that changes a file still takes the counts it lowered off the list. The checkout is the merge of the pull request into its base, so the first parent is the base.
       - name: the ignore list holds no count that is too high for a file this pull request changes
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
+          # An empty list holds no count, so there is nothing to lint a second time. This step linted 9,000 changed files of #2850 again and ran into the job's time limit.
+          if [ "$(tr -d '[:space:]' < eslint-suppressions.json)" = "{}" ]; then echo "eslint-suppressions.json is empty: no count can be too high"; exit 0; fi
           git diff --name-only --diff-filter=d -z HEAD^1 HEAD -- '*.ts' '*.tsx' '*.mjs' '*.astro' '*package.json' > "$RUNNER_TEMP/changed"
           xargs -0 -r npx eslint --no-warn-ignored < "$RUNNER_TEMP/changed"
 
@@ -365,7 +367,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: hey-proxie/toolchain/.github/workflows/changeset-required.yml@c130b5f266c5bc5323a0dc643d17b350968e6f7c
+    uses: hey-proxie/toolchain/.github/workflows/changeset-required.yml@0dd8c879e6cdc91b1bc8e18586ec6d6f9e8b17ea
     with:
       releasable-paths: src/
 
@@ -468,7 +470,7 @@ jobs:
   # IT RUNS ON EVERY EVENT AND DOES ITS WORK ONLY WHEN THE CHANGE TOUCHES `pnpm-lock.yaml` OR `ui/pnpm-lock.yaml`, for the reason `release-dry-run` gives: an untouched change is a `success` here, never a skip, and `gate` accepts `success` alone.
   # The paths are judged against the first parent of the checked-out commit (`HEAD^1`): the base of a pull request's merge ref, of a merge-queue entry, and the previous `main` on a push. The checkout is two commits deep for that.
   #
-  # THE CLI NEEDS `yaml` ALONE. It is installed in a scratch folder beside a copy of `src/release-age/` and `src/lib/git-env.ts`, so this job installs nothing of the repository's own tree.
+  # THE CLI NEEDS `yaml` ALONE. It is installed in a scratch folder beside a copy of `src/release-age/` and `src/lib/git-environment.ts`, so this job installs nothing of the repository's own tree.
   # EXIT 2 IS THE REGISTRY NOT ANSWERING and its lines carry the network code (`ETIMEDOUT`, `ECONNRESET`), so `dependabot-auto.yml`'s `red` job reads an outage as infrastructure and reruns the job once.
   release-age:
     runs-on: ubuntu-latest
@@ -513,7 +515,7 @@ jobs:
           tool="$RUNNER_TEMP/release-age"
           mkdir -p "$tool/src/release-age" "$tool/src/lib"
           cp src/release-age/release-age.ts src/release-age/release-age-cli.ts "$tool/src/release-age/"
-          cp src/lib/git-env.ts "$tool/src/lib/"
+          cp src/lib/git-environment.ts "$tool/src/lib/"
           (cd "$tool" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund "yaml@^2.9.0")
           node "$tool/src/release-age/release-age-cli.ts" --base HEAD^1 --head HEAD --lockfile pnpm-lock.yaml --lockfile ui/pnpm-lock.yaml --checkout "$GITHUB_WORKSPACE"
 
@@ -523,7 +525,7 @@ jobs:
   # IT HAS NO `if:`, so it is never skipped and `gate` accepts `success` alone. A `merge_group` or `push` run has no pull request body to read (several pull requests can share one queue commit), so it
   # succeeds without comparing: the pull request's own run decided. A body edit reruns the job through `pr-body-edit.yml`, so the body is READ LIVE, as the Closes step reads it, and assigned on its own line so a failed read fails the step.
   #
-  # THE CLI NEEDS `typescript` ALONE. It is installed in a scratch folder beside a copy of `src/test-titles/` and `src/lib/git-env.ts`, so this job installs nothing of the repository's own tree.
+  # THE CLI NEEDS `typescript` ALONE. It is installed in a scratch folder beside a copy of `src/test-titles/` and `src/lib/git-environment.ts`, so this job installs nothing of the repository's own tree.
   # The checkout is the merge ref of the pull request: its first parent is the base and its second the head, and the CLI takes their merge base, which needs the history.
   test-titles:
     runs-on: ubuntu-latest
@@ -566,7 +568,7 @@ jobs:
           tool="$RUNNER_TEMP/test-titles"
           mkdir -p "$tool/src/test-titles" "$tool/src/lib"
           cp src/test-titles/read-titles.ts src/test-titles/test-titles.ts src/test-titles/test-titles-cli.ts "$tool/src/test-titles/"
-          cp src/lib/git-env.ts "$tool/src/lib/"
+          cp src/lib/git-environment.ts "$tool/src/lib/"
           (cd "$tool" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund "typescript@^6.0.3")
           node "$tool/src/test-titles/test-titles-cli.ts" --base HEAD^1 --head HEAD^2 --checkout "$GITHUB_WORKSPACE"
 

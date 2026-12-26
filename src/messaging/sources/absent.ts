@@ -3,8 +3,9 @@
  * @module
  */
 import { refusalStatus } from "../../lib/gh-status.ts";
+import type { ProjectFileRead, WorkflowLocation, WorkflowRunsRead } from "./absent.types.ts";
 import { NotApplicable } from "./stall.ts";
-import type { Repo } from "./readers.ts";
+import type { Repository } from "./readers.types.ts";
 
 /**
  * What `read` makes of the fleet file at `path`. A MISSING file is a project with no fleet; one that is there but stale, malformed or unreadable stays a
@@ -12,7 +13,7 @@ import type { Repo } from "./readers.ts";
  * @param path the file `read` reads
  * @param read the reader of the file
  */
-export function ifTheProjectHasIt<T>(path: string, read: () => T): T {
+export function ifTheProjectHasIt<T>(path: string, read: ProjectFileRead<T>): T {
   try {
     return read();
   } catch (error) {
@@ -34,16 +35,21 @@ function absentFile(error: unknown, path: string): unknown {
  * @param of.workflow the workflow's file name
  * @param read the read of the workflow's runs
  */
-export async function ifTheRepositoryHasIt<T>({ github, repo, workflow }: Repo & { workflow: string; }, read: () => Promise<T>): Promise<T> {
+export async function ifTheRepositoryHasIt<T>({ github, repo, workflow }: WorkflowLocation, read: WorkflowRunsRead<T>): Promise<T> {
   try {
     return await read();
   } catch (error) {
-    const isAbsent = refusalStatus(error) === 404 && await readsRuns({ github, repo });
+    const isAbsent = refusalStatus(error) === 404 && await canReadRuns({ github, repo });
     throw isAbsent ? new NotApplicable(`${repo} has no workflow ${workflow}`) : error;
   }
 }
 
 /** Whether the runs of `repo` can be read at all, asked of `github`. */
-async function readsRuns({ github, repo }: Repo): Promise<boolean> {
-  return github.api(`repos/${repo}/actions/runs?per_page=1`).then(() => true, () => false);
+async function canReadRuns({ github, repo }: Repository): Promise<boolean> {
+  try {
+    await github.api(`repos/${repo}/actions/runs?per_page=1`);
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -5,11 +5,9 @@ import { relationsWords } from "./cycle-decision.ts";
 import { CYCLE_DECISION_FILE } from "./cycle-files.ts";
 import { ESCALATION_RULE } from "../decisions/escalation.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
-import type { CycleEdge } from "../queue/queue-cycle.ts";
+import type { CycleEdge } from "../queue/queue-cycle.types.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-
-/** What the planner reads of a wait cycle: the board's sentence for it, its blocker relations, and each of its tickets as the board holds them. */
-export type CycleFacts = Readonly<{ sentence: string; edges: readonly CycleEdge[]; tickets: readonly Ticket[] }>;
+import type { CycleBriefInput, CycleFacts } from "./cycle-brief.types.ts";
 
 /**
  * One ticket of the cycle as the brief shows it: its key, title and link, then its description quoted, which holds its Decisions.
@@ -32,9 +30,7 @@ const ticketSection = ({ key, title, url, description }: Ticket): string => `###
  * @param given.notes what is said of this machine, when anything is
  * @param given.connectors the connectors the planner may use, none by default
  */
-export function cycleBriefText({ seat, ticketDir, facts, notes, connectors = [] }: Readonly<{
-  seat: Ticket; ticketDir: string; facts: CycleFacts; notes?: string; connectors?: readonly string[];
-}>): string {
+export function cycleBriefText({ seat, ticketDir, facts, notes, connectors = [] }: CycleBriefInput): string {
   return [
     cycleHeadingText(seat, facts),
     cycleTicketsText(facts.tickets),
@@ -68,11 +64,11 @@ ${tickets.map(ticketSection).join("\n\n")}
 `;
 }
 
-function whatToDoText(ticketDir: string, edges: readonly CycleEdge[]): string {
+function whatToDoText(ticketDirectory: string, edges: readonly CycleEdge[]): string {
   return `## What to do
 
 1. Read each ticket, its \`## Decisions\` (a person's decisions, which you neither amend nor override), and what each says it needs from the others. Decide which blocker relation is the one the work can go without: the ticket that can start first and leave the other's need to a later step, or the relation that was recorded in error. Where you would have recommended an option, take it.
-2. **Break one relation.** Write \`${ticketDir}/${CYCLE_DECISION_FILE}\`: \`{ "from": "<the ticket that stops waiting>", "blocker": "<the ticket it no longer waits on>", "reason": "<one line: why this one>" }\`. It must be one of ${relationsWords(edges)}. The board stops waiting on that blocker for that ticket and starts it: the tracker still lists the relation, and the board's comment says why it no longer waits on it.
+2. **Break one relation.** Write \`${ticketDirectory}/${CYCLE_DECISION_FILE}\`: \`{ "from": "<the ticket that stops waiting>", "blocker": "<the ticket it no longer waits on>", "reason": "<one line: why this one>" }\`. It must be one of ${relationsWords(edges)}. The board stops waiting on that blocker for that ticket and starts it: the tracker still lists the relation, and the board's comment says why it no longer waits on it.
 3. **Escalate** only when the reason is an item of the escalation list below. Do not write \`${CYCLE_DECISION_FILE}\`: stop with a \`needs-human\` outcome whose \`escalation\` names the item. A cycle that only needs an order is not one. If every relation can be broken only by contradicting a ticket's own Decisions, that is the \`contradicts\` item.
 
 `;
@@ -88,10 +84,10 @@ ${connectorsText(connectors)}${notes?.trim() ? `\n## On this machine\n\n${notes.
 `;
 }
 
-function outcomeSectionText(ticketDir: string): string {
+function outcomeSectionText(ticketDirectory: string): string {
   return `## The outcome file
 
-Write \`${ticketDir}/${OUTCOME_FILE}\` as the last thing you do, after \`${CYCLE_DECISION_FILE}\`, with exactly one of:
+Write \`${ticketDirectory}/${OUTCOME_FILE}\` as the last thing you do, after \`${CYCLE_DECISION_FILE}\`, with exactly one of:
 
 \`\`\`json
 ${outcomeExamples(["planned", "needs-human"])}

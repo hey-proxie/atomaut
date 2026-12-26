@@ -2,7 +2,6 @@
  * The removal log and the claims that refuse a removal: a removal is logged before its delete, and a scratchpad holding a claimed row's worktree is refused whole.
  */
 import { afterEach, test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claimRefusal, recordRemoval, REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
@@ -10,7 +9,9 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
-import { age, DEAD_SESSION, makeRoot, pruneTmp, rootWithDeadScratchpad, scratchpad } from "../fixtures/prune-tmp-fixture.ts";
+import { age, DEAD_SESSION, makeRoot, pruneTemporary, rootWithDeadScratchpad, scratchpad } from "../fixtures/prune-temporary-fixture.ts";
+import type { PlantedWorktree } from "./removal-log-and-claims.types.ts";
+import assert from "node:assert/strict";
 
 afterEach(() => forgetActivation());
 
@@ -22,7 +23,7 @@ afterEach(() => forgetActivation());
  * @param planted.branch the branch its `HEAD` points at
  * @param planted.owner the text of its owner file, or `null` for none
  */
-function plantWorktree({ dir, name, branch, owner }: { dir: string; name: string; branch: string; owner: string | null; }): string {
+function plantWorktree({ dir, name, branch, owner }: PlantedWorktree): string {
   const tree = join(dir, "scratchpad", name);
   const gitdir = join(dir, "scratchpad", ".gitdirs", name);
   mkdirSync(tree, { recursive: true });
@@ -53,7 +54,7 @@ test("#2782 DONE-WHEN 3: a dead scratchpad HOLDING a worktree whose row is claim
   for (const path of [claimed, free]) age(path, 100);
   seededRows({ 2623: ["in-progress", "session:worker-2623"], 2000: [] });
   const log = join(root, "removals.log");
-  const report = pruneTmp(root, { dryRun: false, procRoot: "/proc", env: {}, run: () => "[]",
+  const report = pruneTemporary(root, { dryRun: false, procRoot: "/proc", env: {}, run: () => "[]",
     claim: (tree) => claimRefusal(tree), record: (line) => recordRemoval(line, { env: { [REMOVAL_LOG_ENV]: log } }) });
   assert.ok(existsSync(claimed), "the scratchpad holding a claimed row's worktree is still there: with a nested `.git` file its delete takes the tree with it");
   assert.ok(report.refused.some((entry) => entry.path === claimed && /row #2623, which still carries session:worker-2623/.test(entry.reason)));
@@ -68,7 +69,7 @@ test("#2782 DONE-WHEN 1: a removal is logged BEFORE the delete, names the worktr
   age(dead, 100);
   const log = join(root, "removals.log");
   const linesAtDelete: string[] = [];
-  pruneTmp(root, { dryRun: false, procRoot: "/proc", env: {}, run: () => "[]",
+  pruneTemporary(root, { dryRun: false, procRoot: "/proc", env: {}, run: () => "[]",
     record: (line) => recordRemoval(line, { env: { [REMOVAL_LOG_ENV]: log } }),
     remove: () => { linesAtDelete.push(readFileSync(log, "utf8")); } });
   const lines = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
@@ -82,7 +83,7 @@ test("#2782 DONE-WHEN 1: a removal is logged BEFORE the delete, names the worktr
 
 test("#2782: a log that cannot be written refuses the removal", () => {
   const { root, dead } = rootWithDeadScratchpad();
-  const refused = pruneTmp(root, { dryRun: false, procRoot: "/proc", env: {}, run: () => "[]",
+  const refused = pruneTemporary(root, { dryRun: false, procRoot: "/proc", env: {}, run: () => "[]",
     record: () => { throw new Error("ENOSPC"); } });
   assert.ok(existsSync(dead), "nothing was deleted");
   assert.deepEqual(refused.removed, []);
@@ -96,7 +97,7 @@ test("#2782: the DRY RUN lists a claimed row's scratchpad as REFUSED -- a path i
   age(claimed, 100);
   const lines: unknown[] = [];
   seededRows({ 2623: ["session:worker-2623"] });
-  const report = pruneTmp(root, { dryRun: true, procRoot: "/proc", env: {}, run: () => "[]",
+  const report = pruneTemporary(root, { dryRun: true, procRoot: "/proc", env: {}, run: () => "[]",
     claim: (tree) => claimRefusal(tree), record: (line) => { lines.push(line); } });
   assert.deepEqual(report.removable, []);
   assert.ok(report.refused.some((entry) => entry.path === claimed && /session:worker-2623/.test(entry.reason)));

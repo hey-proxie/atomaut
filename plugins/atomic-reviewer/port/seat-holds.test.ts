@@ -8,9 +8,10 @@ import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewe
 import { atomicReviewerPort as portOver } from "../port.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
 import { PR_URL, refusalOf, claiming, ghFor, herdr, atomicReviewerPort } from "./port-fixture.ts";
+import type { StepCheck } from "./seat-holds.types.ts";
 
 /** Lets the event loop run until `done` holds, so a test waits for a start to reach the step it is held at without a timer. */
-async function until(done: () => boolean): Promise<void> {
+async function until(done: StepCheck): Promise<void> {
   for (let turn = 0; turn < 1_000 && !done(); turn += 1) await new Promise<void>((resolve) => setImmediate(resolve));
   assert.ok(done(), "the start reached the step it is held at");
 }
@@ -18,15 +19,14 @@ async function until(done: () => boolean): Promise<void> {
 test("A11-379: a start in flight holds its seat: a second start is refused and runs no seam, close answers busy and retire a refusal; once the first settles the seat is free again", async () => {
   await loadReviewerGate();
   const herd = herdr(new Map());
-  let release: () => void = () => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
   const spawned: unknown[] = [];
   const checkedOut: unknown[] = [];
   const removed: unknown[] = [];
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(ghFor({ head: "h1" })), exists: () => false,
     spawn: async (order) => { spawned.push(order); await held; return { label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }; },
-    checkout: async (args) => { checkedOut.push(args); return { path: "/work/pr-7", head: "h1" }; },
-    removeCheckout: async (args) => { removed.push(args); return null; } });
+    checkout: async (arguments_) => { checkedOut.push(arguments_); return { path: "/work/pr-7", head: "h1" }; },
+    removeCheckout: async (arguments_) => { removed.push(arguments_); return null; } });
   const first = port.start({ pr: PR_URL, head: "h1" });
   await until(() => spawned.length === 1);
   assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }), { refusal: `no reviewer for ${PR_URL}: a reviewer for it is still starting` }, "the seat is held");
@@ -46,8 +46,7 @@ test("A11-379: a start in flight holds its seat: a second start is refused and r
 test("A11-379: the checkouts of two starts in one repository do not overlap: the second waits for the git work of the first, as it did when a start was one block", async () => {
   await loadReviewerGate();
   const other = `https://github.com/${REPO}/pull/8`;
-  let release: () => void = () => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
   const events: string[] = [];
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herdr(new Map()).run, ...claiming(ghFor({ head: "h1" })), exists: () => false,
     spawn: async (order) => ({ label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }),
@@ -64,14 +63,13 @@ test("A11-379: the checkouts of two starts in one repository do not overlap: the
 
 test("A11-375: a reprompt while the seat is being retired is refused and fetches nothing, so the retire's dropped base ref is not fetched back", async () => {
   await loadReviewerGate();
-  let release: () => void = () => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  let removing = false;
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  let isRemoving = false;
   const diff = answeredReviewDiff();
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herdr(new Map()).run, ...claiming(ghFor({ head: "h1", base: "main" })), heads: new Map([["reviewer-7", "h1"]]),
-    exists: () => false, reviewDiff: diff.reviewDiff, removeCheckout: async () => { removing = true; await held; return null; } });
+    exists: () => false, reviewDiff: diff.reviewDiff, removeCheckout: async () => { isRemoving = true; await held; return null; } });
   const retiring = port.retire(PR_URL);
-  await until(() => removing);
+  await until(() => isRemoving);
   assert.deepEqual(await port.reprompt({ pr: PR_URL, head: "h1" }), { refusal: `no reprompt for ${PR_URL}: its reviewer is being retired` });
   assert.deepEqual(diff.asked, [], "no diff was worked out, so no base was fetched");
   release();
@@ -83,12 +81,11 @@ test("A11-379: a close or a retire under way holds the seat: a second close answ
   await loadReviewerGate();
   const listed = new Map([["reviewer-7", "idle"]]);
   const herd = herdr(listed);
-  let release: () => void = () => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
   const heads = new Map([["reviewer-7", "h1"]]);
   let reached = 0;
   const port = portOver(reviewingHelpers({ session: "tickets", run: herd.run, codeHost: () => ghFor({ head: "h1" }).codeHost, clones: {}, instance: "work", heads,
-    runAsync: async (args) => { if (args.includes("close")) { reached += 1; await held; } return herd.run(args); } }), { exists: () => false, removeCheckout: async () => null });
+    runAsync: async (arguments_) => { if (arguments_.includes("close")) { reached += 1; await held; } return herd.run(arguments_); } }), { exists: () => false, removeCheckout: async () => null });
   const first = port.close({ pr: PR_URL, head: "h1" });
   await until(() => reached === 1);
   assert.deepEqual(await port.close({ pr: PR_URL, head: "h1" }), { state: "busy" }, "the second close waits");
@@ -96,7 +93,7 @@ test("A11-379: a close or a retire under way holds the seat: a second close answ
   assert.match(refusalOf(await port.start({ pr: PR_URL, head: "h1" })), /still closing/, "and so does a start");
   release();
   assert.deepEqual(await first, { state: "closed" });
-  assert.equal(herd.calls.filter((args) => args.includes("close")).length, 1, "the workspace was closed once");
+  assert.equal(herd.calls.filter((arguments_) => arguments_.includes("close")).length, 1, "the workspace was closed once");
   assert.deepEqual(await port.retire(PR_URL), { retired: true, report: null }, "the seat is free again once the close settled");
 });
 

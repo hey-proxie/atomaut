@@ -2,7 +2,7 @@
 // no-token: none -- the plugin is handed a stand-in for `tailscale` and fake deps
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { loadActive } from "../../src/plugins/active.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
@@ -41,13 +41,15 @@ test("the plugin has no dependencies and its entry exports what the loader needs
 
 test("the loader builds the plugin's exposure for a host that names it, with the block's own ports", async () => {
   const providers = resolveProviders({ tickets: { providers: { exposure: { provider: "tailscale", tailnetPorts: { ui: 9500, terminal: 9501 } } } } });
-  const active = await loadActive(providers, defaultCatalog(), { deps: fakePluginDeps({ exec: createTailscale(freshState()), env: { USER: "agent" } }), blocks: ["exposure"] });
+  const tailscale = createTailscale(freshState());
+  const active = await loadActive(providers, defaultCatalog(), { deps: fakePluginDependencies({ exec: tailscale, env: { USER: "agent" } }), blocks: ["exposure"] });
   const exposure = active.exposure();
   assert.deepEqual(exposure.ports(), { ui: 9500, terminal: 9501 });
   assert.equal(await exposure.machineName(), "agents.tail1234.ts.net");
 });
 
 test("the doctor rows are the plugin's, and a host that names a stopped Tailscale fails its row", async () => {
-  const rows = await doctorChecks({ uiPort: 4748 }, fakePluginDeps({ exec: createTailscale(freshState({ backend: "Stopped" })) }));
+  const stopped = createTailscale(freshState({ backend: "Stopped" }));
+  const rows = await doctorChecks({ uiPort: 4748 }, fakePluginDependencies({ exec: stopped }));
   assert.deepEqual(rows.map(({ name, ok }) => [name, ok]), [["tailscale", false]]);
 });

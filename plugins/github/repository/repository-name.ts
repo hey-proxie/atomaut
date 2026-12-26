@@ -5,9 +5,10 @@
  * has now: the same name when nothing moved, another when it was transferred or renamed. A push to the old name is refused (A11-310, A11-586, A11-587, A11-588), and the board holds the repository's queued runs when the two differ
  * (`ticket-mode/repo-holds/transfer-check.ts`). Null is "could not ask": a refused or failed call, an answer that is no `owner/name`, and a repository GitHub does not know are all null, never "it has not moved".
  */
-import type { CurrentName } from "../../../src/plugins/contracts/code-host.ts";
+import type { AsyncGh } from "../index.types.ts";
+import type { CurrentName } from "../../../src/plugins/contracts/code-host.types.ts";
 import { rateLimitedUntilIn } from "../app-token.ts";
-import { type AsyncGh, GhFailure } from "../gh.ts";
+import { GhFailure } from "../gh.ts";
 
 /** An `owner/name` as GitHub spells it: both halves are non-empty and hold only the characters GitHub allows. */
 const FULL_NAME = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
@@ -17,7 +18,7 @@ const FULL_NAME = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
  *
  * @param repository the `owner/name` a clone's origin names
  */
-export const repositoryNameArgs = (repository: string): string[] => ["api", `repos/${repository}`, "--jq", ".full_name"];
+export const repositoryNameArguments = (repository: string): string[] => ["api", `repos/${repository}`, "--jq", ".full_name"];
 
 /**
  * THE `owner/name` GITHUB KNOWS `repository` BY NOW, or `null` for "could not ask". A name that is no `owner/name` is not asked about.
@@ -29,6 +30,12 @@ export async function currentRepositoryName(repository: string, gh: AsyncGh): Pr
   const name = await readRepositoryName(repository, gh);
   return typeof name === "string" ? name : null;
 }
+
+/** The full name `printed` says, when it is one; null otherwise. */
+const nameOf = (printed: string): string | null => {
+  const name = printed.trim();
+  return FULL_NAME.test(name) ? name : null;
+};
 
 /**
  * {@link currentRepositoryName} that says when a rate limit stopped it: what `gh` prints for the repository's full name when it is one, and `null` when the call fails for another reason or prints something else.
@@ -48,8 +55,7 @@ export async function readRepositoryName(repository: string, gh: AsyncGh): Promi
  */
 async function readName(repository: string, gh: AsyncGh): Promise<CurrentName> {
   try {
-    const name = (await gh(repositoryNameArgs(repository))).trim();
-    return FULL_NAME.test(name) ? name : null;
+    return nameOf(await gh(repositoryNameArguments(repository)));
   } catch (error) {
     return limitedOnly(error);
   }

@@ -4,15 +4,9 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { MICROSECONDS_PER_MS, MS_PER_SECOND, round } from "./tick-meter.ts";
+import type { PrestartStep, UnitFacts, UnitFactsOptions, UnitReaders } from "./unit-facts.types.ts";
 
 const KB = 1024;
-
-/** One `ExecStartPre` command of the unit and how long it ran: `wallMs` is `null` when its start or exit time cannot be read, which is not zero. */
-export type PrestartStep = { command: string; wallMs: number | null };
-
-type UnitFacts = { prestartMs: number | null; prestartSteps: PrestartStep[] | null; cgroupPeakKb: number | null; };
-
-type UnitReaders = { readText: (path: string) => string; run: (file: string, args: string[]) => string; };
 
 /** @param path @returns {string} */
 const basenameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
@@ -28,23 +22,23 @@ const basenameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 
  * @param sources.run the function
  * @returns
  */
-export function readUnitFacts({ env = process.env, readText = (path) => readFileSync(path, "utf8"),
-  run = (file, args) => execFileSync(file, args, { encoding: "utf8" }) }: { env?: NodeJS.ProcessEnv; readText?: (path: string) => string; run?: (file: string, args: string[]) => string; } = {}): { prestartMs: number | null; prestartSteps: PrestartStep[] | null; cgroupPeakKb: number | null; } {
+export function readUnitFacts({ env: environment = process.env, readText = (path) => readFileSync(path, "utf8"),
+  run = (file, commandArguments) => execFileSync(file, commandArguments, { encoding: "utf8" }) }: UnitFactsOptions = {}): UnitFacts {
   const unknownFacts = { prestartMs: null, prestartSteps: null, cgroupPeakKb: null };
-  return env.INVOCATION_ID ? unitFactsOrSay({ readText, run }, unknownFacts) : unknownFacts;
+  return environment.INVOCATION_ID ? unitFactsOrSay({ readText, run }, unknownFacts) : unknownFacts;
 }
 
 function unitFactsOrSay(readers: UnitReaders, unknownFacts: UnitFacts): UnitFacts {
   try {
     return unitFactsOf(readers);
   } catch (error) {
-    process.stderr.write(`TICK COST: systemd's own figures could not be read (${String((error as any)?.message ?? error).split("\n")[0]}).\n`);
+    process.stderr.write(`TICK COST: systemd's own figures could not be read (${String((error as any)?.message ?? error).split("\n", 1)[0]}).\n`);
     return unknownFacts;
   }
 }
 
 function unitFactsOf({ readText, run }: UnitReaders): UnitFacts {
-  const cgroup = readText("/proc/self/cgroup").split("\n").map((line) => line.split("::")[1]).find(Boolean) ?? "";
+  const cgroup = readText("/proc/self/cgroup").split("\n").map((line) => line.split("::", 2)[1]).find(Boolean) ?? "";
   const unit = basenameOf(cgroup);
   const shown = run("systemctl", ["--user", "--timestamp=us+utc", "show", unit, "--property=InactiveExitTimestampMonotonic", "--property=ExecMainStartTimestampMonotonic", "--property=ExecStartPre"]);
   const at = Object.fromEntries(shown.trim().split("\n").filter((line) => !line.startsWith("ExecStartPre=")).map((line) => line.split("=")));
@@ -77,8 +71,8 @@ export function parsePrestartSteps(shown: string): PrestartStep[] {
  * microsecond-exact and the same zone on every host; `[n/a]` and a missing field are `null`.
  * @param text @returns {number | null} epoch milliseconds
  */
-function parseSystemdTime(text: string | undefined): number | null {
-  const parts = /(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)(?:\.(\d+))? UTC/.exec(text ?? "");
+function parseSystemdTime(text = ""): number | null {
+  const parts = /(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)(?:\.(\d+))? UTC/.exec(text);
   if (!parts) return null;
   const whole = Date.parse(`${parts[1]}T${parts[2]}Z`);
   return Number.isFinite(whole) ? whole + Number(`0.${parts[3] ?? "0"}`) * MS_PER_SECOND : null;

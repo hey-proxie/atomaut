@@ -3,14 +3,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { FinishedOptions } from "./overlap-stack-fixtures.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
 
 const REPO = "agent-org";
 const SLUG = `a11ign/${REPO}`;
 const pullOf = (number: number): string => fakePullUrl(SLUG, number);
+
+/**
+ * The review state of a pull request at `head`: approved, with nothing red or pending.
+ * @param head the head commit
+ */
+const ready = (head: string) => ({ head, approved: true, review: "approved" as const, red: [], pending: [] });
 
 /**
  * A finished run with one open pull request, which changes `files`.
@@ -20,7 +27,7 @@ const pullOf = (number: number): string => fakePullUrl(SLUG, number);
  * @param options.files the files the pull request changes
  * @param options.over fields of the run that replace the defaults
  */
-const finishedWith = (key: string, number: number, options: { files: readonly string[]; over?: Record<string, unknown> }): Entry => ({
+const finishedWith = (key: string, number: number, options: FinishedOptions): Entry => ({
   ticket: { key, title: key, description: "", url: `https://linear.app/a11ign/issue/${key}`, branch: `admin/${key.toLowerCase()}` }, repos: [], model: "opus", effort: "high", phase: "finished", queuedAt: 1, finishedAt: 5, projectRepo: REPO,
   outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: pullOf(number) }] }, pullStates: { [pullOf(number)]: "open" }, pullFiles: { [pullOf(number)]: options.files }, ...options.over }) as unknown as Entry;
 
@@ -33,13 +40,12 @@ function world() {
   host.seedPull(SLUG, 12, { head: "b".repeat(40), base: "admin/a11-1" });
   host.stackMerges.facts.set(pullOf(11), { stacked: true });
   host.stackMerges.facts.set(pullOf(12), { stacked: true });
-  const ready = (head: string) => ({ head, approved: true, review: "approved" as const, red: [], pending: [] });
   const below = finishedWith("A11-1", 11, { files: ["src/a.ts"], over: { pullHeads: { [pullOf(11)]: ready("a".repeat(40)) } } });
   const above = finishedWith("A11-2", 12, { files: ["src/a.ts"], over: { pullHeads: { [pullOf(12)]: ready("b".repeat(40)) },
     overlapStack: { key: "A11-1", repo: REPO, branch: "admin/a11-1", head: null, url: pullOf(11), shared: "src/a.ts", others: [] } } });
   let queue = queueOf(below, above);
-  const ctx = { codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), baseMerges: new Map(), settings: { stateDir: tmpDir("overlap-stack-") } } as unknown as PoolContext;
-  return { host, ctx, queue: () => queue, merge: () => { queue = { ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "A11-1" ? { ...entry, pullStates: { [pullOf(11)]: "merged" } } : entry)) } as Queue; } };
+  const context = { codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), baseMerges: new Map(), settings: { stateDir: temporaryDirectory("overlap-stack-") } } as unknown as PoolContext;
+  return { host, ctx: context, queue: () => queue, merge: () => { queue = { ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "A11-1" ? { ...entry, pullStates: { [pullOf(11)]: "merged" } } : entry)) } as Queue; } };
 }
 
 test("A11-374: approved, overlapping pull requests are enqueued one at a time, bottom first, and the upper is moved onto main once the lower has merged", async () => {

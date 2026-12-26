@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Spawn } from "./headless-pilot.ts";
+import type { Spawn } from "./headless-pilot.types.ts";
 import { CLAUDE_VERSION } from "./headless-pilot.test.support.ts";
 import { memoryProcesses } from "./headless-pilot-processes.test.support.ts";
 
@@ -19,8 +19,8 @@ const CLAUDE = join(ROOT, "claude");
 /** What the pilot reads of each start `spawn` makes in `cwd`: the exit status, what was printed and whether it could not start at all. */
 function answersOf(spawn: Spawn, cwd: string) {
   const asked: [string, string[]][] = [[CLAUDE, ["--version"]], [join(ROOT, "no-such-claude"), ["--version"]], ["bash", ["-c", "test -f there"]], ["bash", ["-c", "test -f not-there"]]];
-  return asked.map(([command, args]) => {
-    const ran = spawn(command, args, { cwd, encoding: "utf8" });
+  return asked.map(([command, arguments_]) => {
+    const ran = spawn(command, arguments_, { cwd, encoding: "utf8" });
     return { status: ran.status, stdout: ran.stdout ?? "", couldNotStart: ran.error !== undefined };
   });
 }

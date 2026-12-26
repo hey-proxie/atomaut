@@ -1,7 +1,8 @@
 // @ts-check
 /** What `atomaut process` was asked (HEY-261). PURE. */
-import { TMPDIR_ENV } from "../../test-host/session-tmp.ts";
+import { TMPDIR_ENV } from "../../test-host/session-temporary.ts";
 import { PROCESS_NAME } from "./record.ts";
+import type { StartRequest } from "./request.types.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -16,32 +17,35 @@ const REFUSED_ENV: readonly string[] = ["ATOMAUT_TICKET", TMPDIR_ENV];
 /** The variables of the caller's shell every ticket process is given, besides the ones it names. */
 export const PASSED_ENV: readonly string[] = ["PATH", "HOME", "LANG", "XDG_RUNTIME_DIR"];
 
-/** The process a `start` asks for. */
-export type StartRequest = Readonly<{ name: string; limit: string; limitMs: number; dir: string | null; ports: readonly number[]; health: string | null; env: readonly string[]; command: readonly string[] }>;
-
 /** The arguments before a `--`, which are the command's own, of `argv`. */
 export const ownArguments = (argv: readonly string[]): readonly string[] => (argv.includes("--") ? argv.slice(0, argv.indexOf("--")) : argv);
 
-/** Every value of the flag `--name=` among `args`, for the `name` given. */
-const valuesOf = (args: readonly string[], name: string): string[] => args.filter((each) => each.startsWith(`--${name}=`)).map((each) => each.slice(`--${name}=`.length));
+/**
+ * Every value of the flag `--name=` among `args`, for the `name` given.
+ * @param commandArguments the arguments after the verb
+ */
+const valuesOf = (commandArguments: readonly string[], name: string): string[] => commandArguments.filter((each) => each.startsWith(`--${name}=`)).map((each) => each.slice(`--${name}=`.length));
 
-/** The value of the flag `--name=` among `args`, for the `name` given, or null. */
-export const valueOf = (args: readonly string[], name: string): string | null => valuesOf(args, name)[0] ?? null;
+/**
+ * The value of the flag `--name=` among `args`, for the `name` given, or null.
+ * @param commandArguments the arguments after the verb
+ */
+export const valueOf = (commandArguments: readonly string[], name: string): string | null => valuesOf(commandArguments, name)[0] ?? null;
 
 /** What `argv`, after the verb, asks to start, or why it asks for nothing that can be started. */
 export function startRequestOf(argv: readonly string[]): StartRequest | string {
-  const args = ownArguments(argv);
-  const command = argv.slice(args.length + 1);
-  const name = valueOf(args, "name") ?? "";
-  const limit = valueOf(args, "limit") ?? "";
-  const request = { name, limit, limitMs: limitOf(limit), dir: valueOf(args, "dir"), ports: valuesOf(args, "port").map(Number), health: valueOf(args, "health"), env: valuesOf(args, "env"), command };
+  const commandArguments = ownArguments(argv);
+  const command = argv.slice(commandArguments.length + 1);
+  const name = valueOf(commandArguments, "name") ?? "";
+  const limit = valueOf(commandArguments, "limit") ?? "";
+  const request = { name, limit, limitMs: limitOf(limit), dir: valueOf(commandArguments, "dir"), ports: valuesOf(commandArguments, "port").map(Number), health: valueOf(commandArguments, "health"), env: valuesOf(commandArguments, "env"), command };
   return problemOf(request) ?? request;
 }
 
 /** `text` (`30m`, `6h`) in milliseconds; NaN when it is no such time. */
 function limitOf(text: string): number {
   const found = /^(\d+)([mh])$/.exec(text);
-  return found === null ? Number.NaN : Number(found[1]) * UNIT_MS[found[2]!]!;
+  return found === null ? NaN : Number(found[1]) * UNIT_MS[found[2]!]!;
 }
 
 /** Why a request for `name`, `limitMs`, `ports`, `health`, `env` and `command` cannot be started, or null. */
@@ -49,10 +53,10 @@ function problemOf({ name, limitMs, ports, health, env, command }: StartRequest)
   const checks: readonly (readonly [boolean, string])[] = [
     [PROCESS_NAME.test(name), "--name is needed: up to 31 lowercase letters, digits and dashes, a letter or digit first"],
     [limitMs >= MINUTE_MS && limitMs <= MAX_LIMIT_MS, "--limit is needed: how long the process may live, from 1m to 24h, such as 30m or 6h"],
-    [ports.every((port) => Number.isInteger(port) && port >= 1 && port <= MAX_PORT), `--port must be a port number, 1 to ${MAX_PORT}`],
+    [ports.every((port) => Number.isSafeInteger(port) && port >= 1 && port <= MAX_PORT), `--port must be a port number, 1 to ${MAX_PORT}`],
     [health === null || isLocalHttp(health), "--health must be an http:// address on 127.0.0.1 or localhost"],
     [env.every((each) => /^[A-Za-z_]\w*$/.test(each)), "--env takes a variable's name, and its value is read from your shell"],
-    [!env.some((each) => REFUSED_ENV.includes(each)), `--env may not name ${REFUSED_ENV.join(" or ")}: they are the run's own`],
+    [env.every((each) => !REFUSED_ENV.includes(each)), `--env may not name ${REFUSED_ENV.join(" or ")}: they are the run's own`],
     [command.length > 0, "a command is needed after --"],
   ];
   return checks.find(([passes]) => !passes)?.[1] ?? null;
@@ -64,9 +68,12 @@ function isLocalHttp(address: string): boolean {
   return url?.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname);
 }
 
-/** How many lines `args` asks of a log with `--lines=`, or null when it is no whole number. */
-export function linesOf(args: readonly string[]): number | null {
-  const asked = valueOf(args, "lines");
+/**
+ * How many lines `args` asks of a log with `--lines=`, or null when it is no whole number.
+ * @param commandArguments the arguments after the verb
+ */
+export function linesOf(commandArguments: readonly string[]): number | null {
+  const asked = valueOf(commandArguments, "lines");
   if (asked === null) return DEFAULT_LOG_LINES;
   return /^[1-9]\d*$/.test(asked) ? Number(asked) : null;
 }

@@ -6,6 +6,7 @@ import { pullLabel } from "./pull-label.ts";
 import { liftedBlocks } from "./pull-answer.ts";
 import { settledByPulls } from "./pull-settled.ts";
 import { pullsOf, type ViewEntry } from "./view-types-and-filters.ts";
+import type { PullAddress } from "./blocker-cleared.types.ts";
 
 /** A pull request address, as a worker writes it in a reason. */
 const PULL_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g;
@@ -23,11 +24,11 @@ const PULL_SHORTHAND = /(?:^|[^\w/.-])(?:([\w.-]+)\/)?([\w.-]+)#(\d+)\b/g;
  */
 export function namedBlockers(entry: ViewEntry, now: Readonly<Record<string, string>>): string[] {
   const reason = entry.outcome?.kind === "needs-human" ? entry.outcome.reason : undefined;
-  if (entry.phase !== "finished" || reason === undefined || pullsOf(entry).length > 0) return [];
+  if (reason === undefined || entry.phase !== "finished" || pullsOf(entry).length > 0) return [];
   const open = Object.entries(entry.pullStates ?? {}).filter(([, state]) => state === "open").map(([url]) => url);
   const named = namedPulls(reason, open);
-  const settled = named.every((url) => now[url] === "merged" || now[url] === "closed");
-  return named.length > 0 && settled && named.some((url) => now[url] === "merged") ? named : [];
+  const isSettled = named.every((url) => now[url] === "merged" || now[url] === "closed");
+  return isSettled && named.some((url) => now[url] === "merged") ? named : [];
 }
 
 /**
@@ -38,7 +39,7 @@ export function namedBlockers(entry: ViewEntry, now: Readonly<Record<string, str
  */
 export function namedPulls(reason: string, linked: readonly string[]): string[] {
   const addresses = new Set(reason.match(PULL_URL));
-  const shorthands = [...reason.matchAll(PULL_SHORTHAND)].map(([, owner, repo, number]) => ({ owner, repo, number }));
+  const shorthands = Array.from(reason.matchAll(PULL_SHORTHAND), ([, owner, repository, number]) => ({ owner, repo: repository, number }));
   return linked.filter((url) => {
     const address = addressOf(url);
     return addresses.has(url) || (address !== null && shorthands.some((said) => said.repo === address.repo && said.number === address.number && (said.owner === undefined || said.owner === address.owner)));
@@ -49,11 +50,11 @@ export function namedPulls(reason: string, linked: readonly string[]): string[] 
  * The owner, repository and number of a GitHub pull request address, or null for any other.
  * @param url the pull request's address
  */
-function addressOf(url: string): Readonly<{ owner: string; repo: string; number: string }> | null {
+function addressOf(url: string): PullAddress | null {
   const found = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)$/.exec(url);
   if (found === null) return null;
-  const [, owner, repo, number] = found;
-  return { owner, repo, number };
+  const [, owner, repository, number] = found;
+  return { owner, repo: repository, number };
 }
 
 /** The tracker states of a ticket that will not be done: its card reads Cancelled, so it does not say a blocker cleared. */

@@ -11,21 +11,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { queueHandoff, readHandoffs } from "./handoff-queue.ts";
-import { deliverToSeat, type SeatDelivery } from "./seat-delivery.ts";
+import { deliverToSeat } from "./seat-delivery.ts";
+import type { Case } from "./seat-delivery.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "seat-delivery-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextQueue = 0;
 
 const NOW = 1_800_000_000_000;
-
-type Case = Partial<SeatDelivery> & {
-  status?: string | null;
-  orders?: string[];
-  resume?: boolean;
-  /** What herdr throws instead of taking this text. */
-  refuses?: (text: string) => string | null;
-};
 
 /** Of the delivery `held`: nothing was asked of herdr, nothing left the queue, no order was recorded, and the one line says `why`. */
 function assertHeld(held: ReturnType<typeof delivery>, why: RegExp): void {
@@ -41,24 +33,23 @@ function assertHeld(held: ReturnType<typeof delivery>, why: RegExp): void {
  * herdr throws what `refuses` says of a text, and `overrides` replaces any of the delivery's own reads.
  */
 function delivery({ status = "idle", orders = ["the chairman's message"], resume = false, refuses = () => null, ...overrides }: Case = {}) {
-  nextQueue += 1;
-  const queuePath = join(scratch, `run-${nextQueue}`, "queue");
+  const queuePath = join(mkdtempSync(join(scratch, "run-")), "queue");
   const queued = orders.map((prompt, at) => queueHandoff(queuePath, { session: "liaison", prompt, decision: true, resume, now: NOW - 600_000 + at }).id);
   const typed: string[] = [];
   const calls: string[][] = [];
   const recorded: string[] = [];
-  const run = (args: string[]) => {
-    calls.push(args);
-    if (args[3] !== "prompt") return "";
-    const refusal = refuses(args[5]);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    if (arguments_[3] !== "prompt") return "";
+    const refusal = refuses(arguments_[5]);
     if (refusal !== null) throw new Error(refusal);
-    typed.push(args[5]);
+    typed.push(arguments_[5]);
     return "";
   };
   const agents = status === null ? [] : [{ label: "liaison", status }];
   const report = deliverToSeat(readHandoffs(queuePath), agents, {
     label: "liaison", queuePath, run, sleep: () => {}, contextRoot: scratch, now: NOW,
-    clock: { now: () => NOW, lastOrderAt: () => null, recordOrder: (label) => recorded.push(label) },
+    clock: { now: () => NOW, lastOrderAt: () => null, recordOrder: (label) => { recorded.push(label); } },
     ...overrides,
   });
   return { report, queued, typed, calls, recorded, left: () => readHandoffs(queuePath).map((entry) => entry.id) };

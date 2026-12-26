@@ -25,9 +25,10 @@ import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+import type { ChildOutput, TapLineRecord, Verdicts } from "./live-tree-independence.types.ts";
 
 const run = promisify(execFile);
 
@@ -59,7 +60,7 @@ const CONVERTED_FILES: readonly string[] = [
   "org-health-fleet-idle",
   "acceptance-commands",
   "gh-token-jobs",
-  "keyed-repo-review",
+  "keyed-repository-review",
 ];
 
 /**
@@ -68,6 +69,7 @@ const CONVERTED_FILES: readonly string[] = [
  */
 const UNCONVERTED_CONTROL = {
   basename: "unconverted-control",
+  // eslint-disable-next-line unicorn/prefer-string-raw -- String.raw would keep the doubled backslashes, so the written test would match a literal backslash and never find the workflow line
   source: `import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -91,7 +93,7 @@ export function skipReason(hostClone: string, refs: readonly string[]): string |
   for (const ref of refs) {
     const known = (() => {
       try {
-        execFileSync("git", ["cat-file", "-e", `${ref}^{commit}`], { cwd: hostClone, env: sandboxGitEnv(), stdio: "ignore" });
+        execFileSync("git", ["cat-file", "-e", `${ref}^{commit}`], { cwd: hostClone, env: sandboxGitEnvironment(), stdio: "ignore" });
         return true;
       } catch {
         return false;
@@ -102,7 +104,7 @@ export function skipReason(hostClone: string, refs: readonly string[]): string |
   return false;
 }
 
-export type Verdicts = ReadonlyMap<string, boolean>;
+const show = (verdict: boolean | undefined): string => (verdict === undefined ? "absent" : (verdict ? "green" : "RED"));
 
 /**
  * The tests whose verdict differs between two runs, or exists in one only. Empty means the two agree.
@@ -111,13 +113,12 @@ export type Verdicts = ReadonlyMap<string, boolean>;
  */
 export function differences(first: Verdicts, second: Verdicts): string[] {
   const keys = new Set([...first.keys(), ...second.keys()]);
-  const show = (verdict: boolean | undefined): string => (verdict === undefined ? "absent" : verdict ? "green" : "RED");
   return [...keys].filter((key) => first.get(key) !== second.get(key)).map((key) => `${key}: ${show(first.get(key))} -> ${show(second.get(key))}`);
 }
 
-const scratchDirs: string[] = [];
+const scratchDirectories: string[] = [];
 after(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
+  for (const directory of scratchDirectories) rmSync(directory, { recursive: true, force: true });
 });
 
 /** What the laid-out project's tests import beyond Node itself: `typescript` is read by the classifier's scan and `yaml` by the workflow readers. */
@@ -159,9 +160,22 @@ async function addVerdictsOf(project: string, next: string, all: Map<string, boo
  */
 async function verdictsOf(project: string, basename: string): Promise<Map<string, boolean>> {
   const file = join("packages/agent-org/src/packaging", `${basename}.test.ts`);
-  const env = withoutKeys(process.env, "ATOMAUT_HOST", "NODE_TEST_CONTEXT");
-  const child = await run("node", ["--test", "--test-reporter=tap", file], { cwd: project, env, maxBuffer: 1 << 28 }).catch((failed: { stdout?: string }) => failed);
-  return parseTap(basename, String((child as { stdout?: string }).stdout ?? ""));
+  return parseTap(basename, await stdoutOfChild(project, file));
+}
+
+/**
+ * The TAP text one `node --test` child prints, whether it passes or fails: a failing run still prints its verdicts.
+ * @param project the laid-out project the child runs from
+ * @param file the test file the child runs
+ */
+async function stdoutOfChild(project: string, file: string): Promise<string> {
+  const environment = withoutKeys(process.env, "ATOMAUT_HOST", "NODE_TEST_CONTEXT");
+  try {
+    const child: ChildOutput = await run("node", ["--test", "--test-reporter=tap", file], { cwd: project, env: environment, maxBuffer: 1 << 28 });
+    return String(child.stdout ?? "");
+  } catch (error) {
+    return String((error as ChildOutput).stdout ?? "");
+  }
 }
 
 /**
@@ -176,7 +190,7 @@ export function parseTap(file: string, tap: string): Map<string, boolean> {
   return verdicts;
 }
 
-function recordTapLine({ file, line, verdicts, seen }: { file: string; line: string; verdicts: Map<string, boolean>; seen: Map<string, number> }): void {
+function recordTapLine({ file, line, verdicts, seen }: TapLineRecord): void {
   const match = /^(\s*)(not ok|ok) \d+ - (.*?)(?: # (?:SKIP|TODO).*)?$/.exec(line);
   if (!match) return;
   const [, indent, status, title] = match;
@@ -223,7 +237,7 @@ function layOutTool(project: string): void {
   if (existsSync(siblings)) cpSync(siblings, join(tool, "src/packaging"), { recursive: true, force: false, filter: (path) => !isTest(path) });
   keepOldLeafNames(tool);
   linkDependencies(project);
-  execFileSync("git", ["add", "--force", "--intent-to-add", "packages/agent-org"], { cwd: project, env: sandboxGitEnv(), stdio: "ignore" });
+  execFileSync("git", ["add", "--force", "--intent-to-add", "packages/agent-org"], { cwd: project, env: sandboxGitEnvironment(), stdio: "ignore" });
 }
 
 /**
@@ -238,7 +252,10 @@ function linkDependencies(project: string): void {
   if (existsSync(modules)) return;
   mkdirSync(modules);
   const require = createRequire(import.meta.url);
-  for (const name of DEPENDENCIES) symlinkSync(realpathSync(dirname(require.resolve(`${name}/package.json`))), join(modules, name));
+  for (const name of DEPENDENCIES) {
+    const packageDirectory = dirname(require.resolve(`${name}/package.json`));
+    symlinkSync(realpathSync(packageDirectory), join(modules, name));
+  }
 }
 
 function keepOldLeafNames(tool: string): void {
@@ -246,15 +263,16 @@ function keepOldLeafNames(tool: string): void {
 }
 
 function cloneAt(ref: string): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "live-tree-independence-")));
-  scratchDirs.push(dir);
-  const git = (...args: string[]): void => void execFileSync("git", args, { cwd: dir, env: sandboxGitEnv(), stdio: "ignore" });
-  execFileSync("git", ["clone", "--quiet", "--shared", "--no-checkout", HOST_CLONE, dir], { env: sandboxGitEnv(), stdio: "ignore" });
+  const base = join(tmpdir(), "live-tree-independence-");
+  const directory = realpathSync(mkdtempSync(base));
+  scratchDirectories.push(directory);
+  const git = (...arguments_: string[]): void => void execFileSync("git", arguments_, { cwd: directory, env: sandboxGitEnvironment(), stdio: "ignore" });
+  execFileSync("git", ["clone", "--quiet", "--shared", "--no-checkout", HOST_CLONE, directory], { env: sandboxGitEnvironment(), stdio: "ignore" });
   git("checkout", "--quiet", ref);
-  return dir;
+  return directory;
 }
 
-const SKIP = trackedTopLevelDirs().includes("packages") ? skipReason(HOST_CLONE, [FIRST_REF, SECOND_REF])
+const SKIP = trackedTopLevelDirectories().includes("packages") ? skipReason(HOST_CLONE, [FIRST_REF, SECOND_REF])
   : "the fixture project has no packages/ tree: this pair asserts a11ign's own two commits, and this checkout's tool is laid into clones of them";
 const RUN_MS = 30 * 60_000;
 
@@ -268,15 +286,15 @@ test("#3233: the converted files take the same verdicts at the two a11ign commit
 test("#3233 POSITIVE CONTROL: a test that names a11ign's tree is green at the first commit and red at the second", { skip: SKIP, timeout: RUN_MS }, async () => {
   const [first, second] = await Promise.all([FIRST_REF, SECOND_REF].map((ref) => verdictsOf(projectAt(ref), UNCONVERTED_CONTROL.basename)));
   assert.equal(first.size, 1, "the control is one test");
-  assert.deepEqual([...first.values()], [true], `the control is green at ${FIRST_REF.slice(0, 8)}`);
-  assert.deepEqual([...second.values()], [false], `the control is RED at ${SECOND_REF.slice(0, 8)}, or a pair that reads nothing passes for independence`);
+  assert.deepEqual(first.values().toArray(), [true], `the control is green at ${FIRST_REF.slice(0, 8)}`);
+  assert.deepEqual(second.values().toArray(), [false], `the control is RED at ${SECOND_REF.slice(0, 8)}, or a pair that reads nothing passes for independence`);
   assert.equal(differences(first, second).length, 1, "the comparison notices the control's verdict moving");
 });
 
 test("#3233: the comparison flags a verdict that moves and a test that exists at one commit only, and agrees on two equal runs", () => {
   const tap = "# Subtest: a\n    ok 1 - inner\nok 1 - a\nnot ok 2 - b\nok 3 - c # SKIP why\n";
   const parsed = parseTap("f", tap);
-  assert.deepEqual([...parsed.values()], [true, true, false, true], "nested and skipped lines are read, none is dropped");
+  assert.deepEqual(parsed.values().toArray(), [true, true, false, true], "nested and skipped lines are read, none is dropped");
   assert.deepEqual(differences(parsed, new Map(parsed)), []);
   const moved = new Map(parsed);
   moved.set("f | 0 | b | #0", true);
@@ -287,11 +305,12 @@ test("#3233: the comparison flags a verdict that moves and a test that exists at
 test("#3233: the pair is skipped only for a stated reason, and runs when the clone and both commits exist", () => {
   const missing = skipReason(join(tmpdir(), "no-such-a11ign-clone"), [FIRST_REF]);
   assert.match(String(missing), /no a11ign clone at .*no-such-a11ign-clone/);
-  const repo = realpathSync(mkdtempSync(join(tmpdir(), "live-tree-independence-skip-")));
-  scratchDirs.push(repo);
-  const git = (...args: string[]): string => execFileSync("git", args, { cwd: repo, env: sandboxGitEnv(), encoding: "utf8" }).trim();
+  const base = join(tmpdir(), "live-tree-independence-skip-");
+  const repository = realpathSync(mkdtempSync(base));
+  scratchDirectories.push(repository);
+  const git = (...arguments_: string[]): string => execFileSync("git", arguments_, { cwd: repository, env: sandboxGitEnvironment(), encoding: "utf8" }).trim();
   git("init", "--quiet");
   git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "--allow-empty", "-m", "one");
-  assert.match(String(skipReason(repo, [FIRST_REF])), /does not hold fa359250/, "a clone without the commit is refused by name, not run");
-  assert.equal(skipReason(repo, [git("rev-parse", "HEAD")]), false, "a clone that holds what is asked is not skipped");
+  assert.match(String(skipReason(repository, [FIRST_REF])), /does not hold fa359250/, "a clone without the commit is refused by name, not run");
+  assert.equal(skipReason(repository, [git("rev-parse", "HEAD")]), false, "a clone that holds what is asked is not skipped");
 });

@@ -8,8 +8,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { PullFeedback } from "../../plugins/contracts/code-host-pull-feedback.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host-pull-feedback.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { sessionAnswersPath } from "../session-asks/session-answers.ts";
@@ -27,10 +27,12 @@ const AT = 7;
 const OPEN_LINE = `Kept out of the merge queue until HEY-403's ask is answered: ${ASK}`;
 const ANSWERED_LINE = "Kept out of the merge queue until HEY-403 pushes or ends its run: its ask was answered";
 
-const session = (ask = ASK, over: object = {}) => ({ kind: "session", ask, ...over });
+const session = (options: Readonly<Record<string, unknown>> = {}) => ({ kind: "session", ask: ASK, ...options });
 const merged = { kind: "pullRequest", url: URL, until: "merged" };
-const running = (waits: readonly object[], over: object = {}, note: object = {}): Entry =>
-  ({ ticket: { key: "HEY-403" }, phase: "running", opened: [PR], working: { reason: "r", at: AT, waits, ...note }, ...over }) as unknown as Entry;
+const running = (waits: readonly object[], options: Readonly<Record<string, object>> = {}): Entry =>
+  ({ ticket: { key: "HEY-403" }, phase: "running", opened: [PR], working: { reason: "r", at: AT, waits, ...options.note }, ...options.over }) as unknown as Entry;
+const redCheck = (name: string) => ({ name, detailsUrl: null });
+const roundOf = (waits: readonly object[]) => running(waits, { over: { review: [PR] } });
 const finished = (outcome: object): Entry => ({ ticket: { key: "HEY-403" }, phase: "finished", opened: [PR], finishedAt: 9, outcome }) as unknown as Entry;
 const stopped = (over: object = {}): Entry => finished({ kind: "needs-human", reason: "post the note", escalation: "outward", ...over });
 
@@ -46,22 +48,22 @@ function world(entry: Entry) {
   const host = createFakeCodeHost();
   host.seedPull(REPO, 2830);
   let queue = { entries: [entry] } as unknown as Queue;
-  const stateDir = tmpDir("ask-holds-");
-  const ctx = { codeHost: host, store: { get: () => queue }, settings: { stateDir }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
+  const stateDirectory = temporaryDirectory("ask-holds-");
+  const context = { codeHost: host, store: { get: () => queue }, settings: { stateDir: stateDirectory }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
   const taken = () => host.queues.holds.splice(0).map(({ on }) => on);
   return {
-    host, ctx, stateDir,
+    host, ctx: context, stateDir: stateDirectory,
     set: (next: Entry | null) => { queue = { entries: next === null ? [] : [next] } as unknown as Queue; },
-    pass: async () => { await sweepMergeHolds(ctx); return taken(); },
-    read: async (head: string) => { await reconcileAskHold(ctx, URL, head); return taken(); },
-    answer: (at = AT) => writeAnswers(stateDir, JSON.stringify({ answers: [{ key: "HEY-403", ask: ASK, at, result: "done", answeredAt: 8 }] })),
-    note: () => holdNoteOf(stateDir, URL),
+    pass: async () => { await sweepMergeHolds(context); return taken(); },
+    read: async (head: string) => { await reconcileAskHold(context, URL, head); return taken(); },
+    answer: (at = AT) => writeAnswers(stateDirectory, JSON.stringify({ answers: [{ key: "HEY-403", ask: ASK, at, result: "done", answeredAt: 8 }] })),
+    note: () => holdNoteOf(stateDirectory, URL),
   };
 }
 
-function writeAnswers(stateDir: string, text: string): void {
-  mkdirSync(dirname(sessionAnswersPath(stateDir)), { recursive: true });
-  writeFileSync(sessionAnswersPath(stateDir), text);
+function writeAnswers(stateDirectory: string, text: string): void {
+  mkdirSync(dirname(sessionAnswersPath(stateDirectory)), { recursive: true });
+  writeFileSync(sessionAnswersPath(stateDirectory), text);
 }
 
 test("HEY-404: a parked first run holds the pull request it opened, once, and says which ask", async () => {
@@ -72,15 +74,16 @@ test("HEY-404: a parked first run holds the pull request it opened, once, and sa
 });
 
 test("HEY-404: a marked ask holds nothing, and beside an unmarked one the pull request is held", async () => {
-  assert.deepEqual(await world(running([session(ASK, { holdsMerge: false })])).pass(), []);
-  const both = world(running([session("after merge", { holdsMerge: false }), session()]));
+  const marked = world(running([session({ holdsMerge: false })]));
+  assert.deepEqual(await marked.pass(), []);
+  const both = world(running([session({ ask: "after merge", holdsMerge: false }), session()]));
   assert.deepEqual(await both.pass(), [true]);
   assert.equal(both.note(), OPEN_LINE);
 });
 
 test("HEY-404: a run that says since that the ask does not concern the pull request lets it go", async () => {
   const board = await held();
-  board.set(running([session(ASK, { holdsMerge: false })]));
+  board.set(running([session({ holdsMerge: false })]));
   assert.deepEqual(await board.pass(), [false]);
 });
 
@@ -108,16 +111,16 @@ test("HEY-404: after the answer, a run that waits for nothing but the merge is l
 
 test("HEY-404: a run woken late with no answer keeps the hold, and takes the new declaration's at", async () => {
   const board = await held();
-  board.set(running([session()], {}, { woke: { at: 8, why: "late" } }));
+  board.set(running([session()], { note: { woke: { at: 8, why: "late" } } }));
   assert.deepEqual(await board.pass(), []);
-  board.set(running([session()], {}, { at: 20 }));
+  board.set(running([session()], { note: { at: 20 } }));
   await board.pass();
   assert.deepEqual(readHolds(board.stateDir)[URL].ask, { text: ASK, at: 20 });
 });
 
 test("HEY-404: a push made before a later declaration is not counted as one after its answer", async () => {
   const board = await held();
-  board.set(running([session()], {}, { at: 20 }));
+  board.set(running([session()], { note: { at: 20 } }));
   await board.pass();
   board.answer(20);
   await board.pass();
@@ -172,14 +175,13 @@ test("HEY-404: the hold goes when the ticket leaves the queue or the run ends wi
 });
 
 test("HEY-404: a review round parked only on marked asks holds nothing, and any other wait beside them keeps the round's hold", async () => {
-  const round = (waits: readonly object[]) => running(waits, { review: [PR] });
-  const marked = session(ASK, { holdsMerge: false });
-  const board = world(round([]));
-  board.set({ ...round([]), working: undefined });
+  const marked = session({ holdsMerge: false });
+  const board = world(roundOf([]));
+  board.set({ ...roundOf([]), working: undefined });
   assert.deepEqual(await board.pass(), [true]);
-  board.set(round([marked]));
+  board.set(roundOf([marked]));
   assert.deepEqual(await board.pass(), [false]);
-  board.set(round([marked, { kind: "fleetJob", id: "fj-1" }]));
+  board.set(roundOf([marked, { kind: "fleetJob", id: "fj-1" }]));
   assert.deepEqual(await board.pass(), [true]);
 });
 
@@ -220,9 +222,8 @@ test("HEY-404: answers that cannot be read place and lift nothing", async () => 
 });
 
 test("HEY-404: the checks an ask's hold turns red are no trouble of the worker's, and every other red check still is", () => {
-  const red = (name: string) => ({ name, detailsUrl: null });
-  const read = { failing: ["gate", "deliberateRefusals", "ts"], failures: [red("gate"), red("ts")] } as unknown as PullFeedback;
+  const read = { failing: ["gate", "deliberateRefusals", "ts"], failures: [redCheck("gate"), redCheck("ts")] } as unknown as PullFeedback;
   const excused = withoutHeldJobs({ key: "HEY-403", since: 1, ask: { text: ASK, at: AT } }, read);
-  assert.deepEqual([excused.failing, excused.failures], [["ts"], [red("ts")]]);
+  assert.deepEqual([excused.failing, excused.failures], [["ts"], [redCheck("ts")]]);
   assert.equal(withoutHeldJobs({ key: "HEY-403", since: 1 }, read), read);
 });

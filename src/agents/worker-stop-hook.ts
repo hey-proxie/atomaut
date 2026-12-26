@@ -9,6 +9,7 @@ import type { Gh } from "./worker-state.ts";
 import { DEFAULT_ANSWERER, WORKER_STATE_DIR, ghRowLook, isWorkerSession, lastDeliveredTo, readDeclarations } from "./worker-state.ts";
 import { MAX_REFUSALS, declareAtBound } from "../worker-stop-hook/worker-stop-hook-bound.ts";
 import { rows } from "../plugins/rows.ts";
+import type { HookPayload, TrackerRef, StopPr, Seams, HookResult, Count, StopAsk, PayloadReading, MainOptions, PrPredicate, ClaimedRow, RegionClaim, ScanResult, CountFile, SeamModules, ProjectCode, RefusalStopBound } from "./worker-stop-hook.types.ts";
 
 export { MAX_REFUSALS, answeredBlockOf } from "../worker-stop-hook/worker-stop-hook-bound.ts";
 
@@ -18,14 +19,22 @@ export const STOP_HOOK_DIR = "worker-stop-hook";
 /** The failure-ledger key of a stop the bound allowed: the worker ended a turn on a loose end the hook could not get it to close. */
 export const STOP_HOOK_BOUND_KIND = "stop-hook-bound";
 
-/** What Claude Code writes to a `Stop` hook's stdin; only the fields read here are typed. */
-export type HookPayload = { stop_hook_active?: boolean };
 
-/** A tracker as `project.json` declares it: the key a worker's name carries and the repository its rows live in. */
-export type TrackerRef = { key: string; repo: string };
 
-/** A pull request as `gh pr list --json number,state,headRefName,title,labels,body` prints it, with the `repo` it was listed from (the live read sets it). */
-export type StopPr = { number?: number; state?: string; headRefName?: string; title?: string; labels?: ({ name?: string } | string)[]; body?: string; repo?: string };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /**
  * Claude Code is already continuing because of this hook's last refusal. ONE definition, so the pure half and the entry honour it the same way. Allowed, so the hook can never be the loop by itself.
@@ -33,13 +42,8 @@ export type StopPr = { number?: number; state?: string; headRefName?: string; ti
  */
 export const isContinuing = (payload: HookPayload): boolean => payload.stop_hook_active === true;
 
-/** The ownership question, as `pr-ownership.ts`'s `ownsPr` asks it; a seam so the pure half needs no project declaration. */
-export type OwnsPr = (claim: { row: number; branch: null; session: string; trackerRepo: string; soleHolder: true }, pr: StopPr) => boolean;
 
-/** Everything the hook reads from outside itself. `prs` THROWS when the board could not be read, which is not "no pull requests". `regionRepos` is the code repositories the row's `## Region` names, and THROWS when the row or its Region cannot be read. `gh` is what the bound writes the declaration through, and the two prefixes are the project's labels (`project-vocabulary.ts`), passed in so the pure half does not load the project. */
-export type Seams = { session: string | null; trackers: readonly TrackerRef[]; stateDir: string; now: number; prs: (repo: string) => StopPr[]; regionRepos: (claim: { row: number; repo: string }) => string[]; owns: OwnsPr; gh: Gh; answerPrefix: string; sessionPrefix: string };
 
-export type HookResult = { code: 0 | 2; say: string[] };
 
 /**
  * The row as `worker:state blocked <row>` and the ledger spell it: `853` for the first tracker's, `agent-org#853` for another's.
@@ -48,26 +52,24 @@ export type HookResult = { code: 0 | 2; say: string[] };
  */
 const rowWord = (key: string, row: number): string => (key === "" ? String(row) : `${key}#${row}`);
 
-type Count = { row: string; refusals: number };
 
 /**
  * The hook. Exit 0 allows the stop (and may say why on stderr); exit 2 refuses it with the reason on stderr; anything else Claude Code treats as a failed hook that
  * does not block, so a crash here fails open and a throw is turned into a said allowance below rather than left to be one.
  * @param stdin the hook's payload, as read from stdin
- * @param argv the command-line arguments
- * @param options the environment and the seams to run with
+ * @param options the arguments, environment and seams to run with
+ * @param options.argv the command-line arguments
  * @param options.env the environment
  * @param options.seams the seams to run with, the live ones when omitted
  */
-export async function main(stdin: string, argv: string[] = process.argv.slice(2), options: { env?: NodeJS.ProcessEnv; seams?: (argv: string[], env: NodeJS.ProcessEnv) => Promise<Seams>; } = {}): Promise<HookResult> {
-  const { env = process.env, seams = liveSeams } = options;
+export async function main(stdin: string, options: MainOptions = {}): Promise<HookResult> {
+  const { argv = process.argv.slice(2), env: environment = process.env, seams = liveSeams } = options;
   const parsed = parsePayload(stdin);
   if ("unreadable" in parsed) return { code: 0, say: [`worker:stop-hook: the hook payload could not be read (${parsed.unreadable}), so the stop is ALLOWED.`] };
   if (isContinuing(parsed.payload)) return { code: 0, say: [] };
-  return askSeams({ payload: parsed.payload, argv, env, seams });
+  return askSeams({ payload: parsed.payload, argv, env: environment, seams });
 }
 
-type StopAsk = { payload: HookPayload; argv: string[]; env: NodeJS.ProcessEnv; seams: (argv: string[], env: NodeJS.ProcessEnv) => Promise<Seams> };
 
 /**
  * The seams are asked for, and the decision made from their answers. A throw from either is a said allowance, never a crash.
@@ -80,44 +82,49 @@ type StopAsk = { payload: HookPayload; argv: string[]; env: NodeJS.ProcessEnv; s
 async function askSeams({ payload, argv, env, seams }: StopAsk): Promise<HookResult> {
   try {
     return runHook(payload, await seams(argv, env));
-  } catch (err: any) {
-    return { code: 0, say: [`worker:stop-hook: could not ask (${String(err?.message ?? err).split("\n")[0]}), so the stop is ALLOWED.`] };
+  } catch (error: any) {
+    return { code: 0, say: [`worker:stop-hook: could not ask (${String(error?.message ?? error).split("\n", 1)[0]}), so the stop is ALLOWED.`] };
   }
 }
 
 /**
  * The seams the real hook runs with, each imported when it is first needed (`worker-state.ts`'s rule): a hook that is allowed on `stop_hook_active` pays for none. `gh` is made when a call is made, so a code host that cannot be loaded fails that call, which every read allows the stop on, rather than the hook. `owns` is `ownsPr` plus the Closes rung, which `ownsPr` does not read: a pull request whose body closes the row by its reference, or by a bare number in the repository the pull request is listed in. A bare Region path belongs to the first code repository, as `region-paths.ts` reads it, and a key the declaration does not list names no repository.
  * @param argv the command-line arguments
- * @param env the environment
+ * @param environment the variables the hook was started with
  */
-async function liveSeams(argv: string[], env: NodeJS.ProcessEnv): Promise<Seams> {
-  const session = await sessionOf(argv, env);
+async function liveSeams(argv: string[], environment: NodeJS.ProcessEnv): Promise<Seams> {
+  const session = await sessionOf(argv, environment);
   const modules = await loadSeamModules();
-  const gh: Gh = (args) => rows().runnerWith({ timeoutMs: 20_000, maxBuffer: 1024 * 1024, echo: false })(args);
   const { code } = modules.homeProjectDeclaration();
   return {
     session, stateDir: modules.stateEntryPath(""), now: Date.now(), trackers: modules.homeProjectDeclaration().tracker,
-    prs: (repo) => pullsOfRepository(repo, gh), owns: liveOwns(modules), regionRepos: liveRegionRepos(modules, gh, code),
-    gh, answerPrefix: modules.ANSWER_PREFIX, sessionPrefix: modules.SESSION_PREFIX,
+    prs: (repository) => pullsOfRepository(repository, liveGh), owns: liveOwns(modules), regionRepos: liveRegionRepos(modules, liveGh, code),
+    gh: liveGh, answerPrefix: modules.ANSWER_PREFIX, sessionPrefix: modules.SESSION_PREFIX,
   };
 }
 
 /**
+ * The `gh` runner the live hook lists and reads through: made when a call is made, so a code host that cannot be loaded fails the call and not the import.
+ * @param commandArguments the arguments of the `gh` call
+ */
+const liveGh: Gh = (commandArguments) => rows().runnerWith({ timeoutMs: 20_000, maxBuffer: 1024 * 1024, echo: false })(commandArguments);
+
+/**
  * The session the hook was started for: `--session`, else the sender of the herdr workspace.
  * @param argv the command-line arguments
- * @param env the environment
+ * @param environment the variables the hook was started with
  */
-async function sessionOf(argv: string[], env: NodeJS.ProcessEnv): Promise<string | null> {
+async function sessionOf(argv: string[], environment: NodeJS.ProcessEnv): Promise<string | null> {
   let session = sessionFlag(argv);
   if (session === null) {
     const { resolveSender, defaultRun } = await import("../sessions/prompt-session.ts");
-    session = resolveSender(defaultRun, env.HERDR_WORKSPACE_ID);
+    session = resolveSender(defaultRun, environment.HERDR_WORKSPACE_ID);
   }
   return session;
 }
 
 /** Imported in this order, which is the order the modules load in. */
-async function loadSeamModules() {
+export async function loadSeamModules() {
   const { stateEntryPath } = await import("../host/host-config.ts");
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const { ownsPr } = await import("../pulls/pr-ownership.ts");
@@ -126,10 +133,6 @@ async function loadSeamModules() {
   const { ANSWER_PREFIX, SESSION_PREFIX } = await import("../project/project-vocabulary.ts");
   return { stateEntryPath, homeProjectDeclaration, ownsPr, closedRefsOf, declaredRegionFiles, splitRegionEntry, ANSWER_PREFIX, SESSION_PREFIX };
 }
-
-type SeamModules = Awaited<ReturnType<typeof loadSeamModules>>;
-
-type ProjectCode = ReturnType<SeamModules["homeProjectDeclaration"]>["code"];
 
 function liveOwns(modules: SeamModules): Seams["owns"] {
   return (claim, pr) => modules.ownsPr(claim, pr) !== null || modules.closedRefsOf(pr.body).some((ref) => ref.number === claim.row && (ref.repo ?? pr.repo) === claim.trackerRepo);
@@ -140,7 +143,7 @@ function liveRegionRepos(modules: SeamModules, gh: Gh, code: ProjectCode): Seams
     const fact = ghRowLook(gh)(claim.repo, claim.row);
     if (fact === null) throw new Error(`${claim.repo} has no row ${claim.row}`);
     const repos = (modules.declaredRegionFiles(fact.body ?? "") ?? []).map((entry) => code.find((repository) => repository.key === modules.splitRegionEntry(entry).key)?.repo);
-    return [...new Set(repos.filter((repo): repo is string => repo !== undefined))];
+    return [...new Set(repos.filter((repository): repository is string => repository !== undefined))];
   };
 }
 
@@ -149,18 +152,18 @@ function liveRegionRepos(modules: SeamModules, gh: Gh, code: ProjectCode): Seams
  * @param argv the command-line arguments
  */
 function sessionFlag(argv: string[]): string | null {
-  const flag = argv.find((arg) => arg.startsWith("--session="));
+  const flag = argv.find((argument) => argument.startsWith("--session="));
   return flag === undefined ? null : flag.slice("--session=".length);
 }
 
 /**
  * The newest hundred pull requests of `repo`, in any state, each with the repository it was listed from. The code host lists them; THROWS when it cannot, which is not "no pull requests" (the hook allows the stop and
  * says it could not read them).
- * @param repo the repository whose pull requests are listed
+ * @param repository the repository whose pull requests are listed
  * @param gh the `gh` runner the listing goes through
  */
-export function pullsOfRepository(repo: string, gh: Gh): StopPr[] {
-  return (rows().pullsListedForStop({ repo, limit: 100, run: gh }) as StopPr[]).map((pr) => ({ ...pr, repo }));
+export function pullsOfRepository(repository: string, gh: Gh): StopPr[] {
+  return (rows().pullsListedForStop({ repo: repository, limit: 100, run: gh }) as StopPr[]).map((pr) => ({ ...pr, repo: repository }));
 }
 
 /**
@@ -168,15 +171,15 @@ export function pullsOfRepository(repo: string, gh: Gh): StopPr[] {
  * @param text the payload as the hook received it
  * @returns the payload, or the reason it could not be read
  */
-export function parsePayload(text: string): { payload: HookPayload } | { unreadable: string } {
+export function parsePayload(text: string): PayloadReading {
   try {
     return payloadOf(JSON.parse(text));
-  } catch (err: any) {
-    return { unreadable: String(err?.message ?? err).split("\n")[0] };
+  } catch (error: any) {
+    return { unreadable: String(error?.message ?? error).split("\n", 1)[0] };
   }
 }
 
-function payloadOf(parsed: unknown): { payload: HookPayload } | { unreadable: string } {
+function payloadOf(parsed: unknown): PayloadReading {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return { unreadable: "it is not a JSON object" };
   return { payload: { stop_hook_active: (parsed as HookPayload).stop_hook_active === true } };
 }
@@ -215,31 +218,31 @@ function decideAfterPulls(bound: RefusalStopBound): HookResult {
   const { session, claim, seams, countPath, row } = bound;
   const prs = prsOrFailure(claim.repo, seams);
   if (typeof prs === "string") return allow(`worker:stop-hook: the pull requests of ${claim.repo} could not be read (${prs}), so the stop of ${session} is ALLOWED (UNREAD, which is not "no pull request").`);
-  const ownedByRow = ownedByRowOf(bound);
-  if (prs.some(ownedByRow)) return satisfiedResult(session, countPath, row);
-  return decideAfterElsewhere(bound, ownedByRow);
+  const isOwnedByRow = ownedByRowOf(bound);
+  if (prs.some(isOwnedByRow)) return satisfiedResult(session, countPath, row);
+  return decideAfterElsewhere(bound, isOwnedByRow);
 }
 
-function decideAfterElsewhere(bound: RefusalStopBound, ownedByRow: (pr: StopPr) => boolean): HookResult {
+function decideAfterElsewhere(bound: RefusalStopBound, isOwnedByRow: PrPredicate): HookResult {
   const { session, claim, seams, countPath, row } = bound;
   const elsewhere = otherRegionRepos(claim, seams);
   if (typeof elsewhere === "string") return allow(`worker:stop-hook: the \`## Region\` of ${claim.repo}#${claim.row} could not be read (${elsewhere}), so the stop of ${session} is ALLOWED (UNREAD, which is not "no pull request").`);
-  const scan = scanElsewhere(elsewhere, seams, ownedByRow);
+  const scan = scanElsewhere(elsewhere, seams, isOwnedByRow);
   if (scan.owned) return satisfiedResult(session, countPath, row);
   if (scan.unread.length > 0) return allow(`worker:stop-hook: the pull requests of ${scan.unread.join(", ")} could not be read, so the stop of ${session} is ALLOWED (UNREAD, which is not "no pull request").`);
   return decideRefusalStop(bound);
 }
 
 /**
- * The pull requests of `repo`, or the first line of why they could not be read.
- * @param repo the repository whose pull requests are read
+ * The pull requests of `repository`, or the first line of why they could not be read.
+ * @param repository the repository whose pull requests are read
  * @param seams the host's answers
  */
-function prsOrFailure(repo: string, seams: Seams): StopPr[] | string {
+function prsOrFailure(repository: string, seams: Seams): StopPr[] | string {
   try {
-    return seams.prs(repo);
-  } catch (err: any) {
-    return errText(err);
+    return seams.prs(repository);
+  } catch (error: any) {
+    return errorText(error);
   }
 }
 
@@ -250,39 +253,39 @@ function prsOrFailure(repo: string, seams: Seams): StopPr[] | string {
  * @param claim.row the row's number
  * @param seams the host's answers
  */
-function otherRegionRepos(claim: { repo: string; row: number }, seams: Seams): string[] | string {
+function otherRegionRepos(claim: RegionClaim, seams: Seams): string[] | string {
   try {
-    return seams.regionRepos(claim).filter((repo) => repo !== claim.repo);
-  } catch (err: any) {
-    return errText(err);
+    return seams.regionRepos(claim).filter((repository) => repository !== claim.repo);
+  } catch (error: any) {
+    return errorText(error);
   }
 }
 
-function ownedByRowOf({ session, claim, seams }: RefusalStopBound): (pr: StopPr) => boolean {
+function ownedByRowOf({ session, claim, seams }: RefusalStopBound): PrPredicate {
   const mine = { row: claim.row, branch: null, session, trackerRepo: claim.repo, soleHolder: true } as const;
   return (pr) => (pr.state === "OPEN" || pr.state === "MERGED") && seams.owns(mine, pr);
 }
 
 /**
  * The repositories the row's `## Region` names that are not the row's own, each asked for its open pull requests: `owned` is true the moment one of them
- * holds a pull request the row owns, and `unread` names the repositories whose pull requests could not be read. `elsewhere` are the other repositories,
- * `seams` the host's answers and `ownedByRow` the test a pull request is the row's deliverable. A row whose work goes to a repository its Region does not name reads as having no pull request, so it is refused up to the bound and then allowed; the declaration is the way out, and it is what the message names.
+ * holds a pull request the row owns, and `unread` names the repositories whose pull requests could not be read.
+ * @param elsewhere the other repositories the Region names
+ * @param seams the host's answers
+ * @param isOwnedByRow the test a pull request is the row's deliverable A row whose work goes to a repository its Region does not name reads as having no pull request, so it is refused up to the bound and then allowed; the declaration is the way out, and it is what the message names.
  */
-function scanElsewhere(elsewhere: string[], seams: Seams, ownedByRow: (pr: StopPr) => boolean): { owned: boolean; unread: string[] } {
+function scanElsewhere(elsewhere: string[], seams: Seams, isOwnedByRow: PrPredicate): ScanResult {
   const unread: string[] = [];
-  for (const repo of elsewhere) {
-    const listed = prsOrFailure(repo, seams);
+  for (const repository of elsewhere) {
+    const listed = prsOrFailure(repository, seams);
     if (typeof listed === "string") {
-      unread.push(`${repo} (${listed})`);
-    } else if (listed.some(ownedByRow)) {
+      unread.push(`${repository} (${listed})`);
+    } else if (listed.some(isOwnedByRow)) {
       return { owned: true, unread };
     }
   }
   return { owned: false, unread };
 }
 
-/** What the refusal bound settles on: the stopped session `session`, the state directory `stateDir`, the row's claim `claim`, the host's answers `seams`, the count file `countPath` and the row's count word `row`. */
-type RefusalStopBound = Readonly<{ session: string; stateDir: string; claim: { key: string; row: number; repo: string }; seams: Seams; countPath: string; row: string; }>;
 
 /**
  * What the refusal count decides when no pull request and no declaration satisfied the turn: the allowance a refused turn gets. `session` is the stopped
@@ -318,9 +321,12 @@ function boundAllowance({ session, stateDir, claim, seams }: RefusalStopBound, r
   return { code: 0, say: [`worker:stop-hook: ${session} was refused ${refusals} times for ${claim.repo}#${claim.row} and ended its turn on no pull request and no declaration anyway; the stop is ALLOWED${recorded.refused === null ? ` and ${STOP_HOOK_BOUND_KIND} is on the failure ledger` : ` (NOT RECORDED: ${recorded.refused})`}, and ${declared === null ? `the row is declared blocked and routed to ${DEFAULT_ANSWERER}` : `NOT DECLARED (${declared}): the row is not routed by this hook`}.`] };
 }
 
-/** The first line of `err`'s stderr or message, for an allowance that says a read failed. `err` is whatever a seam threw. */
-function errText(err: any): string {
-  return String(err?.stderr ?? err?.message ?? err).split("\n")[0];
+/**
+ * The first line of `error`'s stderr or message, for an allowance that says a read failed.
+ * @param error whatever a seam threw
+ */
+function errorText(error: any): string {
+  return String(error?.stderr ?? error?.message ?? error).split("\n", 1)[0];
 }
 
 /**
@@ -343,7 +349,7 @@ function satisfiedResult(session: string, countPath: string, row: string): HookR
  * @param session the worker's session name
  * @param trackers the declared trackers
  */
-export function claimedRowOf(session: string, trackers: readonly TrackerRef[]): { key: string; row: number; repo: string } | null {
+export function claimedRowOf(session: string, trackers: readonly TrackerRef[]): ClaimedRow | null {
   const found = /^worker-(?:([a-z0-9-]+)-)?([1-9][0-9]*)$/.exec(session);
   if (found === null) return null;
   const key = found[1] ?? "";
@@ -363,11 +369,11 @@ function readRefusals(path: string, row: string): number | null {
   return refusalsOfRow(file.text, row);
 }
 
-function readCountFile(path: string): { text: string } | { refusals: number | null } {
+function readCountFile(path: string): CountFile {
   try {
     return { text: readFileSync(path, "utf8") };
-  } catch (err: any) {
-    return { refusals: err?.code === "ENOENT" ? 0 : null };
+  } catch (error: any) {
+    return { refusals: error?.code === "ENOENT" ? 0 : null };
   }
 }
 
@@ -380,8 +386,8 @@ function refusalsOfRow(raw: string, row: string): number | null {
 }
 
 function countOfRow(parsed: Partial<Count>, row: string): number | null {
-  const isMalformedRecord = !Number.isInteger(parsed.refusals) || typeof parsed.row !== "string";
-  if (typeof parsed.refusals !== "number" || parsed.refusals < 0 || isMalformedRecord) return null;
+  const isMalformedRecord = !Number.isSafeInteger(parsed.refusals) || typeof parsed.row !== "string";
+  if (isMalformedRecord || typeof parsed.refusals !== "number" || parsed.refusals < 0) return null;
   return parsed.row === row ? parsed.refusals : 0;
 }
 
@@ -395,8 +401,8 @@ function writeRefusals(path: string, count: Count): string | null {
   try {
     writeCountFile(path, count);
     return null;
-  } catch (err: any) {
-    return String(err?.message ?? err).split("\n")[0];
+  } catch (error: any) {
+    return String(error?.message ?? error).split("\n", 1)[0];
   }
 }
 
@@ -426,7 +432,7 @@ function wakeLedgerText(path: string): string {
  * @param claim.repo the tracker's repository
  * @param refusals the number of this refusal
  */
-function refusal(claim: { key: string; row: number; repo: string }, refusals: number): string {
+function refusal(claim: ClaimedRow, refusals: number): string {
   const word = rowWord(claim.key, claim.row);
   return [
     `STOP REFUSED (${refusals} of ${MAX_REFUSALS}): you hold ${claim.repo}#${claim.row} and it has no open pull request, and you have declared no state since this turn began.`,
@@ -449,11 +455,12 @@ function readStdin(): string {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
+  // eslint-disable-next-line unicorn/prefer-await, unicorn/prefer-top-level-await -- a top-level await would make every module that imports this file wait for the hook, which only the entry point runs
   main(readStdin()).then(({ code, say }) => {
     if (say.length > 0) process.stderr.write(`${say.join("\n")}\n`);
     process.exit(code);
-  }, (err) => {
-    process.stderr.write(`worker:stop-hook failed: ${String(err?.message ?? err)}\n`);
+  }, (error) => {
+    process.stderr.write(`worker:stop-hook failed: ${String(error?.message ?? error)}\n`);
     process.exit(0);
   });
 }

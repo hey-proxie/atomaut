@@ -7,15 +7,16 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { moveFolder, type MovableFolder } from "./folder-move.ts";
-import { migrateStateDirs } from "./state-dir-migration.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { moveFolder } from "./folder-move.ts";
+import type { MovableFolder } from "./index.types.ts";
+import { migrateStateDirectories } from "./state-directory-migration.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 
 /** A folder `old` with a marker file in it, to be moved to `next`, and what the move says. */
 function oldFolder() {
-  const root = tmpDir("folder-move-");
+  const root = temporaryDirectory("folder-move-");
   const [old, next] = [join(root, "old"), join(root, "next")];
   mkdirSync(old);
   writeFileSync(join(old, "marker"), "here");
@@ -64,7 +65,7 @@ test("HEY-280: a folder the filesystem will not rename is reached at its new pat
 
 /** A host whose folders have their old names and whose host file is `hostText`, or a link to a file that holds it, and an update of it. `isLinked` picks the link. */
 function hostToMove(hostText: string, { isLinked = false } = {}) {
-  const home = tmpDir("folder-move-host-");
+  const home = temporaryDirectory("folder-move-host-");
   const hostPath = join(home, ".agent-org", "host.json");
   const folders = [[".agent-org", ".atomaut"], [".local/state/agent-org", ".local/state/atomaut"], [".cache/a11ign", ".cache/atomaut"]].map(([old = "", next = ""]) => ({ old: join(home, old), next: join(home, next) }));
   for (const { old } of folders) {
@@ -74,12 +75,12 @@ function hostToMove(hostText: string, { isLinked = false } = {}) {
   writeFileSync(isLinked ? join(home, "elsewhere.json") : hostPath, hostText);
   if (isLinked) symlinkSync(join(home, "elsewhere.json"), hostPath);
   const warned: string[] = [];
-  const env = { ATOMAUT_HOST: hostPath };
+  const environment = { ATOMAUT_HOST: hostPath };
   const write = (path: string, text: string) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
   const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null);
-  const services = { platform: "linux" as const, env, home, uid: 1000, node: "/node", toolRoot: "/tool", exists: existsSync, read, write, commands: COMMANDS, user: "alice", run: () => ({ status: 0, stdout: "", stderr: "" }) };
+  const services = { platform: "linux" as const, env: environment, home, uid: 1000, node: "/node", toolRoot: "/tool", exists: existsSync, read, write, commands: COMMANDS, user: "alice", run: () => ({ status: 0, stdout: "", stderr: "" }) };
   const tool = join(home, ".agent-org", "tool");
-  const update = () => migrateInstall({ oldRoot: join(tool, "versions", "v1.0.0"), tool, home, env, services, hostPath, binDir: join(home, "bin"), warn: (line) => { warned.push(line); } });
+  const update = () => migrateInstall({ oldRoot: join(tool, "versions", "v1.0.0"), tool, home, env: environment, services, hostPath, binDir: join(home, "bin"), warn: (line) => { warned.push(line); } });
   return { folders, hostPath, warned, update };
 }
 
@@ -88,18 +89,18 @@ const REFUSED_HOST_FILES = [
   { what: "linked", host: () => hostToMove("{}", { isLinked: true }), why: /is a symbolic link/ },
 ];
 
-REFUSED_HOST_FILES.forEach(({ what, host: make, why }) => {
+for (const { what, host: make, why } of REFUSED_HOST_FILES) {
   test(`HEY-280: a ${what} host file moves no folder, says why, and leaves each reachable at its new path`, () => {
     const host = make();
     host.update();
     assert.match(host.warned.join("\n"), /no folder was moved to its new name/);
     assert.match(host.warned.join("\n"), why);
-    host.folders.forEach(({ old, next }) => {
+    for (const { old, next } of host.folders) {
       assert.equal(lstatSync(old).isDirectory(), true, old);
       assert.equal(readlinkSync(next), old);
-    });
+    }
   });
-});
+}
 
 test("HEY-280: a host file that cannot be written moves no folder, and the next update moves them once it can", () => {
   const host = hostToMove("{}");
@@ -109,7 +110,7 @@ test("HEY-280: a host file that cannot be written moves no folder, and the next 
   assert.equal(lstatSync(host.folders[0]!.old).isDirectory(), true);
   chmodSync(host.hostPath, 0o600);
   host.update();
-  host.folders.forEach(({ old, next }) => assert.equal(readlinkSync(old), next));
+  for (const { old, next } of host.folders) assert.equal(readlinkSync(old), next);
 });
 
 test("HEY-280: when the tool home's move was killed before its link, the host file is found again before a declared stateDir is judged", () => {
@@ -124,18 +125,24 @@ test("HEY-280: when the tool home's move was killed before its link, the host fi
   assert.equal(JSON.parse(readFileSync(host.hostPath, "utf8")).stateDir, state!.old);
 });
 
+/**
+ * Runs git in `cwd` with a fixed identity and no system or global config, and returns its output.
+ * @param cwd the folder git runs in
+ * @param arguments_ the git arguments
+ */
+const git = (cwd: string, ...arguments_: string[]): string => execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...arguments_], { cwd, encoding: "utf8", env: sandboxGitEnvironment({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }) });
+
 test("HEY-280: a run live in a git worktree of the old state directory writes, reads its status and commits through its old path after the move", () => {
-  const home = tmpDir("folder-move-live-");
+  const home = temporaryDirectory("folder-move-live-");
   const clone = join(home, "clone");
   const oldState = join(home, ".local", "state", "agent-org");
   const worktree = join(oldState, "tickets", "worktrees", "HEY-1", "atomaut");
-  const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...args], { cwd, encoding: "utf8", env: sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }) });
   mkdirSync(clone);
   git(clone, "init", "--quiet", "--initial-branch=main");
   git(clone, "commit", "--quiet", "--allow-empty", "-m", "first");
   mkdirSync(dirname(worktree), { recursive: true });
   git(clone, "worktree", "add", "--quiet", "-b", "hey-1", worktree);
-  assert.equal(migrateStateDirs({ home, hostPath: join(home, "host.json"), warn: assert.fail }).length, 1);
+  assert.equal(migrateStateDirectories({ home, hostPath: join(home, "host.json"), warn: assert.fail }).length, 1);
   writeFileSync(join(worktree, "made-after.txt"), "work");
   assert.equal(git(worktree, "status", "--porcelain").trim(), "?? made-after.txt");
   git(worktree, "add", "made-after.txt");

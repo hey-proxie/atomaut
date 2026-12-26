@@ -7,23 +7,22 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
-import { BASELINE_USD, isManagerSpend, managerSpendReading, parseManagerSpendArgs, renderReading, TARGET_BAND } from "./manager-spend.ts";
+import { BASELINE_USD, isManagerSpend, managerSpendReading, parseManagerSpendArguments, renderReading, TARGET_BAND } from "./manager-spend.ts";
+import type { Fixture } from "./manager-spend.types.ts";
 
 /** Every expected figure is worked by hand from `claude-fable-5-1`'s prices ($10/M input, $0.25/M cache read, $0.20/M cache read at the client rate), so none of them is read from the code under test. */
 const made: string[] = [];
-after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
 
 const at = (day: string, hour = 12) => Date.parse(`${day}T${String(hour).padStart(2, "0")}:00:00Z`);
 const DAY = "2026-10-10";
 const tokens = (input: number, cacheRead = 0) => ({ input, output: 0, cacheRead, cacheWrite5m: 0, cacheWrite1h: 0 });
 const MILLION_TOKENS = 1_000_000;
 
-let serial = 0;
-/** A fixture event; `servedBy` is not on `TraceEvent` until the cutover-seam row, so extras ride on a record type. */
-type Fixture = TraceEvent & Record<string, unknown>;
+const serial = { count: 0 };
 const base = (kind: "turn" | "wake", session: string, when: number): Fixture => {
-  serial += 1;
-  return { id: `${kind}:${session}:${when}:${serial}`, kind, source: kind === "wake" ? "wake-ledger" : "transcript", at: when, session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null };
+  serial.count += 1;
+  return { id: `${kind}:${session}:${when}:${serial.count}`, kind, source: kind === "wake" ? "wake-ledger" : "transcript", at: when, session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null };
 };
 const turn = (session: string, when: number, usage: ReturnType<typeof tokens>): Fixture => ({ ...base("turn", session, when), model: "claude-fable-5-1", tokens: usage, costUsd: 999 });
 const wake = (session: string, when: number, extra: Record<string, unknown> = {}): Fixture => ({ ...base("wake", session, when), ...extra });
@@ -59,9 +58,9 @@ test("POSITIVE CONTROL: three days of known costs give the day's per-session and
 });
 
 test("NEGATIVE CONTROL: the same event written twice counts once, through readStore and when handed in twice", () => {
-  const dir = mkdtempSync(join(tmpdir(), "manager-spend-"));
-  made.push(dir);
-  const store = join(dir, "events.ndjson");
+  const directory = mkdtempSync(join(tmpdir(), "manager-spend-"));
+  made.push(directory);
+  const store = join(directory, "events.ndjson");
   const lines = [...ON_DAY, ON_DAY[0], ON_DAY[3]];
   writeFileSync(store, `${lines.map((event) => JSON.stringify(event)).join("\n")}\n`);
   const reading = managerSpendReading(readStore(store), { day: DAY });
@@ -71,9 +70,9 @@ test("NEGATIVE CONTROL: the same event written twice counts once, through readSt
 });
 
 test("NEGATIVE CONTROL: a superseded copy of a wake is the later copy, not both", () => {
-  const dir = mkdtempSync(join(tmpdir(), "manager-spend-"));
-  made.push(dir);
-  const store = join(dir, "events.ndjson");
+  const directory = mkdtempSync(join(tmpdir(), "manager-spend-"));
+  made.push(directory);
+  const store = join(directory, "events.ndjson");
   const first = wake("ceo", at(DAY), { outcome: null });
   writeFileSync(store, `${JSON.stringify(first)}\n${JSON.stringify({ ...first, outcome: "wrote", servedBy: "run" })}\n`);
   const ceo = row(managerSpendReading(readStore(store), { day: DAY }), "ceo");
@@ -148,8 +147,8 @@ test("POSITIVE CONTROL: the day's wakes group by cause, one served by a run, one
 test("the subcommand: its word is only a command in first place, and its arguments are checked", () => {
   assert.equal(isManagerSpend(["--", "manager-spend", "--day", DAY]), true);
   assert.equal(isManagerSpend(["--cause", "manager-spend"]), false);
-  assert.deepEqual(parseManagerSpendArgs(["manager-spend", "--day", DAY, "--store", "/x", "--sessions", "ceo,orchestrator"]), { day: DAY, sessions: ["ceo", "orchestrator"], store: "/x" });
-  assert.throws(() => parseManagerSpendArgs(["manager-spend"]), /--day is required/);
-  assert.throws(() => parseManagerSpendArgs(["manager-spend", "--day", "2026-02-30"]), /real UTC date/);
-  assert.throws(() => parseManagerSpendArgs(["manager-spend", "--day", DAY, "--by", "x"]), /unknown argument/);
+  assert.deepEqual(parseManagerSpendArguments(["manager-spend", "--day", DAY, "--store", "/x", "--sessions", "ceo,orchestrator"]), { day: DAY, sessions: ["ceo", "orchestrator"], store: "/x" });
+  assert.throws(() => parseManagerSpendArguments(["manager-spend"]), /--day is required/);
+  assert.throws(() => parseManagerSpendArguments(["manager-spend", "--day", "2026-02-30"]), /real UTC date/);
+  assert.throws(() => parseManagerSpendArguments(["manager-spend", "--day", DAY, "--by", "x"]), /unknown argument/);
 });

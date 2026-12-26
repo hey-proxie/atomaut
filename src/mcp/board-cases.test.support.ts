@@ -1,7 +1,8 @@
 // @ts-check
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { HealthRead, QueueRead } from "./board-reads.ts";
-import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.ts";
+import type { HealthRead, QueueRead } from "./board-reads.types.ts";
+import type { HealthExtra, RunFigures } from "./board-cases.test.support.types.ts";
+import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.types.ts";
 
 /**
  * Each case is shaped as the list view sends it, with the fields the board's own functions read, so the tests match the real board.
@@ -10,7 +11,7 @@ export const NOW = Date.UTC(2026, 11, 4, 18, 0, 0);
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 
-const ticketOf = (key: string, title = `the ticket ${key}`) => ({ key, title, url: `https://linear.app/a11ign/issue/${key}/x`, branch: `admin/${key.toLowerCase()}-x` });
+const ticketOf = (key: string) => ({ key, title: `the ticket ${key}`, url: `https://linear.app/a11ign/issue/${key}/x`, branch: `admin/${key.toLowerCase()}-x` });
 
 /** A11-256's ask: the run declared a wait on the person's session 14 hours ago. */
 export const A11_256_ASK: SessionAsk = {
@@ -59,7 +60,7 @@ export const queueOf = (entries: readonly ViewEntry[], extra: Partial<QueueRead>
  * @param runs the run figures to set, such as startable or freeSlots
  * @param extra the fill holds and the watchdog restart count, when any
  */
-export function healthOf(runs: Partial<NonNullable<NonNullable<HealthRead["figures"]>["runs"]>> = {}, extra: Readonly<{ held?: readonly Readonly<{ key: string; reason: string }>[]; restarts?: number }> = {}): HealthRead {
+export function healthOf(runs: RunFigures, extra: HealthExtra = {}): HealthRead {
   const call = { calls: 40, failures: 2, failuresPer100: 5 };
   return {
     figures: {

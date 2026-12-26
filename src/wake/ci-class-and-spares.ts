@@ -1,10 +1,12 @@
 import { writeFileSync, existsSync } from "node:fs";
-import { classifyCiFailure, classLine, classNote, notesTheOrder, readCiFailure, type CiFailure, type Gh } from "../ci/ci-failure-class.ts";
+import { classifyCiFailure, classLine, classNote, readCiFailure, doesNoteTheOrder } from "../ci/ci-failure-class.ts";
 import { CI_RERUN_ON_5XX } from "../ci/ci-rerun-on-5xx.ts";
-import { depthLine, readDepthState, reviewDepth, type Depth } from "../review/review-depth.ts";
+import { depthLine, readDepthState, reviewDepth } from "../review/review-depth.ts";
+import type { Depth } from "../review/review-depth.ts";
 import { firstLine } from "../agents/herdr-agents.ts";
-import { EXIT, defaultGh, engineerEligibility, guardedGh, redPullRequestOf, type Enrichable, type SpareInstance } from "./exit-and-limits.ts";
-import { ENRICH_AHEAD, activeDrain, cyclesReport, defaultExec, drainedRoles, enrichDecisionDeps, refailNote, rerunRedOnServerError, settleGoneKept, type EnrichDeps, type Exec } from "./release-line-and-seats.ts";
+import { EXIT, defaultGh, engineerEligibility, guardedGh, redPullRequestOf } from "./exit-and-limits.ts";
+import { ENRICH_AHEAD, activeDrain, cyclesReport, defaultExec, drainedRoles, enrichDecisionDependencies, refailNote, rerunRedOnServerError, settleGoneKept } from "./release-line-and-seats.ts";
+import type { EnrichDependencies } from "./release-line-and-seats.ts";
 import { orderPullRequestRef } from "./reviewer-tokens-and-checkouts.ts";
 import { PRIMARY_CHECKOUT, backlogReport, handoffBacklog, isAbsent } from "./fyi-queue.ts";
 import { spawnEnvironment } from "./pull-request-spawn-orders.ts";
@@ -16,27 +18,30 @@ import { rows } from "../plugins/rows.ts";
 import { isReviewerOrder } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 import { readKeptClaims, writeKeptClaims } from "./ci-class-and-spares/claim-releases.ts";
+import type { AgentRows, CiEnrichSeams, ClassifiedNote, ClassifyInto, ClassifyLeading, ClassifyOrder, DepthOrder, DepthSeams, LabelReason, LedgerPaths, PruneOptions, ReadBeyondCap, ReviewDepthed, SettleArguments, SpareRegistryRef } from "./ci-class-and-spares.types.ts";
+import type { Enrichable, SpareInstance } from "./exit-and-limits.types.ts";
+export type { Escalation } from "./ci-class-and-spares.types.ts";
 export { tearDownSpares, heldRowsReadOncePerTick, heldRowsOfSpare, endFinishedSpares, workspaceIdOf, spareWorktrees } from "./ci-class-and-spares/spare-teardown.ts";
-export type { TeardownDeps } from "./ci-class-and-spares/spare-teardown.ts";
 export { RESTART_ACT_HORIZON_MS, recoverNow, recoverInterruptedWork, recoverableWork, sessionMoved, assistantTimestamps, readDeliveredHandoffs, thrashEscalationPrompt, resumePrompt } from "./ci-class-and-spares/interrupted-work-recovery.ts";
 export { readKeptClaims, writeKeptClaims, performReleases, performClaimReleases, keptClaimsPath, performRelease } from "./ci-class-and-spares/claim-releases.ts";
-export type { ReleaseDeps, ReleaseRequest } from "./ci-class-and-spares/claim-releases.ts";
+export type { TeardownDependencies } from "./ci-class-and-spares/spare-teardown.types.ts";
+export type { ReleaseDependencies, ReleaseRequest } from "./ci-class-and-spares/claim-releases.types.ts";
 
 
 /**
  * `ci-failure-class` for each settled-red order. The class and the route go in the journal line whoever chose; the ORDER's text gains them only when the PROVIDER chose, or when a rule
- * names a route a rerun cannot clear (`notesTheOrder`), so otherwise with no provider the order is the gate's, byte for byte.
+ * names a route a rerun cannot clear (`doesNoteTheOrder`), so otherwise with no provider the order is the gate's, byte for byte.
  * A re-fail beyond the cap is still told what failed: reading one log is not a provider call, and classifying costs one.
  * A same-head re-fail is told what failed whoever chose the class, since an order that exists because a rerun did not clear it is half an order without the assertion.
  * @param orders the orders the gate wrote
- * @param deps the enrichment dependencies; `read` and `classify` are seams for a test
+ * @param dependencies the enrichment dependencies; `read` and `classify` are seams for a test
  */
-export async function withCiFailureClass<T extends Enrichable>(orders: readonly T[], deps: EnrichDeps & { read?: typeof readCiFailure; classify?: typeof classifyCiFailure; now?: number; rerunFlags?: { readonly enabled: boolean } }): Promise<T[]> {
-  const { gh = defaultGh, read = readCiFailure, classify = classifyCiFailure, now = Date.now(), rerunFlags = CI_RERUN_ON_5XX } = deps;
+export async function withCiFailureClass<T extends Enrichable>(orders: readonly T[], dependencies: EnrichDependencies & CiEnrichSeams): Promise<T[]> {
+  const { gh = defaultGh, read = readCiFailure, classify = classifyCiFailure, now = Date.now(), rerunFlags = CI_RERUN_ON_5XX } = dependencies;
   const notes = new Map<string, string>();
   const reds = orders.filter((o) => redPullRequestOf(o) !== null);
   await readBeyondCapInto({ notes, reds, gh, read, now });
-  await classifyLeadingInto({ notes, reds, deps, gh, now, read, classify, rerunFlags });
+  await classifyLeadingInto({ notes, reds, dependencies, gh, now, read, classify, rerunFlags });
   return orders.map((o) => (notes.has(o.causeKey) ? { ...o, prompt: `${o.prompt}\n\n${notes.get(o.causeKey)}` } : o));
 }
 
@@ -49,14 +54,14 @@ export async function withCiFailureClass<T extends Enrichable>(orders: readonly 
  * @param given.read reads the failure of a pull request's required check
  * @param given.now the clock
  */
-async function readBeyondCapInto({ notes, reds, gh, read, now }: { notes: Map<string, string>; reds: readonly Enrichable[]; gh: Gh; read: typeof readCiFailure; now: number; }): Promise<void> {
+async function readBeyondCapInto({ notes, reds, gh, read, now }: ReadBeyondCap): Promise<void> {
   const beyondCap = reds.slice(ENRICH_AHEAD).filter((o) => redPullRequestOf(o)!.refail);
   await Promise.all(beyondCap.map(async (order) => {
     try {
       const named = refailNote(read(redPullRequestOf(order)!, gh, { now })?.errorLines ?? []);
       if (named !== null) notes.set(order.causeKey, named);
-    } catch (err) {
-      process.stderr.write(`wake: could not read the log of ${order.causeKey} (${firstLine(err)}) -- the order as the gate wrote it.\n`);
+    } catch (error) {
+      process.stderr.write(`wake: could not read the log of ${order.causeKey} (${firstLine(error)}) -- the order as the gate wrote it.\n`);
     }
   }));
 }
@@ -66,20 +71,19 @@ async function readBeyondCapInto({ notes, reds, gh, read, now }: { notes: Map<st
  * @param given the settled-red orders, the notes they write into, and the enrichment seams
  * @param given.notes the notes of this tick, keyed by cause
  * @param given.reds the settled-red orders
- * @param given.deps the enrichment dependencies
+ * @param given.dependencies the enrichment dependencies
  * @param given.gh the runner of GitHub's commands
  * @param given.now the clock
  * @param given.read reads the failure of a pull request's required check
  * @param given.classify asks the provider for the failure's class
  * @param given.rerunFlags the rerun's switch
- * @param given.rerunFlags.enabled whether the rerun is enabled
  */
-async function classifyLeadingInto({ notes, reds, deps, gh, now, read, classify, rerunFlags }: { notes: Map<string, string>; reds: readonly Enrichable[]; deps: EnrichDeps; gh: Gh; now: number; read: typeof readCiFailure; classify: typeof classifyCiFailure; rerunFlags: { readonly enabled: boolean }; }): Promise<void> {
+async function classifyLeadingInto({ notes, reds, dependencies, gh, now, read, classify, rerunFlags }: ClassifyLeading): Promise<void> {
   await Promise.all(reds.slice(0, ENRICH_AHEAD).map(async (order) => {
     try {
-      await classifyOrderInto({ notes, order, deps, gh, now, read, classify, rerunFlags });
-    } catch (err) {
-      process.stderr.write(`wake: could not classify ${order.causeKey} (${firstLine(err)}) -- the order as the gate wrote it.\n`);
+      await classifyOrderInto({ notes, order, dependencies, gh, now, read, classify, rerunFlags });
+    } catch (error) {
+      process.stderr.write(`wake: could not classify ${order.causeKey} (${firstLine(error)}) -- the order as the gate wrote it.\n`);
     }
   }));
 }
@@ -89,24 +93,23 @@ async function classifyLeadingInto({ notes, reds, deps, gh, now, read, classify,
  * @param given the order, the notes it writes into, and the enrichment seams
  * @param given.notes the notes of this tick, keyed by cause
  * @param given.order the settled-red order
- * @param given.deps the enrichment dependencies
+ * @param given.dependencies the enrichment dependencies
  * @param given.gh the runner of GitHub's commands
  * @param given.now the clock
  * @param given.read reads the failure of a pull request's required check
  * @param given.classify asks the provider for the failure's class
  * @param given.rerunFlags the rerun's switch
- * @param given.rerunFlags.enabled whether the rerun is enabled
  */
-async function classifyOrderInto({ notes, order, deps, gh, now, read, classify, rerunFlags }: { notes: Map<string, string>; order: Enrichable; deps: EnrichDeps; gh: Gh; now: number; read: typeof readCiFailure; classify: typeof classifyCiFailure; rerunFlags: { readonly enabled: boolean }; }): Promise<void> {
+async function classifyOrderInto({ notes, order, dependencies, gh, now, read, classify, rerunFlags }: ClassifyOrder): Promise<void> {
   const red = redPullRequestOf(order)!;
   const failure = read(red, gh, { now });
   if (failure === null) return;
-  const rerunning = rerunRedOnServerError(red, failure, { gh, flags: rerunFlags, ledgerPath: deps.ledgerPath, now });
+  const rerunning = rerunRedOnServerError(red, failure, { gh, flags: rerunFlags, ledgerPath: dependencies.ledgerPath, now });
   if (rerunning?.rerun) {
     notes.set(order.causeKey, rerunning.note);
     return;
   }
-  await classifyInto({ notes, order, deps, classify, red, failure, rerunNote: rerunning?.note ?? null });
+  await classifyInto({ notes, order, dependencies, classify, red, failure, rerunNote: rerunning?.note ?? null });
 }
 
 /**
@@ -114,14 +117,14 @@ async function classifyOrderInto({ notes, order, deps, gh, now, read, classify, 
  * @param given the order, the notes it writes into, the failure and its required check, and the enrichment seams
  * @param given.notes the notes of this tick, keyed by cause
  * @param given.order the settled-red order
- * @param given.deps the enrichment dependencies
+ * @param given.dependencies the enrichment dependencies
  * @param given.classify asks the provider for the failure's class
  * @param given.red the required check that is red
  * @param given.failure the check's failure
  * @param given.rerunNote the note of a rerun that did not clear it, or `null`
  */
-async function classifyInto({ notes, order, deps, classify, red, failure, rerunNote }: { notes: Map<string, string>; order: Enrichable; deps: EnrichDeps; classify: typeof classifyCiFailure; red: NonNullable<ReturnType<typeof redPullRequestOf>>; failure: CiFailure; rerunNote: string | null; }): Promise<void> {
-  const decision = await classify(failure, enrichDecisionDeps(deps, order.causeKey));
+async function classifyInto({ notes, order, dependencies, classify, red, failure, rerunNote }: ClassifyInto): Promise<void> {
+  const decision = await classify(failure, enrichDecisionDependencies(dependencies, order.causeKey));
   process.stderr.write(`wake: ${order.causeKey} ${classLine(decision)}\n`);
   const note = classifiedNote({ rerunNote, decision, red, failure });
   if (note !== "") notes.set(order.causeKey, note);
@@ -135,8 +138,8 @@ async function classifyInto({ notes, order, deps, classify, red, failure, rerunN
  * @param given.red the required check that is red
  * @param given.failure the check's failure
  */
-function classifiedNote({ rerunNote, decision, red, failure }: { rerunNote: string | null; decision: Awaited<ReturnType<typeof classifyCiFailure>>; red: NonNullable<ReturnType<typeof redPullRequestOf>>; failure: CiFailure; }): string {
-  const parts = [rerunNote, notesTheOrder(decision) ? classNote(decision) : null, red.refail ? refailNote(failure.errorLines) : null];
+function classifiedNote({ rerunNote, decision, red, failure }: ClassifiedNote): string {
+  const parts = [rerunNote, doesNoteTheOrder(decision) ? classNote(decision) : null, red.refail ? refailNote(failure.errorLines) : null];
   return parts.filter((part): part is string => part !== null).join("\n\n");
 }
 
@@ -145,16 +148,16 @@ function classifiedNote({ rerunNote, decision, red, failure }: { rerunNote: stri
  * the host declares; one the provider chose is applied too; `normal` by fallback is the order as it was. The depth rides the order as `reviewDepth`, which sets the effort the instance is
  * STARTED with ({@link spawnReviewer}), and its line rides the prompt, where the reviewer may raise it and never lower it.
  * @param orders the orders the gate wrote
- * @param deps the enrichment dependencies; `read` and `depth` are seams for a test
+ * @param dependencies the enrichment dependencies; `read` and `depth` are seams for a test
  */
-export async function withReviewDepth<T extends Enrichable>(orders: readonly T[], deps: EnrichDeps & { read?: typeof readDepthState; depth?: typeof reviewDepth }): Promise<(T & { reviewDepth?: Depth })[]> {
-  const { gh = defaultGh, read = readDepthState, depth = reviewDepth } = deps;
+export async function withReviewDepth<T extends Enrichable>(orders: readonly T[], dependencies: EnrichDependencies & DepthSeams): Promise<(T & ReviewDepthed)[]> {
+  const { gh = defaultGh, read = readDepthState, depth = reviewDepth } = dependencies;
   const applied = new Map<string, Depth>();
   await Promise.all(orders.filter((o) => isReviewerOrder(o)).slice(0, ENRICH_AHEAD).map(async (order) => {
     try {
-      await depthOrderInto({ applied, order, deps, gh, read, depth });
-    } catch (err) {
-      process.stderr.write(`wake: could not read the depth for ${order.session} (${firstLine(err)}) -- the order as the gate wrote it.\n`);
+      await depthOrderInto({ applied, order, dependencies, gh, read, depth });
+    } catch (error) {
+      process.stderr.write(`wake: could not read the depth for ${order.session} (${firstLine(error)}) -- the order as the gate wrote it.\n`);
     }
   }));
   return orders.map((order) => withAppliedDepth(order, applied));
@@ -165,17 +168,17 @@ export async function withReviewDepth<T extends Enrichable>(orders: readonly T[]
  * @param given the reviewer order, the depths applied so far, and the enrichment seams
  * @param given.applied the depths applied this tick, keyed by cause
  * @param given.order the reviewer order
- * @param given.deps the enrichment dependencies
+ * @param given.dependencies the enrichment dependencies
  * @param given.gh the runner of GitHub's commands
  * @param given.read reads the state of a pull request's diff
  * @param given.depth chooses the depth of a reviewer
  */
-async function depthOrderInto<T extends Enrichable>({ applied, order, deps, gh, read, depth }: { applied: Map<string, Depth>; order: T; deps: EnrichDeps; gh: Gh; read: typeof readDepthState; depth: typeof reviewDepth; }): Promise<void> {
+async function depthOrderInto<T extends Enrichable>({ applied, order, dependencies, gh, read, depth }: DepthOrder<T>): Promise<void> {
   const ref = orderPullRequestRef(order);
-  const repo = ref === null ? null : codeRepositoryOf(ref.key);
-  const state = ref === null || repo === null ? null : read({ repo, number: ref.number }, gh);
+  const repository = ref === null ? null : codeRepositoryOf(ref.key);
+  const state = ref === null || repository === null ? null : read({ repo: repository, number: ref.number }, gh);
   if (state === null) return;
-  const answer = await depth(state, enrichDecisionDeps(deps, order.causeKey));
+  const answer = await depth(state, enrichDecisionDependencies(dependencies, order.causeKey));
   process.stderr.write(`wake: ${order.session} review depth ${answer.depth} by ${answer.by} (${answer.reason}).\n`);
   if (answer.by !== "none") applied.set(order.causeKey, answer.depth);
 }
@@ -185,7 +188,7 @@ async function depthOrderInto<T extends Enrichable>({ applied, order, deps, gh, 
  * @param order the reviewer order that may gain a depth
  * @param applied the depths applied this tick, keyed by cause
  */
-function withAppliedDepth<T extends Enrichable>(order: T, applied: ReadonlyMap<string, Depth>): T & { reviewDepth?: Depth } {
+function withAppliedDepth<T extends Enrichable>(order: T, applied: ReadonlyMap<string, Depth>): T & ReviewDepthed {
   const chosen = applied.get(order.causeKey);
   return chosen === undefined ? order : { ...order, prompt: `${order.prompt}\n\n${depthLine(chosen)}`, reviewDepth: chosen };
 }
@@ -201,14 +204,11 @@ function withAppliedDepth<T extends Enrichable>(order: T, applied: ReadonlyMap<s
  * @param given.primary the primary checkout the trees are compared against
  * @param given.env the environment the commands run in
  */
-export function pruneGoneKeptClaims(keptPath: string, { exists = existsSync, exec = defaultExec, primary = PRIMARY_CHECKOUT, env = spawnEnvironment() }: { exists?: (path: string) => boolean; exec?: Exec; primary?: string; env?: Record<string, string>; } = {}): string[] {
+export function pruneGoneKeptClaims(keptPath: string, { exists = existsSync, exec = defaultExec, primary = PRIMARY_CHECKOUT, env: environment = spawnEnvironment() }: PruneOptions = {}): string[] {
   const lines = [];
-  for (const [row, record] of Object.entries(readKeptClaims(keptPath))) {
-    const { note } = settleGoneKept(record, { exists, exec, primary, env, forget: () => {
-      const all = readKeptClaims(keptPath);
-      delete all[row];
-      writeKeptClaims(keptPath, all);
-    } });
+  const kept = Object.entries(readKeptClaims(keptPath));
+  for (const [row, record] of kept) {
+    const { note } = settleGoneKept(record, { exists, exec, primary, env: environment, forget: () => forgetKeptClaim(keptPath, row) });
     if (note !== null) lines.push(`${note} (#${row})`);
   }
   return lines;
@@ -225,8 +225,8 @@ export function pruneGoneKeptClaims(keptPath: string, { exists = existsSync, exe
 export function drainNow(cyclesPath: string): string[] {
   try {
     return activeDrain({ cycles: cyclesPath });
-  } catch (err) {
-    process.stderr.write(`wake: could not read the drain (${firstLine(err)}) -- treating it as LIFTED this tick.\n`);
+  } catch (error) {
+    process.stderr.write(`wake: could not read the drain (${firstLine(error)}) -- treating it as LIFTED this tick.\n`);
     return [];
   }
 }
@@ -238,7 +238,7 @@ export function drainNow(cyclesPath: string): string[] {
  * @param spares.registry the spare registry file's path
  * @param drained the roles the drain holds back this tick
  */
-export function poolEligibility(spares: { registry: string; }, drained: readonly string[]) {
+export function poolEligibility(spares: SpareRegistryRef, drained: readonly string[]) {
   return engineerEligibility({ drained, spare: (label) => isSpareRole(label), persistent: (label) => isPersistentRole(label),
     instances: instancesNow(spares.registry) });
 }
@@ -251,8 +251,8 @@ export function poolEligibility(spares: { registry: string; }, drained: readonly
 function instancesNow(registryPath: string): Record<string, SpareInstance> {
   try {
     return readSpareRegistry(registryPath);
-  } catch (err) {
-    process.stderr.write(`wake: could not read the spare registry (${firstLine(err)}) -- routing on the row labels alone.\n`);
+  } catch (error) {
+    process.stderr.write(`wake: could not read the spare registry (${firstLine(error)}) -- routing on the row labels alone.\n`);
     return {};
   }
 }
@@ -281,7 +281,7 @@ export function printCycles(ledgerPath: string) {
  * @param given.queuePath the handoff queue
  * @param given.ledgerPath the delivery ledger, where the ended sessions are read
  */
-export function settleEndedOrders(handoffs: ReturnType<typeof readHandoffs>, agents: { label: string; status: string; }[], { queuePath, ledgerPath }: { queuePath: string; ledgerPath: string; }): ReturnType<typeof readHandoffs> {
+export function settleEndedOrders(handoffs: ReturnType<typeof readHandoffs>, agents: AgentRows, { queuePath, ledgerPath }: LedgerPaths): ReturnType<typeof readHandoffs> {
   return handoffs.some((h) => isAbsent(h.session, agents)) ? settleAbsentHandoffs({ handoffs, agents, queuePath, ledgerPath }) : handoffs;
 }
 
@@ -293,11 +293,11 @@ export function settleEndedOrders(handoffs: ReturnType<typeof readHandoffs>, age
  * @param given.queuePath the handoff queue
  * @param given.ledgerPath the delivery ledger, where the ended sessions are read
  */
-function settleAbsentHandoffs({ handoffs, agents, queuePath, ledgerPath }: { handoffs: ReturnType<typeof readHandoffs>; agents: { label: string; status: string; }[]; queuePath: string; ledgerPath: string; }): ReturnType<typeof readHandoffs> {
+function settleAbsentHandoffs({ handoffs, agents, queuePath, ledgerPath }: SettleArguments): ReturnType<typeof readHandoffs> {
   try {
     return settledQueue({ handoffs, agents, queuePath, ledgerPath });
-  } catch (err) {
-    process.stderr.write(`ENDED-SESSION CHECK FAILED (${firstLine(err)}): no order was re-addressed or dropped this tick.\n`);
+  } catch (error) {
+    process.stderr.write(`ENDED-SESSION CHECK FAILED (${firstLine(error)}): no order was re-addressed or dropped this tick.\n`);
     return handoffs;
   }
 }
@@ -310,7 +310,7 @@ function settleAbsentHandoffs({ handoffs, agents, queuePath, ledgerPath }: { han
  * @param given.queuePath the handoff queue
  * @param given.ledgerPath the delivery ledger, where the ended sessions are read
  */
-function settledQueue({ handoffs, agents, queuePath, ledgerPath }: { handoffs: ReturnType<typeof readHandoffs>; agents: { label: string; status: string; }[]; queuePath: string; ledgerPath: string; }): ReturnType<typeof readHandoffs> {
+function settledQueue({ handoffs, agents, queuePath, ledgerPath }: SettleArguments): ReturnType<typeof readHandoffs> {
   const ended = endedSessionsAt(ledgerPath);
   const { settled, lines } = resolveEndedHandoffs(handoffs, { agents, ended, holder: holderOf, queuePath });
   for (const line of lines) process.stderr.write(line);
@@ -325,7 +325,8 @@ function settledQueue({ handoffs, agents, queuePath, ledgerPath }: { handoffs: R
  * @param handoffs the queued orders
  */
 export function exitCannotAsk(gateOrders: number, handoffs: ReturnType<typeof readHandoffs>): never {
-  for (const line of backlogReport(handoffBacklog(handoffs))) process.stderr.write(line);
+  const report = backlogReport(handoffBacklog(handoffs));
+  for (const line of report) process.stderr.write(line);
   process.stderr.write(`CANNOT ASK: herdr did not answer, so the ${gateOrders} order(s) on stdin and `
     + `${handoffs.length} queued order(s) were NOT delivered and NOTHING was woken. This is not a quiet `
     + "org.\n");
@@ -337,7 +338,7 @@ export function exitCannotAsk(gateOrders: number, handoffs: ReturnType<typeof re
  * is asked about by the router, the delivery and the escalation, and the three must not disagree within one tick.
  * @param ask the lookup to remember the answers of
  */
-export function memoised(ask: (label: string) => string | null): (label: string) => string | null {
+export function memoised(ask: LabelReason): LabelReason {
   const answers: Map<string, string | null> = new Map();
   return (label) => {
     if (!answers.has(label)) answers.set(label, ask(label));
@@ -351,7 +352,7 @@ export function memoised(ask: (label: string) => string | null): (label: string)
  * @param eligibility the eligibility rule's reason to skip a label, or `null`
  * @param unavailable the reason a label is out of allowance, or `null`
  */
-export function poolEngineerReason(eligibility: (label: string) => string | null, unavailable: (label: string) => string | null): (label: string) => string | null {
+export function poolEngineerReason(eligibility: LabelReason, unavailable: LabelReason): LabelReason {
   return (label) => eligibility(label) ?? unavailable(label);
 }
 
@@ -361,7 +362,7 @@ export function poolEngineerReason(eligibility: (label: string) => string | null
  * @param ledgerPath the delivery ledger
  * @param unavailable the reason a label is out of allowance, or `null`
  */
-export function escalationMemory(ledgerPath: string, unavailable: (label: string) => string | null) {
+export function escalationMemory(ledgerPath: string, unavailable: LabelReason) {
   return { escalated: escalatedKeys(ledgerPath), unavailable,
     ask: { post: (row: number, body: string) => { rows().commentOnRow({ number: row, body, run: guardedGh }); },
       stateOf: sessionStateOf, now: Date.now },
@@ -369,9 +370,15 @@ export function escalationMemory(ledgerPath: string, unavailable: (label: string
 }
 
 
+
+
 /**
- * One Haiku worker that has reached a cap, and the sentence the brief and the row comment carry.
- * The claim is never released: the worker's workspace is closed and a new process starts under the same address in its worktree, so nothing is re-won.
- * It runs after the releases and before the delivery, since a release changes who holds what.
+ * Drops the kept claim of `row` from the file at `keptPath`.
+ * @param keptPath the file that holds the kept claims
+ * @param row the row whose claim is dropped
  */
-export type Escalation = { row: number; session: string; reason: string };
+function forgetKeptClaim(keptPath: string, row: string): void {
+  const all = readKeptClaims(keptPath);
+  delete all[row];
+  writeKeptClaims(keptPath, all);
+}

@@ -23,11 +23,11 @@ const blocked = (over: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: 
  * @param head the pull request as it reads now, its fields overriding the defaults (head h1, not approved, no review, mergeable)
  * @param over the entry fields that differ from the parked run's own
  */
-const read = (head: Partial<PullHead> = {}, over: Partial<ViewEntry> = {}): ViewEntry =>
+const read = (head: Partial<PullHead>, over: Partial<ViewEntry>): ViewEntry =>
   blocked({ pullHeads: { [PR]: { head: "h1", approved: false, review: "none", mergeable: true, ...head } }, ...over });
 
 test("A11-258: a needs-human run whose requested changes were dismissed at its head, and whose pull request is mergeable, reads cleared, awaiting review, with the question one click away", () => {
-  const dismissed = read();
+  const dismissed = read({}, {});
   assert.equal(pullAnswer(dismissed), "cleared");
   assert.equal(runStatus(dismissed), "awaiting-review");
   assert.deepEqual(reasonOf(dismissed), { line: "the blocker cleared: the requested changes on a11ign/agent-org #1885 were lifted", question: QUESTION });
@@ -35,19 +35,19 @@ test("A11-258: a needs-human run whose requested changes were dismissed at its h
 });
 
 test("A11-258: a requested change that is still there, not read yet, or unmergeable clears nothing", () => {
-  assert.equal(pullAnswer(read({ review: "changes-requested" })), null, "still blocked");
-  assert.equal(pullAnswer(read({ review: undefined })), null, "its review was not read");
-  assert.equal(pullAnswer(read({ mergeable: false })), null, "it conflicts, or GitHub still computes it (UNKNOWN is not mergeable)");
-  assert.equal(pullAnswer(read({ mergeable: undefined })), null, "its mergeability was not read");
+  assert.equal(pullAnswer(read({ review: "changes-requested" }, {})), null, "still blocked");
+  assert.equal(pullAnswer(read({ review: undefined }, {})), null, "its review was not read");
+  assert.equal(pullAnswer(read({ mergeable: false }, {})), null, "it conflicts, or GitHub still computes it (UNKNOWN is not mergeable)");
+  assert.equal(pullAnswer(read({ mergeable: undefined }, {})), null, "its mergeability was not read");
   assert.equal(pullAnswer(blocked({ pullHeads: undefined })), null, "no head read yet");
-  assert.equal(runStatus(read({ mergeable: false })), "needs-you");
+  assert.equal(runStatus(read({ mergeable: false }, {})), "needs-you");
 });
 
 test("A11-258: an approval lifts the block too, and the older answers keep their precedence", () => {
-  assert.equal(pullAnswer(read({ review: "approved" })), "cleared");
-  assert.equal(pullAnswer(read({ review: "approved", approved: true })), "approved", "approved at its head wins");
-  assert.equal(pullAnswer(read({ head: "h2" })), "answered", "a push wins: the review is not read at the head the run ended at");
-  assert.equal(pullAnswer(read({ head: "h2", mergeable: false })), "answered");
+  assert.equal(pullAnswer(read({ review: "approved" }, {})), "cleared");
+  assert.equal(pullAnswer(read({ review: "approved", approved: true }, {})), "approved", "approved at its head wins");
+  assert.equal(pullAnswer(read({ head: "h2" }, {})), "answered", "a push wins: the review is not read at the head the run ended at");
+  assert.equal(pullAnswer(read({ head: "h2", mergeable: false }, {})), "answered");
 });
 
 test("A11-258: a needs-human that did not stop on a requested change is left alone, whatever its pull request reads now", () => {
@@ -71,12 +71,13 @@ test("A11-258: a head atomaut moved is no lift, and another open pull request th
 test("A11-258: every blocked pull request must be lifted and every open one mergeable", () => {
   const two = (over: Partial<ViewEntry>): ViewEntry => blocked({ review: [{ repo: "agent-org", url: PR }, { repo: "lab", url: OTHER }], pullStates: { [PR]: "open", [OTHER]: "open" },
     outcomeHeads: { [PR]: "h1", [OTHER]: "k1" }, outcomeBlocks: { [PR]: "h1", [OTHER]: "k1" }, ...over });
+  const lifted = (over: Partial<ViewEntry>): string[] => liftedBlocks(two(over));
   const heads = (second: Partial<PullHead>) => ({ [PR]: { head: "h1", approved: false, review: "none", mergeable: true }, [OTHER]: { head: "k1", approved: false, review: "none", mergeable: true, ...second } } as const);
-  assert.deepEqual(liftedBlocks(two({ pullHeads: heads({}) })), [PR, OTHER]);
-  assert.deepEqual(liftedBlocks(two({ pullHeads: heads({ review: "changes-requested" }) })), [], "one is still blocked");
-  assert.deepEqual(liftedBlocks(two({ pullHeads: heads({ mergeable: false }) })), [], "one is not mergeable");
-  assert.deepEqual(liftedBlocks(two({ pullHeads: heads({}), outcomeBlocks: { [PR]: "h1" } })), [PR], "an open pull request the run was not blocked on only has to be mergeable");
-  assert.deepEqual(liftedBlocks(two({ pullHeads: heads({ mergeable: false }), outcomeBlocks: { [PR]: "h1" } })), [], "and clears nothing while it is not");
-  assert.deepEqual(liftedBlocks(two({ pullHeads: heads({ review: "changes-requested" }), pullStates: { [PR]: "open", [OTHER]: "merged" } })), [PR], "a blocked pull request that merged is no longer open to wait on");
-  assert.deepEqual(liftedBlocks(two({ pullHeads: heads({}), pullStates: { [PR]: "merged", [OTHER]: "merged" } })), [], "none open: nothing to clear, the merge path releases it");
+  assert.deepEqual(lifted({ pullHeads: heads({}) }), [PR, OTHER]);
+  assert.deepEqual(lifted({ pullHeads: heads({ review: "changes-requested" }) }), [], "one is still blocked");
+  assert.deepEqual(lifted({ pullHeads: heads({ mergeable: false }) }), [], "one is not mergeable");
+  assert.deepEqual(lifted({ pullHeads: heads({}), outcomeBlocks: { [PR]: "h1" } }), [PR], "an open pull request the run was not blocked on only has to be mergeable");
+  assert.deepEqual(lifted({ pullHeads: heads({ mergeable: false }), outcomeBlocks: { [PR]: "h1" } }), [], "and clears nothing while it is not");
+  assert.deepEqual(lifted({ pullHeads: heads({ review: "changes-requested" }), pullStates: { [PR]: "open", [OTHER]: "merged" } }), [PR], "a blocked pull request that merged is no longer open to wait on");
+  assert.deepEqual(lifted({ pullHeads: heads({}), pullStates: { [PR]: "merged", [OTHER]: "merged" } }), [], "none open: nothing to clear, the merge path releases it");
 });

@@ -2,7 +2,8 @@
 // no-token: none -- every command runs against a scratch copy of a host file, in a scratch folder
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HOST, NOTE, RUN, type Scratch, scratch, settingsOf } from "./cli-fixture.ts";
+import { errorOf, HOST, NOTE, outOf, RUN, scratch, settingsOf, statusOf } from "./cli-fixture.ts";
+import type { Scratch } from "./cli-fixture.types.ts";
 
 test("`plugin list` shows each concern in order with the plugin enabled for it, where its settings came from, and every plugin known for it, the fakes included", async () => {
   const host = scratch();
@@ -52,8 +53,8 @@ async function refusalSaid(host: Scratch, ...argv: string[]): Promise<string> {
 test("disabling the only tracker or the only code host is refused by name, and the file is not touched", async () => {
   const host = scratch();
   for (const [name, sentence] of [["linear", "linear is the only tracker, and exactly one tracker must be enabled"], ["github", "github is the only code host, and exactly one code host must be enabled"]]) {
-    const err = await refusalSaid(host, "disable", name);
-    assert.ok(err.includes(sentence), err);
+    const error = await refusalSaid(host, "disable", name);
+    assert.ok(error.includes(sentence), error);
   }
   assert.equal(host.text(), HOST);
   assert.equal(host.backup(), null, "a refused command leaves no backup");
@@ -65,7 +66,7 @@ test("disabling the publisher works: the file keeps the person's layout and sett
   const disabled = await host.run("disable", "slack");
   assert.equal(disabled.status, 0, disabled.err);
   assert.match(disabled.out, /disabled slack: the board publishes nothing, and its settings are kept for `enable`/);
-  assert.equal(host.text(), HOST.replace(`"run": "${RUN}", "connectors": ["^mcp__slack__send"] }`, `"run": "${RUN}", "connectors": ["^mcp__slack__send"], "enabled": false }`));
+  assert.equal(host.text(), HOST.replace(`"run": "${RUN}", "connectors": ["^mcp__slack__send"] }`, () => `"run": "${RUN}", "connectors": ["^mcp__slack__send"], "enabled": false }`));
   assert.equal(host.backup(), HOST, "host.json.bak is the file as it was");
   assert.equal(settingsOf(host.text()).publish, null, "the board publishes nothing");
   assert.match(host.text(), new RegExp(NOTE));
@@ -77,21 +78,21 @@ test("disabling the publisher works: the file keeps the person's layout and sett
 
 test("enabling a plugin that is on, or disabling one that is off, says so and writes nothing", async () => {
   const host = scratch();
-  assert.match((await host.run("enable", "slack")).out, /slack is already enabled/);
+  assert.match(await outOf(host.run("enable", "slack")), /slack is already enabled/);
   assert.equal(host.backup(), null);
   await host.run("disable", "slack");
   const before = host.text();
-  assert.match((await host.run("disable", "slack")).out, /slack is already disabled/);
+  assert.match(await outOf(host.run("disable", "slack")), /slack is already disabled/);
   assert.equal(host.text(), before);
 });
 
 test("enable and disable are refused by name for a plugin no block names", async () => {
   const host = scratch();
   for (const command of ["enable", "disable"]) {
-    const err = await refusalSaid(host, command, "atomic");
-    assert.equal(err, "atomaut plugin: atomic is not installed: run `atomaut plugin install atomic`");
+    const error = await refusalSaid(host, command, "atomic");
+    assert.equal(error, "atomaut plugin: atomic is not installed: run `atomaut plugin install atomic`");
   }
-  assert.equal((await host.run("enable", "no-such-plugin")).err, "atomaut plugin: no plugin is named no-such-plugin: `atomaut plugin list` shows the plugins");
+  assert.equal(await errorOf(host.run("enable", "no-such-plugin")), "atomaut plugin: no plugin is named no-such-plugin: `atomaut plugin list` shows the plugins");
 });
 
 test("install writes the plugin's block with enabled true and the settings given, and the reader's own message refuses what is missing", async () => {
@@ -124,12 +125,11 @@ test("install over a block that names another plugin is refused unless --replace
 test("a fake is neither installed nor enabled on a host, though the reader would accept it: it has no code to run, so the start would be refused", async () => {
   const host = scratch();
   for (const argv of [["install", "fake-tracker", "--replace"], ["enable", "fake-tracker"]]) {
-    const err = await refusalSaid(host, ...argv);
-    assert.match(err, /fake-tracker is an in-memory tracker for core's tests: it runs no host, so it cannot be installed or enabled/);
+    const error = await refusalSaid(host, ...argv);
+    assert.match(error, /fake-tracker is an in-memory tracker for core's tests: it runs no host, so it cannot be installed or enabled/);
   }
   assert.equal(host.text(), HOST);
 });
-
 
 test("uninstalling the only tracker or code host is refused by name, since its default would put it back", async () => {
   const host = scratch();
@@ -146,8 +146,8 @@ test("config shows a plugin's settings, a key file by its path, and reads no fil
   assert.equal(status, 0);
   assert.match(out, /^tickets\.providers\.tracker\.key: \{"path":"\/nonexistent\/linear\.key"\}$/m);
   assert.match(out, /^tickets\.providers\.tracker\.workingState: not set$/m);
-  assert.equal((await host.run("config", "linear", "workingState")).out, "tickets.providers.tracker.workingState: not set");
-  assert.equal((await host.run("config", "linear", "port")).err, "atomaut plugin: port is not a setting of linear: its settings are key, connectors, workingState, plannedState, ticketLabel, takenStates");
+  assert.equal(await outOf(host.run("config", "linear", "workingState")), "tickets.providers.tracker.workingState: not set");
+  assert.equal(await errorOf(host.run("config", "linear", "port")), "atomaut plugin: port is not a setting of linear: its settings are key, connectors, workingState, plannedState, ticketLabel, takenStates");
 });
 
 test("config sets and unsets a setting through the same path, and the reader refuses a setting the plugin does not declare", async () => {
@@ -161,7 +161,7 @@ test("config sets and unsets a setting through the same path, and the reader ref
   const unknown = await host.run("config", "slack", "colour=red");
   assert.equal(unknown.status, 1);
   assert.match(unknown.err, /`tickets\.providers\.publish\.colour` in the host file is not a setting of slack/);
-  assert.equal((await host.run("config", "slack", "enabled=false")).err, "atomaut plugin: enabled is not a setting to set here: `atomaut plugin install` names the plugin and `enable` and `disable` switch it");
+  assert.equal(await errorOf(host.run("config", "slack", "enabled=false")), "atomaut plugin: enabled is not a setting to set here: `atomaut plugin install` names the plugin and `enable` and `disable` switch it");
 });
 
 test("a dangerous key needs --confirm, as the Settings page's second step does", async () => {
@@ -178,14 +178,13 @@ test("a dangerous key needs --confirm, as the Settings page's second step does",
 test("a write is refused while the concern is read from an old key, naming `atomaut doctor --fix`", async () => {
   const old = JSON.stringify({ clones: { app: "/tmp/app" }, tickets: { publish: { run: RUN } } });
   const host = scratch(old);
-  assert.match((await host.run("list")).out, /^publisher: slack \(from aliases \(tickets\.publish\)\)$/m);
+  assert.match(await outOf(host.run("list")), /^publisher: slack \(from aliases \(tickets\.publish\)\)$/m);
   for (const argv of [["disable", "slack"], ["enable", "slack"], ["uninstall", "slack"], ["install", "slack", "--set", `run=${RUN}`], ["config", "slack", "model=sonnet"]]) {
-    const err = await refusalSaid(host, ...argv);
-    assert.match(err, /publisher settings are still read from old keys: run `atomaut doctor --fix` to move them to tickets\.providers\.publish, then try again/);
+    const error = await refusalSaid(host, ...argv);
+    assert.match(error, /publisher settings are still read from old keys: run `atomaut doctor --fix` to move them to tickets\.providers\.publish, then try again/);
   }
   assert.equal(host.text(), old);
 });
-
 
 test("a host file the reader refuses cannot be changed, and the command says why in the reader's words", async () => {
   const host = scratch(JSON.stringify({ clones: { app: "/tmp/app" }, tickets: { providers: { tracker: { provider: "jira" } } } }));
@@ -196,9 +195,9 @@ test("a host file the reader refuses cannot be changed, and the command says why
 
 test("a command that is not one, and one with no plugin name, are usage errors and change nothing", async () => {
   const host = scratch();
-  for (const argv of [[], ["frobnicate"], ["install"], ["list", "--nope"]]) assert.equal((await host.run(...argv)).status, 2, argv.join(" "));
-  assert.match((await host.run("install")).err, /`install` needs a plugin name/);
-  assert.match((await host.run()).err, /no command given/);
+  for (const argv of [[], ["frobnicate"], ["install"], ["list", "--nope"]]) assert.equal(await statusOf(host.run(...argv)), 2, argv.join(" "));
+  assert.match(await errorOf(host.run("install")), /`install` needs a plugin name/);
+  assert.match(await errorOf(host.run()), /no command given/);
   assert.equal(host.text(), HOST);
 });
 

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { PR_OPEN_ENV } from "./pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { Ask, HostCheck } from "./pr-open-only-creates.types.ts";
 
 test("#4397: `defaultGh` (pr:open's own child) asks the code host for the one variable the wrapper reads, on the child alone", async () => {
   const { defaultGh } = await import("./pr-open.ts");
@@ -19,18 +20,16 @@ test("#4397: `defaultGh` (pr:open's own child) asks the code host for the one va
   });
 });
 
-type Ask = { request: any; args: readonly string[] };
-
 /** Points the code host at one that records each `defaultGh` ask, and returns the list the asks go into. */
 function recordedAsks(): Ask[] {
   const asked: Ask[] = [];
   const base = createFakeCodeHost();
-  substituteCodeHost({ ...base, rows: { ...base.rows!, runnerWith: (request: any) => (args: readonly string[]) => { asked.push({ request, args }); return ""; } } });
+  substituteCodeHost({ ...base, rows: { ...base.rows!, runnerWith: (request: any) => (commandArguments: readonly string[]) => { asked.push({ request, args: commandArguments }); return ""; } } });
   return asked;
 }
 
-function withPrOpenUnset(check: () => void): void {
-  const { [PR_OPEN_ENV]: before } = process.env;
+function withPrOpenUnset(check: HostCheck): void {
+  const before = process.env[PR_OPEN_ENV];
   try {
     delete process.env[PR_OPEN_ENV];
     check();

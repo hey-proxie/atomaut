@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parseHostConfig } from "../host/host-config.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { SUPPORTED_SCHEMA } from "../project/project-config.ts";
 
 import { renderWrapper } from "../../plugins/github/wrapper.ts";
@@ -36,7 +36,7 @@ export const ACCOUNT = "a11ign-ai-workers";
 
 /** The wrapper RENDERED by the plugin from a host that declares the workers' App, as the installed one is. */
 export const WRAPPER = (() => {
-  const rendered = join(tmpDirForFile("gh-author-fallback-wrapper-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("gh-author-fallback-wrapper-"), "gh");
   writeFileSync(rendered, renderedFor(parse({ github: { identity: { workers: WORKERS_APP } } })), { mode: 0o755 });
   return rendered;
 })();

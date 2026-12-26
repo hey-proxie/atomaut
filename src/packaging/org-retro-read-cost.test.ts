@@ -11,15 +11,16 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { holdRepository, withRepositoryReads } from "../plugins/fakes/code-host-health.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
+import type { AcceptanceReadRequest, MarkedRow, MergedPullOptions, MergedPullRequest, RowsWorldHost, ScratchDirectoryScene } from "./org-retro-read-cost.types.ts";
 
 afterEach(() => forgetActivation());
 
-function inRetroScratchDir(scene: (dir: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), "org-retro-reads-"));
+function inRetroScratchDirectory(scene: ScratchDirectoryScene): void {
+  const directory = mkdtempSync(join(tmpdir(), "org-retro-reads-"));
   try {
-    scene(dir);
+    scene(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -42,32 +43,30 @@ const INERT_KEY = `${CODE}|number body mergeCommit{oid} files(first:100){nodes{p
  * @param options.body its body, which names the tracker row
  * @param options.updated how long ago it was last updated
  */
-const merged = (number: number, { minutes = 60, body = `Closes ${TRACKER}#4001`, updated = minutes }: { minutes?: number; body?: string; updated?: number; } = {}): Merged => ({
+const merged = (number: number, { minutes = 60, body = `Closes ${TRACKER}#4001`, updated = minutes }: MergedPullOptions = {}): MergedPullRequest => ({
   number, body, headRefName: "agent/the-thing-4001", mergedAt: ago(minutes), updatedAt: ago(updated), mergeCommit: { oid: SHA }, files: [{ path: ACCEPTANCE }],
 });
 
-type Merged = { number: number; body: string; headRefName: string; mergedAt: string; updatedAt: string; mergeCommit: { oid: string }; files: { path: string }[] };
-
 /**
  * One tick's reads, as `dailyRetrospective` makes them: the naming read and the idle read's merged list (the second is in the same tick), then the inert read.
- * @param dir the state directory the memory is read from and kept in
+ * @param directory the state directory the memory is read from and kept in
  * @param gh the fake code host from `forge`, which counts the walks it is asked
  * @param acceptance the acceptance reader from `acceptanceReads`
  */
-function tick(dir: string, gh: ReturnType<typeof forge>, acceptance: ReturnType<typeof acceptanceReads>) {
-  const memory = readRetroReads(dir);
+function tick(directory: string, gh: ReturnType<typeof forge>, acceptance: ReturnType<typeof acceptanceReads>) {
+  const memory = readRetroReads(directory);
   resetRetroTally();
   const rows = readMergedRowOpen({ now: NOW, declaration: DECLARATION, memory });
   const again = readMergedRowOpen({ now: NOW, declaration: DECLARATION, memory });
   const inert = readInertOptions({ now: NOW, declaration: DECLARATION, readFile: () => "", readAcceptance: acceptance.readAcceptance, recorded: [], memory });
-  keepRetroReads(dir, memory);
+  keepRetroReads(directory, memory);
   return { memory, rows, again, inert };
 }
 
 /** The acceptance file's text, counted: every call is an acceptance read the memory did not answer. */
 function acceptanceReads() {
   const reads: string[] = [];
-  const readAcceptance = ({ repo, path, oid }: { repo: string; path: string; oid: unknown; }) => {
+  const readAcceptance = ({ repo, path, oid }: AcceptanceReadRequest) => {
     reads.push(`${repo}|${path}|${String(oid)}`);
     return "option: on\n";
   };
@@ -78,20 +77,20 @@ function acceptanceReads() {
  * The host answers the merged pull requests newest-updated first, as the connection orders them, and the tracker holds no row. A walk from the start of the look-back is a full read, and a walk from the mark reads only above it.
  * @param merged the merged pull requests of the code repository
  */
-function forge(merged: Merged[]) {
+function forge(merged: MergedPullRequest[]) {
   const watched = watchedRows(withRepositoryReads(createFakeCodeHost()));
   substituteCodeHost(watched.host);
-  const world = (watched.host as unknown as { rowsWorld: ReturnType<typeof createFakeCodeHost>["rowsWorld"] }).rowsWorld;
+  const world = (watched.host as unknown as RowsWorldHost).rowsWorld;
   holdRepository(world, TRACKER);
   holdRepository(world, CODE, { pulls: merged.map((pr) => ({ number: pr.number, body: pr.body, headRefName: pr.headRefName, labels: [], isDraft: false, armed: false, merged: true, mergedAt: pr.mergedAt, createdAt: pr.mergedAt,
     updatedAt: pr.updatedAt, comments: [], files: pr.files.map((file) => file.path), mergeCommit: pr.mergeCommit.oid })) });
   return { walks: () => watched.calls.filter((call) => call.op === "readRowsSince").map((call) => String(call.request.ask.since)) };
 }
 
-test("the first tick reads every merged list in full, reads each acceptance file once, and writes the mark and the cache", () => inRetroScratchDir((dir) => {
+test("the first tick reads every merged list in full, reads each acceptance file once, and writes the mark and the cache", () => inRetroScratchDirectory((directory) => {
   const gh = forge([merged(7), merged(8, { minutes: 90 })]);
   const acceptance = acceptanceReads();
-  const { memory, rows, again, inert } = tick(dir, gh, acceptance);
+  const { memory, rows, again, inert } = tick(directory, gh, acceptance);
 
   assert.equal(memory.unreadable, true, "no state entry: the tick says so");
   assert.deepEqual(memory.fullReads, [CODE, CODE], "each merged list is read in full, and named");
@@ -101,21 +100,21 @@ test("the first tick reads every merged list in full, reads each acceptance file
   assert.deepEqual(again, rows, "the second read in the tick answers from the mark");
   assert.notEqual(inert, null);
 
-  const kept = JSON.parse(readFileSync(join(dir, RETRO_READS_FILE), "utf8"));
-  assert.deepEqual(Object.keys(kept.marks).sort(), [INERT_KEY, NAMING_KEY].sort());
+  const kept = JSON.parse(readFileSync(join(directory, RETRO_READS_FILE), "utf8"));
+  assert.deepEqual(Object.keys(kept.marks).toSorted((a, b) => a.localeCompare(b)), [INERT_KEY, NAMING_KEY].toSorted((a, b) => a.localeCompare(b)));
   assert.equal(kept.marks[NAMING_KEY].updatedAt, ago(60), "the mark is the newest update the walk saw");
   assert.deepEqual(kept.contents, { [`${CODE}|${ACCEPTANCE}|${SHA}`]: "option: on\n" });
   }));
 
-test("the second tick over the same fixture reads one page per merged list and no acceptance file, and reaches the same readings", () => inRetroScratchDir((dir) => {
+test("the second tick over the same fixture reads one page per merged list and no acceptance file, and reaches the same readings", () => inRetroScratchDirectory((directory) => {
   const fixture = [merged(7), merged(8, { minutes: 90 })];
   const first = forge(fixture);
   const firstAcceptance = acceptanceReads();
-  const one = tick(dir, first, firstAcceptance);
+  const one = tick(directory, first, firstAcceptance);
 
   const second = forge(fixture);
   const secondAcceptance = acceptanceReads();
-  const two = tick(dir, second, secondAcceptance);
+  const two = tick(directory, second, secondAcceptance);
 
   assert.equal(two.memory.unreadable, false, "the state entry is read");
   assert.deepEqual(two.memory.fullReads, [], "no mark is missing, so nothing is read in full");
@@ -125,20 +124,20 @@ test("the second tick over the same fixture reads one page per merged list and n
   assert.deepEqual(two.inert, one.inert, "same inert readings");
   }));
 
-test("a merged pull request whose body was edited after its merge replaces its old copy in the mark", () => inRetroScratchDir((dir) => {
-  tick(dir, forge([merged(7), merged(8, { minutes: 90 })]), acceptanceReads());
+test("a merged pull request whose body was edited after its merge replaces its old copy in the mark", () => inRetroScratchDirectory((directory) => {
+  tick(directory, forge([merged(7), merged(8, { minutes: 90 })]), acceptanceReads());
 
   const edited = forge([merged(7, { body: `Closes ${TRACKER}#4002`, updated: 5 }), merged(8, { minutes: 90 })]);
-  tick(dir, edited, acceptanceReads());
+  tick(directory, edited, acceptanceReads());
 
-  const kept = JSON.parse(readFileSync(join(dir, RETRO_READS_FILE), "utf8"));
-  const rows = kept.marks[NAMING_KEY].rows as { number: number; body: string; }[];
-  assert.deepEqual(rows.map((row) => [row.number, row.body]).sort(), [[7, `Closes ${TRACKER}#4002`], [8, `Closes ${TRACKER}#4001`]], "one row per number, the edited body kept");
+  const kept = JSON.parse(readFileSync(join(directory, RETRO_READS_FILE), "utf8"));
+  const rows = kept.marks[NAMING_KEY].rows as MarkedRow[];
+  assert.deepEqual(rows.map((row) => [row.number, row.body]).toSorted((a, b) => (String(a) < String(b) ? -1 : 1)), [[7, `Closes ${TRACKER}#4002`], [8, `Closes ${TRACKER}#4001`]], "one row per number, the edited body kept");
   }));
 
-test("an unreadable state entry is read in full and named in the line", () => inRetroScratchDir((dir) => {
-  writeFileSync(join(dir, RETRO_READS_FILE), "{not json");
-  const memory = readRetroReads(dir);
+test("an unreadable state entry is read in full and named in the line", () => inRetroScratchDirectory((directory) => {
+  writeFileSync(join(directory, RETRO_READS_FILE), "{not json");
+  const memory = readRetroReads(directory);
   assert.equal(memory.unreadable, true);
   forge([merged(7)]);
   readMergedRowOpen({ now: NOW, declaration: DECLARATION, memory });

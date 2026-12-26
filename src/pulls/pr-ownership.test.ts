@@ -12,6 +12,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ownsPr, RUNGS } from "./pr-ownership.ts";
+import type { CellOwnsInput, ClaimCommentFixture, ClaimLane, CountedAsOptions, FixturePr, MergedPrRead, NamedNegative, OwnedFacts, ReasonRead } from "./pr-ownership.types.ts";
 import { claimFactsFrom, readClaim } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { claimRecordComment } from "../row-claim.ts";
 
@@ -27,31 +28,27 @@ const MIN = 60_000;
 
 const CLAIMANT = { row: ROW, branch: BRANCH, session: SESSION, trackerRepo: TRACKER, soleHolder: true };
 /** A merge in another repository also reads that clone's worktrees (`worktree list`), and this clone lists none of the holder's. */
-const IO = { git: (_dir: string, args: string[]) => (args[0] === "worktree" ? { status: 0, out: "" } : { status: 1, out: "" }), exists: () => false, mtime: () => null,
+const IO = { git: (_directory: string, arguments_: string[]) => (({ status: arguments_[0] === "worktree" ? 0 : 1, out: "" })), exists: () => false, mtime: () => null,
   cloneOf: () => ({ clone: "/clone" }) };
 
-type Pr = { number: number; headRefName?: string; title?: string; labels?: { name: string }[]; mergedAt?: string; repoKey?: string };
-
 /** The real claim comment: written by `row-claim.ts`'s own writer, so a change to its format breaks this. */
-const claimComment = { body: claimRecordComment({ session: SESSION, branch: BRANCH, worktree: undefined }),
+const claimComment: ClaimCommentFixture = { body: claimRecordComment({ session: SESSION, branch: BRANCH, worktree: undefined }),
   createdAt: new Date(CLAIMED_AT).toISOString(), author: { login: "a11ign-ai-workers" } };
 
 /**
  * A pull request that matches NO rung: a head naming another row, another row's title, no label. Each cell changes exactly the field its rung reads.
  * @param over the fields to set on the stranger
  */
-const stranger = (over: Partial<Pr> = {}): Pr => ({ number: 7, headRefName: "agent/something-else-9999", title: "Something else (a11ign/a11ign#9999)",
+const stranger = (over: Partial<FixturePr> = {}): FixturePr => ({ number: 7, headRefName: "agent/something-else-9999", title: "Something else (a11ign/a11ign#9999)",
   labels: [], mergedAt: MERGED_AT, ...over });
 
 /** One field changed to the shape that rung reads. */
-const RUNG_FIELDS: Record<(typeof RUNGS)[number], Partial<Pr>> = {
+const RUNG_FIELDS: Record<(typeof RUNGS)[number], Partial<FixturePr>> = {
   "branch": { headRefName: BRANCH },
   "row-suffix": { headRefName: `agent/chairman-answered-${ROW}` },
   "title": { title: `Teach the gate whose pull request it is (${TRACKER}#${ROW})` },
   "session-label": { labels: [{ name: `session:${SESSION}` }] },
 };
-
-type Lane = "open" | "merged";
 
 test("#3390 as it happened: a merge on a branch the claimant did not claim RELEASES the claim as merged, not the idle nudge", () => {
   const merged134 = { number: 134, headRefName: "agent/chairman-answered-3390", mergedAt: MERGED_AT, repoKey: "agent-org",
@@ -61,17 +58,17 @@ test("#3390 as it happened: a merge on a branch the claimant did not claim RELEA
   const agents = [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }, { label: SESSION, status: "idle" }];
   const reading = readClaim(facts, { now: NUDGE_TICK, restartAt: null, nudge: null, agents, idleSince: NUDGE_TICK - 46 * MIN });
   assert.equal(reading.kind, "release");
-  assert.deepEqual({ why: (reading as { why: string }).why, mergedPr: (reading as { mergedPr: number }).mergedPr }, { why: "merged", mergedPr: 134 });
+  assert.deepEqual({ why: (reading as ReasonRead).why, mergedPr: (reading as MergedPrRead).mergedPr }, { why: "merged", mergedPr: 134 });
   assert.notEqual(reading.kind, "nudge");
 });
 
-function assertCellOwns({ lane, rung, elsewhere }: { lane: Lane; rung: (typeof RUNGS)[number]; elsewhere: boolean }): void {
+function assertCellOwns({ lane, rung, elsewhere }: CellOwnsInput): void {
   const pr = stranger({ number: 40, ...RUNG_FIELDS[rung] });
   assert.equal(ownsPr(CLAIMANT, pr), rung, `${rung}: the one rung that says so`);
   assert.equal(countedAs(lane, pr, { elsewhere }), 40, `${rung} / ${elsewhere ? "another repository" : "this repository"}`);
 }
 
-for (const lane of ["open", "merged"] as Lane[]) {
+for (const lane of ["open", "merged"] as ClaimLane[]) {
   test(`the table, ${lane} column: every rung owns a pull request in both repositories, and names itself`, () => {
     let owned = 0;
     for (const rung of RUNGS) {
@@ -86,23 +83,23 @@ for (const lane of ["open", "merged"] as Lane[]) {
 
 test("the control for every negative: the stranger alone is nobody's, in every lane and repository", () => {
   assert.equal(ownsPr(CLAIMANT, stranger()), null);
-  for (const lane of ["open", "merged"] as Lane[]) {
+  for (const lane of ["open", "merged"] as ClaimLane[]) {
     for (const elsewhere of [false, true]) assert.equal(countedAs(lane, stranger(), { elsewhere }), null, `${lane} / ${elsewhere}`);
   }
 });
 
 /** Each differs from an OWNED row of the table in exactly one field. */
-const NEGATIVES: { name: string; pr: Pr }[] = [
+const NEGATIVES: NamedNegative[] = [
   { name: "a head ending -1<row> (agent/x-13390), not -<row>", pr: stranger({ headRefName: `agent/x-1${ROW}` }) },
   { name: "a title naming the NEXT row", pr: stranger({ title: `Next (${TRACKER}#${ROW + 1})` }) },
   { name: "a title naming this row's NUMBER in another repository", pr: stranger({ title: `Elsewhere (a11ign/agent-org#${ROW})` }) },
   { name: "a title whose reference is a longer repository path ending the same way", pr: stranger({ title: `Nested (x/${TRACKER}#${ROW})` }) },
   { name: "a title naming a longer row number (#13390)", pr: stranger({ title: `Longer (${TRACKER}#1${ROW})` }) },
   { name: "a session: label of a different session", pr: stranger({ labels: [{ name: "session:worker-3391" }] }) },
-  { name: "the row named in the body's prose only (no field)", pr: { ...stranger(), body: `Closes: none -- built for ${TRACKER}#${ROW}` } as Pr },
+  { name: "the row named in the body's prose only (no field)", pr: { ...stranger(), body: `Closes: none -- built for ${TRACKER}#${ROW}` } as FixturePr },
 ];
 
-for (const lane of ["open", "merged"] as Lane[]) {
+for (const lane of ["open", "merged"] as ClaimLane[]) {
   test(`the negatives, ${lane} column: not owned in either repository, each against its owned twin in the table`, () => {
     for (const { name, pr } of NEGATIVES) {
       assert.equal(ownsPr(CLAIMANT, pr), null, name);
@@ -148,18 +145,17 @@ function assertMergedBeforeClaim(rung: (typeof RUNGS)[number], before: string): 
  * @param where the repository and session the count is made in
  * @param where.elsewhere whether the pull request is in another repository
  * @param where.sessionRows how many rows the session holds
- * @param where.comments the claim comments the row carries
  */
-function countedAs(lane: Lane, pr: Pr, { elsewhere, sessionRows = 1, comments = [claimComment] }: { elsewhere: boolean; sessionRows?: number; comments?: (typeof claimComment)[] }): number | null {
+function countedAs(lane: ClaimLane, pr: FixturePr, { elsewhere, sessionRows = 1 }: CountedAsOptions): number | null {
   const tagged = elsewhere ? { ...pr, repoKey: "agent-org" } : pr;
   const lists = { open: lane === "open" ? [tagged] : [], merged: lane === "merged" ? [tagged] : [] };
-  const input = { row: ROW, session: SESSION, waiting: null, blockedBy: [], comments, repo: REPO, trackerRepo: TRACKER, sessionRows,
+  const input = { row: ROW, session: SESSION, waiting: null, blockedBy: [], comments: [claimComment], repo: REPO, trackerRepo: TRACKER, sessionRows,
     ...(elsewhere ? { openPrs: [], mergedPrs: [], elsewhere: lists } : { openPrs: lists.open, mergedPrs: lists.merged }) };
-  const facts = claimFactsFrom(input as Parameters<typeof claimFactsFrom>[0], IO) as { ownPrs: Pr[]; mergedPr: { number: number } | null };
+  const facts = claimFactsFrom(input as Parameters<typeof claimFactsFrom>[0], IO) as OwnedFacts;
   return lane === "open" ? facts.ownPrs[0]?.number ?? null : facts.mergedPr?.number ?? null;
 }
 
-for (const lane of ["open", "merged"] as Lane[]) {
+for (const lane of ["open", "merged"] as ClaimLane[]) {
   test(`a session: label names a SESSION, not a row: for a session holding two rows it owns nothing (${lane} column), and the same pull request is owned by a sole holder`, () => {
     const labelled = stranger({ number: 60, ...RUNG_FIELDS["session-label"] });
     assert.equal(countedAs(lane, labelled, { elsewhere: false, sessionRows: 1 }), 60, "the control: the same pull request, a session holding one row");

@@ -8,8 +8,9 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testEach } from "../lib/test-each.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { buildReport, main, parseOptions, type Suppressions } from "../../scripts/lint-report.ts";
+import type { CaptureBody, CapturedErrors, CapturedOutput } from "./lint-report.test.types.ts";
 
 /** A synthetic suppression tree: `rule/x` spans two files and `rule/y` and `rule/z` one each -- nineteen instances across three files and three rules. */
 const DATA: Suppressions = {
@@ -18,19 +19,19 @@ const DATA: Suppressions = {
   "src/c.ts": { "rule/z": { count: 1 } },
 };
 
-/** A checkout `root` holding the `data` as its `eslint-suppressions.json`, for `main` to read. */
-function rootWithData(data: Suppressions): string {
-  const root = tmpDir("lint-report-root-");
-  writeFileSync(join(root, "eslint-suppressions.json"), JSON.stringify(data));
+/** A checkout `root` holding `DATA` as its `eslint-suppressions.json`, for `main` to read. */
+function rootWithData(): string {
+  const root = temporaryDirectory("lint-report-root-");
+  writeFileSync(join(root, "eslint-suppressions.json"), JSON.stringify(DATA));
   return root;
 }
 
 /** The `body` run with `console.log` captured, and `console.log` restored even when the `body` throws. */
-function captureOut<T>(body: () => T): { value: T; out: string[] } {
+function captureOut<T>(body: CaptureBody<T>): CapturedOutput<T> {
   const out: string[] = [];
   const real = console.log;
   try {
-    console.log = (...args: unknown[]) => { out.push(args.map(String).join(" ")); };
+    console.log = (...arguments_: unknown[]) => { out.push(arguments_.map(String).join(" ")); };
     return { value: body(), out };
   } finally {
     console.log = real;
@@ -38,11 +39,11 @@ function captureOut<T>(body: () => T): { value: T; out: string[] } {
 }
 
 /** The `body` run with `console.error` captured, and `console.error` restored even when the `body` throws. */
-function captureErrors<T>(body: () => T): { value: T; errors: string[] } {
+function captureErrors<T>(body: CaptureBody<T>): CapturedErrors<T> {
   const errors: string[] = [];
   const real = console.error;
   try {
-    console.error = (...args: unknown[]) => { errors.push(args.map(String).join(" ")); };
+    console.error = (...arguments_: unknown[]) => { errors.push(arguments_.map(String).join(" ")); };
     return { value: body(), errors };
   } finally {
     console.error = real;
@@ -94,7 +95,7 @@ testEach("the options are --json and --top, with the defaults and the refusals",
 });
 
 test("main prints the text report, and --json prints the same aggregation as JSON", () => {
-  const root = rootWithData(DATA);
+  const root = rootWithData();
   const text = captureOut(() => main([], root));
   assert.equal(text.value, 0);
   assert.match(text.out.join("\n"), /holds 19 suppressed instances across 3 files and 3 rules/);
@@ -104,7 +105,7 @@ test("main prints the text report, and --json prints the same aggregation as JSO
 });
 
 test("--top 0 lists no files, and the text report still names the rules", () => {
-  const root = rootWithData(DATA);
+  const root = rootWithData();
   const { value, out } = captureOut(() => main(["--top", "0"], root));
   assert.equal(value, 0);
   assert.doesNotMatch(out.join("\n"), /files holding the most/);
@@ -112,7 +113,7 @@ test("--top 0 lists no files, and the text report still names the rules", () => 
 });
 
 test("main refuses an argument it does not take with exit 2 and a usage line", () => {
-  const root = rootWithData(DATA);
+  const root = rootWithData();
   const bogus = captureErrors(() => main(["--bogus"], root));
   assert.equal(bogus.value, 2);
   assert.match(bogus.errors.join("\n"), /usage: node scripts\/lint-report\.ts/);

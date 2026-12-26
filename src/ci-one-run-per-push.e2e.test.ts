@@ -7,9 +7,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { skipUnlessProgram } from "./lib/needs-program.ts";
-import { BODY_CHECKS, job, type JobState, bodyEdit } from "./ci-one-run-per-push.test.support.ts";
+import { BODY_CHECKS, job, bodyEdit } from "./ci-one-run-per-push.test.support.ts";
+import type { FakeGhOptions, RunState, World } from "./ci-one-run-per-push.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the step's --jq filters with it");
 
@@ -21,22 +22,11 @@ const MOVED = "9999999999999999999999999999999999999999";
 
 const RUN_ID = 41399933489;
 
-type RunState = { id: number; status: string; conclusion: string | null; created_at: string };
-
 const CLOSES_STEP = "The declared Closes matches what GitHub will actually close, for this repository's own pull requests (agent-org#863)";
 
 const GREEN = ["ui", "typecheck", "lint", "release-dry-run", "suite (2)", "suite (3)", "suite (4)"].map((name) => job(name, "success"));
 
 const suiteOne = (stepName: string) => job("suite (1)", "failure", [{ name: "Install the tool's dependencies", conclusion: "success" }, { name: stepName, conclusion: "failure" }]);
-
-type World = {
-  /** The ref's answers in order, the last repeating; the first is read before the wait and the last just before a rerun. */
-  heads?: string[];
-  /** The run list's answers in order, the last repeating. */
-  lists?: RunState[][];
-  jobs?: JobState[];
-  failApi?: boolean;
-};
 
 function assertNotRerun(conclusion: string) {
   const result = runRepair({ lists: [[completed(conclusion)]], jobs: [job("changeset / changeset-required", "failure")] });
@@ -48,40 +38,40 @@ function assertNotRerun(conclusion: string) {
 /**
  * Runs the step as the runner would (`bash -eo pipefail`), in a directory holding the stand-in `gh`, and reports its exit status, its output and the `gh` calls it made.
  * @param world the answers the stand-in `gh` gives
- * @param env values that override the step's own environment
+ * @param environment values that override the step's own environment
  */
-function runRepair(world: World, env: Record<string, string> = {}) {
-  const dir = tmpDir("pr-body-edit-");
+function runRepair(world: World, environment: Record<string, string> = {}) {
+  const directory = temporaryDirectory("pr-body-edit-");
   const step = bodyEdit.jobs.repair!.steps![0]!;
-  writeWorld(dir, world);
-  writeFakeGh(dir, { failApi: world.failApi === true });
-  writeFileSync(join(dir, "script.sh"), step.run!);
-  const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", join(dir, "script.sh")], {
+  writeWorld(directory, world);
+  writeFakeGh(directory, { failApi: world.failApi === true });
+  writeFileSync(join(directory, "script.sh"), step.run!);
+  const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", join(directory, "script.sh")], {
     encoding: "utf8",
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, ...step.env, REPOSITORY, GITHUB_SHA: HEAD, HEAD_REF: "admin/a11-401-x", EVENT_HEAD: HEAD, WAIT_SECONDS: "60", POLL_SECONDS: "0", ...env },
+    env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, ...step.env, REPOSITORY, GITHUB_SHA: HEAD, HEAD_REF: "admin/a11-401-x", EVENT_HEAD: HEAD, WAIT_SECONDS: "60", POLL_SECONDS: "0", ...environment },
   });
-  const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
+  const calls = readFileSync(join(directory, "calls"), "utf8").trim().split("\n");
   return { status: result.status, out: `${result.stdout}${result.stderr}`, calls, reran: calls.some((call) => call.startsWith("run rerun")), listReads: calls.filter((call) => call.includes("/actions/workflows/ci.yml/runs")).length };
 }
 
 /**
  * A stand-in `gh` that answers the three reads the step makes from the world's files, through the `--jq` filter it was given, and logs every call. Any other call exits 99.
- * @param dir the folder the stand-in `gh` is written into
+ * @param directory the folder the stand-in `gh` is written into
  * @param options the stand-in's settings
  * @param options.failApi whether the reads fail with an HTTP 502
  */
-function writeFakeGh(dir: string, { failApi }: { failApi: boolean }): void {
-  const fake = join(dir, "gh");
+function writeFakeGh(directory: string, { failApi }: FakeGhOptions): void {
+  const fake = join(directory, "gh");
   writeFileSync(fake, `#!/bin/bash
-echo "$*" >> "${dir}/calls"
+echo "$*" >> "${directory}/calls"
 [ "${failApi}" = true ] && { echo "gh: HTTP 502" >&2; exit 1; }
 filter=""; prev=""; for arg in "$@"; do [ "$prev" = "--jq" ] && filter="$arg"; prev="$arg"; done
-nth() { n=$(cat "${dir}/$1.n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "${dir}/$1.n"; f="${dir}/$1/$n"; [ -f "$f" ] || f="${dir}/$1/$(ls "${dir}/$1" | sort -n | tail -n1)"; echo "$f"; }
+nth() { n=$(cat "${directory}/$1.n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "${directory}/$1.n"; f="${directory}/$1/$n"; [ -f "$f" ] || f="${directory}/$1/$(ls "${directory}/$1" | sort -n | tail -n1)"; echo "$f"; }
 case "$*" in
   "api -H Accept: application/vnd.github.raw+json repos/${REPOSITORY}/contents/.github/body-checks.json?ref="*) cat "${BODY_CHECKS}" ;;
   "api repos/${REPOSITORY}/git/ref/heads/"*) jq -r "$filter" "$(nth heads)" ;;
   "api repos/${REPOSITORY}/actions/workflows/ci.yml/runs?head_sha="*) jq -r "$filter" "$(nth lists)" ;;
-  "api repos/${REPOSITORY}/actions/runs/${RUN_ID}/jobs"*) cat "${dir}/jobs" ;;
+  "api repos/${REPOSITORY}/actions/runs/${RUN_ID}/jobs"*) cat "${directory}/jobs" ;;
   "run rerun ${RUN_ID} --repo ${REPOSITORY} --failed") echo "rerun requested" ;;
   *) echo "unexpected gh call: $*" >&2; exit 99 ;;
 esac
@@ -91,20 +81,22 @@ esac
 
 /**
  * The world's answers, one file each: the ref's and the run list's in the order they are read (the last repeating), and the run's jobs.
- * @param dir the folder the answers are written into
+ * @param directory the folder the answers are written into
  * @param world the answers to write
  */
-function writeWorld(dir: string, world: World): void {
-  mkdirSync(join(dir, "heads"));
-  mkdirSync(join(dir, "lists"));
-  (world.heads ?? [HEAD]).forEach((head, at) => writeFileSync(join(dir, "heads", String(at + 1)), `${JSON.stringify({ object: { sha: head } })}\n`));
-  (world.lists ?? [[]]).forEach((runs, at) => writeFileSync(join(dir, "lists", String(at + 1)), `${JSON.stringify({ workflow_runs: runs })}\n`));
-  writeFileSync(join(dir, "jobs"), `${JSON.stringify({ jobs: world.jobs ?? [] })}\n`);
+function writeWorld(directory: string, world: World): void {
+  mkdirSync(join(directory, "heads"));
+  mkdirSync(join(directory, "lists"));
+  const heads = world.heads ?? [HEAD];
+  const lists = world.lists ?? [[]];
+  for (const [at, head] of heads.entries()) writeFileSync(join(directory, "heads", String(at + 1)), `${JSON.stringify({ object: { sha: head } })}\n`);
+  for (const [at, runs] of lists.entries()) writeFileSync(join(directory, "lists", String(at + 1)), `${JSON.stringify({ workflow_runs: runs })}\n`);
+  writeFileSync(join(directory, "jobs"), `${JSON.stringify({ jobs: world.jobs ?? [] })}\n`);
 }
 
 const completed = (conclusion: string, id = RUN_ID, created_at = "2026-11-02T06:26:40Z"): RunState => ({ id, status: "completed", conclusion, created_at });
 
-const running = (id = RUN_ID): RunState => ({ id, status: "in_progress", conclusion: null, created_at: "2026-11-02T06:26:40Z" });
+const running = (): RunState => ({ id: RUN_ID, status: "in_progress", conclusion: null, created_at: "2026-11-02T06:26:40Z" });
 
 test("a ci run that failed in the changeset check is rerun with --failed, once it has completed, after waiting out the run in progress", { skip: NEEDS_JQ }, () => {
   const result = runRepair({ lists: [[running()], [running()], [completed("failure")]], jobs: [...GREEN, job("changeset / changeset-required", "failure"), job("gate", "failure")] });

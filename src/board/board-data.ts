@@ -3,12 +3,15 @@
  * Every figure in the board report is read from GitHub or git, never copied from a message, because a report assembled from messages is a report of claims. REPO stays exported from this path because five other modules import it here. claim-labels.ts is a leaf module with no imports of its own, which keeps this file out of an import cycle. The gate predicates live in board-gates.ts, a module with no process in it, so a test of the selection runs without this file.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { changedFiles } from "../lib/changed-files.ts";
 import { fileURLToPath } from "node:url";
 import { OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
+import type { GhRun, IssuesDependencies, ListingDependencies, MergedPull } from "./board-data.types.ts";
+export {OUT_OF_RELEASE_LABEL} from "../project/project-vocabulary.ts";
 import path from "node:path";
 import { REPO } from "../project/project-identity.ts";
+export {REPO} from "../project/project-identity.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { READY_LABEL } from "../claims/claim-labels.ts";
 import { asListJson, readRowsSince, sincePageSize } from "../ticket-port/rows-since.ts";
@@ -21,7 +24,7 @@ export { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from
 export { achievementsWhoseWorldMoved, HOURS_MS, REPORTED_KINDS, reported } from "../board-data/recorded-entries.ts";
 export { realPageCaptureAge } from "../board-data/capture-age-reading.ts";
 
-export { REPO };
+
 export const MILESTONE = "v0.1.0 — first publish";
 export const ROOT = HOME_CHECKOUT;
 export const MINUTE_MS = 60_000;
@@ -43,7 +46,7 @@ export const READ_SET = ["docs/board/reported", ...REPORT_SOURCES.filter((source
  */
 export const META_LABEL = "meta";
 
-export { OUT_OF_RELEASE_LABEL };
+
 
 /** Real work, deliberately not in this release. Carried INSTEAD of a milestone, never alongside one.
  *
@@ -117,7 +120,7 @@ export function conflictMetrics(since: string) {
  * @param deps the listing reader
  * @param deps.run the gh listing, required: a defaulted one would be a live gh call from a test suite
  */
-export function composeConflictMetrics(since: string, { run }: { run?: (args: string[]) => string; } = {}) {
+export function composeConflictMetrics(since: string, { run }: ListingDependencies = {}) {
   return {
     since,
     method: CONFLICT_METRIC_METHOD,
@@ -133,7 +136,7 @@ const CONFLICT_METRIC_METHOD = "opened/merged/closed via the `pullRequests` conn
   + "never a textual-conflict proof, since GitHub's mergeable/mergeStateStatus is a live snapshot and "
   + "reports UNKNOWN for anything already merged or closed.";
 
-function readPullsOf(since: string, run: ((args: string[]) => string) | undefined) {
+function readPullsOf(since: string, run: GhRun | undefined) {
   return { opened: prsOpened(since, { run }), merged: prsMerged(since, { run }), closedUnmerged: prsClosedUnmerged(since, { run }) };
 }
 
@@ -160,7 +163,7 @@ function reconciliationFiguresOf(merged: ReturnType<typeof prsMerged>) {
 }
 
 function distinctPullsOf(...lists: ReturnType<typeof prsMerged>[]) {
-  return [...new Map(lists.flat().map((pr: any) => [pr.number, pr])).values()];
+  return new Map(lists.flat().map((pr: any) => [pr.number, pr])).values().toArray();
 }
 
 
@@ -171,7 +174,7 @@ function distinctPullsOf(...lists: ReturnType<typeof prsMerged>[]) {
  * @param deps the listing reader
  * @param deps.run the gh listing, handed in
  */
-export function prsOpened(since: string, { run }: { run?: (args: string[]) => string; } = {}) { return prsBy("created", since, run); }
+export function prsOpened(since: string, { run }: ListingDependencies = {}) { return prsBy("created", since, run); }
 
 /**
  * A connection is read rather than a GitHub search, because a connection cannot filter by merged or closed. The
@@ -182,7 +185,7 @@ export function prsOpened(since: string, { run }: { run?: (args: string[]) => st
  * @param since the window's start, as an ISO date/time
  * @param run the gh call, required: a defaulted one would be a live gh call from a test suite
  */
-function prsBy(qualifier: "created" | "merged" | "closed", since: string, run: ((args: string[]) => string) | undefined): any[] {
+function prsBy(qualifier: "created" | "merged" | "closed", since: string, run: GhRun | undefined): any[] {
   refuseWithoutRun(qualifier, run);
   const select = "number title createdAt mergedAt closedAt mergeCommit{oid} files(first:100){nodes{path additions deletions}}";
   const states = { created: ["OPEN", "CLOSED", "MERGED"], merged: ["MERGED"], closed: ["CLOSED"] } as const;
@@ -193,9 +196,9 @@ function prsBy(qualifier: "created" | "merged" | "closed", since: string, run: (
     .filter((pr) => Date.parse(pr[field[qualifier]]) >= from).map(asListJson);
 }
 
-function refuseWithoutRun(qualifier: "created" | "merged" | "closed", run: ((args: string[]) => string) | undefined): asserts run is (args: string[]) => string {
+function refuseWithoutRun(qualifier: "created" | "merged" | "closed", run: GhRun | undefined): asserts run is GhRun {
   if (typeof run !== "function") {
-    throw new Error(`board-data: prsBy("${qualifier}") needs a run -- it is required, because a defaulted one is `
+    throw new TypeError(`board-data: prsBy("${qualifier}") needs a run -- it is required, because a defaulted one is `
       + "a live `gh` call (#1407: conflict-metrics.test.ts reached it on every local run).");
   }
 }
@@ -207,7 +210,7 @@ function refuseWithoutRun(qualifier: "created" | "merged" | "closed", run: ((arg
  * @param deps the listing reader
  * @param deps.run the gh listing, handed in
  */
-export function prsMerged(since: string, { run }: { run?: (args: string[]) => string; } = {}) { return prsBy("merged", since, run); }
+export function prsMerged(since: string, { run }: ListingDependencies = {}) { return prsBy("merged", since, run); }
 
 /**
  * PRs closed without merging in the window. `closed` also returns merged PRs, since GitHub sets closedAt on a
@@ -217,7 +220,7 @@ export function prsMerged(since: string, { run }: { run?: (args: string[]) => st
  * @param deps the listing reader
  * @param deps.run the gh listing, handed in
  */
-export function prsClosedUnmerged(since: string, { run }: { run?: (args: string[]) => string; } = {}) {
+export function prsClosedUnmerged(since: string, { run }: ListingDependencies = {}) {
   return prsBy("closed", since, run).filter((pr: any) => !pr.mergedAt);
 }
 
@@ -239,7 +242,7 @@ export function mergeLifetimeMinutes(mergedPRs: any[]) {
   return mergedPRs
     .filter((pr) => pr.createdAt && pr.mergedAt)
     .map((pr) => (Date.parse(pr.mergedAt) - Date.parse(pr.createdAt)) / MINUTE_MS)
-    .sort((a, b) => a - b);
+    .toSorted((a, b) => a - b);
 }
 
 /** The five (or `limit`) files touched by the most distinct PRs. A PR touching a file five times still counts
@@ -251,11 +254,12 @@ export function mergeLifetimeMinutes(mergedPRs: any[]) {
 export function hotspotFiles(prs: any[], limit: number = 5) {
   const touchedBy: Map<string, Set<number>> = new Map();
   for (const pr of prs) {
-    for (const file of pr.files ?? []) recordTouch(touchedBy, file.path, pr.number);
+    const files = pr.files ?? [];
+    for (const file of files) recordTouch(touchedBy, file.path, pr.number);
   }
   return [...touchedBy]
     .map(([path, prNumbers]) => ({ path, prCount: prNumbers.size }))
-    .sort((a, b) => b.prCount - a.prCount || a.path.localeCompare(b.path))
+    .toSorted((a, b) => b.prCount - a.prCount || a.path.localeCompare(b.path))
     .slice(0, limit);
 }
 
@@ -279,7 +283,7 @@ function recordTouch(touchedBy: Map<string, Set<number>>, filePath: string, prNu
  * @param pr.mergeCommit the merge commit, when GitHub reports one
  * @param pr.mergeCommit.oid the merge commit's id
  */
-export function mergedPRNeededReconciliation(pr: { number: number; mergeCommit?: { oid?: string; }; }): boolean | null {
+export function mergedPRNeededReconciliation(pr: MergedPull): boolean | null {
   const sha = pr.mergeCommit?.oid;
   if (!sha) return null;
   const parents = parentsOf(sha);
@@ -299,13 +303,13 @@ function parentsOf(sha: string): string[] | null {
 
 function mergesBetween(previousMain: string, branchHead: string): boolean | null {
   try {
-    return mergesInto(git(["merge-base", previousMain, branchHead]), branchHead);
+    return isMergedInto(git(["merge-base", previousMain, branchHead]), branchHead);
   } catch {
     return null;
   }
 }
 
-function mergesInto(base: string, branchHead: string): boolean {
+function isMergedInto(base: string, branchHead: string): boolean {
   const merges = git(["log", "--merges", "--format=%H", `${base}..${branchHead}`]);
   return merges.trim().length > 0;
 }
@@ -314,11 +318,11 @@ function mergesInto(base: string, branchHead: string): boolean {
  * A leaked GIT_DIR from a hook makes git read another repository, and this report reads only local branches and
  * push state, so it would be confidently wrong. Every spawn therefore scrubs the GIT_* variables.
  *
- * @param args the git arguments
+ * @param arguments_ the git arguments
  */
-export function git(args: string[]) {
-  return execFileSync("git", args,
-    { encoding: "utf8", cwd: ROOT, env: sandboxGitEnv(), maxBuffer: 32 * 1024 * 1024 }).trim();
+export function git(arguments_: string[]) {
+  return execFileSync("git", arguments_,
+    { encoding: "utf8", cwd: ROOT, env: sandboxGitEnvironment(), maxBuffer: 32 * 1024 * 1024 }).trim();
 }
 
 /**
@@ -327,10 +331,10 @@ export function git(args: string[]) {
  * remotes; the variables are scrubbed anyway, because gh shells git internally and the defence should not depend
  * on knowing which subprocess reads which variable.
  *
- * @param args the gh arguments
+ * @param arguments_ the gh arguments
  */
-export function gh(args: string[]) {
-  return rows().runnerWith({ cwd: ROOT, withoutGitEnv: true, maxBuffer: 32 * 1024 * 1024, guard: (argv) => assertNoLeakInArgv(rows().command, [...argv]) })(args);
+export function gh(arguments_: string[]) {
+  return rows().runnerWith({ cwd: ROOT, withoutGitEnv: true, maxBuffer: 32 * 1024 * 1024, guard: (argv) => assertNoLeakInArgv(rows().command, [...argv]) })(arguments_);
 }
 
 /** Refuses to publish anything assembled from a read set that is not origin/main's, and says so in the log: a
@@ -413,9 +417,9 @@ export function countable(list: any[]) {
  * @param deps.run the gh call, which a test hands in as recorded pages
  * @param deps.repo the tracker asked, owner/name, which defaults to the home tracker
  */
-export function issues({ run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}) {
+export function issues({ run = gh, repo: repository = REPO }: IssuesDependencies = {}) {
   const nodes: any[] = [];
-  const totalCount = walkedTotalOf({ run, repo, nodes });
+  const totalCount = walkedTotalOf({ run, repo: repository, nodes });
   const numbers = new Set(nodes.map((n) => n.number));
   if (nodes.length !== totalCount || numbers.size !== nodes.length) {
     throw new Error(`board-data: the issue listing holds ${nodes.length} rows (${numbers.size} distinct) against the `

@@ -1,5 +1,5 @@
 // @ts-check
-import type { BaseMergeStep } from "../queue/run-log.ts";
+import type { BaseMergeStep } from "../queue/run-log.types.ts";
 import { pullLabel } from "./pull-label.ts";
 
 /**
@@ -23,6 +23,6 @@ export function baseMergeWords(url: string, base: string | null, step: BaseMerge
 }
 
 /** What the board's log says of a real conflict with `base`, the branch it merges into, on the pull request at `url`, which no ticket holds (HEY-31): there is no run to start a round for. PURE. */
-export function unheldConflictWords(url: string, base: string | null): string {
-  return `${pullLabel(url)} conflicts with ${base ?? "its base"}: no ticket holds it, so no round is started`;
+export function unheldConflictWords(url: string, base = "its base"): string {
+  return `${pullLabel(url)} conflicts with ${base}: no ticket holds it, so no round is started`;
 }

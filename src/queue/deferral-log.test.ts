@@ -8,13 +8,15 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { DEFERRAL_LOG_FILE, deferralLogText, endedDeferrals, parseDeferralLog, recordEndedDeferrals } from "./deferral-log.ts";
+import type { DeliveryRead } from "./deferral-log.types.ts";
 import { deferralAges } from "../wake/merge-queue-wait.ts";
 import { ledgerLine } from "../wake/session-endings.ts";
-import { T0, KEY, inTmp, logOf } from "./deferral-log.test.support.ts";
+import { T0, KEY, inTemporary, logOf } from "./deferral-log.test.support.ts";
 
 const MINUTE = 60_000;
 
 const noDeliveries = () => [];
+const failing = () => { throw new Error("disk full"); };
 
 test("a key present in the previous reading and absent from the current one yields ONE line with its start and its end", () => {
   const ended = endedDeferrals({ previous: new Map([[KEY, T0]]), current: new Map(), deliveries: noDeliveries, now: T0 + 5 * MINUTE });
@@ -29,7 +31,7 @@ test("a key still deferred yields no line, and a key first deferred this tick yi
 });
 
 test("`delivered` is the ledger holding that key at or after the start; a delivery BEFORE the start, or of another key, is `gone`", () => {
-  const read = (deliveries: { at: number; key: string; }[]) => endedDeferrals({ previous: new Map([[KEY, T0]]), current: new Map(), deliveries: () => deliveries, now: T0 + MINUTE })[0].how;
+  const read = (deliveries: DeliveryRead[]) => endedDeferrals({ previous: new Map([[KEY, T0]]), current: new Map(), deliveries: () => deliveries, now: T0 + MINUTE })[0].how;
   assert.equal(read([{ at: T0 + MINUTE, key: KEY }]), "delivered");
   assert.equal(read([{ at: T0, key: KEY }]), "delivered", "at the start counts: the order went out the tick it was first deferred, as a retry");
   assert.equal(read([{ at: T0 - 1, key: KEY }]), "gone", "an earlier delivery of the same key is the PREVIOUS span's");
@@ -47,36 +49,36 @@ test("the ledger is read only when something ended", () => {
 
 /**
  * One tick as the gate runs it: `deferralAges` over this tick's deferred keys, the ledger beside the file.
- * @param dir the scratch directory holding the deferred file and the ledger
+ * @param directory the scratch directory holding the deferred file and the ledger
  * @param keys the keys deferred this tick
  * @param now the tick's clock, in milliseconds
  */
-function tick(dir: string, keys: string[], now: number) {
-  return deferralAges(join(dir, "wake-deferred"), { keys, now }, { ledgerPath: join(dir, "wake-ledger") });
+function tick(directory: string, keys: string[], now: number) {
+  return deferralAges(join(directory, "wake-deferred"), { keys, now }, { ledgerPath: join(directory, "wake-ledger") });
 }
 
 test("through the gate's own writer: a deferral is logged by the tick that ENDS it, once, with how it ended", () => {
-  inTmp((dir) => {
-    tick(dir, [KEY], T0);
-    tick(dir, [KEY], T0 + 2 * MINUTE);
-    assert.equal(logOf(dir), "", "a deferral still open is not in the log");
-    writeFileSync(join(dir, "wake-ledger"), ledgerLine(T0 + 4 * MINUTE, KEY));
-    tick(dir, [], T0 + 4 * MINUTE);
-    assert.equal(logOf(dir), `${KEY}\t${T0}\t${T0 + 4 * MINUTE}\tdelivered\n`);
-    tick(dir, [], T0 + 6 * MINUTE);
-    tick(dir, [], T0 + 6 * MINUTE);
-    assert.equal(logOf(dir).split("\n").filter(Boolean).length, 1, "the same tick run again appends nothing twice");
+  inTemporary((directory) => {
+    tick(directory, [KEY], T0);
+    tick(directory, [KEY], T0 + 2 * MINUTE);
+    assert.equal(logOf(directory), "", "a deferral still open is not in the log");
+    writeFileSync(join(directory, "wake-ledger"), ledgerLine(T0 + 4 * MINUTE, KEY));
+    tick(directory, [], T0 + 4 * MINUTE);
+    assert.equal(logOf(directory), `${KEY}\t${T0}\t${T0 + 4 * MINUTE}\tdelivered\n`);
+    tick(directory, [], T0 + 6 * MINUTE);
+    tick(directory, [], T0 + 6 * MINUTE);
+    assert.equal(logOf(directory).split("\n").filter(Boolean).length, 1, "the same tick run again appends nothing twice");
   });
 });
 
 test("a key that reappears after its delivery starts a NEW span, and a span that left with no delivery is `gone`", () => {
-  inTmp((dir) => {
-    writeFileSync(join(dir, "wake-ledger"), ledgerLine(T0 + 2 * MINUTE, KEY));
-    tick(dir, [KEY], T0);
-    tick(dir, [], T0 + 2 * MINUTE);
-    tick(dir, [KEY], T0 + 10 * MINUTE);
-    tick(dir, [], T0 + 13 * MINUTE);
-    assert.deepEqual(parseDeferralLog(logOf(dir)), [
+  inTemporary((directory) => {
+    writeFileSync(join(directory, "wake-ledger"), ledgerLine(T0 + 2 * MINUTE, KEY));
+    tick(directory, [KEY], T0);
+    tick(directory, [], T0 + 2 * MINUTE);
+    tick(directory, [KEY], T0 + 10 * MINUTE);
+    tick(directory, [], T0 + 13 * MINUTE);
+    assert.deepEqual(parseDeferralLog(logOf(directory)), [
       { key: KEY, startMs: T0, endMs: T0 + 2 * MINUTE, how: "delivered" },
       { key: KEY, startMs: T0 + 10 * MINUTE, endMs: T0 + 13 * MINUTE, how: "gone" },
     ]);
@@ -84,23 +86,23 @@ test("a key that reappears after its delivery starts a NEW span, and a span that
 });
 
 test("the log is appended BEFORE `wake-deferred` is rewritten: a failed append leaves the old file, so the ending is found again", () => {
-  inTmp((dir) => {
-    tick(dir, [KEY], T0);
-    const failing = () => { throw new Error("disk full"); };
-    assert.throws(() => recordEndedDeferrals({ logPath: join(dir, DEFERRAL_LOG_FILE), previous: new Map([[KEY, T0]]), current: new Map(), deliveries: noDeliveries, now: T0 + MINUTE, append: failing }), /disk full/);
-    assert.equal(readFileSync(join(dir, "wake-deferred"), "utf8"), `${KEY}\t${T0}\n`);
-    tick(dir, [], T0 + 2 * MINUTE);
-    assert.equal(logOf(dir), `${KEY}\t${T0}\t${T0 + 2 * MINUTE}\tgone\n`);
+  inTemporary((directory) => {
+    tick(directory, [KEY], T0);
+    assert.throws(() => recordEndedDeferrals({ logPath: join(directory, DEFERRAL_LOG_FILE), previous: new Map([[KEY, T0]]), current: new Map(), deliveries: noDeliveries, now: T0 + MINUTE, append: failing }), /disk full/);
+    assert.equal(readFileSync(join(directory, "wake-deferred"), "utf8"), `${KEY}\t${T0}\n`);
+    tick(directory, [], T0 + 2 * MINUTE);
+    assert.equal(logOf(directory), `${KEY}\t${T0}\t${T0 + 2 * MINUTE}\tgone\n`);
   });
 });
 
 test("a caller that names no ledger keeps no log (it could not say `delivered`), and the gate's own call names one", () => {
-  inTmp((dir) => {
-    deferralAges(join(dir, "wake-deferred"), { keys: [KEY], now: T0 });
-    deferralAges(join(dir, "wake-deferred"), { keys: [], now: T0 + MINUTE });
-    assert.equal(logOf(dir), "");
+  inTemporary((directory) => {
+    deferralAges(join(directory, "wake-deferred"), { keys: [KEY], now: T0 });
+    deferralAges(join(directory, "wake-deferred"), { keys: [], now: T0 + MINUTE });
+    assert.equal(logOf(directory), "");
   });
-  const wake = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "wake.ts"), "utf8");
+  const here = dirname(fileURLToPath(import.meta.url));
+  const wake = readFileSync(join(here, "..", "wake.ts"), "utf8");
   assert.match(wake, /deferralAges\(`\$\{dirname\(ledgerPath\)\}\/wake-deferred`, \{ keys, now: Date\.now\(\) \}, \{ ledgerPath \}\)/);
 });
 
@@ -112,8 +114,8 @@ test("a line that does not parse THROWS, naming the file, as readDeferralHistory
 });
 
 test("the default append creates the log's directory and writes the line", () => {
-  inTmp((dir) => {
-    const logPath = join(dir, "nested", DEFERRAL_LOG_FILE);
+  inTemporary((directory) => {
+    const logPath = join(directory, "nested", DEFERRAL_LOG_FILE);
     recordEndedDeferrals({ logPath, previous: new Map([[KEY, T0]]), current: new Map(), deliveries: noDeliveries, now: T0 + MINUTE });
     assert.equal(readFileSync(logPath, "utf8"), `${KEY}\t${T0}\t${T0 + MINUTE}\tgone\n`);
   });

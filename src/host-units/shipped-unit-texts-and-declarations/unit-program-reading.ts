@@ -6,6 +6,7 @@ import { agentOrgCommand } from "../../acceptance-commands/suite-and-checkout-co
 import { COMMANDS } from "../../commands.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { logicalLines } from "./unit-environment-reading.ts";
+import type { EntriesFromCommandOptions, FollowState, ProgramCandidatesOptions, ScriptBases, StageRuns } from "./unit-program-reading.types.ts";
 
 /**
  * What a unit starts, read down to the repository files it runs: the programs of its `Exec*` lines, followed through `pnpm run` and a shell's file argument, and the commands no file can be read from.
@@ -21,13 +22,13 @@ const INLINE_CODE_OPTIONS = new Set(["-e", "--eval", "-p", "--print"]);
 /**
  * Every repository file a unit starts, across all of its `Exec*` directives.
  * @param unitText the unit's text
- * @param deps how the paths are resolved: the repository root, its scripts, and the existence check
- * @param deps.repoRoot the checkout the paths are read against
- * @param deps.scripts the repository's npm scripts
- * @param deps.exists the check that a path is a file
+ * @param dependencies how the paths are resolved: the repository root, its scripts, and the existence check
+ * @param dependencies.repoRoot the checkout the paths are read against
+ * @param dependencies.scripts the repository's npm scripts
+ * @param dependencies.exists the check that a path is a file
  */
-export function unitEntryPoints(unitText: string, deps: Parameters<typeof entriesFromCommand>[1] = {}): string[] {
-  const withBase = { ...deps, cwd: toolBaseOf(unitText, deps.repoRoot) };
+export function unitEntryPoints(unitText: string, dependencies: EntriesFromCommandOptions = {}): string[] {
+  const withBase = { ...dependencies, cwd: toolBaseOf(unitText, dependencies.repoRoot) };
   return [...new Set(execCommands(unitText).flatMap((command) => entriesFromCommand(command, withBase)))];
 }
 
@@ -41,26 +42,27 @@ export function unitEntryPoints(unitText: string, deps: Parameters<typeof entrie
  * `WorkingDirectory` the unit names -- which is what makes the answer the same in the primary checkout,
  * in a worktree and in CI. `bash -c '...'` resolves to nothing and is correctly left unread.
  * @param command the string
- * @param [deps]
- * @param deps.repoRoot the string
- * @param deps.scripts the Record
- * @param deps.exists the exists
- * @param deps.cwd the string
+ * @param [options]
+ * @param options.repoRoot the string
+ * @param options.scripts the Record
+ * @param options.exists the exists
+ * @param options.cwd the string
  * @returns absolute paths, deduplicated, that exist
  */
-export function entriesFromCommand(command: string, { repoRoot = HOME_CHECKOUT, scripts = packageScripts(repoRoot), cwd,
-  exists = existsSync }: { repoRoot?: string; scripts?: Record<string, string>; exists?: typeof existsSync; cwd?: string; } = {}): string[] {
-  return programCandidates(command, { repoRoot, scripts, cwd }).filter((entry) => exists(entry));
+export function entriesFromCommand(command: string, { repoRoot: repositoryRoot = HOME_CHECKOUT, scripts = packageScripts(repositoryRoot), cwd,
+  exists = existsSync }: EntriesFromCommandOptions = {}): string[] {
+  return programCandidates(command, { repoRoot: repositoryRoot, scripts, cwd }).filter((entry) => exists(entry));
 }
 
 /**
  * The repository's own npm scripts, which is how a unit's `pnpm run <name>` becomes a file path. When no scripts resolve, every `pnpm run` command yields no entry point and the check passes silently, so the non-emptiness assertion on that population is the only control.
- * @param repoRoot the checkout whose package.json is read
+ * @param repositoryRoot the checkout whose package.json is read
  * @param read the file reader
  */
-export function packageScripts(repoRoot = HOME_CHECKOUT, read = readFileSync) {
+export function packageScripts(repositoryRoot = HOME_CHECKOUT, read = readFileSync) {
   try {
-    return (JSON.parse(String(read(join(repoRoot, "package.json")))).scripts ?? {} as Record<string, string>);
+    const text = String(read(join(repositoryRoot, "package.json")));
+    return (JSON.parse(text).scripts ?? {} as Record<string, string>);
   } catch {
     return {};
   }
@@ -82,23 +84,19 @@ export function packageScripts(repoRoot = HOME_CHECKOUT, read = readFileSync) {
  * A unit run from the TOOL'S checkout (`toolForm`, #2974) starts `node src/work-tick.ts`, which is relative to the tool and not to the
  * project, so a `cwd` adds that base as a SECOND candidate; the caller's `exists` keeps the real one.
  * @param command the string
- * @param [deps]
- * @param deps.repoRoot the string
- * @param deps.scripts the Record
- * @param deps.cwd A unit run from the TOOL'S checkout (`toolForm`, #2974) starts `node src/work-tick.ts`, which is relative to the tool and not to the project, so a `cwd` adds that base as a SECOND candidate
- * @param deps.home the string
+ * @param [options]
+ * @param options.repoRoot the string
+ * @param options.scripts the Record
+ * @param options.cwd A unit run from the TOOL'S checkout (`toolForm`, #2974) starts `node src/work-tick.ts`, which is relative to the tool and not to the project, so a `cwd` adds that base as a SECOND candidate
+ * @param options.home the string
  * @returns absolute paths, deduplicated, WHETHER OR NOT THEY EXIST
  */
-export function programCandidates(command: string, { repoRoot = HOME_CHECKOUT,
-  scripts = packageScripts(repoRoot), cwd, home = homedir() }: { repoRoot?: string; scripts?: Record<string, string>; cwd?: string; home?: string; } = {}): string[] {
-  const state: FollowState = { entries: [], seen: new Set(), scripts, bases: { repoRoot, cwd, home } };
+export function programCandidates(command: string, { repoRoot: repositoryRoot = HOME_CHECKOUT,
+  scripts = packageScripts(repositoryRoot), cwd, home = homedir() }: ProgramCandidatesOptions = {}): string[] {
+  const state: FollowState = { entries: [], seen: new Set(), scripts, bases: { repoRoot: repositoryRoot, cwd, home } };
   follow(command, state);
   return [...new Set(state.entries)];
 }
-
-type ScriptBases = { repoRoot: string; cwd: string | undefined; home: string };
-
-type FollowState = { entries: string[]; seen: Set<string>; scripts: Record<string, string>; bases: ScriptBases };
 
 /**
  * Every stage of a shell command, in order: the files each runs are added to `state`, and a package script it runs is followed into.
@@ -106,7 +104,7 @@ type FollowState = { entries: string[]; seen: Set<string>; scripts: Record<strin
  * @param state the entries found so far, the scripts already followed, and the bases each stage is read against
  */
 function follow(text: string, state: FollowState): void {
-  for (const stage of String(text).split(/\|\||&&|[|;]/)) {
+  for (const stage of text.split(/\|\||&&|[|;]/)) {
     const runs = stageRuns(stage, state.bases);
     if ("script" in runs) {
       followScript(runs.script, state);
@@ -127,8 +125,6 @@ function followScript(name: string, state: FollowState): void {
   follow(state.scripts[name], state);
 }
 
-type StageRuns = { files: string[] } | { script: string };
-
 /**
  * What one stage of a shell command runs. Node's own leading options are not the script, and `bash -c` stays unread. A project's script that runs the tool through its one bin names the table's program, not a path.
  * @param stage the one command of a shell pipeline
@@ -143,8 +139,8 @@ function stageRuns(stage: string, bases: ScriptBases): StageRuns {
   const script = tool === "node" ? scriptOfNode(argv.slice(1)) : argv[1];
   const command = agentOrgCommand([tool, ...argv.slice(1)]);
   if (command !== null && Object.hasOwn(COMMANDS, command)) return { files: [resolve(TOOL_SRC, (COMMANDS as Record<string, string>)[command])] };
-  const scriptRun = (tool === "node" || SHELLS.has(tool)) && isPath(script);
-  if (scriptRun) return { files: scriptPaths(script, bases) };
+  const isScriptRun = (tool === "node" || SHELLS.has(tool)) && isPath(script);
+  if (isScriptRun) return { files: scriptPaths(script, bases) };
   return PACKAGE_RUNNERS.has(tool) && argv[1] === "run" && argv[2] ? { script: argv[2] } : { files: [] };
 }
 
@@ -178,10 +174,10 @@ function scriptPaths(script: string, { repoRoot, cwd, home }: ScriptBases): stri
  * So the rule is stated here rather than left to a filter: an argument beginning `-` is an option, and an
  * option is not a path. `entriesFromCommand`'s behaviour is unchanged -- it dropped these anyway -- and
  * the header's claim is now true because of a decision instead of a coincidence.
- * @param arg the argument as the command gives it, or undefined
+ * @param argument the argument as the command gives it, or undefined
  */
-function isPath(arg: string | undefined): arg is string {
-  return typeof arg === "string" && arg !== "" && !arg.startsWith("-");
+function isPath(argument: string | undefined): argument is string {
+  return typeof argument === "string" && argument !== "" && !argument.startsWith("-");
 }
 
 /**
@@ -193,20 +189,20 @@ function isPath(arg: string | undefined): arg is string {
  * @param home the home directory the specifier expands to
  */
 function expandLeadingHome(path: string, home: string): string {
-  return path.replace(/^(?:%h|\$HOME|\$\{HOME\})(?=\/|$)/, home);
+  return path.replace(/^(?:%h|\$HOME|\$\{HOME\})(?=\/|$)/, () => home);
 }
 
 /**
  * The first argument node would run as a script: past its flags, and past the VALUE of a spaced `--import` (`--import <module>`), which is not a path.
  * Nothing at all when node is handed inline code (`-e`, `-p`, `--eval`, `--print`, or their `=` forms, #581): the next token is the code, and
  * returning it made `host:check` charge `<WorkingDirectory>/"import('./x.ts')"` as a missing program for a unit whose load check exits 0.
- * @param args the arguments node was started with
+ * @param arguments_ the arguments node was started with
  */
-function scriptOfNode(args: string[]): string | undefined {
-  for (let argIndex = 0; argIndex < args.length; argIndex += 1) {
-    if (INLINE_CODE_OPTIONS.has(args[argIndex]) || /^--(?:eval|print)=/.test(args[argIndex])) return undefined;
-    if (args[argIndex] === "--import") argIndex += 1;
-    else if (!args[argIndex].startsWith("-")) return args[argIndex];
+function scriptOfNode(arguments_: string[]): string | undefined {
+  for (let argumentIndex = 0; argumentIndex < arguments_.length; argumentIndex += 1) {
+    if (INLINE_CODE_OPTIONS.has(arguments_[argumentIndex]) || /^--(?:eval|print)=/.test(arguments_[argumentIndex])) return undefined;
+    if (arguments_[argumentIndex] === "--import") argumentIndex += 1;
+    else if (!arguments_[argumentIndex].startsWith("-")) return arguments_[argumentIndex];
   }
   return undefined;
 }
@@ -217,10 +213,12 @@ function scriptOfNode(args: string[]): string | undefined {
  * so an `ExecStopPost` that spends the pool is not a second incident.
  * @param unitText the unit's text
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null unit text is a real input (a unit that cannot be read), and a default parameter covers only undefined
 export function execCommands(unitText: string): string[] {
-  return [...String(unitText ?? "").matchAll(/^Exec[A-Za-z]*=(.*)$/gm)]
+  return (unitText ?? "").matchAll(/^Exec[A-Za-z]*=(.*)$/gm)
     .map((m) => m[1].trim().replace(/^[-@+!:]+/, "").trim())
-    .filter((command) => command !== "");
+    .filter((command) => command !== "")
+    .toArray();
 }
 
 /** The tool's own root: where a unit run from the tool's checkout finds the `src/` and `host/` paths it names. */
@@ -232,11 +230,11 @@ const TOOL_ROOT = resolve(TOOL_SRC, "..");
  * resolved against the project only, it names no file, falls out of `unitsSpendingGh`'s population, and a unit that spends a rate limit is
  * no longer checked for whose. The project-relative answer stays first, so a unit in the old form is read exactly as it was.
  * @param unitText the unit's text
- * @param repoRoot the project's checkout the unit's paths are read against
+ * @param repositoryRoot the project's checkout the unit's paths are read against
  */
-function toolBaseOf(unitText: string, repoRoot: string = HOME_CHECKOUT): string | undefined {
-  const declared = logicalLines(unitText).map((line) => /^WorkingDirectory\s*=\s*(\/\S*)$/.exec(line)?.[1]).filter(Boolean).at(-1);
-  return declared !== undefined && declared !== repoRoot ? TOOL_ROOT : undefined;
+function toolBaseOf(unitText: string, repositoryRoot: string = HOME_CHECKOUT): string | undefined {
+  const declared = logicalLines(unitText).map((line) => /^WorkingDirectory\s*=\s*(\/\S*)$/.exec(line)?.[1]).findLast(Boolean);
+  return declared === undefined || declared === repositoryRoot ? undefined : TOOL_ROOT;
 }
 
 /**
@@ -277,15 +275,15 @@ const SHELLS = new Set(["bash", "sh", "dash"]);
  * An unreadable command with a `gh` in it and an unreadable command without one are still the same
  * answer here, and that answer is still UNKNOWN.
  * @param unitText the unit's text
- * @param deps how the paths are resolved: the repository root, its scripts, and the existence check
- * @param deps.repoRoot the checkout the paths are read against
- * @param deps.scripts the repository's npm scripts
- * @param deps.exists the check that a path is a file
+ * @param dependencies how the paths are resolved: the repository root, its scripts, and the existence check
+ * @param dependencies.repoRoot the checkout the paths are read against
+ * @param dependencies.scripts the repository's npm scripts
+ * @param dependencies.exists the check that a path is a file
  */
-export function opaqueCommands(unitText: string, deps: Parameters<typeof entriesFromCommand>[1] = {}): string[] {
-  const withBase = { ...deps, cwd: toolBaseOf(unitText, deps.repoRoot) };
+export function opaqueCommands(unitText: string, dependencies: EntriesFromCommandOptions = {}): string[] {
+  const withBase = { ...dependencies, cwd: toolBaseOf(unitText, dependencies.repoRoot) };
   return execCommands(unitText).filter((command) =>
-    !ANALYSABLE_TOOLS.has(basename(command.split(/\s+/).filter(Boolean)[0] ?? ""))
+    !ANALYSABLE_TOOLS.has(basename(command.split(/\s+/).find(Boolean) ?? ""))
     && entriesFromCommand(command, withBase).length === 0);
 }
 

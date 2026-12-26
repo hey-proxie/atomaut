@@ -53,11 +53,11 @@ test("falls back to PATH when no candidate path exists", () => {
 test("REFUSES with a readable sentence naming the env var, never a raw ENOENT, when nothing is found anywhere", () => {
   assert.throws(
     () => resolveChromeBinary({ env: {}, exists: () => false, which: () => "" }),
-    (err: unknown) => {
-      assert.ok(err instanceof Error);
-      assert.match(err.message, /No Chrome or Chromium found/);
-      assert.match(err.message, /BOARD_DOCUMENT_CHROME/);
-      assert.doesNotMatch(err.message, /ENOENT|spawnSync/, "must not leak the OS-level spawn failure");
+    (error: unknown) => {
+      assert.ok(Error.isError(error));
+      assert.match(error.message, /No Chrome or Chromium found/);
+      assert.match(error.message, /BOARD_DOCUMENT_CHROME/);
+      assert.doesNotMatch(error.message, /ENOENT|spawnSync/, "must not leak the OS-level spawn failure");
       return true;
     },
   );

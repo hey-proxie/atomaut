@@ -1,6 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `herdr` and `git` call here is an injected seam; nothing imported reaches the real one
 import { test } from "node:test";
+import type { DeliveryCheck } from "./index.types.ts";
 import assert from "node:assert/strict";
 import { CLEAR_SETTLE_MS, deliver as settlingDeliver } from "./wake/fyi-queue.ts";
 import { MAX_SPAWNS_PER_TICK } from "./wake/pull-request-spawn-orders.ts";
@@ -11,11 +12,11 @@ import { testEach } from "./lib/test-each.ts";
 
 /** A test that is not about the clear's settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
-const deliver: typeof settlingDeliver = (orders, { agents, roster }, deps) =>
-  settlingDeliver(orders, { agents, roster }, { ...deps, sleep: noSettle });
+const deliver: typeof settlingDeliver = (orders, { agents, roster }, dependencies) =>
+  settlingDeliver(orders, { agents, roster }, { ...dependencies, sleep: noSettle });
 
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
-const reading = (load: number, cores = 16) => () => ({ load, cores });
+const reading = (load: number) => () => ({ load, cores: 16 });
 
 const engineerOrder = {
   session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/2131",
@@ -29,7 +30,7 @@ const promptToCeo = {
   session: "ceo", cause: "state-reading", causeKey: "ceo/state-reading/1", prompt: "Read the state.",
 };
 const checkoutSeams = {
-  git: (_cmd: string, args: string[]) => (args.join(" ").includes("rev-parse") ? `${"d".repeat(40)}\n` : ""),
+  git: (_command: string, commandArguments: string[]) => (commandArguments.join(" ").includes("rev-parse") ? `${"d".repeat(40)}\n` : ""),
   link: () => null,
   exists: () => true,
   root: "/reviews-root",
@@ -40,11 +41,11 @@ const checkoutSeams = {
 function recordingHerdr() {
   const calls: string[] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args.join(" "));
-    const answered = pane(args);
+  const run = (commandArguments: string[]) => {
+    calls.push(commandArguments.join(" "));
+    const answered = pane(commandArguments);
     if (answered !== null) return answered;
-    if (args.includes("workspace") && args.includes("create")) {
+    if (commandArguments.includes("workspace") && commandArguments.includes("create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
     return "{}";
@@ -67,7 +68,7 @@ test("#3560 CONTROL: load 4 on 16 cores starts the engineer", () => {
 type Delivery = ReturnType<typeof deliver>;
 type Herdr = ReturnType<typeof recordingHerdr>;
 
-const REFUSED_AT_LOAD_98: { name: string; check: (got: Delivery, herdr: Herdr) => void }[] = [
+const REFUSED_AT_LOAD_98: DeliveryCheck<Delivery, Herdr>[] = [
   { name: "sends nothing", check: (got) => assert.deepEqual(got.sent, []) },
   { name: "refuses one order", check: (got) => assert.equal(got.refused.length, 1) },
   {
@@ -100,7 +101,7 @@ test("#3560: a load exactly EQUAL to the cores does not refuse, and the least am
   assert.equal(hostLoadRefusal({ load: 15.99, cores: 16 }), null);
   assert.equal(hostLoadRefusal({ load: 16.01, cores: 16 }), "host load 16.01 is over its 16 cores: no new engineer is started");
   assert.equal(hostLoadRefusal(undefined), null, "no reading is no refusal");
-  assert.equal(hostLoadRefusal({ load: Number.NaN, cores: 16 }), null, "an unreadable load is not a refusal either");
+  assert.equal(hostLoadRefusal({ load: NaN, cores: 16 }), null, "an unreadable load is not a refusal either");
 
   const got = deliver([engineerOrder], { agents: BUSY, roster: [] }, { run: recordingHerdr().run, hostLoad: reading(16) });
   assert.equal(got.sent.length, 1, "through `deliver` too");

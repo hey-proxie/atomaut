@@ -10,6 +10,7 @@ import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-ch
 import { directoryRegionWarning, acceptanceShapeRefusal, fileRefusalReason, openCheckTranscriptRefusal } from "../../row-file/issue-body-and-region-checks.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { COMPLETE_BODY, SKIP_NO_PACKAGES } from "./row-file-fixture.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 afterEach(() => forgetActivation());
 
@@ -138,7 +139,7 @@ test("#1488 CONTROL: the one-header forms are accepted -- a heading with a comma
 test("#1488: the refusal is FOLLOWABLE -- the refused body, collapsed to the one header it names, files", { skip: SKIP_NO_PACKAGES }, () => {
   const refused = withAcceptance(`## Acceptance\n\nAcceptance: none — ${NONE_REASON}\n\n`);
   assert.ok(fileRefusalReason(refused));
-  const followed = refused.replace(`## Acceptance\n\nAcceptance: none — ${NONE_REASON}`, `## Acceptance: none — ${NONE_REASON}`);
+  const followed = refused.replace(`## Acceptance\n\nAcceptance: none — ${NONE_REASON}`, () => `## Acceptance: none — ${NONE_REASON}`);
   assert.equal(fileRefusalReason(followed), null, "doing exactly what the refusal says must pass");
 });
 
@@ -169,7 +170,7 @@ test("#1488: the check CALLS the parser and keeps no copy of its rule -- it refu
   for (const acceptance of shapes) {
     kinds.add(assertShapeRefusalAgrees(acceptance));
   }
-  assert.deepEqual([...kinds].sort(), ["commands", "duplicate", "missing", "none"], "the shapes must cover every kind");
+  assert.deepEqual([...kinds].toSorted(compareCodeUnits), ["commands", "duplicate", "missing", "none"], "the shapes must cover every kind");
 });
 
 /** The acceptance job has no credential and runs commands taken from an untrusted PR body, so a `gh` line dies there. */

@@ -1,23 +1,19 @@
 /**
  * The pages the board answers with when it has no page of its own to show: an ended run's page for a worker link, the page of a missing build and the page of an update in progress.
  */
-import { type TerminalRun } from "../remote-access/terminal-pair.ts";
-
-/** A run that has ended, as the instance answers a worker link's terminal (`terminal-pair.ts` `terminalRunOf`). */
-export type EndedRun = Extract<TerminalRun, { state: "ended" }>;
-
+import type { EndedRun } from "./index.types.ts";
 /**
  * Where the board shows an ended run (A11-202): a ticket run has its own page, a writer run's card is on the Tickets page (a request card has no address of its own), and a run with
  * no card of its own is the board's front page. The connection the link is for is named in the query, as the board's `ShellProvider` reads it (A11-129).
  * @param ended The run that ended.
  */
-const boardPathOf = (ended: EndedRun): string => (ended.kind === "ticket" ? `/runs/${encodeURIComponent(ended.run)}` : ended.kind === "writer" ? "/tickets" : "/");
+const boardPathOf = (ended: EndedRun): string => (ended.kind === "ticket" ? `/runs/${encodeURIComponent(ended.run)}` : (ended.kind === "writer" ? "/tickets" : "/"));
 
 /**
  * The text with each character that could open markup written as its numeric reference, so a value is shown and never read as HTML. PURE.
  * @param text The text to write out.
  */
-const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (ch) => `&#${ch.codePointAt(0)};`);
+const escapeHtml = (text: string): string => text.replaceAll(/[&<>"']/g, (ch) => `&#${ch.codePointAt(0)};`);
 
 const ENDED_PAGE_TO_TITLE = `<!doctype html>
 <html lang="en">
@@ -97,7 +93,7 @@ export function endedPage(connection: string, ended: EndedRun): string {
  * @param searched The directories the build was looked for in.
  */
 export function missingBuildPage(searched: readonly string[]): string {
-  const places = searched.map((dir) => `<li><code>${escapeHtml(dir)}</code></li>`).join("\n");
+  const places = searched.map((directory) => `<li><code>${escapeHtml(directory)}</code></li>`).join("\n");
   return `${MISSING_BUILD_PAGE_HEAD}${places}${MISSING_BUILD_PAGE_TAIL}`;
 }
 

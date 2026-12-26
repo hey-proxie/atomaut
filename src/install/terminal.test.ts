@@ -1,8 +1,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over strings; nothing is read or run
 import { test } from "node:test";
+import { effectiveTerminal, herdrConfigDirectory, herdrSocket, localTerminalPort, loopbackPort, PAIRING_STEPS, pluginConfigDirectory, pluginRoot, terminalAddress, terminalPairProgram, terminalProgram, terminalTarget } from "./terminal.ts";
+import type { DatedRoot } from "./terminal.types.ts";
 import assert from "node:assert/strict";
-import { effectiveTerminal, herdrConfigDir, herdrSocket, localTerminalPort, loopbackPort, PAIRING_STEPS, pluginConfigDir, pluginRoot, terminalAddress, terminalPairProgram, terminalProgram, terminalTarget } from "./terminal.ts";
 
 const RELEASE = "/h/.agent-org/terminal/releases/0.5.16-aaaa";
 const released = { env: { XDG_CONFIG_HOME: "/x" }, home: "/h", session: "work", port: 7400, root: "/r", release: RELEASE, launcher: true, bun: "/h/.bun/bin/bun", path: "/usr/bin" };
@@ -60,13 +61,17 @@ test("herdr web ui's directory is read from herdr's plugins.json, and an absent 
   assert.equal(pluginRoot(JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "relative" }])), null);
 });
 
+const entry = (id: string, ref: string, { root, at }: DatedRoot) => ({ plugin_id: id, plugin_root: root, source: { kind: "github", owner: "devswha", repo: "herdr-web-ui", requested_ref: ref, installed_unix_ms: at } });
+
 test("A11-287: herdr web ui's directory is the newest copy's when a renamed manifest id left two, and a lone renamed entry's", () => {
-  const entry = (id: string, ref: string, { root, at }: { root: string; at: number }) => ({ plugin_id: id, plugin_root: root, source: { kind: "github", owner: "devswha", repo: "herdr-web-ui", requested_ref: ref, installed_unix_ms: at } });
   const oldRoot = "/home/agent/.config/herdr/plugins/github/devswha.herdr-web-ui-210f619d6b7b";
   const newRoot = "/home/agent/.config/herdr/plugins/github/devswha.ovis-aa47ee43150f";
-  assert.equal(pluginRoot(JSON.stringify([entry("devswha.herdr-web-ui", "v0.4.13", { root: oldRoot, at: 1 }), entry("devswha.ovis", "v0.4.16", { root: newRoot, at: 2 })])), newRoot);
-  assert.equal(pluginRoot(JSON.stringify([entry("devswha.ovis", "v0.4.16", { root: newRoot, at: 2 })])), newRoot, "a lone renamed entry, as a fresh onboard leaves it");
-  assert.equal(pluginRoot(JSON.stringify([entry("devswha.ovis", "v0.4.16", { root: "relative", at: 2 })])), null);
+  const both = [entry("devswha.herdr-web-ui", "v0.4.13", { root: oldRoot, at: 1 }), entry("devswha.ovis", "v0.4.16", { root: newRoot, at: 2 })];
+  assert.equal(pluginRoot(JSON.stringify(both)), newRoot);
+  const lone = [entry("devswha.ovis", "v0.4.16", { root: newRoot, at: 2 })];
+  assert.equal(pluginRoot(JSON.stringify(lone)), newRoot, "a lone renamed entry, as a fresh onboard leaves it");
+  const relative = [entry("devswha.ovis", "v0.4.16", { root: "relative", at: 2 })];
+  assert.equal(pluginRoot(JSON.stringify(relative)), null);
 });
 
 test("the address onboard writes names the run's workspace and pane, and its port is read back as loopback", () => {
@@ -92,7 +97,7 @@ test("the supervisor gets HERDR_SOCKET for its session, which the plugin reads, 
   assert.equal(program.environment.HERDR_SOCKET, "/x/herdr/sessions/tickets/herdr.sock");
   assert.equal(program.environment.HERDR_SOCKET_PATH, undefined);
   assert.equal(program.environment.PATH, "/h/.bun/bin:/usr/bin");
-  assert.equal(herdrConfigDir({ XDG_CONFIG_HOME: "relative" }, "/h"), "/h/.config/herdr");
+  assert.equal(herdrConfigDirectory({ XDG_CONFIG_HOME: "relative" }, "/h"), "/h/.config/herdr");
   assert.equal(herdrSocket({}, "/h", "work"), "/h/.config/herdr/sessions/work/herdr.sock");
 });
 
@@ -102,7 +107,7 @@ test("ticket:pair's plugin command runs under the service's own environment, so 
   assert.deepEqual(pair.argv, ["/h/.bun/bin/bun", "/r/scripts/plugin.ts", "pair"]);
   assert.equal(pair.workingDirectory, "/r");
   assert.deepEqual(pair.environment, terminalProgram(options).environment, "the same environment the service is started with, so the two cannot drift");
-  assert.equal(pair.environment.HERDR_PLUGIN_CONFIG_DIR, pluginConfigDir("/h", "work"));
+  assert.equal(pair.environment.HERDR_PLUGIN_CONFIG_DIR, pluginConfigDirectory("/h", "work"));
   assert.equal(pair.environment.HERDR_PLUGIN_CONFIG_DIR, "/h/.config/herdr-web-ui-work");
 });
 

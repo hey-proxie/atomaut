@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { verdictOf, readGroups, NO_VERDICT, renderByRead } from "./read-groups.ts";
 import { parseLedger } from "./parse-ledger.ts";
+import type { ReadLineOverrides } from "./read-groups.types.ts";
 
 const READ_DIGEST = "3f9a01bc";
 /**
@@ -19,7 +20,7 @@ const READ_DIGEST = "3f9a01bc";
  * @param over.caller the program that made the call
  * @param over.cost the cost the call spent, or empty when it spent none
  */
-const readLine = (cache: string | undefined, over: { resource?: string; command?: string; caller?: string; time?: string; cost?: number | "" } = {}) =>
+const readLine = (cache: string | undefined, over: ReadLineOverrides = {}) =>
   [over.time ?? "2026-10-10T17:00:00Z", ACCOUNT, over.resource ?? "graphql?", over.cost ?? 1, "0", over.command ?? "pr list", "w1",
     over.caller ?? "node /x/src/work-gate.ts", "-", ...(cache === undefined ? [] : [cache])].join("\t");
 
@@ -63,10 +64,10 @@ test("#4148 residual: a line with no 10th field is counted as (no verdict), with
   const entries = parseLedger([readLine(undefined), readLine(`miss-absent:${READ_DIGEST}:77d0e2a4:a11ign_a11ign`)].join("\n"));
   const report = readGroups(entries);
   assert.equal(report.unknown, 1);
-  const [unknown] = report.groups.filter((g) => g.unknown > 0);
-  assert.deepEqual([unknown.caller, unknown.command, unknown.repository, unknown.digest, unknown.unknown], ["work-gate.ts", "pr list", NO_VERDICT, "-", 1]);
+  const unknown = report.groups.find((g) => g.unknown > 0);
+  assert.deepEqual([unknown?.caller, unknown?.command, unknown?.repository, unknown?.digest, unknown?.unknown], ["work-gate.ts", "pr list", NO_VERDICT, "-", 1]);
   const text = renderByRead(report);
-  assert.match(text.split("\n")[0], /: 0 hits, 1 misses, 1 with no verdict; 0 calls the cache did not look at$/);
+  assert.match(text.split("\n", 1)[0], /: 0 hits, 1 misses, 1 with no verdict; 0 calls the cache did not look at$/);
   assert.match(text, /^ {5}1 calls +0 hits {2}work-gate\.ts {2}\[pr list\] {2}\(no verdict\) {2}- {2}misses: \(no verdict\) 1$/m);
 });
 

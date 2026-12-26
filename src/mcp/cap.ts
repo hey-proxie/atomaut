@@ -1,4 +1,5 @@
 // @ts-check
+import type { FitOptions, NewestLinesOptions, OmittedList, SplitItems, TrimmableList, Trimmed } from "./cap.types.ts";
 /** The most a concise answer says, in UTF-8 bytes. An agent reads every byte it is sent, so a concise answer stays small. */
 export const CONCISE_BYTES = 2048;
 
@@ -19,12 +20,12 @@ const bytesOf = (text: string): number => Buffer.byteLength(text, "utf8");
  * @param options.limit the most UTF-8 bytes the answer may take
  * @param options.fromEnd the last lines are kept, not the first
  */
-export function fitLines(head: string, lines: readonly string[], options: { limit?: number; fromEnd?: boolean } = {}): string {
+export function fitLines(head: string, lines: readonly string[], options: FitOptions = {}): string {
   const { limit = CONCISE_BYTES, fromEnd = false } = options;
-  const ordered = fromEnd ? [...lines].reverse() : [...lines];
+  const ordered = fromEnd ? lines.toReversed() : [...lines];
   const kept = leadingLinesWithin(ordered, limit - bytesOf(head));
   const dropped = ordered.length - kept.length;
-  const shown = fromEnd ? kept.reverse() : kept;
+  const shown = fromEnd ? kept.toReversed() : kept;
   const tail = dropped === 0 ? [] : [moreLine(dropped)];
   const parts = fromEnd ? [head, ...tail, ...shown] : [head, ...shown, ...tail];
   return capText(parts.join("\n"), limit);
@@ -47,7 +48,7 @@ const moreLineRoom = (left: number): number => (left === 0 ? 0 : bytesOf(moreLin
  * `head` and the newest of `lines` that fit in `limit` bytes, saying with `leftOut` how many older ones were dropped. For an answer that must not be asked for again to read the rest, as a tool that typed something
  * cannot be (HEY-5): `leftOut` says where the rest is read. PURE.
  */
-export function newestLines(head: string, lines: readonly string[], { leftOut, limit = CONCISE_BYTES }: Readonly<{ leftOut: (count: number) => string; limit?: number }>): string {
+export function newestLines(head: string, lines: readonly string[], { leftOut, limit = CONCISE_BYTES }: NewestLinesOptions): string {
   const whole = [head, ...lines].join("\n");
   if (bytesOf(whole) <= limit) return whole;
   let start = 0;
@@ -86,30 +87,9 @@ export const clockOf = (at: number): string => `${new Date(at).toISOString().sli
 
 export { agoWords } from "../lib/ago-words.ts";
 
-/**
- * A list of a record that a `detail: true` answer may trim to fit: where it is (`path`, empty for a record that is itself the list), which items go first (`drop`: from the `front` of a list read oldest
- * first, from the `back` of a list ranked best first, or by a comparator that sorts the first to drop first), and the sentence that says how to read what was dropped (`get`, given the dropped items).
- * `keyOf` names a dropped item's ticket key, listed under `keys` so the caller can read each one.
- */
-export type TrimmableList = Readonly<{
-  path: readonly string[];
-  drop: "front" | "back" | ((first: unknown, second: unknown) => number);
-  get: (dropped: readonly unknown[]) => string;
-  keyOf?: (item: unknown) => string | undefined;
-}>;
-
-/** What a `detail: true` answer says it left out of one list: how many, how to read them, and their keys when the list names them. */
-export type OmittedList = Readonly<{ dropped: number; get: string; keys?: readonly string[] }>;
-
-type Trimmed = Readonly<{ record: unknown; omitted: Readonly<Record<string, OmittedList>> }>;
-
 const ITEMS = "items";
 const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
-const fits = (text: string): boolean => bytesOf(text) <= DETAIL_BYTES;
-
-/** The value at `path` in `record`. PURE. */
-const valueAt = (record: unknown, path: readonly string[]): unknown =>
-  path.reduce<unknown>((value, name) => (value !== null && typeof value === "object" ? (value as Record<string, unknown>)[name] : undefined), record);
+const isWithinCap = (text: string): boolean => bytesOf(text) <= DETAIL_BYTES;
 
 /**
  * The answer's text: the record with its `omitted` note when anything was dropped. PURE.
@@ -130,13 +110,13 @@ const answerOf = ({ record, omitted }: Trimmed): string =>
  */
 export function detailText(record: unknown, lists: readonly TrimmableList[] = [], whole = "the same tool without detail: true"): string {
   const full = pretty(record);
-  if (fits(full)) return full;
-  const rooted = Array.isArray(record);
-  const start: Trimmed = { record: rooted ? { [ITEMS]: record } : record, omitted: {} };
+  if (isWithinCap(full)) return full;
+  const isRooted = Array.isArray(record);
+  const start: Trimmed = { record: isRooted ? { [ITEMS]: record } : record, omitted: {} };
   let trimmed = start;
   for (const list of lists) {
-    trimmed = trimList(trimmed, rooted && list.path.length === 0 ? { ...list, path: [ITEMS] } : list);
-    if (fits(answerOf(trimmed))) return answerOf(trimmed);
+    trimmed = trimList(trimmed, isRooted && list.path.length === 0 ? { ...list, path: [ITEMS] } : list);
+    if (isWithinCap(answerOf(trimmed))) return answerOf(trimmed);
   }
   return pretty({ omitted: { record: { bytes: bytesOf(full), limit: DETAIL_BYTES, get: whole } } });
 }
@@ -148,10 +128,17 @@ function trimList(trimmed: Trimmed, list: TrimmableList): Trimmed {
   let [low, high] = [1, items.length];
   while (low < high) {
     const middle = Math.floor((low + high) / 2);
-    if (fits(answerOf(dropping(trimmed, list, middle)))) high = middle;
+    if (isWithinCap(answerOf(dropping(trimmed, list, middle)))) high = middle;
     else low = middle + 1;
   }
   return dropping(trimmed, list, low);
+}
+
+/** The value at `path` in `record`. PURE. */
+function valueAt(record: unknown, path: readonly string[]): unknown {
+  let value = record;
+  for (const name of path) value = value !== null && typeof value === "object" ? (value as Record<string, unknown>)[name] : undefined;
+  return value;
 }
 
 /** `trimmed` with `count` items dropped from `list`, noted under the list's name. PURE. */
@@ -172,10 +159,10 @@ function omittedOf(list: TrimmableList, dropped: readonly unknown[]): OmittedLis
 }
 
 /** `items` split into what is kept, in its own order, and the first `count` to drop by `drop`. PURE. */
-function splitDropped(items: readonly unknown[], count: number, drop: TrimmableList["drop"]): Readonly<{ kept: unknown[]; dropped: unknown[] }> {
+function splitDropped(items: readonly unknown[], count: number, drop: TrimmableList["drop"]): SplitItems {
   if (drop === "front") return { kept: items.slice(count), dropped: items.slice(0, count) };
   if (drop === "back") return { kept: items.slice(0, items.length - count), dropped: items.slice(items.length - count) };
-  const order = items.map((item, index) => ({ item, index })).sort((first, second) => drop(first.item, second.item) || first.index - second.index);
+  const order = items.map((item, index) => ({ item, index })).toSorted((first, second) => drop(first.item, second.item) || first.index - second.index);
   const droppedAt = new Set(order.slice(0, count).map(({ index }) => index));
   return { kept: items.filter((_, index) => !droppedAt.has(index)), dropped: order.slice(0, count).map(({ item }) => item) };
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { OnRecover, Reachability } from "./use-reachability.types.ts";
 
 /**
  * What the shell knows of whether the connection it shows can be reached, beyond the sentence: `reconnected` is true once it has been unreachable and is not now (the Tickets board's
@@ -7,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
  * @param unreachable the sentence saying why the connection cannot be reached, or null while it can
  * @param onRecover reads the page's data again
  */
-export function useReachability(unreachable: string | null, onRecover: () => void): Readonly<{ reconnected: boolean }> {
+export function useReachability(unreachable: string | null, onRecover: OnRecover): Reachability {
   const [wasDown, setWasDown] = useState(false);
   const before = useRef<string | null>(null);
   const recover = useLatestRef(onRecover);

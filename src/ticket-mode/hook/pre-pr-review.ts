@@ -5,26 +5,30 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
 import { COMMIT_SUBCOMMANDS, gitSubcommands } from "../shell-reading/git-commands.ts";
-import { mayRun, readCommand, type Held } from "../shell-reading/unread-commands.ts";
+import { readCommand, canRun } from "../shell-reading/unread-commands.ts";
 import { PR_REVIEW_FILE, PR_REVIEW_LOG_FILE } from "../worker-files/worker-files.ts";
-import { ALLOW, firstLine, refuse, type HookResult, type Refusal } from "./refusal.ts";
+import { ALLOW, firstLine, refuse } from "./refusal.ts";
+import type { HookResult, Refusal } from "./refusal.types.ts";
 import { FILE_TOOLS } from "./tool-verdicts.ts";
+import type { ReviewedVerdictCall, PrReviewSetting, ReadText, PrReviewGateCall, ReviewLogRead, PrReviewCall } from "./pre-pr-review.types.ts";
+import type { Held } from "../shell-reading/unread-commands.types.ts";
 
 /**
  * The pre-PR review's files, the hook's log and the pool's copy of the setting. Only the gate refuses them, and only when the setting is named, so a machine
  * without it is unchanged (A11-86).
  */
-const PR_REVIEW_FILE_REFUSAL: Refusal = { pattern: new RegExp(`\\b(?:${[PR_REVIEW_FILE, PR_REVIEW_LOG_FILE].map(escapeRegExp).join("|")})\\b`),
+const PR_REVIEW_FILE_REFUSAL: Refusal = { pattern: new RegExp(String.raw`\b(?:${[PR_REVIEW_FILE, PR_REVIEW_LOG_FILE].map(escapeRegExp).join("|")})\b`),
   why: `${PR_REVIEW_FILE} and ${PR_REVIEW_LOG_FILE} are the pool's and the hook's: a worker may not write them, nor name them in a command` };
 /** The calls that open a pull request or push: as `commandsRun` lists them, and as a command the reader cannot follow names them (`git`'s options may stand before `push`). */
 const HELD_CALLS: ReadonlySet<string> = new Set(["git push", "gh pr create", "pr:open create"]);
 const PUSH_OR_OPEN: Held = { call: (call) => HELD_CALLS.has(call), text: /\bgit(?:\s+-[Cc]\s+\S+|\s+-[\w-]+(?:=\S+)?)*\s+push\b|\bgh\s+pr\s+create\b|\bpr:open\s+create\b/ };
 /** What the draft rule holds: a pull request opened by `gh`. */
 export const GH_OPEN: Held = { call: (call) => call === "gh pr create", text: /\bgh\s+pr\s+create\b/ };
-export function reviewedVerdict(call: Readonly<{ toolName: string; input: Record<string, unknown>; ticketDir: string; verdict: HookResult }>): HookResult {
-  const { toolName, input, ticketDir, verdict } = call;
-  const review = prReviewSetting(ticketDir);
-  return verdict.code === 0 ? prReviewVerdict({ toolName, input, ticketDir, review }) : verdict;
+
+export function reviewedVerdict(call: ReviewedVerdictCall): HookResult {
+  const { toolName, input, ticketDir: ticketDirectory, verdict } = call;
+  const review = prReviewSetting(ticketDirectory);
+  return verdict.code === 0 ? prReviewVerdict({ toolName, input, ticketDir: ticketDirectory, review }) : verdict;
 }
 
 /**
@@ -39,13 +43,13 @@ export function reviewedVerdict(call: Readonly<{ toolName: string; input: Record
  * @param call.review.skill the review skill the setting names, or null when it names none
  * @param call.review.problem why the setting's copy cannot be read or names no skill, when it cannot
  */
-function prReviewVerdict(call: Readonly<{ toolName: string; input: Record<string, unknown>; ticketDir: string; review: { skill: string | null; problem?: string } }>): HookResult {
-  const { toolName, input, ticketDir, review } = call;
-  const target = toolName === "Bash" ? String(input.command ?? "") : FILE_TOOLS.has(toolName) ? String(input.file_path ?? input.notebook_path ?? "") : "";
-  const present = review.skill !== null || review.problem !== undefined;
-  if (present && PR_REVIEW_FILE_REFUSAL.pattern.test(target)) return refuse(PR_REVIEW_FILE_REFUSAL.why);
-  if (review.skill !== null) return prReviewGate({ toolName, input, ticketDir, skill: review.skill });
-  if (review.problem !== undefined && toolName === "Bash" && heldCommand(target)) {
+function prReviewVerdict(call: PrReviewCall): HookResult {
+  const { toolName, input, ticketDir: ticketDirectory, review } = call;
+  const target = toolName === "Bash" ? String(input.command ?? "") : (FILE_TOOLS.has(toolName) ? String(input.file_path ?? input.notebook_path ?? "") : "");
+  const isPresent = review.skill !== null || review.problem !== undefined;
+  if (isPresent && PR_REVIEW_FILE_REFUSAL.pattern.test(target)) return refuse(PR_REVIEW_FILE_REFUSAL.why);
+  if (review.skill !== null) return prReviewGate({ toolName, input, ticketDir: ticketDirectory, skill: review.skill });
+  if (toolName === "Bash" && review.problem !== undefined && isHeldCommand(target)) {
     return refuse(`${review.problem}, so the pre-PR review cannot be checked: a push or a pull request is refused until it can be read`);
   }
   return ALLOW;
@@ -55,8 +59,8 @@ function prReviewVerdict(call: Readonly<{ toolName: string; input: Record<string
  * Whether a Bash command runs, or may run, a call that opens a pull request or pushes, not one that only mentions it: the commands the gate holds until the review has run. PURE.
  * @param command the Bash command
  */
-export function heldCommand(command: string): boolean {
-  return mayRun(command, readCommand(command), PUSH_OR_OPEN);
+export function isHeldCommand(command: string): boolean {
+  return canRun(command, readCommand(command), PUSH_OR_OPEN);
 }
 
 /**
@@ -69,12 +73,12 @@ export function heldCommand(command: string): boolean {
  * @param call.ticketDir the run's ticket folder
  * @param call.skill the review skill the setting names
  */
-function prReviewGate(call: Readonly<{ toolName: string; input: Record<string, unknown>; ticketDir: string; skill: string }>): HookResult {
-  const { toolName, input, ticketDir, skill } = call;
-  const log = join(ticketDir, PR_REVIEW_LOG_FILE);
+function prReviewGate(call: PrReviewGateCall): HookResult {
+  const { toolName, input, ticketDir: ticketDirectory, skill } = call;
+  const log = join(ticketDirectory, PR_REVIEW_LOG_FILE);
   const command = toolName === "Bash" ? String(input.command ?? "") : "";
   const event = prReviewEvent(toolName, input, skill);
-  if (event === null && !heldCommand(command)) return ALLOW;
+  if (event === null && !isHeldCommand(command)) return ALLOW;
   const read = readReviewLog(log);
   if ("problem" in read) return refuse(`${log} cannot be read (${read.problem}), so the pre-PR review cannot be checked for this call`);
   const refusal = prReviewRefusal(command, read.events, skill);
@@ -82,13 +86,11 @@ function prReviewGate(call: Readonly<{ toolName: string; input: Record<string, u
   return event === null ? ALLOW : recordReviewEvent(log, event);
 }
 
-type ReviewLogRead = { events: string[] } | { problem: string };
-
 function readReviewLog(log: string): ReviewLogRead {
   try {
     return { events: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter((line) => line !== "") : [] };
-  } catch (err) {
-    return { problem: firstLine(err) };
+  } catch (error) {
+    return { problem: firstLine(error) };
   }
 }
 
@@ -96,8 +98,8 @@ function recordReviewEvent(log: string, event: "review" | "commit"): HookResult 
   try {
     appendFileSync(log, `${event}\n`);
     return ALLOW;
-  } catch (err) {
-    return refuse(`${log} cannot be written (${firstLine(err)}), so this ${event} cannot be recorded for the pre-PR review`);
+  } catch (error) {
+    return refuse(`${log} cannot be written (${firstLine(error)}), so this ${event} cannot be recorded for the pre-PR review`);
   }
 }
 
@@ -109,9 +111,9 @@ function recordReviewEvent(log: string, event: "review" | "commit"): HookResult 
  * @param skill the review skill the setting names
  */
 export function prReviewRefusal(command: string, log: readonly string[], skill: string): string | null {
-  if (!heldCommand(command)) return null;
+  if (!isHeldCommand(command)) return null;
   const commits = gitSubcommands(command).some((subcommand) => COMMIT_SUBCOMMANDS.has(subcommand));
-  if (log[log.length - 1] === "review" && !commits) return null;
+  if (!commits && log.at(-1) === "review") return null;
   const why = commits ? "this command commits, so the skill cannot have reviewed what it pushes: commit first, run the skill, then push"
     : `it has not run since your last commit`;
   return `run the \`${skill}\` skill on your whole diff before you push or open a pull request: ${why}. Fix what it finds, re-run the tests, commit, and run it again until it finds nothing.`;
@@ -133,16 +135,16 @@ export function prReviewEvent(toolName: string, input: Record<string, unknown>, 
  * The pre-PR review setting from the copy of `tickets.prReview` beside the outcome file. No copy is no review: `skill` null and no `problem`. A copy
  * that names a skill is `skill`. A copy that is there but cannot be read, or names no skill, is a `problem`: the gate cannot tell what the machine asked
  * for, so the pushes and pull requests it holds are refused, and its files stay protected (A11-86).
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param read reads the text of the setting's copy at a path
  */
-export function prReviewSetting(ticketDir: string, read: (path: string) => string = (p) => readFileSync(p, "utf8")): { skill: string | null; problem?: string } {
-  const file = join(ticketDir, PR_REVIEW_FILE);
+export function prReviewSetting(ticketDirectory: string, read: ReadText = (p) => readFileSync(p, "utf8")): PrReviewSetting {
+  const file = join(ticketDirectory, PR_REVIEW_FILE);
   try {
     const skill = JSON.parse(read(file)) as unknown;
     return typeof skill === "string" && skill !== "" ? { skill } : { skill: null, problem: `${file} names no skill` };
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return { skill: null };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return { skill: null };
     return { skill: null, problem: `${file} cannot be read` };
   }
 }

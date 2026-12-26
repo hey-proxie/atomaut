@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SETTLE_TEST_CLOCK_ENV } from "../wake/fyi-delivery-and-limits.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { STUB_MODE, fullDiskIn } from "./disk-headroom.test.support.ts";
 
 const GATE_ENTRY = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
@@ -21,16 +21,16 @@ const READ_ONLY = 0o444;
 
 /** The real gate over a full disk, where `gh` answers nothing at all. */
 function gateWithoutGitHub() {
-  const dir = mkdtempSync(join(tmpdir(), "disk-gate-"));
+  const directory = mkdtempSync(join(tmpdir(), "disk-gate-"));
   try {
     for (const stub of ["gh", "herdr"]) {
-      writeFileSync(join(dir, stub), "#!/bin/sh\nexit 1\n");
-      chmodSync(join(dir, stub), STUB_MODE);
+      writeFileSync(join(directory, stub), "#!/bin/sh\nexit 1\n");
+      chmodSync(join(directory, stub), STUB_MODE);
     }
-    return spawnSync(process.execPath, ["--require", fullDiskIn(dir), GATE_ENTRY], { encoding: "utf8",
-      env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
+    return spawnSync(process.execPath, ["--require", fullDiskIn(directory), GATE_ENTRY], { encoding: "utf8",
+      env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}` } });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -51,26 +51,26 @@ const SKIP_ROOT = isRoot ? "running as root: a 0444 file is still writable, so a
  * @param lock the state file made read-only before the run, or `"none"` for the control
  */
 function wakeProcess(lock: "none" | "wake-emitted" | "wake-ledger") {
-  const dir = mkdtempSync(join(tmpdir(), "disk-wake-"));
+  const directory = mkdtempSync(join(tmpdir(), "disk-wake-"));
   try {
-    return runWakeIn(dir, lock);
+    return runWakeIn(directory, lock);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function runWakeIn(dir: string, lock: "none" | "wake-emitted" | "wake-ledger") {
-  const herdrLog = join(dir, "herdr-calls");
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$*" >> ${herdrLog}\ncase "$*" in\n  *'workspace list') printf '%s' `
+function runWakeIn(directory: string, lock: "none" | "wake-emitted" | "wake-ledger") {
+  const herdrLog = join(directory, "herdr-calls");
+  writeFileSync(join(directory, "herdr"), `#!/bin/sh\necho "$*" >> ${herdrLog}\ncase "$*" in\n  *'workspace list') printf '%s' `
     + `'{"result":{"workspaces":[{"label":"ceo","workspace_id":"w1","agent_status":"idle"}]}}' ;;\n  *) : ;;\nesac\n`);
-  chmodSync(join(dir, "herdr"), STUB_MODE);
+  chmodSync(join(directory, "herdr"), STUB_MODE);
   if (lock !== "none") {
-    writeFileSync(join(dir, lock), "");
-    chmodSync(join(dir, lock), READ_ONLY);
+    writeFileSync(join(directory, lock), "");
+    chmodSync(join(directory, lock), READ_ONLY);
   }
   writeFileSync(herdrLog, "");
-  const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`], { encoding: "utf8",
-    input: `${JSON.stringify(ORDER)}\n`, env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
+  const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(directory, "wake-ledger")}`], { encoding: "utf8",
+    input: `${JSON.stringify(ORDER)}\n`, env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
   const prompts = readFileSync(herdrLog, "utf8").split("\n").filter((line) => line.includes("agent prompt ceo") && !line.includes("/clear"));
   return { ran, prompts: prompts.length };
 }

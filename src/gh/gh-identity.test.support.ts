@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 
 import { join } from "node:path";
 
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 
 export const { HostConfigRefusal, parseHostConfig, roleIdentity } = await import("../host/host-config.ts");
 
@@ -36,7 +36,7 @@ export function wrapperFor(slugs: Record<string, string | null>) {
   const identity = Object.fromEntries(["scheduler", "workers", "managers"].map((role) => [role, {
     ...APP, appId: `id-${role}`, keyPath: `/nonexistent-791/${role}.pem`, ...(slugs[role] === null ? {} : { slug: slugs[role] }),
   }]));
-  const rendered = join(tmpDirForFile("gh-identity-791-wrapper-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("gh-identity-791-wrapper-"), "gh");
   writeFileSync(rendered, renderedFor(parse({ github: { identity } })), { mode: 0o755 });
   return rendered;
 }

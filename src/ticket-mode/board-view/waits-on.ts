@@ -5,14 +5,15 @@
  */
 import { isRoundOnOpenPull } from "./round-pulls.ts";
 import { openPulls, pullsOf, type ViewBlocker, type ViewEntry } from "./view-types-and-filters.ts";
+import type { Board } from "./waits-on.types.ts";
 
 /**
- * The repository a run is planned for: the planner's, when its batch named one, else its project's (`project-repo.ts`). A planner's `null` falls back
+ * The repository a run is planned for: the planner's, when its batch named one, else its project's (`project-repository.ts`). A planner's `null` falls back
  * to the project's, so a planner that names none does not suppress the default. PURE.
  *
  * @param entry the run, whose planned and project repositories are read
  */
-export const repoOf = (entry: Pick<ViewEntry, "plannedRepo" | "projectRepo">): string | null => entry.plannedRepo ?? entry.projectRepo ?? null;
+export const repositoryOf = (entry: Pick<ViewEntry, "plannedRepo" | "projectRepo">): string | null => entry.plannedRepo ?? entry.projectRepo ?? null;
 
 /**
  * The tickets a stopped run is queued behind that its blockers, as the tracker last listed them, do not name. PURE.
@@ -20,11 +21,11 @@ export const repoOf = (entry: Pick<ViewEntry, "plannedRepo" | "projectRepo">): s
  * @param entry the run
  */
 export const unlistedStops = (entry: ViewEntry): string[] =>
-  (entry.stoppedForBlocker?.keys ?? []).filter((key) => !(entry.blockers ?? []).some((blocker) => blocker.key === key));
+  (entry.stoppedForBlocker?.keys ?? []).filter((key) => (entry.blockers ?? []).every((blocker) => blocker.key !== key));
 
 /**
  * The tracker's states of a ticket that a wait on it ends in: `completed`, because its work is done, and `canceled` and `duplicate`, because it will never finish. One set, read by the queue's start gate
- * (`isDoneFor`), a stopped run's ticket wait ({@link ticketWaitEnded}), the wait edges ({@link stillAhead}) and a worker's brief, so no reader holds a run for a ticket another lets go of.
+ * (`isDoneFor`), a stopped run's ticket wait ({@link hasTicketWaitEnded}), the wait edges ({@link isStillAhead}) and a worker's brief, so no reader holds a run for a ticket another lets go of.
  */
 const WAIT_ENDS: ReadonlySet<string> = new Set(["completed", "canceled", "duplicate"]);
 
@@ -33,14 +34,14 @@ const WAIT_ENDS: ReadonlySet<string> = new Set(["completed", "canceled", "duplic
  *
  * @param state the ticket's state in the tracker
  */
-export const waitEndsIn = (state: string): boolean => WAIT_ENDS.has(state);
+export const doesWaitEndIn = (state: string): boolean => WAIT_ENDS.has(state);
 
 /**
  * Whether a ticket in the tracker's `state` will never finish: canceled, or marked a duplicate. It holds nothing, and a card says why. PURE.
  *
  * @param state the ticket's state in the tracker
  */
-export const neverFinishes = (state: string): boolean => state === "canceled" || state === "duplicate";
+export const doesNeverFinish = (state: string): boolean => state === "canceled" || state === "duplicate";
 
 /**
  * Whether the board stopped the run for a wait on this blocker. PURE.
@@ -51,15 +52,13 @@ export const neverFinishes = (state: string): boolean => state === "canceled" ||
 export const isStoppedFor = (entry: ViewEntry, blocker: ViewBlocker): boolean => (entry.stoppedForBlocker?.keys ?? []).includes(blocker.key);
 
 /**
- * Whether the wait a run was stopped for has ended for a blocker in the tracker's `state`: completed, canceled or a duplicate ({@link waitEndsIn}), as the wait's own reading judges it. Merged pull requests do not end it, as they let an ordinary
+ * Whether the wait a run was stopped for has ended for a blocker in the tracker's `state`: completed, canceled or a duplicate ({@link doesWaitEndIn}), as the wait's own reading judges it. Merged pull requests do not end it, as they let an ordinary
  * blocker go, since the worker asked for the ticket to be done: a run let go on a merge that leaves its ticket open would declare the same wait again, and be stopped again. PURE.
  *
  * @param state the ticket's state in the tracker
  */
-export const ticketWaitEnded = (state: string): boolean => waitEndsIn(state);
+export const hasTicketWaitEnded = (state: string): boolean => doesWaitEndIn(state);
 
-/** The ticket of each open pull request on the board: what {@link declaredIn} reads a pull request wait by, built once for a walk. */
-type Board = Readonly<{ pullOwner: ReadonlyMap<string, string> }>;
 
 /**
  * The tickets each ticket's idle worker declared a wait on ({@link declaredIn}), by ticket key, given every run on the board and read in one pass over it: what the wait cycles read (`wait-cycles.ts`) beside what the overlap hold reads. PURE.
@@ -81,8 +80,8 @@ export function declaredWaits(entries: readonly ViewEntry[]): ReadonlyMap<string
  * @param board the pull requests on the board, by their owning ticket
  */
 function declaredIn(entry: ViewEntry, board: Board): string[] {
-  const parked = (entry.phase === "starting" || entry.phase === "running") && entry.working?.waiting === true;
-  if (!parked) return [];
+  const isParked = (entry.phase === "starting" || entry.phase === "running") && entry.working?.waiting === true;
+  if (!isParked) return [];
   return (entry.working?.waits ?? []).flatMap((wait) => {
     if (wait.kind === "ticket") return [wait.key];
     const owner = wait.kind === "pullRequest" ? board.pullOwner.get(wait.url) : undefined;
@@ -95,23 +94,23 @@ function boardOf(entries: readonly ViewEntry[]): Board {
 }
 
 /**
- * The tickets a run waits on directly: its blockers that may still hold it ({@link blockersOf}, {@link stillAhead}), then the tickets its worker declared a wait on ({@link declaredIn}). PURE.
+ * The tickets a run waits on directly: its blockers that may still hold it ({@link blockersOf}, {@link isStillAhead}), then the tickets its worker declared a wait on ({@link declaredIn}). PURE.
  *
  * @param entry the run
  * @param board the pull requests on the board, by their owning ticket
  */
-const directWaits = (entry: ViewEntry, board: Board): string[] => [...sequencedBlockers(entry).filter(stillAhead).map(({ key }) => key), ...declaredIn(entry, board)];
+const directWaits = (entry: ViewEntry, board: Board): string[] => [...sequencedBlockers(entry).filter(isStillAhead).map(({ key }) => key), ...declaredIn(entry, board)];
 
 /**
- * Whether a blocker may still hold the run it blocks: the tracker has not settled it ({@link waitEndsIn}), and its pull requests have not all merged. PURE.
+ * Whether a blocker may still hold the run it blocks: the tracker has not settled it ({@link doesWaitEndIn}), and its pull requests have not all merged. PURE.
  *
  * @param blocker a ticket the run waits on, as the board lists it
  * @param blocker.state the blocker's state in the tracker
  * @param blocker.pulls the states of the blocker's pull requests, by address
  */
-function stillAhead({ state, pulls }: ViewBlocker): boolean {
-  const states = Object.values(pulls ?? {});
-  return !waitEndsIn(state) && !(states.includes("merged") && !states.includes("open"));
+function isStillAhead({ state, pulls = {} }: ViewBlocker): boolean {
+  const states = Object.values(pulls);
+  return !doesWaitEndIn(state) && (!states.includes("merged") || states.includes("open"));
 }
 
 /**
@@ -149,7 +148,7 @@ export function stackBlockersOf(entry: ViewEntry, entries: readonly ViewEntry[] 
   const stack = entry.overlapStack;
   if (stack === undefined || listed.some(({ key }) => key === stack.key)) return listed;
   const below = entries.find((other) => other.ticket.key === stack.key);
-  const pulls = below !== undefined && pullsOf(below).length > 0 ? Object.fromEntries(pullsOf(below).map(({ url }) => [url, below.pullStates?.[url] ?? "open"])) : stack.url === null ? {} : { [stack.url]: "open" };
+  const pulls = below !== undefined && pullsOf(below).length > 0 ? Object.fromEntries(pullsOf(below).map(({ url }) => [url, below.pullStates?.[url] ?? "open"])) : (stack.url === null ? {} : { [stack.url]: "open" });
   return [...listed, { key: stack.key, state: "started", status: "", branch: stack.branch, ...(stack.head === null ? {} : { head: stack.head }), pulls }];
 }
 

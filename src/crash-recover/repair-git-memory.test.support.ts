@@ -4,10 +4,8 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Git } from "./git-repair.ts";
-
-/** What the stand-in git does beside reading: whether `fetch` and `fsck` succeed, and each call it was given, as one line. */
-export type MemoryRepairGit = { git: Git; failing: Set<"fetch" | "fsck" | "checkout">; calls: string[] };
+import type { GitAnswer } from "./git-repair.types.ts";
+import type { CheckoutHead, MemoryRepairGit, RestoreRequest } from "./repair-git-memory.types.ts";
 
 /**
  * The stand-in over `checkouts`: each folder, and the files its `HEAD` holds. A folder it does not know is no checkout. A test adds to it as it makes one.
@@ -16,27 +14,26 @@ export type MemoryRepairGit = { git: Git; failing: Set<"fetch" | "fsck" | "check
 export function memoryRepairGit(checkouts: Readonly<Record<string, Readonly<Record<string, string>>>>): MemoryRepairGit {
   const failing: MemoryRepairGit["failing"] = new Set();
   const calls: string[] = [];
-  const git: Git = (cwd, args) => {
-    calls.push(args.join(" "));
+  const git: MemoryRepairGit["git"] = (cwd, commandArguments) => {
+    calls.push(commandArguments.join(" "));
     const head = checkouts[cwd];
-    return head === undefined || failing.has(args[0] as "fetch") ? { ok: false, out: `fatal: ${args.join(" ")}` } : answer({ cwd, head }, args);
+    return head === undefined || failing.has(commandArguments[0] as "fetch") ? { ok: false, out: `fatal: ${commandArguments.join(" ")}` } : answer({ cwd, head }, commandArguments);
   };
   return { git, failing, calls };
 }
 
-function answer({ cwd, head }: { cwd: string; head: Readonly<Record<string, string>> }, args: string[]): { ok: boolean; out: string } {
-  const [command] = args;
-  const last = args[args.length - 1]!;
+function answer({ cwd, head }: CheckoutHead, commandArguments: string[]): GitAnswer {
+  const [command] = commandArguments;
   if (command === "ls-files") return { ok: true, out: Object.keys(head).map((path) => `${path}\0`).join("") };
-  if (command === "cat-file") return size(head[last.slice("HEAD:".length)]);
-  if (command === "checkout") return restore(cwd, { path: last, text: head[last] });
+  if (command === "cat-file") return size(head[commandArguments.at(-1)!.slice("HEAD:".length)]);
+  if (command === "checkout") return restore(cwd, { path: commandArguments.at(-1)!, text: head[commandArguments.at(-1)!] });
   if (command === "fetch" || command === "fsck") return { ok: true, out: "" };
-  return { ok: false, out: `the stand-in git does not answer ${args.join(" ")}` };
+  return { ok: false, out: `the stand-in git does not answer ${commandArguments.join(" ")}` };
 }
 
-const size = (text: string | undefined): { ok: boolean; out: string } => (text === undefined ? { ok: false, out: "fatal: Not a valid object name" } : { ok: true, out: `${Buffer.byteLength(text)}\n` });
+const size = (text: string | undefined): GitAnswer => (text === undefined ? { ok: false, out: "fatal: Not a valid object name" } : { ok: true, out: `${Buffer.byteLength(text)}\n` });
 
-function restore(cwd: string, { path, text }: { path: string; text: string | undefined }): { ok: boolean; out: string } {
+function restore(cwd: string, { path, text }: RestoreRequest): GitAnswer {
   if (text === undefined) return { ok: false, out: `error: pathspec '${path}' did not match any file(s) known to git` };
   writeFileSync(join(cwd, path), text);
   return { ok: true, out: "" };

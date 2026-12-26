@@ -2,12 +2,14 @@
 
 import { cloneOfKey } from "../../project/clone-of-key.ts";
 import { ownsPr } from "../../pulls/pr-ownership.ts";
-import { Unreadable, mustGit, type HostReads } from "./git-reads.ts";
+import { Unreadable, mustGit } from "./git-reads.ts";
+import type { HostReads } from "./git-reads.types.ts";
+import type { BranchTarget, HolderWorkInput, MergedPrInOtherRepository, WorkAtRisk, WorkTarget, Worktree } from "./holder-work-at-risk.types.ts";
 
 /**
  * THE ONE PREDICATE for whether the holder holds work that exists nowhere else, for the gate's readings AND `performRelease`'s fresh re-read (which
  * would otherwise be blind in the same place, and so could not catch what the gate missed): {@link workAtRisk} on the claim record's tree, and, when
- * the merged pull request is in ANOTHER tracked repository, {@link workAtRiskInPrRepo} too.
+ * the merged pull request is in ANOTHER tracked repository, {@link workAtRiskInPrRepository} too.
  * @param io the git, filesystem and label reads
  * @param given the claim's worktree, branch and repository, and the merged pull request when it is in another tracked repository
  * @param given.worktree the claim's worktree, or null
@@ -18,13 +20,10 @@ import { Unreadable, mustGit, type HostReads } from "./git-reads.ts";
  * @param given.merged.head the merged pull request's head branch
  * @param given.merged.claimant the claim the pull request is read against
  */
-export function holderWorkAtRisk(io: HostReads, { merged, ...home }: {
-        worktree: string | null; branch: string | null; repo: string;
-        merged?: { repoKey: string; head?: string; claimant: import("../../pulls/pr-ownership.ts").Claim; };
-    }): ReturnType<typeof workAtRisk> {
+export function holderWorkAtRisk(io: HostReads, { merged, ...home }: HolderWorkInput): WorkAtRisk {
   const here = workAtRisk(io, home);
   if (merged === undefined) return here;
-  const there = workAtRiskInPrRepo(io, merged);
+  const there = workAtRiskInPrRepository(io, merged);
   return combined([here, there], there.trees);
 }
 
@@ -50,24 +49,24 @@ export function holderWorkAtRisk(io: HostReads, { merged, ...home }: {
  * @param where.repo `repo` is any checkout of the repository
  * @returns
  */
-export function workAtRisk(io: HostReads, { worktree, branch, repo }: { worktree: string | null; branch: string | null; repo: string; }): { state: "none" | "at-risk" | "unknown"; dirty: number; unpushed: number; why?: string; trees?: string[]; } {
+export function workAtRisk(io: HostReads, { worktree, branch, repo }: WorkTarget): WorkAtRisk {
   try {
     if (worktree !== null && io.exists(worktree)) return worktreeAtRisk(io, worktree);
     return branchAtRisk(io, { branch, repo });
-  } catch (err) {
-    if (!(err instanceof Unreadable)) throw err;
-    return { state: "unknown", dirty: 0, unpushed: 0, why: err.message };
+  } catch (error) {
+    if (!(error instanceof Unreadable)) throw error;
+    return { state: "unknown", dirty: 0, unpushed: 0, why: error.message };
   }
 }
 
-function worktreeAtRisk(io: HostReads, worktree: string): ReturnType<typeof workAtRisk> {
+function worktreeAtRisk(io: HostReads, worktree: string): WorkAtRisk {
   const dirty = mustGit(io.git, worktree, ["status", "--porcelain", "--untracked-files=all"])
     .split("\n").filter((line) => line.trim() !== "").length;
   const unpushed = Number(mustGit(io.git, worktree, ["rev-list", "--count", "HEAD", "--not", "--remotes"]).trim());
   return { state: dirty > 0 || unpushed > 0 ? "at-risk" : "none", dirty, unpushed };
 }
 
-function branchAtRisk(io: HostReads, { branch, repo }: { branch: string | null; repo: string; }): ReturnType<typeof workAtRisk> {
+function branchAtRisk(io: HostReads, { branch, repo }: BranchTarget): WorkAtRisk {
   if (branch === null) return { state: "none", dirty: 0, unpushed: 0 };
   const ref = io.git(repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]);
   if (ref.status === 1) return { state: "none", dirty: 0, unpushed: 0 };
@@ -82,7 +81,7 @@ function branchAtRisk(io: HostReads, { branch, repo }: { branch: string | null; 
  * @param readings the readings to combine
  * @param trees the worktrees that were read, if any
  */
-function combined(readings: ReturnType<typeof workAtRisk>[], trees: string[] = []): ReturnType<typeof workAtRisk> {
+function combined(readings: WorkAtRisk[], trees: string[] = []): WorkAtRisk {
   const unknown = readings.find((r) => r.state === "unknown");
   const dirty = readings.reduce((n, r) => n + r.dirty, 0);
   const unpushed = readings.reduce((n, r) => n + r.unpushed, 0);
@@ -104,7 +103,7 @@ function combined(readings: ReturnType<typeof workAtRisk>[], trees: string[] = [
  * @param given.head the pull request's head branch, if known
  * @param given.claimant the claim the pull request is read against
  */
-export function workAtRiskInPrRepo(io: HostReads, { repoKey, head, claimant }: { repoKey: string; head?: string; claimant: import("../../pulls/pr-ownership.ts").Claim; }): ReturnType<typeof workAtRisk> {
+export function workAtRiskInPrRepository(io: HostReads, { repoKey, head, claimant }: MergedPrInOtherRepository): WorkAtRisk {
   const found = (io.cloneOf ?? cloneOfKey)(repoKey);
   if ("refusal" in found) return { state: "unknown", dirty: 0, unpushed: 0, why: `no clone of \`${repoKey}\` to read (${found.refusal})`, trees: [] };
   const listed = io.git(found.clone, ["worktree", "list", "--porcelain"]);
@@ -122,12 +121,14 @@ export function workAtRiskInPrRepo(io: HostReads, { repoKey, head, claimant }: {
  * so no test can say whose it is, and it is not read).
  * @param out @returns {{ path: string, branch: string | null }[]}
  */
-function worktreesListed(out: string): { path: string; branch: string | null; }[] {
-  return out.split(/\n\s*\n/).flatMap((block) => {
-    const lines = block.split("\n");
-    const path = lines.find((line) => line.startsWith("worktree "))?.slice("worktree ".length);
-    if (path === undefined || lines.includes("bare")) return [];
-    const ref = lines.find((line) => line.startsWith("branch "))?.slice("branch ".length) ?? null;
-    return [{ path, branch: ref === null ? null : ref.replace(/^refs\/heads\//, "") }];
-  });
+function worktreesListed(out: string): Worktree[] {
+  return out.split(/\n\s*\n/).map(worktreeOfBlock).filter((tree): tree is Worktree => tree !== null);
+}
+
+function worktreeOfBlock(block: string): Worktree | null {
+  const lines = block.split("\n");
+  const path = lines.find((line) => line.startsWith("worktree "))?.slice("worktree ".length);
+  if (path === undefined || lines.includes("bare")) return null;
+  const ref = lines.find((line) => line.startsWith("branch "))?.slice("branch ".length) ?? null;
+  return { path, branch: ref === null ? null : ref.replace(/^refs\/heads\//, "") };
 }

@@ -3,6 +3,7 @@
  * It spawns nothing: the caller hands in the `gh` reader, as the adapter does.
  */
 import type { ReadGh, RowsTracker as Tracker } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { CursorCarrying, IsIssueOnBoardArguments, PageOfMembershipResult, ProjectItemCarrying, ProjectItemRead, ProjectItemsPageArguments, ProjectItemsPageResult, SearchPageArguments } from "./project-membership.types.ts";
 
 /** Project items asked for per request; `fetchIssueBoardStatus` pages past it rather than trusting it. */
 export const PROJECT_ITEMS_PAGE = 100;
@@ -15,7 +16,7 @@ export const PROJECT_ITEMS_PAGE = 100;
  * @param deps.read the gh reader
  * @param deps.tracker the tracker whose Project is asked
  */
-export function isIssueOnBoard(issueNumber: number, { read, tracker }: { read: ReadGh; tracker: Tracker; }): boolean {
+export function isIssueOnBoard(issueNumber: number, { read, tracker }: IsIssueOnBoardArguments): boolean {
   return boardItemOf(issueNumber, read, tracker) !== undefined;
 }
 
@@ -36,7 +37,7 @@ export function boardItemOf(issueNumber: number, read: ReadGh, tracker: Tracker)
 }
 
 /** The item of issue `issueNumber` on the page of its `projectItems` that starts after `cursor`, read by `read` for the project of `tracker`, or the cursor of the page after it (`null` for the last). */
-function searchPage(issueNumber: number, cursor: string | null, { read, tracker }: { read: ReadGh; tracker: Tracker }): { item: any } | { cursor: string | null } {
+function searchPage(issueNumber: number, cursor: string | null, { read, tracker }: SearchPageArguments): ProjectItemCarrying | CursorCarrying {
   const page = projectItemsPage({ issueNumber, cursor, read, repo: tracker.repo });
   const item = page.nodes.find((n) => isBoardOf(tracker, n?.project));
   return item ? { item } : { cursor: page.hasNextPage ? page.endCursor : null };
@@ -50,8 +51,8 @@ function searchPage(issueNumber: number, cursor: string | null, { read, tracker 
  * @param params.read the gh reader
  * @param params.repo the tracker the issue lives in
  */
-function projectItemsPage({ issueNumber, cursor, read, repo }: { issueNumber: number; cursor: string | null; read: ReadGh; repo: string; }): { nodes: any[]; hasNextPage: boolean; endCursor: string | null; } {
-  const [owner, name] = repo.split("/");
+function projectItemsPage({ issueNumber, cursor, read, repo }: ProjectItemsPageArguments): ProjectItemsPageResult {
+  const [owner, name] = repo.split("/", 2);
   const after = cursor === null ? "" : `, after: "${cursor}"`;
   const query = `query { repository(owner: "${owner}", name: "${name}") { issue(number: ${issueNumber}) `
     + `{ projectItems(first: ${PROJECT_ITEMS_PAGE}${after}) { pageInfo { hasNextPage endCursor } `
@@ -65,14 +66,14 @@ function projectItemsPage({ issueNumber, cursor, read, repo }: { issueNumber: nu
 function readMembership(issueNumber: number, query: string, read: ReadGh): string {
   try {
     return read(["api", "graphql", "-f", `query=${query}`]);
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`row-file: could not read #${issueNumber}'s Project membership -- refusing to guess `
-      + `whether it boarded. ${(cause as Error).message}`, { cause });
+      + `whether it boarded. ${(error as Error).message}`, { cause: error });
   }
 }
 
 /** The page of `projectItems` that the response `raw` for issue `issueNumber` carries. Throws, never guesses, on a response that is not JSON or not the shape asked for. */
-function pageOfMembership(issueNumber: number, raw: string): { nodes: any[]; hasNextPage: boolean; endCursor: string | null; } {
+function pageOfMembership(issueNumber: number, raw: string): PageOfMembershipResult {
   const parsed = parsedMembership(issueNumber, raw);
   const items = projectItemsOf(issueNumber, parsed);
   const endCursor = items.pageInfo?.endCursor ?? null;
@@ -87,7 +88,7 @@ function pageOfMembership(issueNumber: number, raw: string): { nodes: any[]; has
 function projectItemsOf(issueNumber: number, parsed: unknown) {
   const items = (parsed as any)?.data?.repository?.issue?.projectItems;
   if (!Array.isArray(items?.nodes)) {
-    throw new Error(`row-file: gh's Project-membership response for #${issueNumber} did not have the `
+    throw new TypeError(`row-file: gh's Project-membership response for #${issueNumber} did not have the `
       + `expected shape -- refusing to guess. Got: ${JSON.stringify(parsed).slice(0, 300)}`);
   }
   return items;
@@ -97,9 +98,9 @@ function projectItemsOf(issueNumber: number, parsed: unknown) {
 function parsedMembership(issueNumber: number, raw: string): unknown {
   try {
     return JSON.parse(raw);
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`row-file: gh's Project-membership response for #${issueNumber} was not JSON -- `
-      + `refusing to guess. First 200 chars: ${raw.slice(0, 200)}`, { cause });
+      + `refusing to guess. First 200 chars: ${raw.slice(0, 200)}`, { cause: error });
   }
 }
 
@@ -107,7 +108,7 @@ function parsedMembership(issueNumber: number, raw: string): unknown {
  * @param tracker the tracker whose Project the item must be on
  * @param project the item's Project as GitHub names it, or undefined
  */
-function isBoardOf(tracker: Tracker, project: { number?: unknown; owner?: { login?: unknown; }; } | undefined): boolean {
+function isBoardOf(tracker: Tracker, project: ProjectItemRead | undefined): boolean {
   if (project?.number !== tracker.board.number) return false;
   const login = project.owner?.login;
   return typeof login !== "string" || login.toLowerCase() === tracker.board.owner.toLowerCase();

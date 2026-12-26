@@ -3,8 +3,9 @@
  */
 import { readFileSync } from "node:fs";
 import { stateEntryPath } from "../../host/host-config.ts";
-import { execCommands, shippedUnitText, textOf, type ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
-import type { WindowEnd } from "./finding-types.ts";
+import { execCommands, shippedUnitText, textOf, type ShippedDependencies } from "../shipped-unit-texts-and-declarations.ts";
+import type { WindowEnd } from "./index.types.ts";
+import type { WindowEndDependencies } from "./unit-window-end.types.ts";
 
 /** The marker `shadow-window.ts --arm` creates, by name; `shadow-reads.ts` owns the constant and this file does not import it (its closure is the candidate's). */
 const SHADOW_WINDOW_MARKER_NAME = "shadow-window-open";
@@ -22,11 +23,11 @@ const SHADOW_WINDOW_MARKER_NAME = "shadow-window-open";
  * marker keeps the finding, because excusing a timer on a reading nobody could make is the substitution this file warns about.
  * Only a timer can end itself on purpose: a listener that is off is off by accident or by deleting its key.
  * @param unit the timer's unit name
- * @param deps the shipped units, and the `read` and `markerPath` the window is read through
+ * @param dependencies the shipped units, and the `read` and `markerPath` the window is read through
  */
-export function windowEnd(unit: string, deps: ShippedDeps & { read?: typeof readFileSync; markerPath?: string; } = {}): WindowEnd | null {
-  const { read = readFileSync, markerPath = stateEntryPath(SHADOW_WINDOW_MARKER_NAME) } = deps;
-  const recordPath = windowRecordPath(unit, deps);
+export function windowEnd(unit: string, dependencies: WindowEndDependencies = {}): WindowEnd | null {
+  const { read = readFileSync, markerPath = stateEntryPath(SHADOW_WINDOW_MARKER_NAME) } = dependencies;
+  const recordPath = windowRecordPath(unit, dependencies);
   const recordText = recordPath === null ? null : textOf(recordPath, read);
   const stop = recordText === null ? null : lastStopRow(recordText);
   if (stop === null) return null;
@@ -52,7 +53,7 @@ function parsedOrNull(text: string): any {
 function lastStopRow(text: string): WindowEnd | null {
   const rows = text.split("\n").filter((line) => line.trim() !== "").map(parsedOrNull);
   if (rows.includes(null)) return null;
-  const stop = rows.filter((row) => row?.kind === "stop").pop();
+  const stop = rows.findLast((row) => row?.kind === "stop");
   return stop === undefined || Number.isNaN(Date.parse(stop.at)) ? null
     : { cause: String(stop.cause), ticks: Number(stop.ticks), at: String(stop.at) };
 }
@@ -60,11 +61,12 @@ function lastStopRow(text: string): WindowEnd | null {
 /**
  * The `--record=` of the service a timer `Requires=`, or null when the unit is no timer or names none.
  * @param unit the timer's unit name
- * @param deps the shipped units, from which the service's text is read
+ * @param dependencies the shipped units, from which the service's text is read
  */
-function windowRecordPath(unit: string, deps: ShippedDeps): string | null {
+function windowRecordPath(unit: string, dependencies: ShippedDependencies): string | null {
   if (!unit.endsWith(".timer")) return null;
-  const service = /^Requires\s*=\s*(\S+\.service)\s*$/m.exec(String(shippedUnitText(unit, deps) ?? ""))?.[1];
+  const service = /^Requires\s*=\s*(\S+\.service)\s*$/m.exec(String(shippedUnitText(unit, dependencies) ?? ""))?.[1];
   if (service === undefined) return null;
-  return /--record=(\S+)/.exec(execCommands(String(shippedUnitText(service, deps) ?? "")).join("\n"))?.[1] ?? null;
+  const serviceText = String(shippedUnitText(service, dependencies) ?? "");
+  return /--record=(\S+)/.exec(execCommands(serviceText).join("\n"))?.[1] ?? null;
 }

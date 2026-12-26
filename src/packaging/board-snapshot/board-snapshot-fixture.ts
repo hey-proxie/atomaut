@@ -3,6 +3,7 @@ import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRow, type FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
+import type { BoardRowFacts } from "./board-snapshot-fixture.types.ts";
 
 /**
  * A row that is ready and open but is NOT an item of the project.
@@ -37,7 +38,7 @@ export function boardOfPages(world: FakeRowsWorld, pages: number) {
  * @param given.status the row's Status on the board, `null` for none
  * @param given.ready whether the row also carries the `ready` label
  */
-export function onBoard(world: FakeRowsWorld, number: number, { status = null, ready = false, ...over }: { status?: string | null; ready?: boolean } & Partial<FakeRow> = {}) {
+export function onBoard(world: FakeRowsWorld, number: number, { status = null, ready = false, ...over }: BoardRowFacts & Partial<FakeRow> = {}) {
   world.rows.set(number, fakeRow(world, number, { onBoard: true, boardStatus: status, labels: ready ? ["ready"] : [], ...over }));
 }
 
@@ -66,16 +67,16 @@ export function sweepOnce(io: Partial<typeof quiet>) {
 }
 
 /**
- * A filesystem of directories and files (path to text), in the shapes git writes, for `commonGitDirOf` and the refusal.
+ * A filesystem of directories and files (path to text), in the shapes git writes, for `commonGitDirectoryOf` and the refusal.
  * @param given the directories and files the fake holds
  * @param given.dirs the directory paths that exist
  * @param given.files the text of each file, by its path
  */
-export function fakeGitFs({ dirs = [] as string[], files = {} as Record<string, string> }) {
+export function fakeGitFs({ dirs: directories = [] as string[], files = {} as Record<string, string> }) {
   return {
-    exists: (path: string) => dirs.includes(path) || path in files,
-    isDirectory: (path: string) => dirs.includes(path),
-    read: (path: string) => { if (!(path in files)) throw new Error(`ENOENT ${path}`); return files[path]; },
+    exists: (path: string) => directories.includes(path) || Object.hasOwn(files, path),
+    isDirectory: (path: string) => directories.includes(path),
+    read: (path: string) => { if (!Object.hasOwn(files, path)) throw new Error(`ENOENT ${path}`); return files[path]; },
   };
 }
 

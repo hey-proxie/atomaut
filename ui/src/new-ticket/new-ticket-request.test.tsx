@@ -1,6 +1,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import type { Fetch } from "../api/request.ts";
-import { STAGES, writerRun, type Run, type WriterBoard } from "./new-ticket-fixtures.ts";
+import type { Fetch } from "../api/request.types.ts";
+import { STAGES, writerRun } from "./new-ticket-fixtures.ts";
+import type { WriterBoard } from "./new-ticket-fixtures.types.ts";
+import type { Run } from "./use-writer-runs.types.ts";
+import type { AcceptedAnswer, AskedRequest, SendOptions } from "./new-ticket-request.types.ts";
 import { dialog, inDialog, openDialog, pageOver, sent, standOn, pageWith, strips, textOf, typeRequest, writeButton } from "./new-ticket-harness.tsx";
 import { writerBoard } from "./new-ticket-fixtures.ts";
 import { standInTab } from "../../test/fixtures.ts";
@@ -8,11 +11,11 @@ import { standInTab } from "../../test/fixtures.ts";
 const REQUEST = "Add a retry button to the unreachable banner";
 
 /** A request the server takes: it queues a run for the body and answers with the runs `answerWith` says. */
-function acceptingWith(answerWith: (view: WriterBoard["view"], run: Run) => { runs: Run[] }) {
+function acceptingWith(answerWith: AcceptedAnswer) {
   return (view: WriterBoard["view"]) => ({
     post: (path: string, body: unknown) => {
       if (path !== "/api/writer") return { runs: view.runs };
-      const asked = body as { request: string; mode: Run["mode"]; placement: Run["placement"] };
+      const asked = body as AskedRequest;
       const run = writerRun({ id: `w${view.runs.length + 1}`, request: asked.request, mode: asked.mode, placement: asked.placement, phase: "queued", status: "queued" });
       return answerWith(view, run);
     },
@@ -37,9 +40,8 @@ async function overHeld(more: Parameters<typeof writerBoard>[1]) {
 
 /** Holds `POST /api/writer` until `release` is called, so the request can be looked at while it is out. */
 function held() {
-  let release = () => undefined as void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  const wrap = (base: ReturnType<typeof import("../../test/fixtures.ts").standFetch>): Fetch => Object.assign(((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" && String(input).endsWith("/api/writer") ? gate.then(() => base(input, init)) : base(input, init))) as Fetch, base);
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  const wrap = (base: ReturnType<typeof import("../../test/fixtures.ts").standFetch>): Fetch => Object.assign(((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" && String(input).endsWith("/api/writer") ? (async () => { await gate; return base(input, init); })() : base(input, init))) as Fetch, base);
   return { wrap, release };
 }
 
@@ -50,8 +52,6 @@ function blankTab() {
   const tab = standInTab();
   return { tab, open: rstest.spyOn(globalThis, "open").mockReturnValue(tab as never) };
 }
-
-type SendOptions = Readonly<{ text?: string; mode?: "quick" | "grill"; manual?: Readonly<Record<string, string>> }>;
 
 /**
  * Opens the dialog, writes the request, chooses Grill and Manual placement's fields when asked (by their labels), and presses Write ticket.
@@ -194,15 +194,16 @@ describe("a request the server refuses", () => {
   it("does not double a full stop the server's sentence has", async () => {
     await pageOver([], refusing("no ticket A11-999."));
     sendRequest();
-    expect(textOf(await within(dialog()).findByRole("alert"))).toBe("Not sent. no ticket A11-999. Your request is still here.");
+    const alert = await within(dialog()).findByRole("alert");
+    expect(textOf(alert)).toBe("Not sent. no ticket A11-999. Your request is still here.");
   });
 
   it("sends the same request again from the box, and an accepted one clears it", async () => {
-    let refuse = true;
-    await pageOver([], (view) => ({ post: (path: string) => (refuse ? { status: 400, error: "tracker is down" } : { runs: view.runs, path }) }));
+    let isRefuse = true;
+    await pageOver([], (view) => ({ post: (path: string) => (isRefuse ? { status: 400, error: "tracker is down" } : { runs: view.runs, path }) }));
     sendRequest();
     await within(dialog()).findByRole("alert");
-    refuse = false;
+    isRefuse = false;
     click("Write ticket");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
@@ -279,16 +280,16 @@ describe("the strip's buttons and failures", () => {
 
   it("shows the sentence of a read that failed above the last requests, and Retry reads them again", async () => {
     const board = writerBoard([STAGES.writing]);
-    let failing = false;
-    Object.defineProperty(board.instance, "writer", { get: () => (failing ? undefined : board.view) });
+    let isFailing = false;
+    Object.defineProperty(board.instance, "writer", { get: () => (isFailing ? undefined : board.view) });
     const { base } = await pageWith(standOn(board));
     await screen.findByRole("region", { name: "New ticket request" });
-    failing = true;
+    isFailing = true;
     globalThis.dispatchEvent(new Event("focus"));
     const alert = await screen.findByRole("alert");
     expect(textOf(alert)).toContain("no route /c/here/api/writer");
     expect(strips().length).toBe(1);
-    failing = false;
+    isFailing = false;
     const before = base.paths.filter((path) => path.endsWith("/api/writer")).length;
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
@@ -328,15 +329,15 @@ describe("what the person does while a request is out", () => {
 
   it("shows a read failure again after a read has answered, though the same sentence was dismissed before", async () => {
     const board = writerBoard([STAGES.writing]);
-    let failing = true;
-    Object.defineProperty(board.instance, "writer", { get: () => (failing ? undefined : board.view) });
+    let isFailing = true;
+    Object.defineProperty(board.instance, "writer", { get: () => (isFailing ? undefined : board.view) });
     await pageWith(standOn(board));
     const first = await screen.findByRole("alert");
     fireEvent.click(within(first).getByRole("button", { name: "Dismiss" }));
-    failing = false;
+    isFailing = false;
     globalThis.dispatchEvent(new Event("focus"));
     await screen.findAllByRole("region", { name: "New ticket request" });
-    failing = true;
+    isFailing = true;
     globalThis.dispatchEvent(new Event("focus"));
     expect(textOf(await screen.findByRole("alert"))).toContain("no route /c/here/api/writer");
   });

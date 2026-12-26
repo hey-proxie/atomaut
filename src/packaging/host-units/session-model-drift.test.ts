@@ -8,10 +8,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import "../host-units-project.ts";
-import { withEffort, settings, hostWithOneUnit, answered, sessionsDir, rosterSeats, tierRows, keys, inTempDir } from "./host-units-fixture.ts";
+import { withEffort, settings, hostWithOneUnit, answered, sessionsDirectory, rosterSeats, tierRows, keys, inTemporaryDirectory } from "./host-units-fixture.ts";
 import { hostUnitDrift, permissionModeDrift, modelEffortDrift, sessionModelDrift } from "../../host-units.ts";
 import { lastModelIn } from "../../host-units/gh-wrapper-and-notes.ts";
 import { DECLARED_CLAUDE_MODELS, PROFILES, CLAUDE_EFFORTS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
+import type { EffortSetting } from "./index.types.ts";
+import type { SessionProfile } from "./session-model-drift.types.ts";
 
 test("#2783: the repo records the effort the org depends on for the CURRENT model (the row's open-check)", () => {
   assert.deepEqual(DECLARED_CLAUDE_MODELS.sonnet, { id: "claude-sonnet-5-5", effortLevel: "high" });
@@ -48,7 +50,7 @@ test("#2783: an absent or unparseable file is permissionModeDrift's finding and 
 });
 
 const assertDeclaredAtLeast = (alias: string, rank: number) => {
-  const declared = (DECLARED_CLAUDE_MODELS as Record<string, { effortLevel: string }>)[alias];
+  const declared = (DECLARED_CLAUDE_MODELS as Record<string, EffortSetting>)[alias];
   assert.ok(declared, `PROFILES runs \`${alias}\` and DECLARED_CLAUDE_MODELS does not declare it`);
   assert.ok(CLAUDE_EFFORTS.includes(declared.effortLevel),
     "a declared effort outside the vocabulary would rank -1 and make every host entry compare as satisfying it");
@@ -58,7 +60,7 @@ const assertDeclaredAtLeast = (alias: string, rank: number) => {
 
 test("#2783: the declaration is tied to PROFILES -- every claude alias the org runs is declared, at the highest effort asked", () => {
   const asked = new Map<string, number>();
-  for (const profile of Object.values(PROFILES) as { kind: string, model: string, effort: string }[]) {
+  for (const profile of Object.values(PROFILES) as SessionProfile[]) {
     if (profile.kind !== "claude") continue;
     asked.set(profile.model, Math.max(asked.get(profile.model) ?? -1, CLAUDE_EFFORTS.indexOf(profile.effort)));
   }
@@ -83,17 +85,17 @@ test("#2783: lastModelIn reads the LAST assistant answer, ignores <synthetic>, a
 });
 
 test("#2783: a session on the declared model is clean; one still on the OLD model is the finding, with its remedy", () => {
-  inTempDir(() => sessionsDir({
+  inTemporaryDirectory(() => sessionsDirectory({
     "-home-agent-repos-a11y-witness/aaa.jsonl": `${answered("claude-sonnet-5-5")}\n`,
     "-home-agent-repos-a11y-witness/bbb.jsonl": `${answered("claude-sonnet-5")}\n`,
     "-home-agent-repos-wt-2783/ccc.jsonl": `${answered("claude-sonnet-5-5")}\n`,
-  }), (projectsDir) => {
+  }), (projectsDirectory) => {
     const sessions = [
       { name: "ceo", cwd: "/home/agent/repos/a11y-witness", sessionId: "aaa" },
       { name: "product-manager", cwd: "/home/agent/repos/a11y-witness", sessionId: "bbb" },
       { name: "worker-2783", cwd: "/home/agent/repos/wt-2783", sessionId: "ccc" },
     ];
-    const drift = sessionModelDrift({ sessions, projectsDir, seatModels: rosterSeats({}), rowLabels: () => [] });
+    const drift = sessionModelDrift({ sessions, projectsDir: projectsDirectory, seatModels: rosterSeats({}), rowLabels: () => [] });
     assert.deepEqual(drift.map((d) => d.unit), ["session product-manager"],
       "only the resumed one; the transcript directory is the cwd with `/` and `.` turned into `-`");
     assert.equal(drift[0].problem, "SESSION ON AN UNDECLARED MODEL");
@@ -104,14 +106,14 @@ test("#2783: a session on the declared model is clean; one still on the OLD mode
 });
 
 test("#4457: a worker on a tier:haiku row is expected on Haiku -- Haiku is clean, Sonnet is the finding naming the row and both ids", () => {
-  inTempDir(() => sessionsDir({
+  inTemporaryDirectory(() => sessionsDirectory({
     "-wt-11/h.jsonl": `${answered(HAIKU_MODEL_ID)}\n`,
     "-wt-12/s.jsonl": `${answered("claude-sonnet-5-5")}\n`,
-  }), (projectsDir) => {
+  }), (projectsDirectory) => {
     const sessions = [{ name: "worker-11", cwd: "/wt-11", sessionId: "h" },
       { name: "worker-12", cwd: "/wt-12", sessionId: "s" }];
     const rowLabels = tierRows({ 11: [HAIKU_TIER_LABEL], 12: [HAIKU_TIER_LABEL] });
-    const drift = sessionModelDrift({ sessions, projectsDir, seatModels: rosterSeats({}), rowLabels, ...keys });
+    const drift = sessionModelDrift({ sessions, projectsDir: projectsDirectory, seatModels: rosterSeats({}), rowLabels, ...keys });
     assert.deepEqual(drift.map((d) => d.unit), ["session worker-12"], "Haiku on a Haiku row raises nothing; Sonnet on it does");
     assert.match(drift[0].detail, /row #12/, "it names the row");
     assert.match(drift[0].detail, /`claude-sonnet-5-5`/, "and what it found");
@@ -127,10 +129,10 @@ test("#4457: a worker on a tier:haiku row is expected on Haiku -- Haiku is clean
  * @param extra overrides for the other inputs of `sessionModelDrift`, such as `trackerKeys` or `rowLabels`
  */
 const onHaiku = (name: string, extra: Partial<Parameters<typeof sessionModelDrift>[0]> = {}) => {
-  const projectsDir = sessionsDir({ "-x/s.jsonl": `${answered(HAIKU_MODEL_ID)}\n` });
+  const projectsDirectory = sessionsDirectory({ "-x/s.jsonl": `${answered(HAIKU_MODEL_ID)}\n` });
   try {
-    return sessionModelDrift({ sessions: [{ name, cwd: "/x", sessionId: "s" }], projectsDir, seatModels: rosterSeats({}), rowLabels: () => ["in-progress"], ...keys, ...extra });
-  } finally { rmSync(projectsDir, { recursive: true, force: true }); }
+    return sessionModelDrift({ sessions: [{ name, cwd: "/x", sessionId: "s" }], projectsDir: projectsDirectory, seatModels: rosterSeats({}), rowLabels: () => ["in-progress"], ...keys, ...extra });
+  } finally { rmSync(projectsDirectory, { recursive: true, force: true }); }
 };
 
 test("agent-org#795: a worker the router started on Haiku is not drift -- a keyed worker and a plain worker-<n> with no tier label alike; a standing seat on Haiku still is", () => {
@@ -155,8 +157,8 @@ test("agent-org#795: the worker allowance is for a worker's NAME with a declared
 });
 
 test("agent-org#795: the default reading of a worker's name needs no declaration for a plain worker-<n>", () => {
-  inTempDir(() => sessionsDir({ "-x/s.jsonl": `${answered(HAIKU_MODEL_ID)}\n` }), (projectsDir) => {
-    const run = (name: string) => sessionModelDrift({ sessions: [{ name, cwd: "/x", sessionId: "s" }], projectsDir, seatModels: rosterSeats({}), rowLabels: () => ["in-progress"] }).length;
+  inTemporaryDirectory(() => sessionsDirectory({ "-x/s.jsonl": `${answered(HAIKU_MODEL_ID)}\n` }), (projectsDirectory) => {
+    const run = (name: string) => sessionModelDrift({ sessions: [{ name, cwd: "/x", sessionId: "s" }], projectsDir: projectsDirectory, seatModels: rosterSeats({}), rowLabels: () => ["in-progress"] }).length;
     assert.deepEqual({ plainWorker: run("worker-4918"), seat: run("orchestrator") }, { plainWorker: 0, seat: 1 });
   });
 });

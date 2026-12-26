@@ -7,8 +7,10 @@ import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } fr
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
+import { byText } from "../lib/by-text.ts";
 import { TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
 import { shellCommandWords } from "../lib/shell-command-words.ts";
+import type { CauseEntry, DeclaredCause, FileEntry, FileFilter, FileScan, Inventory, InventoryTotals } from "./gh-call-inventory.types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The tree this file sits in: a checkout, or the gate's laid-out copy of one. */
@@ -19,10 +21,10 @@ export const INVENTORY_PATH = "docs/gh-call-inventory.json";
  * The tree the inventory describes: the checkout `env[TOOL_REPO_ENV]` names where the gate set it, else the tree this file sits in.
  * A walk of the gate's laid-out copy would count helpers that are not this repository's, so the scan reads the checkout the copy came from.
  *
- * @param env the environment the gate sets, `process.env` by default
+ * @param environment the environment the gate sets, `process.env` by default
  */
-export function judgedRoot(env: NodeJS.ProcessEnv = process.env): string {
-  return env[TOOL_REPO_ENV] || REPO_ROOT;
+export function judgedRoot(environment: NodeJS.ProcessEnv = process.env): string {
+  return environment[TOOL_REPO_ENV] || REPO_ROOT;
 }
 
 /** Directories the scan does not enter. `fixtures` is test data, not a call the product makes, and one fixture spawns `gh` on purpose, so a port is not cut against it. */
@@ -66,39 +68,6 @@ const LABEL_FLAG = /^--(?:add-|remove-)?label(?:=(.*))?$/;
 const LABEL_CONSTANT = /(?:^|_)LABEL(?:S)?(?:_PREFIX)?$|^(?:LANE|SESSION|ANSWER|HOLD)_PREFIX$/;
 
 /**
- * A shape is counted wherever it sits in the file, because most files spawn through a one-line wrapper and write their arguments at its call sites.
- * Read and write are not told apart for labels: that needs the data flow, and a guess would be a number nobody can check.
- * A file that calls a parser in another file is not followed for `parsesCloses`.
- * A file that spawns with its arguments built in another file has `spawns` and no shapes, which is a fact about the file and not a gap to be hidden.
- */
-export type FileEntry = {
-  /** The number of spawn sites that name `gh` as their command, literally. */
-  spawns: number;
-  /** Shape to the number of array literals of that shape in the file. */
-  calls: Record<string, number>;
-  /** Label constants the file references and label-flag arguments it writes, sorted. */
-  labels: string[];
-  /** Whether the file holds a regular expression that names `Closes`. */
-  parsesCloses: boolean;
-};
-
-export type CauseEntry = {
-  group: string;
-  /** Files in the inventory that name this cause as a string literal: where an order for it is built or read. Their entries are the lookup. */
-  namedIn: string[];
-};
-
-/**
- * A call is a call site in the source, never a runtime call, so the numbers size the port and say nothing about how many requests a tick spends (`GH_READS` in `work-gate.ts` is that table).
- */
-export type Inventory = {
-  generatedBy: string;
-  summary: { files: number; spawns: number; calls: number; shapes: Record<string, number> };
-  files: Record<string, FileEntry>;
-  causes: Record<string, CauseEntry>;
-};
-
-/**
  * The directories whose source files the scan reads: the tool's source, the scripts it is checked with, and the bundled plugins.
  * Widened by A11-160, which moves every call into `plugins/github`, so the rule that no file outside it calls `gh` sees every file that could.
  */
@@ -123,7 +92,7 @@ const CLOSES_FIELD = "CLOSES_FIELD";
  *
  * @param entry what the scan found in the file
  */
-const makesGhCalls = (entry: FileEntry): boolean => entry.spawns > 0 || Object.keys(entry.calls).length > 0;
+const isGhCallingEntry = (entry: FileEntry): boolean => entry.spawns > 0 || Object.keys(entry.calls).length > 0;
 
 /**
  * Writes the (ignored, uncommitted) file from the tree this file sits in: a developer's action, in a checkout, so `ATOMAUT_TOOL_REPO` is not read.
@@ -164,16 +133,16 @@ function ghCallingFiles(root: string): Record<string, FileEntry> {
   const files: Record<string, FileEntry> = {};
   for (const file of sourceFiles(root)) {
     const entry = readFile(root, file);
-    if (makesGhCalls(entry)) files[file] = entry;
+    if (isGhCallingEntry(entry)) files[file] = entry;
   }
   for (const file of shellFiles(root)) {
     const entry = shellEntry(root, file);
-    if (makesGhCalls(entry)) files[file] = entry;
+    if (isGhCallingEntry(entry)) files[file] = entry;
   }
   return files;
 }
 
-function totalsOf(files: Record<string, FileEntry>): { spawns: number; calls: number; shapes: Record<string, number> } {
+function totalsOf(files: Record<string, FileEntry>): InventoryTotals {
   const shapes: Record<string, number> = {};
   let spawns = 0, calls = 0;
   for (const entry of Object.values(files)) {
@@ -187,7 +156,7 @@ function totalsOf(files: Record<string, FileEntry>): { spawns: number; calls: nu
 }
 
 function byCountThenName(shapes: Record<string, number>): Record<string, number> {
-  return Object.fromEntries(Object.entries(shapes).sort(([a, x], [b, y]) => y - x || a.localeCompare(b)));
+  return Object.fromEntries(Object.entries(shapes).toSorted(([a, x], [b, y]) => y - x || a.localeCompare(b)));
 }
 
 function causesOf(root: string, files: Record<string, FileEntry>): Record<string, CauseEntry> {
@@ -217,19 +186,31 @@ export function sourceFiles(root: string): string[] {
  *
  * @param root the tree to walk
  * @param directories the top-level directories to walk, when `root` has them
- * @param wanted whether a file is kept, given its path and its name
+ * @param isWanted whether a file is kept, given its path and its name
  */
-function filesUnder(root: string, directories: readonly string[], wanted: (path: string, name: string) => boolean): string[] {
+function filesUnder(root: string, directories: readonly string[], isWanted: FileFilter): string[] {
   const found: string[] = [];
-  const walk = (directory: string): void => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      const path = join(directory, entry.name);
-      if (!entry.isDirectory() && wanted(path, entry.name)) found.push(relative(root, path).split(sep).join("/"));
-      else if (entry.isDirectory() && !SKIPPED_DIRECTORIES.has(entry.name)) walk(path);
-    }
-  };
-  for (const directory of directories) if (existsSync(join(root, directory))) walk(join(root, directory));
-  return found.sort();
+  for (const directory of directories) if (existsSync(join(root, directory))) found.push(...walkUnder(root, join(root, directory), isWanted));
+  return found.toSorted(byText);
+}
+
+/**
+ * The files under `directory` that `isWanted` accepts, as paths from `root`, skipping the directories the scan does not enter.
+ *
+ * @param root the tree the paths are relative to
+ * @param directory the directory to walk
+ * @param isWanted whether a file is kept, given its path and its name
+ * @returns the kept paths, in the order the walk finds them
+ */
+function walkUnder(root: string, directory: string, isWanted: FileFilter): string[] {
+  const found: string[] = [];
+  const entries = readdirSync(directory, { withFileTypes: true });
+  for (const entry of entries) {
+    const path = join(directory, entry.name);
+    if (!entry.isDirectory() && isWanted(path, entry.name)) found.push(relative(root, path).split(sep).join("/"));
+    else if (entry.isDirectory() && !SKIPPED_DIRECTORIES.has(entry.name)) found.push(...walkUnder(root, path, isWanted));
+  }
+  return found;
 }
 
 /**
@@ -262,7 +243,7 @@ function isShellScript(path: string, name: string): boolean {
  * @param file the script's path from `root`
  */
 function shellEntry(root: string, file: string): FileEntry {
-  const spawns = shellCommandWords(readFileSync(join(root, file), "utf8")).filter((word) => basename(word.replace(/^['"]|['"]$/g, "")) === GH_COMMAND).length;
+  const spawns = shellCommandWords(readFileSync(join(root, file), "utf8")).filter((word) => basename(word.replaceAll(/^['"]|['"]$/g, "")) === GH_COMMAND).length;
   return { spawns, calls: {}, labels: [], parsesCloses: false };
 }
 
@@ -275,8 +256,8 @@ function shellEntry(root: string, file: string): FileEntry {
 function readFile(root: string, file: string): FileEntry {
   const scan: FileScan = { source: parse(root, file), entry: { spawns: 0, calls: {}, labels: [], parsesCloses: false }, labelNames: new Set<string>() };
   visitNodes(scan.source, scan);
-  scan.entry.labels = [...scan.labelNames].sort();
-  scan.entry.calls = Object.fromEntries(Object.entries(scan.entry.calls).sort(([a], [b]) => a.localeCompare(b)));
+  scan.entry.labels = [...scan.labelNames].toSorted(byText);
+  scan.entry.calls = Object.fromEntries(Object.entries(scan.entry.calls).toSorted(([a], [b]) => a.localeCompare(b)));
   return scan.entry;
 }
 
@@ -298,10 +279,9 @@ function countCall(node: ts.CallExpression, scan: FileScan): void {
   const { entry, source } = scan;
   if (spawnsGh(node)) entry.spawns += 1;
   const callee = node.expression;
-  if (ts.isIdentifier(callee) && callee.text === "RegExp") {
-    const [pattern] = node.arguments;
-    if (pattern !== undefined && NAMES_CLOSES.test(pattern.getText(source))) entry.parsesCloses = true;
-  }
+  if (!ts.isIdentifier(callee) || callee.text !== "RegExp") return;
+  const [pattern] = node.arguments;
+  if (pattern !== undefined && NAMES_CLOSES.test(pattern.getText(source))) entry.parsesCloses = true;
 }
 
 function countNew(node: ts.NewExpression, scan: FileScan): void {
@@ -323,8 +303,6 @@ function countIdentifier(node: ts.Identifier, scan: FileScan): void {
   if (node.text === CLOSES_FIELD) entry.parsesCloses = true;
 }
 
-type FileScan = { source: ts.SourceFile; entry: FileEntry; labelNames: Set<string> };
-
 /**
  * The first argument is the literal command `gh`: a spawn, however the callee is spelled (`execFileSync`, `spawnSync`, `run`, `guardedRunner`).
  *
@@ -343,10 +321,10 @@ function spawnsGh(call: ts.CallExpression): boolean {
 function flaggedLabels(array: ts.ArrayLiteralExpression): string[] {
   const out: string[] = [];
   const elements = array.elements;
-  elements.forEach((element, index) => {
+  for (const [index, element] of elements.entries()) {
     const label = flaggedLabelOf(element, elements[index + 1]);
     if (label !== null) out.push(label);
-  });
+  }
   return out;
 }
 
@@ -354,7 +332,7 @@ function flaggedLabelOf(element: ts.Expression, next: ts.Expression | undefined)
   if (!isString(element)) return null;
   const flag = LABEL_FLAG.exec(element.text);
   if (flag === null) return null;
-  if (flag[1] !== undefined) return flag[1] !== "" ? flag[1] : null;
+  if (flag[1] !== undefined) return flag[1] === "" ? null : flag[1];
   const isPositional = next !== undefined && isString(next) && next.text !== "" && !next.text.startsWith("-");
   return isPositional ? next.text : null;
 }
@@ -388,15 +366,15 @@ function parse(root: string, file: string): ts.SourceFile {
  *
  * @param root the tree whose `src/failures/cause-declaration.ts` is read
  */
-function declaredCauses(root: string): { cause: string; group: string }[] {
+function declaredCauses(root: string): DeclaredCause[] {
   const source = causeDeclarationSource(root);
   if (source === null) return [];
-  const found: { cause: string; group: string }[] = [];
+  const found: DeclaredCause[] = [];
   collectDeclaredCauses(source, found);
   return found;
 }
 
-function collectDeclaredCauses(node: ts.Node, found: { cause: string; group: string }[]): void {
+function collectDeclaredCauses(node: ts.Node, found: DeclaredCause[]): void {
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "declareCause") {
     const declared = declaredCauseOf(node);
     if (declared !== null) found.push(declared);
@@ -412,7 +390,7 @@ function causeDeclarationSource(root: string): ts.SourceFile | null {
   }
 }
 
-function declaredCauseOf(call: ts.CallExpression): { cause: string; group: string } | null {
+function declaredCauseOf(call: ts.CallExpression): DeclaredCause | null {
   const [name, group] = call.arguments;
   const isNamedAccess = name !== undefined && isString(name) && group !== undefined && ts.isPropertyAccessExpression(group);
   return isNamedAccess ? { cause: name.text, group: group.name.text } : null;

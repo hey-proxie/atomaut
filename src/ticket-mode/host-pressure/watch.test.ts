@@ -3,12 +3,13 @@
 /** HEY-159: when the disk or the CPU holds starts for 5 minutes the board names the run that causes it, and at 10 it stops that run's one heavy command */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
-import type { RunProcess } from "./run-processes.ts";
-import type { HostSample } from "./sample.ts";
+import type { RunProcess } from "./run-processes.types.ts";
+import type { HostSample } from "./sample.types.ts";
 import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
-import { type CommandStopped, PressureWatch, type WatchOptions } from "./watch.ts";
+import { PressureWatch } from "./watch.ts";
+import type { Undo, StopTold, Grow } from "./watch.types.ts";
 
 const FIRST = "agent-org-run-HEY_1";
 const SECOND = "agent-org-run-HEY_2";
@@ -34,8 +35,8 @@ const pane = (unit: string, first: number, reader: Partial<RunProcess> = {}): Ru
  * @param made what the process is: its pid, its parent and its run's unit, and what else it names
  */
 function proc(made: Pick<RunProcess, "pid" | "ppid" | "unit"> & Partial<RunProcess>): RunProcess {
-  const budget = made.budget === true;
-  return { started: 1000 + made.pid, command: `cmd-${made.pid}`, argv: [], readBytes: 0, diskBytes: 0, cpuTicks: 0, reapedTicks: 0, scope: budget ? `${made.unit}-cmd-1.scope` : `${made.unit}-1.scope`, budget, ...made };
+  const isBudget = made.budget === true;
+  return { started: 1000 + made.pid, command: `cmd-${made.pid}`, argv: [], readBytes: 0, diskBytes: 0, cpuTicks: 0, reapedTicks: 0, scope: isBudget ? `${made.unit}-cmd-1.scope` : `${made.unit}-1.scope`, budget: isBudget, ...made };
 }
 
 /**
@@ -43,7 +44,7 @@ function proc(made: Pick<RunProcess, "pid" | "ppid" | "unit"> & Partial<RunProce
  *
  * @param host the made-up host the processes are put on
  */
-function heavyA(host: ReturnType<typeof rig>): () => void {
+function heavyA(host: ReturnType<typeof rig>): Undo {
   host.put(...pane(FIRST, 10, { command: "ugrep -rli foresay .", diskBytes: 5 * GB }), ...pane(SECOND, 20));
   return () => { const reader = host.table.get(13)!; host.table.set(13, { ...reader, diskBytes: reader.diskBytes + 300 * MB }); };
 }
@@ -51,19 +52,18 @@ function heavyA(host: ReturnType<typeof rig>): () => void {
 /**
  * A watch over a made-up host: the processes it reads, the starts held, the frozen runs, and what it signalled, logged, told and wrote.
  *
- * @param options the windows and marks the watch is given in place of its defaults
  */
-function rig(options: Partial<WatchOptions> = {}) {
-  const stateDir = tmpDir("watch-");
+function rig() {
+  const stateDirectory = temporaryDirectory("watch-");
   const table = new Map<number, RunProcess>();
   const sent: string[] = [];
-  const stops: { unit: string; body: CommandStopped }[] = [];
+  const stops: StopTold[] = [];
   const told: string[] = [];
   const logged: string[] = [];
   const state = { held: 1, frozen: [] as string[], reused: new Set<number>(), disk: null as number | null };
   const watch = new PressureWatch({
-    stateDir,
-    processes: async (scopes) => [...table.values()].filter((each) => scopes.includes(each.scope)),
+    stateDir: stateDirectory,
+    processes: async (scopes) => table.values().filter((each) => scopes.includes(each.scope)).toArray(),
     startOf: async (pid) => (state.reused.has(pid) ? 99_999 : table.get(pid)?.started ?? null),
     hostDisk: async () => (state.disk === null ? null : { read: state.disk, written: 0 }),
     held: () => state.held,
@@ -72,27 +72,28 @@ function rig(options: Partial<WatchOptions> = {}) {
     stopped: (unit, body) => void stops.push({ unit, body }),
     tell: (unit, text) => void told.push(`${unit}: ${text}`),
     log: (line) => void logged.push(line),
-  }, options);
+  });
   let at = 0;
   const look = async (over: Partial<HostSample> = {}): Promise<void> => {
-    const scopes = [...new Set([...table.values()].map(({ scope, unit }) => `${unit}|${scope}`))].map((each) => each.split("|") as [string, string]);
+    const keys = new Set(table.values().map(({ scope, unit }) => `${unit}|${scope}`));
+    const scopes = keys.values().map((each) => each.split("|") as [string, string]).toArray();
     await watch.onSample(hostSample({ at: (at += LOOK_MS), scopes: scopes.map(([unit, scope]) => scopeSample({ unit, scope, bytes: GB })), ...over }));
   };
-  const looks = async (count: number, grow: () => void, over: Partial<HostSample> = {}): Promise<void> => {
+  const looks = async (count: number, grow: Grow, over: Partial<HostSample> = {}): Promise<void> => {
     for (let done = 0; done < count; done += 1) { grow(); await look(over); }
   };
-  const put = (...processes: RunProcess[]): void => processes.forEach((each) => table.set(each.pid, each));
-  const signals = () => loadSignals(stateDir);
-  return { watch, table, sent, stops, told, logged, state, look, looks, put, signals, stateDir };
+  const put = (...processes: RunProcess[]): void => { for (const each of processes) table.set(each.pid, each) };
+  const signals = () => loadSignals(stateDirectory);
+  return { watch, table, sent, stops, told, logged, state, look, looks, put, signals, stateDir: stateDirectory };
 }
 
 /**
  * End the process `pid` and have its parent reap it: the kernel adds what it moved on the disk to the parent's figure.
  *
  * @param host the made-up host the process is on
- * @param pid the process that ends
  */
-function reap(host: ReturnType<typeof rig>, pid: number): void {
+function reap(host: ReturnType<typeof rig>): void {
+  const pid = 13;
   const { ppid, diskBytes } = host.table.get(pid)!;
   host.table.delete(pid);
   move(host, ppid, diskBytes);
@@ -149,7 +150,7 @@ test("HEY-159: at 10 minutes the reader alone gets SIGTERM, SIGKILL 10 s later w
   assert.deepEqual(host.sent, ["SIGTERM 13"], "10 s have not passed");
   await host.looks(1, grow, IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 13", "SIGKILL 13"], "it lives, so it is killed");
-  assert.ok(host.sent.every((each) => /13$/.test(each)), "no other process: not B's, and neither the shell (10), the agent (11) nor the tool's shell (12)");
+  assert.ok(host.sent.every((each: string) => each.endsWith("13")), "no other process: not B's, and neither the shell (10), the agent (11) nor the tool's shell (12)");
 });
 
 test("HEY-159: a command that ended after SIGTERM is not killed", async () => {
@@ -272,9 +273,9 @@ test("HEY-159: a sample that cannot be read counts as a quiet look", async () =>
 });
 
 test("HEY-159: a process table that cannot be read is said once and stops nothing", async () => {
-  const stateDir = tmpDir("watch-");
+  const stateDirectory = temporaryDirectory("watch-");
   const logged: string[] = [];
-  const watch = new PressureWatch({ stateDir, processes: async () => { throw new Error("EACCES: no"); }, startOf: async () => null, hostDisk: async () => null, held: () => 1, frozen: () => [], signal: () => {}, stopped: () => {}, tell: () => {}, log: (line) => void logged.push(line) });
+  const watch = new PressureWatch({ stateDir: stateDirectory, processes: async () => { throw new Error("EACCES: no"); }, startOf: async () => null, hostDisk: async () => null, held: () => 1, frozen: () => [], signal: () => {}, stopped: () => {}, tell: () => {}, log: (line) => void logged.push(line) });
   for (let at = 5000; at < 60_000; at += 5000) await watch.onSample(hostSample({ at, ...IO_FULL, scopes: [scopeSample({ unit: FIRST, scope: `${FIRST}-1.scope`, bytes: GB })] }));
   assert.equal(logged.length, 1);
   assert.match(logged[0]!, /^host pressure: the pressure watch could not read the runs' processes: EACCES: no$/);
@@ -327,7 +328,7 @@ test("HEY-351: what an ended command moved before the hold names no run and stop
   host.put(...pane(FIRST, 10, { diskBytes: 500 * GB }), ...pane(SECOND, 20));
   const grow = (): void => move(host, 23, 100 * MB);
   await host.look(IO_FULL);
-  reap(host, 13);
+  reap(host);
   await host.looks(5 * MINUTE_LOOKS, grow, IO_FULL);
   assert.equal(host.signals()[0]!.key, "HEY-2");
   await host.looks(5 * MINUTE_LOOKS, grow, IO_FULL);
@@ -338,7 +339,7 @@ test("HEY-351: what an ended command moved within the hold is counted once", asy
   const host = rig();
   host.put(...pane(FIRST, 10, { diskBytes: 5 * GB }), ...pane(SECOND, 20));
   await host.looks(11, () => move(host, 13, GB), IO_FULL);
-  reap(host, 13);
+  reap(host);
   await host.looks(5 * MINUTE_LOOKS + 1 - 11, () => {}, IO_FULL);
   assert.equal(host.signals()[0]!.reason, "HEY-1 caused it (10.0 GB in 5 min while io full held 1 start), and no command of it runs that may be stopped");
 });
@@ -347,7 +348,7 @@ test("HEY-351: after the board stops a command, the parent that reaps it is not 
   const host = rig();
   const grow = heavyA(host);
   await host.looks(10 * MINUTE_LOOKS + 1, grow, IO_FULL);
-  reap(host, 13);
+  reap(host);
   await host.looks(10 * MINUTE_LOOKS + 3, () => {}, IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 13"]);
 });

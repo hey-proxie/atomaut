@@ -2,12 +2,11 @@
  * How a ticket's state moves: the completion the board makes and its undo when a person did not move the ticket, a restore, and the move to a working or planned state.
  */
 import type { AutomaticCompletionUndo, StateMove } from "../../src/plugins/contracts/tracker.ts";
-import type { Client } from "./call-send.ts";
+import type { Client } from "./index.types.ts";
 import { postComment } from "./comments.ts";
 import { issue, noMatchFor, noSuchTicket, setState } from "./graphql-requests.ts";
+import type { Completed, Completion, HistoryMove, MoveOutcome, MoveToRequest, ReopenRequest, Stateful } from "./ticket-states.types.ts";
 
-/** What moving a ticket's state reads of it: its id, its state's type and name, and the states its team has, with each one's type and position. */
-export type Stateful = { id: string; state: { type: string; name: string }; team: { states: { nodes: { id: string; name: string; type: string; position: number }[] } } };
 export const STATEFUL = "id state { type name } team { states { nodes { id name type position } } }";
 
 /** The state types a ticket is finished in: a ticket of one is left alone when a run's pull request merges. */
@@ -18,13 +17,6 @@ export const BEFORE_PLANNING = new Set(["backlog", "triage"]);
 /** The state types a worker starting moves a ticket on from: any work not yet started, a planned ticket included. */
 const BEFORE_WORK = new Set([...BEFORE_PLANNING, "unstarted"]);
 
-/** A move Linear's history records: when, the states it left and entered, and who made it. A person is its `actor`; an integration is its `botActor`, with no person. */
-export type HistoryMove = {
-  createdAt: string; toState: { id: string } | null; fromState: { id: string; name: string } | null; actor: { id: string } | null; botActor: { name: string | null } | null;
-};
-
-/** What undoing a completion reads of its ticket: its id, the state it is in, its team's states, and the newest of its history. */
-type Completed = { id: string; state: { id: string; type: string; name: string }; team: { states: { nodes: { id: string; name: string; type: string }[] } }; history: { nodes: HistoryMove[] } };
 const COMPLETED = "id state { id type name } team { states { nodes { id name type } } } history(first: 100) { nodes { createdAt toState { id } fromState { id name } actor { id } botActor { name } } }";
 
 /**
@@ -38,7 +30,7 @@ export async function completeTicket(client: Client, identifier: string, comment
   const found = await issue<Stateful>(client, identifier, STATEFUL);
   if (found === null) throw noSuchTicket(identifier);
   if (FINISHED_TYPES.has(found.state.type)) return null;
-  const [target] = found.team.states.nodes.filter(({ type }) => type === "completed").sort((a, b) => a.position - b.position);
+  const [target] = found.team.states.nodes.filter(({ type }) => type === "completed").toSorted((a, b) => a.position - b.position);
   if (target === undefined) return `${identifier}'s team has no completed state, so it stays in ${found.state.name}`;
   await setState(client, { identifier, id: found.id, stateId: target.id, state: target.name });
   await postComment(client, { identifier, id: found.id }, comment);
@@ -62,7 +54,7 @@ export async function undoAutomaticCompletionOf(client: Client, identifier: stri
   return reopenTo(client, { identifier, comment, found, by, from });
 }
 
-async function reopenTo(client: Client, { identifier, comment, found, by, from }: Readonly<{ identifier: string; comment: string; found: Completed; by: "integration"; from: { id: string; name: string } }>): Promise<AutomaticCompletionUndo> {
+async function reopenTo(client: Client, { identifier, comment, found, by, from }: ReopenRequest): Promise<AutomaticCompletionUndo> {
   const target = found.team.states.nodes.find(({ id }) => id === from.id);
   if (target === undefined) return { reopened: null, by, note: `${identifier}'s team has no state ${from.name} any more, so it stays in ${found.state.name}` };
   await setState(client, { identifier, id: found.id, stateId: target.id, state: target.name });
@@ -77,10 +69,10 @@ async function reopenTo(client: Client, { identifier, comment, found, by, from }
  * @param history the ticket's move history, as Linear answers it
  * @param stateId the id of the state the ticket is in now
  */
-export function completionOf(history: readonly HistoryMove[], stateId: string): Readonly<{ by: "integration" | "person" | "unknown"; from: { id: string; name: string } | null }> {
-  const [newest] = history.filter(({ toState }) => toState?.id === stateId).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+export function completionOf(history: readonly HistoryMove[], stateId: string): Completion {
+  const [newest] = history.filter(({ toState }) => toState?.id === stateId).toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   if (newest === undefined) return { by: "unknown", from: null };
-  const by = newest.actor !== null ? "person" : newest.botActor !== null ? "integration" : "unknown";
+  const by = newest.actor === null ? (newest.botActor === null ? "unknown" : "integration") : "person";
   return { by, from: newest.fromState };
 }
 
@@ -101,7 +93,7 @@ export async function restoreStateOf(client: Client, identifier: string, move: S
   return null;
 }
 
-export async function moveWorking(client: Client, identifier: string, state: string): Promise<Readonly<{ moved: StateMove | null; note: string | null }>> {
+export async function moveWorking(client: Client, identifier: string, state: string): Promise<MoveOutcome> {
   const found = await issue<Stateful>(client, identifier, STATEFUL);
   if (found === null) throw noSuchTicket(identifier);
   return moveTo(client, { identifier, found, state, from: BEFORE_WORK });
@@ -118,7 +110,7 @@ export async function moveWorking(client: Client, identifier: string, state: str
  * @param move.state the name of the state to move to
  * @param move.from the state types the ticket may be moved from
  */
-export async function moveTo(client: Client, { identifier, found, state, from }: Readonly<{ identifier: string; found: Stateful; state: string; from: ReadonlySet<string> }>): Promise<Readonly<{ moved: StateMove | null; note: string | null }>> {
+export async function moveTo(client: Client, { identifier, found, state, from }: MoveToRequest): Promise<MoveOutcome> {
   if (!from.has(found.state.type)) return { moved: null, note: null };
   const target = found.team.states.nodes.find(({ name }) => name === state);
   if (target === undefined) return { moved: null, note: `${identifier}'s team has no state named ${state}, so it stays in ${found.state.name}` };

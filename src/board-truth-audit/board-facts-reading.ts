@@ -6,16 +6,19 @@ import { listingIsComplete, readAgents } from "../agents/herdr-agents.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
 import { TRACKER, githubTicketAdapter } from "../ticket-port/github-adapter.ts";
-import type { TicketItem } from "../ticket-port/port.ts";
-import { DAY_MS, type BoardFacts, type BoardRow, type DeclaredTracker, type EpicChildren, type OtherTracker, type RoadmapNode, type RowRoadmaps } from "./board-truth-shapes.ts";
-import { epicAllClosed, nonBuildKindOf, rulingUrlsOf } from "./row-readings.ts";
-import { commentsToJudge, handoffsIn, readingWithoutField } from "./prose-questions.ts";
+import type { GhRun } from "../board/board-data.types.ts";
+import { DAY_MS } from "./board-truth-shapes.ts";
+import type { BoardFacts, BoardRow, DeclaredTracker, EpicChildren, OtherTracker, RoadmapNode, RowRoadmaps } from "./board-truth-shapes.types.ts";
+import type { BoardFactsOptions, ChildRef, DayReadInput, EpicChildrenAccumulator, EpicChildrenInput, EpicChildrenOutcome, EpicChildrenRead, EpicChildrenScope, OtherTrackerReads, ProseFactsInput, ReadOutcome, ReadThunk } from "./board-facts-reading.types.ts";
+import { isEpicAllClosed, nonBuildKindOf, rulingUrlsOf } from "./row-readings.ts";
+import { commentsToJudge, handoffsIn, isReadingWithoutField } from "./prose-questions.ts";
+import type { TicketItem } from "../ticket-port/port.types.ts";
 
 /**
- * @param args the arguments of the `gh` call
+ * @param arguments_ the arguments of the `gh` call
  * @returns gh's stdout, started by the code host with the 256 MiB this audit has always allowed
  */
-export const gh = (args: string[]): string => rows().runnerWith({ maxBuffer: 256 * 1024 * 1024 })(args);
+export const gh = (arguments_: string[]): string => rows().runnerWith({ maxBuffer: 256 * 1024 * 1024 })(arguments_);
 
 const OPEN_ROW_FIELDS = "number,title,body,labels,state,comments,subIssuesSummary,createdAt,blockedBy";
 /** What the audit asks of the tracker: the open rows it judges, the newest closed rows (no body: 2.4 MB of the 2.5 MB the read measured) and the newest merged pull requests. */
@@ -39,7 +42,7 @@ const PORT_CHILDREN_CAP = 50;
  * THE `Roadmap` VALUES are one more read per tracker, `readRoadmaps`: the rows' own and their parents' (`gh issue list` carries neither), in ONE aliased GraphQL request per 50 rows.
  * EVERY KEYED TRACKER IS READ TOO, by the same three reads aimed at its own repository (its merged PRs from the code repository of the same key). `repo` stays the first tracker's: the
  * tick hands its rows in and the table is posted there. A tracker whose open rows are refused is `facts: null` with what `gh` said, so it is named unread and the first tracker's rows still stand.
- * @param repo the tracker's `owner/name`
+ * @param repository the tracker's `owner/name`
  * @param io the reads and inputs, all optional
  * @param io.run the function that runs `gh`, by default the code host's
  * @param io.agents the function that lists the live herdr agents
@@ -49,19 +52,19 @@ const PORT_CHILDREN_CAP = 50;
  * @param io.trackers the declared trackers, by default the home project's
  * @returns `openRows` is not guarded: a refused open-row read throws, because there is no board to read without it
  */
-export function readBoardFacts(repo: string, { run = gh, agents = readAgents, now = Date.now(), openRows: given, waitFacts = null, trackers = declaredTrackers() }: { run?: (args: string[]) => string; agents?: typeof readAgents; now?: number; openRows?: BoardRow[]; waitFacts?: BoardFacts["waitFacts"]; trackers?: DeclaredTracker[]; } = {}): BoardFacts {
-  const openRows = given ?? rows().rowsListedIn({ repo, state: "open", limit: OPEN_ROWS_LIMIT, fields: OPEN_ROW_FIELDS, run });
-  const closedRows = orUnread(() => rows().rowsListedIn({ repo, state: "closed", limit: CLOSED_ROWS_LIMIT, fields: CLOSED_ROW_FIELDS, run }));
-  const mergedPrs = orUnread(() => rows().pullsListedIn({ repo, state: "merged", limit: MERGED_PRS_LIMIT, fields: MERGED_PR_FIELDS, run }));
+export function readBoardFacts(repository: string, { run = gh, agents = readAgents, now = Date.now(), openRows: given, waitFacts = null, trackers = declaredTrackers() }: BoardFactsOptions = {}): BoardFacts {
+  const openRows = given ?? rows().rowsListedIn({ repo: repository, state: "open", limit: OPEN_ROWS_LIMIT, fields: OPEN_ROW_FIELDS, run });
+  const closedRows = orUnread(() => rows().rowsListedIn({ repo: repository, state: "closed", limit: CLOSED_ROWS_LIMIT, fields: CLOSED_ROW_FIELDS, run }));
+  const mergedPrs = orUnread(() => rows().pullsListedIn({ repo: repository, state: "merged", limit: MERGED_PRS_LIMIT, fields: MERGED_PR_FIELDS, run }));
   const listed = agents();
   const liveSessions = listed !== null && listingIsComplete(listed) ? listed.map((a) => a.label) : null;
-  const roadmaps = readRoadmaps(repo, openRows, run);
-  const epicChildren = readEpicChildren(repo, openRows, run);
+  const roadmaps = readRoadmaps(repository, openRows, run);
+  const epicChildren = readEpicChildren(repository, openRows, run);
   const others = trackers.filter((tracker) => tracker.key !== "").map((tracker) => readOtherTracker(tracker, { run, now, liveSessions }));
-  return { now, repo, openRows, closedRows, mergedPrs, liveSessions, waitFacts, roadmaps, ...epicChildren, ...(others.length > 0 && { others }) };
+  return { now, repo: repository, openRows, closedRows, mergedPrs, liveSessions, waitFacts, roadmaps, ...epicChildren, ...(others.length > 0 && { others }) };
 }
 
-function orUnread<T>(read: () => T): T | null {
+function orUnread<T>(read: ReadThunk<T>): T | null {
   try {
     return read();
   } catch {
@@ -86,7 +89,7 @@ function declaredTrackers(): DeclaredTracker[] {
  * @param io.now the clock, in epoch ms
  * @param io.liveSessions the live sessions, or `null` when they were not read
  */
-function readOtherTracker({ key, repo, codeRepo }: DeclaredTracker, { run, now, liveSessions }: { run: (args: string[]) => string; now: number; liveSessions: string[] | null; }): OtherTracker {
+function readOtherTracker({ key, repo, codeRepo }: DeclaredTracker, { run, now, liveSessions }: OtherTrackerReads): OtherTracker {
   const opened = readOrWhy(() => rows().rowsListedIn({ repo, state: "open", limit: OPEN_ROWS_LIMIT, fields: OPEN_ROW_FIELDS, run }));
   if ("why" in opened) return { key, repo, facts: null, why: opened.why };
   const openRows = opened.value;
@@ -95,11 +98,11 @@ function readOtherTracker({ key, repo, codeRepo }: DeclaredTracker, { run, now, 
   return { key, repo, facts: { now, repo, openRows, closedRows, mergedPrs, liveSessions, waitFacts: null, roadmaps: readRoadmaps(repo, openRows, run) } };
 }
 
-function readOrWhy<T>(read: () => T): { value: T } | { why: string } {
+function readOrWhy<T>(read: ReadThunk<T>): ReadOutcome<T> {
   try {
     return { value: read() };
   } catch (error) {
-    return { why: (error instanceof Error ? error.message : String(error)).split("\n")[0] };
+    return { why: (Error.isError(error) ? error.message : String(error)).split("\n", 1)[0] };
   }
 }
 
@@ -109,23 +112,28 @@ const ROADMAP_ROWS_PER_REQUEST = 50;
  * THE `Roadmap` FACTS: each open row's items and its parent's and grandparent's, ONE aliased request per 50 rows (a board of 65 is two requests, about two points of GraphQL, each tick).
  * It is aliased by row number rather than a project-items walk because the walk pages every row the board ever held, closed ones included, and this asks only for the rows the audit judges.
  * A refused or misshapen answer is `null` (UNREAD), never an empty map: an empty map would say every row agrees.
- * @param repo the tracker's `owner/name`
+ * @param repository the tracker's `owner/name`
  * @param openRows the open rows, each read for its roadmap items
  * @param run the function that runs `gh`
  */
-function readRoadmaps(repo: string, openRows: BoardRow[], run: (args: string[]) => string): RowRoadmaps | null {
-  return orUnread(() => roadmapsOfRows(repo, openRows, run));
+function readRoadmaps(repository: string, openRows: BoardRow[], run: GhRun): RowRoadmaps | null {
+  return orUnread(() => roadmapsOfRows(repository, openRows, run));
 }
 
-function roadmapsOfRows(repo: string, openRows: BoardRow[], run: (args: string[]) => string): RowRoadmaps {
+function roadmapsOfRows(repository: string, openRows: BoardRow[], run: GhRun): RowRoadmaps {
   const found: RowRoadmaps = {};
   for (let from = 0; from < openRows.length; from += ROADMAP_ROWS_PER_REQUEST) {
-    const answer = rows().roadmapFactsOf({ repo, numbers: openRows.slice(from, from + ROADMAP_ROWS_PER_REQUEST).map((row) => row.number), run });
-    openRows.slice(from, from + ROADMAP_ROWS_PER_REQUEST).forEach((row) => {
-      if (answer[`r${row.number}`]) {
-        found[row.number] = roadmapNodeOf(answer[`r${row.number}`]);
-      }
-    });
+    Object.assign(found, roadmapsOfBatch(repository, openRows.slice(from, from + ROADMAP_ROWS_PER_REQUEST), run));
+  }
+  return found;
+}
+
+function roadmapsOfBatch(repository: string, batch: BoardRow[], run: GhRun): RowRoadmaps {
+  const answer = rows().roadmapFactsOf({ repo: repository, numbers: batch.map((row) => row.number), run });
+  const found: RowRoadmaps = {};
+  for (const row of batch) {
+    const node = answer[`r${row.number}`];
+    if (node) found[row.number] = roadmapNodeOf(node);
   }
   return found;
 }
@@ -153,47 +161,52 @@ function roadmapNodeOf(issue: any): RoadmapNode {
  * question it leaves unread says what failed.
  * A CHILD IS READ THROUGH THE PORT SCOPED TO ITS OWN REPOSITORY: the port answers only for the scope it was built for, so a child of an epic in another repository
  * is `null` through the epic's port, and the whole question went unread every tick.
- * @param repo the tracker's `owner/name`
+ * @param repository the tracker's `owner/name`
  * @param openRows the open rows, each asked for its closed children when all of them are closed
  * @param run the function that runs `gh`
  */
-function readEpicChildren(repo: string, openRows: BoardRow[], run: (args: string[]) => string): { epicChildren: EpicChildren } | { epicChildren: null, epicChildrenWhy: string } {
-  const port = githubTicketAdapter({ run, scope: repo });
-  const read = readOrWhy(() => epicChildrenFacts({ openRows, port, repo, run }));
+function readEpicChildren(repository: string, openRows: BoardRow[], run: GhRun): EpicChildrenOutcome {
+  const port = githubTicketAdapter({ run, scope: repository });
+  const read = readOrWhy(() => epicChildrenFacts({ openRows, port, repo: repository, run }));
   return "why" in read ? { epicChildren: null, epicChildrenWhy: read.why } : { epicChildren: read.value };
 }
 
-function epicChildrenFacts({ openRows, port, repo, run }: { openRows: BoardRow[]; port: EpicPr["port"]; repo: string; run: (args: string[]) => string; }): EpicChildren {
+function epicChildrenFacts({ openRows, port, repo, run }: EpicChildrenScope): EpicChildren {
   const byEpic: Record<number, BoardRow[]> = {};
   const rulings: Record<string, string | null> = {};
-  for (const epic of openRows.filter(epicAllClosed)) {
+  const allClosed = openRows.filter(isEpicAllClosed);
+  for (const epic of allClosed) {
     addEpicChildren({ epic, port, repo, run, byEpic, rulings });
   }
   return { byEpic, rulings };
 }
 
-function addEpicChildren(into: EpicPr & { byEpic: Record<number, BoardRow[]>; rulings: Record<string, string | null>; }): void {
+function addEpicChildren(into: EpicChildrenAccumulator): void {
   const { byEpic, rulings, run } = into;
   const read = epicChildrenOf(into);
   byEpic[into.epic.number] = read.closed;
-  read.rulingUrls.forEach((url) => {
+  for (const url of read.rulingUrls) {
     rulings[url] ??= authorOfComment(url, run);
-  });
+  }
 }
 
-type EpicPr = Readonly<{ epic: BoardRow; port: ReturnType<typeof githubTicketAdapter>; repo: string; run: (args: string[]) => string; }>;
-
-function epicChildrenOf({ epic, port, repo, run }: EpicPr): { closed: BoardRow[]; rulingUrls: string[] } {
+function epicChildrenOf({ epic, port, repo, run }: EpicChildrenInput): EpicChildrenRead {
   const parent = port.readItem({ tracker: TRACKER, scope: repo, id: epic.number });
   if (parent === null || parent.relations.children.length >= PORT_CHILDREN_CAP) throw new Error(`#${epic.number} came back without all of its children`);
-  const items: TicketItem[] = [];
-  parent.relations.children.forEach((ref) => {
-    const item = githubTicketAdapter({ run, scope: ref.scope }).readItem(ref);
-    if (item === null) throw new Error(`a child of #${epic.number}, ${ref.scope}#${ref.id}, was not returned by the ticket port`);
-    items.push(item);
-  });
+  const items = parent.relations.children.map((ref) => childOf(epic.number, ref, githubTicketAdapter({ run, scope: ref.scope }).readItem(ref)));
   const closed: BoardRow[] = items.filter((item) => item.state === "done").map((item) => ({ number: item.ref.id, title: item.title, body: item.body, state: "CLOSED" }));
   return { closed, rulingUrls: closed.filter((c) => nonBuildKindOf(c) !== null).flatMap((child) => rulingUrlsOf(child.body)) };
+}
+
+/**
+ * The child a ticket port returned, or the throw for a child it did not return.
+ * @param epicNumber the number of the epic that lists the child
+ * @param ref the child as the epic lists it
+ * @param item what the port returned for the child, or `null`
+ */
+function childOf(epicNumber: number, ref: ChildRef, item: TicketItem | null): TicketItem {
+  if (item === null) throw new Error(`a child of #${epicNumber}, ${ref.scope}#${ref.id}, was not returned by the ticket port`);
+  return item;
 }
 
 /**
@@ -202,7 +215,7 @@ function epicChildrenOf({ epic, port, repo, run }: EpicPr): { closed: BoardRow[]
  * @param url the `Chairman-ruling:` URL
  * @param run the function that runs `gh`
  */
-function authorOfComment(url: string, run: (args: string[]) => string): string | null {
+function authorOfComment(url: string, run: GhRun): string | null {
   const match = COMMENT_URL.exec(url);
   if (match === null) return null;
   const [, owner, name, id] = match;
@@ -222,16 +235,14 @@ function authorOfComment(url: string, run: (args: string[]) => string): string |
  * @param input.now the clock, in epoch ms
  * @returns facts for `proseAudit` alone: only `openRows` and `proseEvidence` mean anything
  */
-export function readProseFacts({ repo, run, now }: { repo: string; run: (args: string[]) => string; now: number; }): BoardFacts | null {
+export function readProseFacts({ repo, run, now }: ProseFactsInput): BoardFacts | null {
   const since = new Date(now - DAY_MS).toISOString().replace(/\.\d+Z$/, "Z");
   return orUnread(() => dayProseFacts({ repo, run, now, since }));
 }
 
-type DayRead = { repo: string; run: (args: string[]) => string; now: number; since: string; };
-
-function dayProseFacts({ repo, run, now, since }: DayRead): BoardFacts {
+function dayProseFacts({ repo, run, now, since }: DayReadInput): BoardFacts {
   const facts = dayCommentFacts({ repo, run, now, since });
-  const askable = commentsToJudge(facts).some(({ text }) => handoffsIn(text).length > 0 || readingWithoutField(text));
+  const askable = commentsToJudge(facts).some(({ text }) => handoffsIn(text).length > 0 || isReadingWithoutField(text));
   if (!askable) return { ...facts, proseEvidence: { rows: [], labelEvents: [] } };
   const issues = rows().issuesSinceOf({ repo, since, run });
   const closed = new Set(issues.filter((issue) => issue.state === "closed").map((issue) => issue.number));
@@ -241,7 +252,7 @@ function dayProseFacts({ repo, run, now, since }: DayRead): BoardFacts {
   return { ...stated, proseEvidence: { rows: issues.map(({ author, createdAt, text }) => ({ author, createdAt, text })), labelEvents } };
 }
 
-function dayCommentFacts({ repo, run, now, since }: DayRead): BoardFacts {
+function dayCommentFacts({ repo, run, now, since }: DayReadInput): BoardFacts {
   const comments = rows().orgCommentsSinceOf({ repo, since, loginPrefix: "a11ign-", run });
   const byRow = new Map();
   for (const c of comments) byRow.set(c.number, [...(byRow.get(c.number) ?? []), c]);

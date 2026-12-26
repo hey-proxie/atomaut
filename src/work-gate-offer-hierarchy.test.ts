@@ -16,6 +16,7 @@ import { parseProjectDeclaration } from "./project/project-config.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { seedLabelHistory } from "./plugins/fakes/code-host-gate.ts";
+import type { ChairmanReader, FreshOrder, StderrBody, Labellers, NumberedRow, PromptOrder, ReadyOptions, Row, StderrWrite } from "./work-gate-offer-hierarchy.types.ts";
 
 const DECLARATION = {
   code: [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }],
@@ -23,8 +24,6 @@ const DECLARATION = {
 };
 const CHAIRMAN = "DanBeckDev";
 const LABEL = CHAIRMAN_PRIORITY_LABEL;
-
-type Row = { number: number; title: string; labels: { name: string }[]; body: string; milestone?: { number: number; title: string } };
 
 const noGh = (): string => {
   throw new Error("the fake code host acts on its own state: no gh is run");
@@ -35,7 +34,7 @@ afterEach(() => forgetActivation());
  * @param rows the rows whose label history is seeded
  * @param who the labellers of a row by its number, one login per line, oldest first; it throws when the history cannot be read
  */
-function holdHistory(rows: { number: number }[], who: (n: number) => string): void {
+function holdHistory(rows: NumberedRow[], who: Labellers): void {
   const host = createFakeCodeHost();
   for (const { number } of rows) {
     try {
@@ -62,7 +61,7 @@ const claimed = (number: number, session: string, region: string[]) => ({ ...rea
  * @param options.labels the labels besides `ready`
  * @param options.milestone the milestone the row belongs to, when it has one
  */
-function ready(number: number, { region = [`packages/guards/src/row-${number}.ts`], labels = [], milestone }: { region?: string[]; labels?: string[]; milestone?: Row["milestone"] } = {}): Row {
+function ready(number: number, { region = [`packages/guards/src/row-${number}.ts`], labels = [], milestone }: ReadyOptions = {}): Row {
   const body = `## Region\n\n\`\`\`\n${region.join("\n")}\n\`\`\`\n\n## Acceptance\n\nA command.\n\n## Open-check\n\nA check.\n`;
   return { number, title: `row ${number}`, labels: ["ready", ...labels].map((name) => ({ name })), body, ...(milestone === undefined ? {} : { milestone }) };
 }
@@ -76,6 +75,9 @@ const starts = (product: number) => [
   ...Array.from({ length: product }, (_, i) => ({ at: 10 - product + i, kind: "product" })),
 ];
 const PRODUCT = ready(30, { region: ["packages/judge/src/score.ts"] });
+const milestoneOf = (number: number, title: string) => ({ number, title });
+const history = (login: string) => (n: number) => (n === 21 ? `${CHAIRMAN}\n` : `${login}\n`);
+const quiet = (function_: ChairmanReader) => withStderrWrite(() => true, function_);
 
 function offered(readyRows: Row[], extra: Partial<Parameters<typeof decide>[0]> = {}) {
   const orders = decide({ prs: [], readyRows, engineerStarts: starts(2), projectDeclaration: DECLARATION, shareLog: () => {}, ...extra });
@@ -84,16 +86,16 @@ function offered(readyRows: Row[], extra: Partial<Parameters<typeof decide>[0]> 
 }
 const chairmanOf = (...rows: number[]) => ({ chairmanRows: new Set(rows) });
 
-function withStderrWrite<T>(write: (chunk: string) => boolean, body: () => T): T {
-  const restore = replaceStderrWrite(write);
+function withStderrWrite<T>(replacement: StderrWrite, body: StderrBody<T>): T {
+  const restore = replaceStderrWrite(replacement);
   try {
     return body();
   } finally { restore(); }
 }
 
-function replaceStderrWrite(write: (chunk: string) => boolean) {
+function replaceStderrWrite(replacement: StderrWrite) {
   const original = process.stderr.write;
-  process.stderr.write = write as typeof original;
+  process.stderr.write = replacement as typeof original;
   return () => { process.stderr.write = original; };
 }
 
@@ -106,17 +108,16 @@ test("a priority:chairman org row is offered while the product share is 2/10, an
 test("with no idle engineer, a fresh one is asked for -- the order says so for the chairman's row and no other", () => {
   const { rowOrders } = offered([ready(20, { labels: [LABEL] }), ready(21, { labels: ["priority"] })], { offerHierarchy: chairmanOf(20) });
   const byRow = Object.fromEntries(rowOrders.map((o) => [o.subject, o]));
-  assert.equal((byRow["row-20"] as { startFresh?: boolean }).startFresh, true);
-  assert.equal((byRow["row-20"] as { prompt: string }).prompt.startsWith("CHAIRMAN PRIORITY"), true);
+  assert.equal((byRow["row-20"] as FreshOrder).startFresh, true);
+  assert.equal((byRow["row-20"] as PromptOrder).prompt.startsWith("CHAIRMAN PRIORITY"), true);
   assert.equal("startFresh" in byRow["row-21"], false, "control: a `priority` row starts nobody above the limit");
 });
 
 test("the label from a non-chairman actor is ignored, logged, and reported to ceo; the chairman's own is honoured", () => {
   const rows = [ready(20, { labels: [LABEL] }), ready(21, { labels: [LABEL] })];
-  const history = (login: string) => (n: number) => (n === 21 ? `${CHAIRMAN}\n` : `${login}\n`);
   const lines: string[] = [];
   holdHistory(rows, history("a11ign-bot"));
-  const read = withStderrWrite((chunk: string) => { lines.push(String(chunk)); return true; }, () => readChairmanPriority(rows, noGh));
+  const read = withStderrWrite((chunk: string) => { lines.push(chunk); return true; }, () => readChairmanPriority(rows, noGh));
   assert.deepEqual([...read.chairmanRows], [21], "the chairman's label counts; the bot's does not");
   assert.deepEqual(read.ignored, [{ number: 20, actor: "a11ign-bot" }]);
   assert.match(lines.join(""), /IGNORED the `priority:chairman` on #20: a11ign-bot added it/);
@@ -127,8 +128,7 @@ test("the label from a non-chairman actor is ignored, logged, and reported to ce
 
 test("a label whose history cannot be read, or shows no labeller, is not the chairman's (it fails closed)", () => {
   const rows = [ready(20, { labels: [LABEL] })];
-  const quiet = (fn: () => ReturnType<typeof readChairmanPriority>) => withStderrWrite(() => true, fn);
-  const reading = (who: (n: number) => string) => { holdHistory(rows, who); return quiet(() => readChairmanPriority(rows, noGh)); };
+  const reading = (who: Labellers) => { holdHistory(rows, who); return quiet(() => readChairmanPriority(rows, noGh)); };
   assert.deepEqual(reading(() => { throw new Error("rate limited"); }).unread, [20]);
   assert.equal(reading(() => "").chairmanRows.size, 0, "no labeled event: not the chairman's");
   assert.equal(reading(() => `${CHAIRMAN}\n`).chairmanRows.size, 1, "control: the same call with the chairman's login");
@@ -178,7 +178,6 @@ test("priority beats the floor, and the floor still holds among plain rows", () 
 });
 
 test("tiers order chairman, then priority, then plain; a primary-milestone row beats a later one of the SAME tier; no milestone goes last; then oldest", () => {
-  const milestoneOf = (number: number, title: string) => ({ number, title });
   const ranking = ["10", "11"];
   const rows = [
     ready(1),

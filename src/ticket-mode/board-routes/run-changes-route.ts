@@ -5,25 +5,13 @@
  * @module
  */
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunEvent, RunEventKind } from "../queue/run-log.ts";
-import { type LastEvent, runLastEvent } from "../stalls/detect.ts";
-import { type PaperworkHold, paperworkHoldsNow } from "../paperwork/held-now.ts";
-import { countSendBacks, loadSendBacks, type SendBackCounts } from "../paperwork/send-backs.ts";
-
-/** What the route reads through: the board's clock, and its queue (absent on a board that serves none). */
-export type RunChangesDeps = Readonly<{ now: () => number; queue?: () => Queue; stateDir?: string }>;
-
-/** One event of a run's log, with the key of the run's ticket. */
-export type RunChange = RunEvent & Readonly<{ key: string }>;
-
-/** What the route answers: the changes, oldest first, and by ticket key the newest thing each starting or running run did. */
-export type RunChangesRead = Readonly<{
-  changes: readonly RunChange[]; latest: Readonly<Record<string, LastEvent>>;
-  /** The send-backs by kind and the heads held back since `since` (HEY-375), null when their record cannot be read, absent on a board that keeps none. */
-  sendBacks?: SendBackCounts | null;
-  /** The pull requests held for paperwork now (HEY-393), whatever `since` is; null when their record cannot be read, absent on a board that keeps none. */
-  paperworkHolds?: readonly PaperworkHold[] | null;
-}>;
+import type { RunChange, RunChangesDependencies, RunChangesRead, RunChangesRequest } from "./run-changes-route.types.ts";
+import { runLastEvent } from "../stalls/detect.ts";
+import { paperworkHoldsNow } from "../paperwork/held-now.ts";
+import { countSendBacks, loadSendBacks } from "../paperwork/send-backs.ts";
+import type { SendBackCounts } from "../paperwork/send-backs.types.ts";
+import type { RunEventKind } from "../queue/run-log.types.ts";
+import type { LastEvent } from "../stalls/detect.types.ts";
 
 /** The kinds of event that are news at a check-in: a run started or ended, a pull request merged, a run handed to a person. */
 const NEWS: ReadonlySet<RunEventKind> = new Set<RunEventKind>(["started", "finished", "merged", "needs-you"]);
@@ -31,34 +19,31 @@ const NEWS: ReadonlySet<RunEventKind> = new Set<RunEventKind>(["started", "finis
 /** The most changes one read answers: the newest. */
 export const CHANGES_MAX = 200;
 
-/** The request as the route is asked it. */
-type Request = Readonly<{ method: string; path: string; query: URLSearchParams }>;
-
 /**
  * The route's answer, or undefined for any other request and on a board that serves no queue.
- * @param deps the board's clock and queue
+ * @param dependencies the board's clock and queue
  * @param request the method, path and query asked with
  * @param request.method the request's method, which must be `GET`
  * @param request.path the request's path, which must be `/api/run-changes`
  * @param request.query the request's query, with `since`
  */
-export function runChangesRoute(deps: RunChangesDeps, { method, path, query }: Request): [number, unknown] | undefined {
-  if (method !== "GET" || path !== "/api/run-changes" || deps.queue === undefined) return undefined;
-  const since = Number(query.get("since") ?? Number.NaN);
+export function runChangesRoute(dependencies: RunChangesDependencies, { method, path, query }: RunChangesRequest): [number, unknown] | undefined {
+  if (method !== "GET" || path !== "/api/run-changes" || dependencies.queue === undefined) return undefined;
+  const since = Number(query.get("since") ?? NaN);
   if (!Number.isFinite(since)) return [400, { error: "since must be a time in milliseconds since the epoch" }];
-  const queue = deps.queue();
-  const read: RunChangesRead = { changes: changesAfter(queue, since), latest: latestOf(queue, deps.now()), ...stateReadsOf(deps.stateDir, since) };
+  const queue = dependencies.queue();
+  const read: RunChangesRead = { changes: changesAfter(queue, since), latest: latestOf(queue, dependencies.now()), ...stateReadsOf(dependencies.stateDir, since) };
   return [200, read];
 }
 
-/** The `sendBacks` since `since` and the `paperworkHolds` of the answer, for a board with a `stateDir`. */
-const stateReadsOf = (stateDir: string | undefined, since: number): Pick<RunChangesRead, "sendBacks" | "paperworkHolds"> =>
-  (stateDir === undefined ? {} : { sendBacks: countedSendBacks(stateDir, since), paperworkHolds: paperworkHoldsNow(stateDir) });
+/** The `sendBacks` since `since` and the `paperworkHolds` of the answer, for a board with a `stateDirectory`. */
+const stateReadsOf = (stateDirectory: string | undefined, since: number): Pick<RunChangesRead, "sendBacks" | "paperworkHolds"> =>
+  (stateDirectory === undefined ? {} : { sendBacks: countedSendBacks(stateDirectory, since), paperworkHolds: paperworkHoldsNow(stateDirectory) });
 
-/** The counts since `since` of the record under `stateDir`, or null when it cannot be read. */
-function countedSendBacks(stateDir: string, since: number): SendBackCounts | null {
+/** The counts since `since` of the record under `stateDirectory`, or null when it cannot be read. */
+function countedSendBacks(stateDirectory: string, since: number): SendBackCounts | null {
   try {
-    return countSendBacks(loadSendBacks(stateDir), since);
+    return countSendBacks(loadSendBacks(stateDirectory), since);
   } catch {
     return null;
   }
@@ -72,7 +57,7 @@ function countedSendBacks(stateDir: string, since: number): SendBackCounts | nul
 function changesAfter(queue: Queue, since: number): RunChange[] {
   const news = Object.entries(queue.runLog ?? {}).flatMap(([key, log]) =>
     log.filter(({ at, kind }) => at > since && NEWS.has(kind)).map((event): RunChange => ({ ...event, key })));
-  return news.sort((one, two) => one.at - two.at).slice(-CHANGES_MAX);
+  return news.toSorted((one, two) => one.at - two.at).slice(-CHANGES_MAX);
 }
 
 /**

@@ -5,14 +5,16 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { type Player, PLAYER_FILE, readJson, recordPlayer, type Ticket } from "./queue-files.ts";
+import { PLAYER_FILE, readJson, recordPlayer } from "./queue-files.ts";
+import type { Player, Ticket } from "./queue-files.types.ts";
+import type { HeadId, HeldTicket } from "./claim.types.ts";
 
 export class Claim {
   readonly #directory: string;
-  readonly #held: Readonly<{ name: string; id: string }>;
-  readonly #headId: () => string | undefined;
+  readonly #held: HeldTicket;
+  readonly #headId: HeadId;
 
-  constructor(directory: string, held: Readonly<{ name: string; id: string }>, headId: () => string | undefined) {
+  constructor(directory: string, held: HeldTicket, headId: HeadId) {
     this.#directory = directory;
     this.#held = held;
     this.#headId = headId;

@@ -5,23 +5,17 @@
 import { labelsOf } from "../vocabulary.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { subjectRef } from "../../review/review-attribution.ts";
+import type { TrackerClaims, TrackerUnit } from "./tracker-scopes.types.ts";
+import type { StallOrder } from "../../claims/claim-stall.types.ts";
+import type { LineSink } from "../index.types.ts";
 
-/**
- * (agent-org#747) ONE OTHER DECLARED TRACKER'S CLAIMED ROWS, as the stall pass reads them. `key` is the tracker's declared key (`agent-org`), which every memory
- * entry and order subject of its rows is namespaced by, and `repo` is its `owner/repo`, which a pull request title's reference and the row's label history name.
- * `rows: null` is a tracker whose open rows could not be read, and `claimedComments: null` one whose claimed rows' comments could not: each is SAID as unread
- * and never read as "no claim" (a tracker read as empty would forget every nudge it had sent).
- */
-export type TrackerClaims = { key: string; repo: string; rows: any[] | null; claimedComments: any[] | null };
-/** A declared tracker with its claimed rows, or the reason its rows were not read. */
-export type TrackerUnit = { tracker: TrackerClaims; held: any[]; unread: string | null };
 /** What joins a tracker's key to a row number in a memory slot and an order subject: `agent-org#476`, the spelling `subjectRef` gives a pull request. */
 export const SCOPE_MARK = "#";
 /** The memory entries of a scope this tick was not asked about -- a tracker no longer declared, or no tracker list at all -- which are nobody's to forget here: `source`'s slots `kept` lacks that no unit of `units` names. */
 export function unaskedSlots(source: Record<string, unknown>, kept: Record<string, unknown>, units: TrackerUnit[]): Record<string, unknown> {
   const unasked: Record<string, unknown> = {};
   for (const [slot, entry] of Object.entries(source)) {
-    if (slot.includes(SCOPE_MARK) && !(slot in kept) && !units.some((unit) => slot.startsWith(`${unit.tracker.key}${SCOPE_MARK}`))) unasked[slot] = entry;
+    if (slot.includes(SCOPE_MARK) && !Object.hasOwn(kept, slot) && units.every((unit) => !slot.startsWith(`${unit.tracker.key}${SCOPE_MARK}`))) unasked[slot] = entry;
   }
   return unasked;
 }
@@ -31,15 +25,15 @@ export function unaskedSlots(source: Record<string, unknown>, kept: Record<strin
  * performer reads, comments on and declines the row in that tracker and not the home one's of the same number.
  * @param order the order the tick made for the row
  * @param key the tracker's key
- * @param repo the tracker's `owner/repo`
+ * @param repository the tracker's `owner/repo`
  */
-export function namespacedOrder(order: import("../../claims/claim-stall.ts").StallOrder, key: string, repo: string): import("../../claims/claim-stall.ts").StallOrder {
+export function namespacedOrder(order: StallOrder, key: string, repository: string): StallOrder {
   const row = /^row-(\d+)$/.exec(order.subject)?.[1];
   if (row === undefined) return order;
   const ref = subjectRef(key, Number(row));
   return { ...order, subject: `row-${ref}`, causeKey: scopedCauseKey(key, order.causeKey),
     ...(order.release === undefined ? {} : { release: { ...order.release, tracker: key } }),
-    prompt: `${order.prompt}\n\nTHIS ROW IS \`${ref}\` OF \`${repo}\`, NOT THE PRIMARY'S #${row}: put \`--repo ${repo}\` on every \`gh\` command that names it, and read its number as \`${ref}\`.` };
+    prompt: `${order.prompt}\n\nTHIS ROW IS \`${ref}\` OF \`${repository}\`, NOT THE PRIMARY'S #${row}: put \`--repo ${repository}\` on every \`gh\` command that names it, and read its number as \`${ref}\`.` };
 }
 
 /**
@@ -75,11 +69,11 @@ export function unscoped<T>(memory: Record<string, T>): Record<string, T> {
  * @param trackers the declared trackers, each with its rows
  * @param log where the unread trackers are said
  */
-export function trackerUnits(trackers: TrackerClaims[], log: (line: string) => void) {
+export function trackerUnits(trackers: TrackerClaims[], log: LineSink) {
   return trackers.map((tracker) => {
     const heldRows = tracker.rows === null ? [] : tracker.rows.filter((r) => labelsOf(r).includes(CLAIM_LABEL));
     const unread = tracker.rows === null ? "its open rows could not be read"
-      : heldRows.length > 0 && tracker.claimedComments === null ? "the comments on its claimed rows could not be read" : null;
+      : (heldRows.length > 0 && tracker.claimedComments === null ? "the comments on its claimed rows could not be read" : null);
     if (unread !== null) log(`claim-stall: tracker \`${tracker.key}\` (${tracker.repo}): ${unread} -- its claimed rows were NOT evaluated this tick (UNREAD, which is not "no claim"; its nudge memory is kept).\n`);
     return { tracker, held: heldRows, unread };
   });

@@ -8,30 +8,22 @@
  *
  * THE READING IS LOCAL: git in the checkout and the record the pass kept, and never a fetch, because each host read is given five seconds. A checkout that is not a git repository, or has no origin ref yet, says nothing.
  */
-import { type Git } from "../worktree-ready/worktree.ts";
 import { behindOf, isDetached, knownOriginRef } from "./behind.ts";
-import { projectsOfHost, type ProjectCheckout } from "./projects.ts";
-import { readRecord, type CheckoutRecord } from "./record.ts";
+import type { CheckoutAlert, ReadingDependencies, SentenceSubject } from "./reading.types.ts";
+import { projectsOfHost } from "./projects.ts";
+import { readRecord } from "./record.ts";
+import type { CheckoutRecord } from "./record.types.ts";
 
 /** How far behind, or how long unchecked, a project checkout may be before the board says so: an hour. */
 export const BEHIND_LIMIT_MS = 60 * 60_000;
 
-/** One project checkout's alert: the project's id and the sentence. */
-export type CheckoutAlert = Readonly<{ id: string; sentence: string }>;
-
-/** What the reading needs: the host file, git, and the seams (this machine's when absent): the clock and the projects. */
-export type ReadingDeps = Readonly<{ hostPath: string; git: Git; now?: () => number; projects?: () => readonly ProjectCheckout[] }>;
-
-/** What one project's sentence is read from: the project, how the board names it in a sentence, and git and the clock. */
-type Subject = Readonly<{ project: ProjectCheckout; named: string; git: Git; now: () => number }>;
-
 /**
  * The alerts of the project checkouts of the host file, none for a project that is well.
- * @param deps the host file and the seams
+ * @param dependencies the host file and the seams
  * @returns one alert for each project that needs one
  */
-export async function projectCheckoutAlerts(deps: ReadingDeps): Promise<readonly CheckoutAlert[]> {
-  const { git, now = Date.now, projects = () => projectsOfHost(deps.hostPath) } = deps;
+export async function projectCheckoutAlerts(dependencies: ReadingDependencies): Promise<readonly CheckoutAlert[]> {
+  const { git, now = Date.now, projects = () => projectsOfHost(dependencies.hostPath) } = dependencies;
   const alerts: CheckoutAlert[] = [];
   for (const project of projects()) {
     const alert = await alertOf({ project, named: `The project checkout ${project.checkout} (${project.id})`, git, now });
@@ -44,16 +36,28 @@ export async function projectCheckoutAlerts(deps: ReadingDeps): Promise<readonly
  * The alert of a project, or `null` when its checkout is well or git cannot be read there.
  * @param subject the project and the seams
  */
-async function alertOf(subject: Subject): Promise<CheckoutAlert | null> {
-  const sentence = await sentenceOf(subject).catch(() => null);
+async function alertOf(subject: SentenceSubject): Promise<CheckoutAlert | null> {
+  const sentence = await sentenceOrNull(subject);
   return sentence === null ? null : { id: subject.project.id, sentence };
+}
+
+/**
+ * The sentence for a project, or `null` when its checkout is well or git cannot be read there.
+ * @param subject the project and the seams
+ */
+async function sentenceOrNull(subject: SentenceSubject): Promise<string | null> {
+  try {
+    return await sentenceOf(subject);
+  } catch {
+    return null;
+  }
 }
 
 /**
  * The sentence for a project, or `null` when its checkout is well. Throws when git cannot be read there, which the caller counts as nothing to say.
  * @param subject the project and the seams
  */
-async function sentenceOf(subject: Subject): Promise<string | null> {
+async function sentenceOf(subject: SentenceSubject): Promise<string | null> {
   const { project, named, git } = subject;
   const record = await readRecord(project.checkout);
   if (project.beforeTick !== null && record.run?.ok === false) return failedSentence(named, record.run);
@@ -76,7 +80,7 @@ function failedSentence(named: string, run: NonNullable<CheckoutRecord["run"]>):
  * @param subject the project and the seams
  * @param ref origin's default branch as the checkout knows it
  */
-async function behindSentence(subject: Subject, ref: string): Promise<string | null> {
+async function behindSentence(subject: SentenceSubject, ref: string): Promise<string | null> {
   const { project, named, git, now } = subject;
   if (project.beforeTick === null && !(await isDetached(git, project.checkout))) return null;
   const behind = await behindOf(git, project.checkout, ref);
@@ -90,9 +94,9 @@ async function behindSentence(subject: Subject, ref: string): Promise<string | n
  * @param subject the project and the seams
  * @param record what the pass kept
  */
-function staleFetchSentence(subject: Subject, record: CheckoutRecord): string | null {
+function staleFetchSentence(subject: SentenceSubject, record: CheckoutRecord): string | null {
   const { project, named, now } = subject;
-  if (project.beforeTick === null || passNotRunYet(record)) return null;
+  if (project.beforeTick === null || hasPassNotRunYet(record)) return null;
   if (record.fetchedAt !== null && now() - record.fetchedAt <= BEHIND_LIMIT_MS) return null;
   const last = record.fetchedAt === null ? "has never been fetched" : `was last fetched ${hoursSince(record.fetchedAt, now())} ago`;
   return `${named} could not be checked against origin: it ${last}${record.fetchError === null ? "" : ` (${record.fetchError})`}, so the board cannot tell whether it is current.`;
@@ -102,7 +106,7 @@ function staleFetchSentence(subject: Subject, record: CheckoutRecord): string | 
  * Whether the pass has not gone through the project yet, so that nothing is known of its fetches.
  * @param record what the pass kept
  */
-const passNotRunYet = (record: CheckoutRecord): boolean => record.fetchedAt === null && record.fetchError === null;
+const hasPassNotRunYet = (record: CheckoutRecord): boolean => record.fetchedAt === null && record.fetchError === null;
 
 /**
  * Whole hours from `then` to `now`, as `26 h`, and at least `1 h`.

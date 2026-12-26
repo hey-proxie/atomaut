@@ -10,24 +10,20 @@
  *
  * A RUN NEVER REACHES IT: the server refuses to start under `ATOMAUT_TICKET`, the hook refuses every tool of the `agent-org` server, and the route's path.
  */
-import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
-import type { AlreadyArmed, Armed } from "../ticket-mode/pull-routes/pull-arm-route.ts";
+import type { PullRecord } from "../plugins/contracts/code-host-pull-record.types.ts";
 import { actionTool } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema, optionalText, textArg } from "./args.ts";
-import type { BoardClient } from "./board-client.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument } from "./tool-arguments.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
+import type { BoardClient } from "./board-client.types.ts";
+import type { ArmToolDependencies, Reached } from "./arm-tool.types.ts";
 import { oneLine } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import { PULL_SCHEMA } from "./pull-tools.ts";
-
-/** What `arm` needs: the board, and a wait between its reads of the pull request. */
-export type ArmToolDeps = Readonly<{ board: BoardClient; sleep: (ms: number) => Promise<void> }>;
+import type { AlreadyArmed, Armed } from "../ticket-mode/pull-routes/pull-arm-route.types.ts";
 
 /** How often the pull request is read after the ask, and how many times at most: 90 s in all. */
 export const POLL_EVERY_MS = 10_000;
 export const POLLS = 9;
-
-/** Where the pull request stood at the last read after the ask. */
-type Reached = "queued" | "merged" | "armed" | "neither";
 
 const ASKS_ARM_BOT = { readOnlyHint: false, destructiveHint: false, openWorldHint: true } as const;
 
@@ -40,8 +36,11 @@ const REACHED: Readonly<Record<Reached, string>> = {
 
 const ALREADY: Readonly<Record<AlreadyArmed["already"], string>> = { queued: "already in the merge queue", merged: "already merged", armed: "already armed with auto-merge" };
 
-/** The arm tool, over `deps`. */
-export function armTools(deps: ArmToolDeps): Tool[] {
+/**
+ * The arm tool, over `dependencies`.
+ * @param dependencies the board the tool calls, and the wait between its reads
+ */
+export function armTools(dependencies: ArmToolDependencies): Tool[] {
   return [
     actionTool({ name: "arm", title: "Arm a pull request", annotations: ASKS_ARM_BOT,
       inputSchema: objectSchema({ pull: PULL_SCHEMA, key: { ...KEY_SCHEMA, description: "the ticket whose Decisions receive the decision to arm" },
@@ -49,20 +48,24 @@ export function armTools(deps: ArmToolDeps): Tool[] {
       description: "Ask the arm bot (the repository's auto-arm workflow) to arm an approved, green pull request that sits out of the merge queue: auto-merge for a plain one, the stack merge for a stacked one. "
         + "Refused, naming every unmet condition, unless it is open, into the default branch, approved at its head or at an equal patch, green on its required checks and carries no hold: label (the hold:board that disarm placed is lifted). "
         + "Records the decision in the ticket's Decisions first, then waits up to 90 s and says whether it reached the merge queue. Never merges and never bypasses review. Needs confirm: true." },
-    (args) => armPull(deps, args)),
+    (toolArguments) => armPull(dependencies, toolArguments)),
   ];
 }
 
-/** `arm(pull, key, who?, confirm)` with `args`, over `deps`: the route asked, then, unless there was nothing to do, the pull request watched for the merge queue. */
-async function armPull(deps: ArmToolDeps, args: Args): Promise<ToolAnswer> {
-  const pull = textArg(args, "pull").trim();
-  const key = keyArg(args);
-  const who = optionalText(args, "who");
-  const unconfirmed = confirmRefusal(args, `arming ${oneLine(pull, 80)}`);
+/**
+ * `arm(pull, key, who?, confirm)` with `toolArguments`, over `dependencies`: the route asked, then, unless there was nothing to do, the pull request watched for the merge queue.
+ * @param dependencies the board the tool calls, and the wait between its reads
+ * @param toolArguments the call's arguments
+ */
+async function armPull(dependencies: ArmToolDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
+  const pull = textArgument(toolArguments, "pull").trim();
+  const key = keyArgument(toolArguments);
+  const who = optionalText(toolArguments, "who");
+  const unconfirmed = confirmRefusal(toolArguments, `arming ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
-  const answer = (await deps.board.send("/api/pulls/arm", { pull, key, ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as Armed | AlreadyArmed;
+  const answer = (await dependencies.board.send("/api/pulls/arm", { pull, key, ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as Armed | AlreadyArmed;
   if ("already" in answer) return { text: alreadyText(answer) };
-  return { text: armedText(answer, await reachedAfterAsk(deps, answer.url)) };
+  return { text: armedText(answer, await reachedAfterAsk(dependencies, answer.url)) };
 }
 
 /** The line `arm` answers when there was nothing to ask: the pull request at `url` is `already` queued, merged or armed, and `handHoldEnded` says a hand hold went with it. PURE. */
@@ -78,14 +81,16 @@ function armedText(armed: Armed, reached: Reached): string {
 }
 
 /**
- * Where the pull request at `url` stood after the ask, read through `deps`' board every {@link POLL_EVERY_MS} (waiting with `deps`' sleep), at most {@link POLLS} times, stopping once it is queued or merged. A read the board refuses
+ * Where the pull request at `url` stood after the ask, read through `dependencies`' board every {@link POLL_EVERY_MS} (waiting with `dependencies`' sleep), at most {@link POLLS} times, stopping once it is queued or merged. A read the board refuses
  * counts as neither, and the next is made.
+ * @param dependencies the board the tool calls, and the wait between its reads
+ * @param url the pull request's URL
  */
-async function reachedAfterAsk(deps: ArmToolDeps, url: string): Promise<Reached> {
+async function reachedAfterAsk(dependencies: ArmToolDependencies, url: string): Promise<Reached> {
   let reached: Reached = "neither";
-  for (let read = 0; read < POLLS && reached !== "queued" && reached !== "merged"; read += 1) {
-    await deps.sleep(POLL_EVERY_MS);
-    reached = await reachedNow(deps.board, url);
+  for (let read = 0; reached !== "queued" && reached !== "merged" && read < POLLS; read += 1) {
+    await dependencies.sleep(POLL_EVERY_MS);
+    reached = await reachedNow(dependencies.board, url);
   }
   return reached;
 }

@@ -7,8 +7,9 @@ import { test } from "node:test";
 import { allowClearing, readCompileCache, statusPath } from "../../compile-cache/status.ts";
 import { SERVICE_NAMES, type ServiceName } from "../../install/service.ts";
 import { readUpdateStatus } from "../../install/update/update-safety.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { type HostDeps, hostRoute, pressureRead, readHost } from "./host-route.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { hostRoute, pressureRead, readHost } from "./host-route.ts";
+import type { HostDependencies, LeaseFigures } from "./host-route.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { mcpRoutes } from "./mcp-routes.ts";
 
@@ -19,7 +20,7 @@ const STATUS = { checkedAt: "2026-12-04T20:53:00.000Z", channel: "release", inst
 const CACHE = { kind: "absent", clearingAllowed: false } as const;
 
 /** A host whose terminal is stopped, whose watchdog's state cannot be read, and whose update status file is `STATUS`. */
-const DEPS: HostDeps = {
+const DEPS: HostDependencies = {
   load: () => [17.2, 15.1, 12.4], cores: () => 16,
   state: async (name: ServiceName) => {
     if (name === "watchdog") throw new Error("did not answer within 5 s");
@@ -51,8 +52,8 @@ test("the route answers only GET /api/host, and is one of the MCP routes", async
   assert.deepEqual(await hostRoute({ host }, "GET", "/api/host"), [200, await readHost(DEPS)]);
   assert.equal(await hostRoute({ host }, "POST", "/api/host"), undefined);
   assert.equal(await hostRoute({ host }, "GET", "/api/hosts"), undefined);
-  const deps = { source: {} as never, now: () => 0, codeHost: {} as never, repositories: async () => [], host };
-  assert.deepEqual(await mcpRoutes(deps, { method: "GET", path: "/api/host", body: {} }), [200, await readHost(DEPS)]);
+  const dependencies = { source: {} as never, now: () => 0, codeHost: {} as never, repositories: async () => [], host };
+  assert.deepEqual(await mcpRoutes(dependencies, { method: "GET", path: "/api/host", body: {} }), [200, await readHost(DEPS)]);
 });
 
 test("HEY-143: the pressure read gives the state, the figures, what waits to fit and what is frozen by its ticket's key", () => {
@@ -79,9 +80,10 @@ test("HEY-143: a board with no jobserver serves no pressure", async () => {
   assert.equal("pressure" in await readHost(without), false);
 });
 
+const lease = (id: string, unit: string | null, over: LeaseFigures) => ({ id, unit, ...over, pid: 2, at: 0, baselineBytes: 0 });
+
 test("HEY-156: the pressure read names what holds the tokens: each lease and its holder, the runs, the services and the reserve", () => {
   const heavy = { service: "bookctx-mcp.service", bytes: GB, recentBytes: 10 * GB };
-  const lease = (id: string, unit: string | null, over: Readonly<{ name: string; jobs: number; memoryBytes: number }>) => ({ id, unit, ...over, pid: 2, at: 0, baselineBytes: 0 });
   const ledger = [lease("a", null, { name: "build", jobs: 2, memoryBytes: GB }), lease("b", "agent-org-run-HEY_140", { name: "dev-loop", jobs: 11, memoryBytes: 6 * GB })];
   const read = pressureRead({ sample: hostSample({ services: [heavy] }), state: { state: "calm", why: "nothing stalls", quiet: 0 }, ledger, runs: 2, held: [], frozen: [] });
   assert.deepEqual("tokens" in read ? read.tokens : null, {
@@ -91,8 +93,11 @@ test("HEY-156: the pressure read names what holds the tokens: each lease and its
 });
 
 test("HEY-320: the compile cache's status file is served as read: none, unreadable with why, or its figures, with whether the pile may go", async () => {
-  const home = tmpDir("compile-cache-route-");
-  const served = async () => (await readHost({ ...DEPS, compileCache: () => readCompileCache({}, home) })).compileCache;
+  const home = temporaryDirectory("compile-cache-route-");
+  const served = async () => {
+    const host = await readHost({ ...DEPS, compileCache: () => readCompileCache({}, home) });
+    return host.compileCache;
+  };
   assert.deepEqual(await served(), { kind: "absent", clearingAllowed: false });
   const path = statusPath({}, home);
   mkdirSync(dirname(path), { recursive: true });
@@ -122,12 +127,14 @@ test("HEY-320: the compile cache's status file is served as read: none, unreadab
   }
   writeFileSync(path, JSON.stringify(status));
   allowClearing({}, home);
-  assert.equal((await served())?.clearingAllowed, true);
+  const cleared = await served();
+  assert.equal(cleared?.clearingAllowed, true);
   assert.equal(join(home, ".atomaut", "compile-cache-status.json"), path, "CONTROL: the file is under the home the test made");
 });
 
 test("HEY-397: the reviewer's Codex limits are served when the board has a reader of them", async () => {
   const reviewLimits = { limits: { kind: "missing" }, pace: { fiveHour: "unknown", week: "unknown" }, fallback: true } as const;
-  assert.deepEqual((await readHost({ ...DEPS, reviewLimits: async () => reviewLimits })).reviewLimits, reviewLimits);
+  const withReader = await readHost({ ...DEPS, reviewLimits: async () => reviewLimits });
+  assert.deepEqual(withReader.reviewLimits, reviewLimits);
   assert.equal("reviewLimits" in await readHost(DEPS), false);
 });

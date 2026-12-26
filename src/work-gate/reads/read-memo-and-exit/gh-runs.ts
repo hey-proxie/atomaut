@@ -1,4 +1,5 @@
 /** The `run` functions that stand for `gh`, and the marks that tell which of them read the checkout's own repository. */
+import type { GhRunInRepository } from "../../index.types.ts";
 import { memoised } from "./read-memo.ts";
 import { GH_READ_TIMEOUT_MS, ghWithin, metered } from "./gh-spawn.ts";
 
@@ -17,7 +18,7 @@ export const isGhRun = (run: object): boolean => standsForGh.has(run);
 /**
  * WHICH `run` READS THE CHECKOUT'S OWN REPOSITORY, with no repository aimed (a11ign/a11ign#5043, agent-org#1093). The narrowing and the due-index are keyed by the
  * repository a read is of, and a lane's `aimed` wrapper (`readLanes`) is a `run` that stands for `gh` and is aimed at another one, so `isGhRun` cannot say
- * it: the gate's `defaultRun`, and the first wave's wrappers made of an ambient `run`, are the ones that take `repoNow()`.
+ * it: the gate's `defaultRun`, and the first wave's wrappers made of an ambient `run`, are the ones that take `repositoryNow()`.
  */
 const ambientRuns = new WeakSet<object>([defaultRun]);
 export const isAmbientRun = (run: object): boolean => ambientRuns.has(run);
@@ -29,7 +30,7 @@ const capturedRun = memoised(metered(ghWithin(GH_READ_TIMEOUT_MS, { stdio: "pipe
  * The reader a refusal-handling read asks through: the default one is swapped for the capturing one, and a test's `run` stands for `gh` as it is.
  * @param run the `gh` stand-in the reader calls, `defaultRun` or a test's own
  */
-export const capturingStderr = (run: (args: string[], repo?: string) => string) => (run === defaultRun ? capturedRun : run);
+export const capturingStderr = (run: GhRunInRepository) => (run === defaultRun ? capturedRun : run);
 
 export function ambientStandingFor<W extends object>(run: object, wrapper: W): W {
   if (ambientRuns.has(run)) ambientRuns.add(wrapper);
