@@ -16,7 +16,7 @@ const UNCONCLUDED_STATUSES: ReadonlySet<string> = new Set(["PENDING", "EXPECTED"
 /** The states of a commit status that mean it failed, read as a check run's conclusion so `red-pr.ts` can decide on it. */
 const FAILED_STATUSES: ReadonlySet<string> = new Set(["FAILURE", "ERROR"]);
 
-export const time = (value: string | null | undefined): number | null => {
+export const time = (value: string | undefined): number | null => {
   const at = Date.parse(value ?? "");
   return Number.isNaN(at) ? null : at;
 };
@@ -142,7 +142,7 @@ export function runningChecks(contexts: readonly Check[], required: ReadonlySet<
 function startedChecks(checks: readonly Check[]): RunningCheck[] {
   const running: RunningCheck[] = [];
   for (const check of checks) {
-    const startedAt = time(check.startedAt);
+    const startedAt = time(check.startedAt ?? undefined);
     if (startedAt !== null) running.push({ name: nameOf(check), startedAt, detailsUrl: check.detailsUrl ?? null });
   }
   return running;

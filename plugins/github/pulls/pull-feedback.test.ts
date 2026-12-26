@@ -193,7 +193,7 @@ test("HEY-369: when the body was last edited is read, null for never, and left o
   assert.equal(edited?.bodyEditedAt, ms(5));
   const never = await lastEditedFeedback(null);
   assert.equal(never?.bodyEditedAt, null);
-  const unknown = await lastEditedFeedback(undefined);
+  const unknown = await feedbackOfPull(pullWith());
   assert.equal(Object.hasOwn(unknown ?? {}, "bodyEditedAt"), false);
 });
 

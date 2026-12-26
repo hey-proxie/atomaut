@@ -43,7 +43,7 @@ export type CheckRunSummary = { id: number; name: string; summary: unknown };
 export type MergeGroupRunsRequest = { repo: string; withConclusion: boolean; run: RowsRun };
 
 /** A `merge_group` workflow run, with its conclusion when the read asked for it. */
-export type MergeGroupRun = { id: number; head_branch: string; conclusion?: string | null; created_at: string };
+export type MergeGroupRun = { id: number; head_branch: string; conclusion: string | null; created_at: string };
 
 /** The request that lists the jobs of one workflow run. */
 export type MergeGroupJobsRequest = { repo: string; runId: number; run: RowsRun };

@@ -233,7 +233,7 @@ export function headArrivedAt(pr: Record<string, any>, head: string): number | n
  */
 function reviewAfter(comment: Comment, arrived: number): CommentReview | null {
   const login = comment.author?.login;
-  const at = latestOf([time(comment.createdAt), time(comment.lastEditedAt)]);
+  const at = latestOf([time(comment.createdAt), time(comment.lastEditedAt ?? undefined)]);
   const isReadable = typeof login === "string" && typeof comment.body === "string";
   if (!isReadable || at === null || at <= arrived) return null;
   return { author: login, at, url: typeof comment.url === "string" ? comment.url : "" };
