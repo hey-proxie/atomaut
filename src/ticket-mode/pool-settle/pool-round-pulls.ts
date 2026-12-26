@@ -7,6 +7,7 @@ import { queuedRounds, roundSettled, settleRoundPulls } from "../queue/queue-rou
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PullState } from "../ticket-source/source.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** The host's words for a pull request's state, as the board records it. */
 const STATES: Readonly<Record<string, PullState>> = { OPEN: "open", MERGED: "merged", CLOSED: "closed" };
@@ -60,7 +61,11 @@ export async function readStates(context: PoolContext, entry: Entry): Promise<Re
  */
 async function readState(context: PoolContext, entry: Entry, url: string): Promise<PullState | undefined> {
   const read = await attemptAsync(() => context.codeHost.readPullState(url));
-  if (read.ok) return STATES[read.value ?? ""];
-  log(`${entry.ticket.key}: the state of ${url} could not be read (${messageOf(read.error).split("\n", 1)[0]}), so its queued round keeps it; the next watch asks again`);
+  const key = `round-state ${entry.ticket.key} ${url}`;
+  if (read.ok) {
+    readAnswered(context, key);
+    return STATES[read.value ?? ""];
+  }
+  readMissed(context, { key, service: "github", words: `${entry.ticket.key}: the state of ${url} could not be read (${messageOf(read.error).split("\n", 1)[0]}), so its queued round keeps it; the next watch asks again`, undone: "queued rounds keep pull requests that may have ended" });
   return undefined;
 }

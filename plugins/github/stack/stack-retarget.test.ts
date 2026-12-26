@@ -341,3 +341,11 @@ function assertComparedExactlyWhenDecisive({ base, states, moved }: ComparedBase
   const label = `${base} ${states.join("+")} moved=${moved}`;
   assert.equal(isComparisonNeeded({ heads, branchHead }), calls.length > 0, label);
 }
+
+test("HEY-448: a pull request the sweep cannot read is told to onUnread and not logged, and keeps its note", () => {
+  const fake = fakeGh({ base: "nbf-1-fit", unreadable: [STACKED] });
+  const unread: string[] = [];
+  const said: string[] = [];
+  const notes = sweepRetargets({ urls: [STACKED], previous: { [STACKED]: "a note" }, stacked: STACKED_ON, defaults: new Map(), gh: fake.gh, log: (line) => { said.push(line); }, onUnread: (url, why) => { unread.push(`${url} ${why}`); } });
+  assert.deepEqual([notes, said, unread], [{ [STACKED]: "a note" }, [], [`${STACKED} gh: could not resolve (HTTP 502)`]]);
+});

@@ -22,6 +22,7 @@ import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { configuredUrl, reviewedRepositories } from "../ticketless-pulls/sweep.ts";
 import type { Listed, Need, Report } from "./pool-base-merge-unheld.types.ts";
 import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 
 /** The key under which the pool remembers, among the lines it says once, that it said it cannot list. */
@@ -45,7 +46,9 @@ async function bringEachUpToDate(context: PoolContext, repositoriesOf: WatchedRe
   const pulls = await unheldPullsOf(context, repositoriesOf);
   if (pulls.length === 0) return;
   const self = context.ownLogin.value ?? await context.ownLogin.readOnce(context.codeHost);
-  if (self === null) return log("the GitHub account the workers use could not be read, so no pull request that no ticket holds was looked at");
+  const key = "own-login unheld";
+  if (self === null) return readMissed(context, { key, service: "github", words: "the GitHub account the workers use could not be read, so no pull request that no ticket holds was looked at", undone: "pull requests no ticket holds are not brought up to date" });
+  readAnswered(context, key);
   for (const pull of pulls) await bringUpToDate(context, pull, self);
 }
 
@@ -104,6 +107,7 @@ async function readNeed(context: PoolContext, url: string, self: string): Promis
   const attempt = await attemptAsync(() => readFeedbackOf(context, url, self));
   const read = attempt.ok ? attempt.value : null;
   if (read === null) return sayUnread(context, url);
+  readAnswered(context, `unheld ${url}`);
   const kind = needOf(read);
   if (kind === null || read.head === null) return null;
   return await isOrgOwn(context, url) ? { head: read.head, base: read.base, kind } : null;
@@ -116,9 +120,9 @@ async function isOrgOwn(context: PoolContext, url: string): Promise<boolean> {
   return state?.trust === "inside";
 }
 
-/** Say once for the process of `context` that the feedback on the org's own pull request at `url` could not be read, so it was not checked: one that conflicts must not stay without a line. Nothing is said of an outside author's. */
+/** Tell the rule of repeated reads on `context` that the feedback on the org's own pull request at `url` could not be read, so it was not checked: one that conflicts must not stay without a line. Nothing is said of an outside author's. */
 async function sayUnread(context: PoolContext, url: string): Promise<null> {
-  if (await isOrgOwn(context, url)) sayOnce(context, `unheld-unread ${url}`, `${pullLabel(url)} could not be read, so whether it needs its base was not checked; the next watch asks again`);
+  if (await isOrgOwn(context, url)) readMissed(context, { key: `unheld ${url}`, service: "github", words: `${pullLabel(url)} could not be read, so whether it needs its base was not checked; the next watch asks again`, undone: "pull requests no ticket holds are not brought up to date" });
   return null;
 }
 

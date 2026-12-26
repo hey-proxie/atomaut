@@ -2,7 +2,7 @@
 import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
 import type { DependencyPull } from "../../plugins/contracts/code-host.types.ts";
 import { redGroupKey } from "./classify.ts";
-import { isDue, releaseOf, sayOnce } from "./context.ts";
+import { isDue, releaseOf } from "./context.ts";
 import type { SweepContext } from "./context.types.ts";
 import type { AskForTicket } from "./request.types.ts";
 import type { FailedCheck, GroupPull, RedGroup, RerunOfHead } from "./red-group.types.ts";
@@ -36,7 +36,9 @@ export async function watchGroup(context: SweepContext, ask: AskForTicket, { rep
 
 async function readGroupFeedback(context: SweepContext, pull: DependencyPull, self: string) {
   const read = await context.deps.codeHost.readPullFeedback(pull.url, self);
-  if (read === null) sayOnce(context, `dependency updates: ${pull.url}'s checks could not be read, so the next sweep asks again`);
+  const key = `dependency-checks ${pull.url}`;
+  if (read === null) context.deps.reads.missed({ key, service: "github", words: `dependency updates: ${pull.url}'s checks could not be read, so the next sweep asks again`, undone: "dependency pull requests are not looked at" });
+  else context.deps.reads.answered(key);
   return read;
 }
 

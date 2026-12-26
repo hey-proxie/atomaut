@@ -3,6 +3,7 @@
  * What the board does about a removal from the merge queue is decided by queueStep in pr-state-machine.ts, which reads nothing; this module makes the reads, reruns, arm bot asks and label calls that queueStep names.
  */
 import { isRollUpCheck } from "../../ci/newest-check-run.ts";
+import type { RunAsked } from "./pool-merge-queue.types.ts";
 import type { CiRun, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure, QueueFailureJob } from "../../plugins/contracts/code-host.types.ts";
 import { isPastNotMergingMinutes, NOT_ARMED_WHY } from "../board-view/not-merging.ts";
@@ -26,6 +27,7 @@ import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { Generated } from "../generated-files/declared.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { AnswerPullInput, FailedBriefInput, FlakesInput, Gathered, HoldCall, Pull, PullAnswer, QueueAnswer, QueueStepInput, ReadFailureStep, ReadJobsStep } from "./pool-merge-queue.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 export { HOLD_AFTER, MAX_REARMS } from "../pr-state-machine/pr-state-machine.ts";
 
 
@@ -301,13 +303,20 @@ async function readRuns(context: PoolContext, url: string, ids: readonly number[
  * @param id the id of the run
  */
 async function readRun(context: PoolContext, repository: string, id: number): Promise<CiRun | null> {
+  const key = `merge-run ${repository} ${id}`;
   try {
-    const run = await context.codeHost.readCiRun?.(repository, id);
-    return run ?? null;
+    return await answeredRun(context, { repository, id }, key);
   } catch (error) {
-    log(`the run ${id} of ${repository} could not be read: ${messageOf(error)}`);
+    readMissed(context, { key, service: "github", words: `the run ${id} of ${repository} could not be read: ${messageOf(error)}`, undone: "the workflow runs the merge queue waits for are not read" });
     return null;
   }
+}
+
+/** The run `id` of `repository`, or null when the host has no such read; the read counted under `key` answered. It asks the code host of `context`. */
+async function answeredRun(context: PoolContext, { repository, id }: RunAsked, key: string): Promise<CiRun | null> {
+  const run = await context.codeHost.readCiRun?.(repository, id);
+  readAnswered(context, key);
+  return run ?? null;
 }
 
 /**

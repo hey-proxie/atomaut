@@ -13,6 +13,7 @@ import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RepositoryList } from "./sweep.types.ts";
 import assert from "node:assert/strict";
+import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
 const AGENT_ORG = "a11ign/agent-org";
@@ -116,9 +117,9 @@ test("A11-534: a repository whose runs could not be read keeps its signal and th
   board.host.workflowRuns.runs.delete(AGENT_ORG);
   board.host.workflowRuns.runs.set(TOOLCHAIN, [{ ...run(4, 5, "success"), url: "https://github.com/a11ign/toolchain/actions/runs/4" }]);
   board.clock.ms += READ_EVERY_MS;
-  await board.sweep();
+  const said = await captureStderr(board.sweep);
   assert.deepEqual(loadSignals(board.dir).map(({ reason }) => reason.split(" ", 1)[0]), [AGENT_ORG]);
-  assert.deepEqual(board.said, ["workflow startups: the workflow runs of a11ign/agent-org could not be read, so what was found of it stands until the next read"]);
+  assert.deepEqual(said, ["ticket:serve: workflow startups: the workflow runs of a11ign/agent-org could not be read, so what was found of it stands until the next read level=info\n"]);
 });
 
 test("A11-534: a read that rejects is read as could not ask, and another source's signals are left as they were", async () => {
@@ -126,9 +127,9 @@ test("A11-534: a read that rejects is read as could not ask, and another source'
   const full: BoardSignal = { kind: "tracker-full", key: null, reason: "the tracker holds 248 of its 250 issues", since: 1, act: "archive closed issues" };
   setSignals(board.dir, "tracker-upkeep", [full]);
   board.host.recentWorkflowRuns = () => Promise.reject(new Error("gh: HTTP 502"));
-  await board.sweep();
+  const said = await captureStderr(board.sweep);
   assert.deepEqual(loadSignals(board.dir), [full]);
-  assert.equal(board.said.length, 1);
+  assert.equal(said.length, 1);
 });
 
 test("A11-534: a code host without the read is not asked, and no signal file is written", async () => {
@@ -289,6 +290,6 @@ test("HEY-410: a workflow-runs read the board's stop cut off says nothing, keeps
     markBoardStopping();
     return null;
   };
-  await takingStopBack(board.sweep);
-  assert.deepEqual([board.said, asked, loadSignals(board.dir)], [[], [AGENT_ORG], listed]);
+  const said = await captureStderr(() => takingStopBack(board.sweep));
+  assert.deepEqual([said, asked, loadSignals(board.dir)], [[], [AGENT_ORG], listed]);
 });

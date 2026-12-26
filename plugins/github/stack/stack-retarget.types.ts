@@ -40,6 +40,8 @@ export type RetargetSweep = Readonly<{
   /** The default branch of each repository, read once for the sweep (by `owner/repo`). */
   defaults: Map<string, string>;
   log: Log;
+  /** Told of a pull request the sweep could not read, in place of the line `log` would get (contract 5.10). */
+  onUnread?: (url: string, why: string) => void;
 }>;
 
 /** A sweep to run against a synchronous `gh`. */

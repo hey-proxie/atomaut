@@ -271,3 +271,26 @@ test("Talk on two tickets of one batch opens one pane for both", async () => {
   assert.equal(batchCalls("create").length, 1, "Talk on the other card opens no second pane");
   assert.equal(linkOf(entry("NBF-3")), linkOf(entry("NBF-4")), "both cards link the one pane");
 });
+
+test("HEY-448: a declaration that is read but cannot be written stays counted, and is an error after ten minutes", async () => {
+  const { world, gh } = blockedByInProgress(["NBF-1"], { 3: "Closes A11-165" });
+  const clock = { at: 100 };
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh, now: () => clock.at });
+  refuseDeclarations(made.store);
+  const written = await captureStderr(async () => {
+    for (let at = 0; at < 5; at += 1) {
+      clock.at += 3 * 60_000;
+      await made.pool.refreshTracker();
+    }
+  });
+  assert.equal(written.filter((line) => line.includes("what A11-165's pull request declared") && line.trimEnd().endsWith("level=error")).length, 1, written.join(""));
+});
+
+/** Makes `store` throw at a write that records what a blocker's pull request declared. */
+function refuseDeclarations(store: ReturnType<typeof setup>["store"]): void {
+  const set = store.set.bind(store);
+  Object.assign(store, { set: (next: Parameters<typeof set>[0]) => {
+    if (next.entries.some(({ blockersDeclared }) => blockersDeclared !== undefined)) throw new Error("disk full");
+    set(next);
+  } });
+}

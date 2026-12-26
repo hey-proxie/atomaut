@@ -47,7 +47,7 @@ test("HEY-44: the run log gives the newest base other than the default branch th
 
 test("HEY-44: a pull request that cannot be read may be on the branch, so the member below it is not closed", async () => {
   const bottom = run("A11-1", BOTTOM_BRANCH, { url: BOTTOM });
-  const context = (read: unknown) => ({ store: { get: () => ({ entries: [bottom, next] }) }, codeHost: { readPullFeedback: async () => read }, restackSaid: new Set<string>() }) as unknown as PoolContext;
+  const context = (read: unknown) => ({ now: () => 0, store: { get: () => ({ entries: [bottom, next] }) }, codeHost: { readPullFeedback: async () => read }, restackSaid: new Set<string>() }) as unknown as PoolContext;
   assert.equal(await isBaseOfAnother(context(null), bottom, BOTTOM), true);
   assert.equal(await isBaseOfAnother(context({ state: "open", base: "main" }), bottom, BOTTOM), false);
   assert.equal(await isBaseOfAnother(context({ state: "open", base: BOTTOM_BRANCH }), bottom, BOTTOM), true);

@@ -29,6 +29,7 @@ import { stackedBranchesOf } from "../pool-base-merge/pool-restack-members.ts";
 import { isRestackNote, isRestackProblemNote } from "../stacked-pulls/stack-restack.ts";
 import { isStackMergeNote } from "../stacked-pulls/stack-merge.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { RetargetRequest } from "../../plugins/contracts/code-host.types.ts";
 import { syncAfterMergeChecks } from "../after-merge/sweep.ts";
 import { syncReliabilityWatches } from "../reliability/sweep.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
@@ -41,6 +42,7 @@ import { beginTrackerPass } from "../tracker-changes/changed-tickets.ts";
 import type { StackFacts, BaseSweepRequest, CompleteFunction, CompletionWrite, DecidedNotes, DecisionRecording, NoteDecisionRequest, Notes, NotesRecording, RestackPass, RestackSayer, StateTypesFunction, SweepNotes } from "./pool-tracker.types.ts";
 import type { TrackerPass } from "../tracker-changes/changed-tickets.types.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 export { rebaseStacked } from "./stacked-branch-merge.ts";
 
 
@@ -243,7 +245,19 @@ async function sweepBases(context: PoolContext, listed: Entry, { urls, members, 
   const stacked = stackedBranchesOf(listed, members);
   const previous = listed.retargets ?? {};
   const baseNotesBefore = Object.fromEntries(Object.entries(previous).filter(([, note]) => !isStackMergeNote(note) && !isRestackNote(note) && !isFollowNote(note)));
-  return stacked.size === 0 ? {} : await context.codeHost.sweepRetargets({ urls, previous: baseNotesBefore, stacked, defaults, log });
+  return stacked.size === 0 ? {} : await sweptBases(context, { urls, previous: baseNotesBefore, stacked, defaults, log });
+}
+
+/** The code host's sweep of the bases `request` names, with each pull request it could or could not read told to the rule of repeated reads of `context` (HEY-448). */
+async function sweptBases(context: PoolContext, request: Omit<RetargetRequest, "onUnread">): Promise<Notes> {
+  const unread = new Set<string>();
+  const onUnread = (url: string, why: string): void => {
+    unread.add(url);
+    readMissed(context, { key: `base ${url}`, service: "github", words: `${url}: its base could not be checked, so the next sweep asks again (${why})`, undone: "the bases of stacked pull requests are not moved" });
+  };
+  const notes = await context.codeHost.sweepRetargets({ ...request, onUnread });
+  for (const url of request.urls) if (!unread.has(url)) readAnswered(context, `base ${url}`);
+  return notes;
 }
 
 /**

@@ -18,3 +18,6 @@ export type ForeignReds = (entry: Entry, url: string) => Promise<ForeignRedsRead
 
 /** What a pass read of the head of a repository's default branch: the checks failing there, and the ones it reports as passing (A11-215). */
 export type MainRead = Readonly<{ failing: ReadonlySet<string>; passing: ReadonlySet<string> | null; pending: ReadonlySet<string> | null; branch: string | null }>;
+
+/** The repository whose default branch was asked about, and the answer for one that could not be read. */
+export type MainAsked = Readonly<{ repository: string; unread: MainRead }>;

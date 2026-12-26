@@ -32,6 +32,7 @@ import { idleTooLong, observe, queued, READ_EVERY_MS } from "./detect.ts";
 import { load, save } from "./store.ts";
 import type { IdleTicket, Listed, Reading } from "./detect.types.ts";
 import type { Memory, SyncHalves } from "./sweep.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** Who the board says queued a run it added because its blockers are done. */
 export const UNBLOCKED_ORIGIN: QueuedOrigin = { by: "board", reason: "unblocked" };
@@ -81,7 +82,8 @@ function isReadDue(context: PoolContext, memory: Memory): boolean {
  */
 async function readAndAct(context: PoolContext, memory: Memory): Promise<void> {
   const reading = await attemptAsync(() => readTracker(context, memory));
-  if (!reading.ok) return sayOnce(memory, `unblocked: the tracker could not be read (${firstLine(reading.error)}); it tries again at the next refresh`);
+  if (!reading.ok) return readMissed(context, { key: "unblocked", service: "linear", words: `unblocked: the tracker could not be read (${firstLine(reading.error)}); it tries again at the next refresh`, undone: "the lists of blocked tickets stand as they were", everyMs: READ_EVERY_MS });
+  readAnswered(context, "unblocked");
   for (const key of reading.value.toQueue) await queueOne(context, memory, key);
   save(context.settings.stateDir, memory.seen);
 }

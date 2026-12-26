@@ -20,6 +20,7 @@ import type { DeclaredEvents, DeclaredIn, StuckWorkflow } from "./detect.types.t
 import type { StartupsRecord } from "./state.types.ts";
 import type { StartupReads, RepositoryRead, FileCheck, StuckReport } from "./sweep.types.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** How often the runs are read: one call per repository each time. The incident this answers went unseen for 20 hours. */
 export const READ_EVERY_MS = 10 * 60 * 1000;
@@ -78,7 +79,7 @@ async function readAll(context: PoolContext, reads: StartupReads): Promise<void>
 
 /**
  * The workflows of `repository` stuck after its runs are read through the code host of `context`'s board, each checked against its workflow file as it is now on the default branch ({@link withoutUndeclaredFiles}): a trigger the file no longer
- * declares can create no run, so no run that started would ever clear it. When the runs could not be read, those the record held `before`, said through the log of `reads`.
+ * declares can create no run, so no run that started would ever clear it. When the runs could not be read, those the record held `before`, and the rule of repeated reads is told.
  * @param read the board's context (`ctx`), the log the lines are said through (`reads`) and the record as it was before this read (`before`)
  * @param repository the repository whose runs are read
  */
@@ -86,13 +87,18 @@ async function readRepository(read: RepositoryRead, repository: string): Promise
   const { ctx, reads, before } = read;
   const previous = before[repository] ?? [];
   const runs = await recentRunsOrNull(ctx, repository);
-  if (runs === null) {
-    if (!isBoardStopping()) reads.say(`workflow startups: the workflow runs of ${repository} could not be read, so what was found of it stands until the next read`);
-    return previous;
-  }
+  noteRunsRead(ctx, repository, runs);
+  if (runs === null) return previous;
   const { kept, lines } = await withoutUndeclaredFiles({ codeHost: ctx.codeHost, repository, previous }, stillStuck(previous, runs));
   for (const line of lines) reads.say(line);
   return kept;
+}
+
+/** Tells the rule of repeated reads of `context` whether the workflow runs of `repository` were read: `runs` is null when they were not. */
+function noteRunsRead(context: PoolContext, repository: string, runs: Awaited<ReturnType<typeof recentRunsOrNull>>): void {
+  const key = `startups ${repository}`;
+  if (runs !== null) return readAnswered(context, key);
+  readMissed(context, { key, service: "github", everyMs: READ_EVERY_MS, words: `workflow startups: the workflow runs of ${repository} could not be read, so what was found of it stands until the next read`, undone: "workflows that do not start are not looked for" });
 }
 
 /** The recent workflow runs of `repository` through the code host of `context`, or null when they cannot be read. */

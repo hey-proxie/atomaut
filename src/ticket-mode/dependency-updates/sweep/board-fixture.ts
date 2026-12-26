@@ -1,6 +1,8 @@
 /**
  * The sweep rig the dependency-updates tests share: a fake code host, an in-memory queue, a stub tracker and a state file in a temporary directory, with the settings each test replaces.
  */
+import { createCallLedger } from "../../outside-calls/call-outcomes.ts";
+import { RepeatedReads } from "../../repeated-reads/repeated-reads.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
@@ -122,6 +124,7 @@ function choicesOf(over: Overrides, dependencies: Dependencies) {
     wake: () => {},
     now: () => dependencies.clock.at,
     log: (line: string) => { dependencies.logs.push(line); },
+    reads: new RepeatedReads({ now: () => dependencies.clock.at, calls: createCallLedger(() => dependencies.clock.at), log: (line) => { dependencies.logs.push(line); } }),
   };
 }
 

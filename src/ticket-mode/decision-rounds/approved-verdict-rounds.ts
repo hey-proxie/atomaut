@@ -58,7 +58,7 @@ async function settleRound(context: PoolContext, entry: Entry): Promise<void> {
  * @param url the pull request
  */
 async function approvedPull(context: PoolContext, judged: RoundSince, url: string): Promise<ApprovedPull | null> {
-  const state = await readOrSay(judged.key, `the reviews of ${url}`, () => context.codeHost.readReviewState(url, { fresh: true }));
+  const state = await readOrSay(context, { key: judged.key, what: `the reviews of ${url}` }, () => context.codeHost.readReviewState(url, { fresh: true }));
   if (state === null || reviewVerdict(state.reviews, state.head) !== "convinced" || hasChangesRequestedByOthers(state)) return null;
   return await isAnswered(context, judged, url) ? { url, head: state.head } : null;
 }

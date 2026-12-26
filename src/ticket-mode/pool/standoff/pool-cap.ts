@@ -12,6 +12,7 @@ import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { PLAN_DIR } from "../../worker-files/worker-files.ts";
 import { attemptAsync } from "../../../lib/attempt.ts";
 import type { CapSettled, AttachAmended, TicketWaitRead, EndedRead } from "./pool-cap.types.ts";
+import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
 
 
 /**
@@ -88,7 +89,8 @@ export async function resumeTicketWaits(context: PoolContext): Promise<void> {
   if (waits.length === 0) return;
   const keys = [...new Set(waits.map(({ on }) => on))];
   const swept = await attemptAsync(() => readAndEndWaits(context, waits, keys));
-  if (!swept.ok) log(`the tickets ${keys.join(", ")} could not be read for the runs waiting on them (${messageOf(swept.error).split("\n", 1)[0]}); the next sweep asks again`);
+  if (swept.ok) return readAnswered(context, "ticket-waits");
+  readMissed(context, { key: "ticket-waits", service: "linear", words: `the tickets ${keys.join(", ")} could not be read for the runs waiting on them (${messageOf(swept.error).split("\n", 1)[0]}); the next sweep asks again`, undone: "runs waiting on a ticket are not started again" });
 }
 
 /**

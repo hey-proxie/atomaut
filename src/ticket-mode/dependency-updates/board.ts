@@ -12,6 +12,8 @@ import type { DependencySweep } from "./sweep.types.ts";
 import type { DependencySweepDependencies } from "./context.types.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import { log } from "../pool/pool-state.ts";
+import { callOutcomes } from "../outside-calls/call-outcomes.ts";
+import { readsOf } from "../repeated-reads/board-reads.ts";
 
 /** The origin reader before the first sweep has read the clones: it finds none. */
 const noRemote: OriginReader = () => undefined;
@@ -44,7 +46,7 @@ function sweepDependenciesOf(board: BoardDependencies, readRemote: ReadRemote): 
     dependencyEpic: settings.dependencyEpic ?? null, toolRepository: settings.toolRepository ?? null,
     writer: () => (settings.writer === null ? null : { model: choice().writerModel ?? settings.writer.model, effort: choice().writerEffort ?? settings.writer.effort }),
     runChoice: () => ({ model: choice().model, effort: choice().effort }),
-    queueTickets: board.queueTickets, wake: board.wake, now: board.now, log,
+    queueTickets: board.queueTickets, wake: board.wake, now: board.now, log, reads: readsOf({ now: board.now, calls: callOutcomes }),
     requests: (tickets) => [...defectRequestsOf(watchdogPath(settings.stateDir), board.now()), ...(settings.fixRedMain === true ? [...fixRequests(board.store.get(), tickets), ...scheduledFixRequestsOf(scheduledRunsPath(settings.stateDir))] : []), ...(board.moreRequests?.(tickets) ?? [])],
   };
 }

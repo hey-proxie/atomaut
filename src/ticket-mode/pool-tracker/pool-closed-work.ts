@@ -16,6 +16,7 @@ import { errorLine } from "../failure-alerts/error-line.ts";
 import type { ClosedWorkRecord } from "../brief-text/closed-work.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ClosedFiles, CodeHostAnswer, Held } from "./pool-closed-work.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** The most closed pull requests one refresh reads and posts: each is a read of the code host and a comment, so a long backlog is worked through over several refreshes. */
 const MAX_PER_REFRESH = 10;
@@ -38,9 +39,6 @@ const filesOf = (context: PoolContext, key: string, url: string): ClosedFiles =>
  */
 const isSettled = (entry: Entry, url: string): boolean => entry.pullStates?.[url] === "merged" || SETTLED.has(entry.trackerState ?? "");
 
-/** The pull requests whose unreadable work the pool has already said so of, so a pull request that stays unreadable (a base branch that was deleted) is said once and not at every refresh. */
-const unreadable = new WeakMap<PoolContext, Set<string>>();
-
 /** The pools whose sweep is running now: two refreshes that overlap must not both post a pull request's comment. */
 const sweeping = new WeakSet<PoolContext>();
 
@@ -53,7 +51,8 @@ export async function recordClosedWork(context: PoolContext): Promise<void> {
   if (context.codeHost.readClosedWork === undefined || sweeping.has(context)) return;
   sweeping.add(context);
   const swept = await attemptAsync(() => sweepHeldPulls(context));
-  if (!swept.ok) log(`closed pull requests could not be listed, and are asked about again at the next refresh: ${messageOf(swept.error)}`);
+  if (swept.ok) readAnswered(context, "closed-work");
+  else readMissed(context, { key: "closed-work", service: "github", words: `closed pull requests could not be listed, and are asked about again at the next refresh: ${messageOf(swept.error)}`, undone: "the work of closed pull requests is not kept" });
   sweeping.delete(context);
 }
 
@@ -149,20 +148,16 @@ async function keepClosedWork(context: PoolContext, held: Held): Promise<void> {
 }
 
 /**
- * What the code host reads of a closed pull request, or null for "could not ask": said once for each pull request, and asked again at the next refresh.
+ * What the code host reads of a closed pull request, or null for "could not ask": told to the rule of repeated reads, and asked again at the next refresh.
  * @param context the pool's context, which gives the code host
  * @param key the ticket's key, for the log line
  * @param url the closed pull request's address
  */
 async function readWork(context: PoolContext, key: string, url: string): Promise<ClosedWork | null> {
   const { work, why } = await askCodeHost(context, url);
-  const said = unreadable.get(context) ?? new Set<string>();
-  unreadable.set(context, said);
-  if (work !== null) said.delete(url);
-  else if (!said.has(url)) {
-    said.add(url);
-    log(`${key}: what closed pull request ${url} held could not be read, and is asked again at the next refresh: ${why}`);
-  }
+  const read = `closed-work ${url}`;
+  if (work === null) readMissed(context, { key: read, service: "github", words: `${key}: what closed pull request ${url} held could not be read, and is asked again at the next refresh: ${why}`, undone: "the work of closed pull requests is not kept" });
+  else readAnswered(context, read);
   return work;
 }
 

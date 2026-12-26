@@ -11,7 +11,7 @@ const TELEGRAM_OFF = { ...TELEGRAM_ON, enabled: false } as const;
 
 test("HEY-442: the board's late messaging check, a failure and no row, is taken off at the first miss and kept at the second", () => {
   const state = lateStateOf();
-  const rules = { limitMs: 10_000, rerunMs: 60_000, log: () => undefined };
+  const rules = { limitMs: 10_000, rerunMs: 60_000, reads: { missed: () => {}, answered: () => {} } };
   const first = holdLate(state, LATE_MESSAGING, rules);
   assert.deepEqual([first.checked.messagingFailure, first.unread], [null, ["messaging"]]);
   const second = holdLate(state, LATE_MESSAGING, rules);

@@ -32,6 +32,7 @@ import type { PlannedCheck } from "./checks.types.ts";
 import type { InstalledReads } from "./installed.types.ts";
 import type { CiWatch, DoctorRead, Installed, ReadRun, RememberCiRunRequest, SweepMemory } from "./sweep.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { readAnswered, readMissed, readsOf } from "../repeated-reads/board-reads.ts";
 
 /**
  * One sweep, run at the end of each tracker refresh: every After-merge line a run listed that has no record yet becomes an open check, with what its ticket's plan says of it, so a check outlives its run's
@@ -221,7 +222,7 @@ async function ciFailuresOf(context: PoolContext, file: ChecksFile, isChangeInst
 async function stacksOf(context: PoolContext, file: ChecksFile, isChangeInstalled: Installed): Promise<Map<string, readonly StackSettle[] | null>> {
   const { codeHost, now } = context;
   const stacks = new Map<string, readonly StackSettle[] | null>();
-  for (const { repository, since } of watchedStackMerges(file, now(), isChangeInstalled)) stacks.set(repository, await stackSettlesSaid({ codeHost, kept: memoryOf(context).stacks, now }, repository, since));
+  for (const { repository, since } of watchedStackMerges(file, now(), isChangeInstalled)) stacks.set(repository, await stackSettlesSaid({ codeHost, kept: memoryOf(context).stacks, now, reads: readsOf(context) }, repository, since));
   return stacks;
 }
 
@@ -231,13 +232,21 @@ async function stacksOf(context: PoolContext, file: ChecksFile, isChangeInstalle
  * @param watch the pool's context, and the repository, workflow and branch whose runs are read
  */
 async function ciFailuresSaid(watch: CiWatch): Promise<readonly Sighting[] | null> {
-  const { repository } = watch;
+  const { context, repository, workflow, branch } = watch;
+  const key = `after-merge-runs ${ciKey(repository, workflow, branch)}`;
   try {
-    return await ciFailures(watch);
+    return await answeredSightings(watch, key);
   } catch (error) {
-    log(`the code host's runs of ${repository} could not be read for the After-merge checks that watch them: ${messageOf(error)}`);
+    readMissed(context, { key, service: "github", words: `the code host's runs of ${repository} could not be read for the After-merge checks that watch them: ${messageOf(error)}`, undone: "After-merge checks that watch runs or stacks stay open" });
     return null;
   }
+}
+
+/** {@link ciFailures} of `watch`, telling the rule of repeated reads that the read counted under `key` answered. */
+async function answeredSightings(watch: CiWatch, key: string): Promise<readonly Sighting[] | null> {
+  const sightings = await ciFailures(watch);
+  if (sightings !== null) readAnswered(watch.context, key);
+  return sightings;
 }
 
 /** The failed runs of the workflow `workflow` of `repository`'s branch, as sightings, through the code host's two optional reads of a run; null when the host reads neither. A completed run is read once.

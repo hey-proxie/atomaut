@@ -1,6 +1,7 @@
 import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
@@ -33,9 +34,9 @@ test("HEY-303: a standing that could not be read keeps the item as it was, and s
   const board = boardOver();
   await board.sweep(FAILED);
   const listed = loadSignals(board.dir);
-  await board.sweep(null);
+  const said = await captureStderr(() => board.sweep(null));
   assert.deepEqual(loadSignals(board.dir), listed);
-  assert.equal(board.said.length, 1);
+  assert.deepEqual(said, [`ticket:serve: release runs: the release runs of ${REPOSITORY} could not be read, or one is being re-run, so what was found of it stands until the next read level=info\n`]);
   board.host.readWorkflowStanding = () => Promise.reject(new Error("gh: HTTP 502"));
   board.clock.ms += READ_EVERY_MS;
   await syncReleaseRuns(board.ctx, board.reads);
@@ -68,9 +69,8 @@ function boardOver() {
   host.checksAndClaims.logs.set(JOB, LOG);
   const directory = temporaryDirectory("release-runs-");
   const clock = { ms: NOW };
-  const said: string[] = [];
   const context = { codeHost: host, settings: { stateDir: directory }, now: () => clock.ms } as unknown as PoolContext;
-  const reads = { repositories: async () => [REPOSITORY], say: (line: string) => { said.push(line); } };
+  const reads = { repositories: async () => [REPOSITORY] };
   const stands = (standing: WorkflowStanding | null): void => {
     host.workflowStandings.standings.set(REPOSITORY, new Map([["release.yml", standing]]));
   };
@@ -80,7 +80,7 @@ function boardOver() {
     clock.ms += READ_EVERY_MS;
   };
   const items = () => attentionItems({ asks: [], queue: { entries: [] }, health: null, signals: loadSignals(directory) } as unknown as Parameters<typeof attentionItems>[0], clock.ms);
-  return { host, dir: directory, clock, said, ctx: context, reads, stands, sweep, items };
+  return { host, dir: directory, clock, ctx: context, reads, stands, sweep, items };
 }
 
 test("HEY-303: a repository with no release workflow gives no item", async () => {
@@ -92,9 +92,9 @@ test("HEY-303: a repository with no release workflow gives no item", async () =>
 test("HEY-303: a host without the read is asked nothing and gives no item", async () => {
   const board = boardOver();
   board.host.readWorkflowStanding = undefined;
-  await board.sweep(FAILED);
+  const said = await captureStderr(() => board.sweep(FAILED));
   assert.deepEqual(loadSignals(board.dir), []);
-  assert.deepEqual(board.said, []);
+  assert.deepEqual(said, []);
 });
 
 test("HEY-303: the release runs are read once in each interval", async () => {
@@ -128,6 +128,6 @@ test("HEY-410: a release-run read the board's stop cut off says nothing, keeps e
     markBoardStopping();
     return null;
   };
-  await takingStopBack(() => syncReleaseRuns(board.ctx, reads));
-  assert.deepEqual([board.said, asked, loadSignals(board.dir)], [[], [REPOSITORY], listed]);
+  const said = await captureStderr(() => takingStopBack(() => syncReleaseRuns(board.ctx, reads)));
+  assert.deepEqual([said, asked, loadSignals(board.dir)], [[], [REPOSITORY], listed]);
 });

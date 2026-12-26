@@ -9,12 +9,12 @@
 import { firstErrorLine } from "../../lib/text/first-error-line.ts";
 import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
-import { log } from "../pool/pool-state.ts";
 import { servedRepositories } from "../workflow-startups/sweep.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { FailedStanding, ReleaseReads, RepositoryRead, SignalAbout } from "./sweep.types.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** How often each repository's release runs are read. */
 export const READ_EVERY_MS = 10 * 60 * 1000;
@@ -27,8 +27,8 @@ export const ACT = "no board action: fix what the line names on the default bran
 
 const KIND = "release-failed";
 
-/** What the sweep reads beside the code host by default: the repositories the board serves, and the board's log. */
-const defaultReads: ReleaseReads = { repositories: servedRepositories, say: log };
+/** What the sweep reads beside the code host by default: the repositories the board serves. */
+const defaultReads: ReleaseReads = { repositories: servedRepositories };
 
 /** When each board last read to the end: in memory, so a restarted board reads at its first refresh. */
 const lastRead = new WeakMap<PoolContext, number>();
@@ -36,9 +36,9 @@ const lastRead = new WeakMap<PoolContext, number>();
 const running = new WeakSet<PoolContext>();
 
 /**
- * Write the release-runs signals of `ctx`'s board, when a read is due and none is under way, from the repositories and through the log `reads` gives.
+ * Write the release-runs signals of `ctx`'s board, when a read is due and none is under way, from the repositories `reads` gives.
  * @param context the board whose release runs are read
- * @param reads what the sweep reads beside the code host, and where it says a line
+ * @param reads what the sweep reads beside the code host
  */
 export async function syncReleaseRuns(context: PoolContext, reads: ReleaseReads = defaultReads): Promise<void> {
   if (context.codeHost.readWorkflowStanding === undefined || running.has(context) || !isDue(lastRead.get(context), context.now())) return;
@@ -49,7 +49,7 @@ export async function syncReleaseRuns(context: PoolContext, reads: ReleaseReads 
 /**
  * One read of `ctx`'s board, with the board marked as running for as long as it takes, even when the read fails.
  * @param context the board whose release runs are read
- * @param reads what the sweep reads beside the code host, and where it says a line
+ * @param reads what the sweep reads beside the code host
  */
 async function readAllWhileRunning(context: PoolContext, reads: ReleaseReads): Promise<void> {
   try {
@@ -65,7 +65,7 @@ const isDue = (last: number | undefined, now: number): boolean => last === undef
 /**
  * One read of every repository of `ctx`'s board, through `reads`: the signals written from it, and the time of the read kept.
  * @param context the board whose release runs are read
- * @param reads what the sweep reads beside the code host, and where it says a line
+ * @param reads what the sweep reads beside the code host
  */
 async function readAll(context: PoolContext, reads: ReleaseReads): Promise<void> {
   const { settings: { stateDir: stateDirectory }, now } = context;
@@ -73,21 +73,27 @@ async function readAll(context: PoolContext, reads: ReleaseReads): Promise<void>
   const before = loadSignals(stateDirectory).filter(({ kind }) => kind === KIND);
   const signals: BoardSignal[] = [];
   const repositories = await reads.repositories(context);
-  for (const repository of untilStop(repositories)) signals.push(...(await signalsOf({ codeHost: context.codeHost, say: reads.say, before }, repository)));
+  for (const repository of untilStop(repositories)) signals.push(...(await signalsOf({ ctx: context, before }, repository)));
   if (isBoardStopping()) return;
   setSignals(stateDirectory, "release-runs", signals);
   lastRead.set(context, at);
 }
 
-/** The signals of `repository` after its release is read through `codeHost`: one for a failed release, those held `before` for one that could not be read, which `say` is told, and none otherwise. */
-async function signalsOf({ codeHost, say, before }: RepositoryRead, repository: string): Promise<readonly BoardSignal[]> {
+/** The signals of `repository` after its release is read through the code host of the board `ctx` (the sweep's `context`): one for a failed release, those held `before` for one that could not be read, and none otherwise. */
+async function signalsOf({ ctx: context, before }: RepositoryRead, repository: string): Promise<readonly BoardSignal[]> {
+  const { codeHost } = context;
   const target = `${repository}:${RELEASE_WORKFLOW}`;
   const standing = await standingOf(codeHost, repository);
-  if (standing === null) {
-    if (!isBoardStopping()) say(`release runs: the release runs of ${repository} could not be read, or one is being re-run, so what was found of it stands until the next read`);
-    return before.filter((signal) => signal.target === target);
-  }
+  noteStandingRead(context, repository, standing);
+  if (standing === null) return before.filter((signal) => signal.target === target);
   return standing.kind === "failed" ? [await signalOf(codeHost, { repository, target }, standing)] : [];
+}
+
+/** Tells the rule of repeated reads of `context` whether the release runs of `repository` were read: `standing` is null when they were not. */
+function noteStandingRead(context: PoolContext, repository: string, standing: WorkflowStanding | null): void {
+  const key = `release ${repository}`;
+  if (standing !== null) return readAnswered(context, key);
+  readMissed(context, { key, service: "github", everyMs: READ_EVERY_MS, words: `release runs: the release runs of ${repository} could not be read, or one is being re-run, so what was found of it stands until the next read`, undone: "releases that failed are not looked for" });
 }
 
 /** How the release of `repository` stands as `codeHost` reads it, or null when it could not be read: a read that rejects must not stop the sweep of every repository. */

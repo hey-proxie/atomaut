@@ -42,6 +42,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isWaitingOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts";
 import { isBodyChangedSinceReview, isStillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** How long after a refused start the same head is asked for again: 15 minutes. */
 export const RETRY_MS = 15 * 60_000;
@@ -76,7 +77,8 @@ async function lookAtEach(context: PoolContext, urls: readonly string[] | undefi
   const followed = loadFollowed(context.settings.stateDir).filter(({ url }) => urls === undefined || urls.some((asked) => isSamePull(asked, url)));
   for (const pull of followed) {
     const looked = await attemptAsync(() => lookAt(context, pull));
-    if (!looked.ok) log(`followed: ${pullLabel(pull.url)} could not be looked at, and the next sweep asks again: ${messageOf(looked.error)}`);
+    if (looked.ok) readAnswered(context, `followed ${pull.url}`);
+    else readMissed(context, { key: `followed ${pull.url}`, service: "github", words: `followed: ${pullLabel(pull.url)} could not be looked at, and the next sweep asks again: ${messageOf(looked.error)}`, undone: "followed pull requests are not looked at" });
   }
   writeFollowedSignals(context);
 }
