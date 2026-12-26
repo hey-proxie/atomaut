@@ -160,3 +160,27 @@ test("HEY-23: the watch changes nothing on the code host: the only calls the fak
   assert.deepEqual(host.calls.filter((call) => !call.startsWith("readStackSettles ")), []);
   assert.deepEqual([host.armed, host.closes.closed, host.comments.posted, host.stackMerges.requests, host.checksAndClaims.reruns, host.checksAndClaims.runReruns], [[], [], [], [], [], []]);
 });
+
+test("HEY-448: a watched branch whose runs keep failing is an error although another branch of the repository answers", async () => {
+  const host = createFakeCodeHost();
+  host.readBranchCi = async (_repository, branch) => {
+    if (branch === "release") throw new Error("gh: HTTP 502");
+    return [];
+  };
+  const board = world(host);
+  saveChecks(board.path, { checks: { "HEY-23#2": ciHistoryCheck("HEY-23#2", "release"), "HEY-23#3": ciHistoryCheck("HEY-23#3", "main") } });
+  const lines = await logged(async () => {
+    for (let at = 0; at < 5; at += 1) {
+      await board.sweep();
+      board.clock.at += 3 * MINUTE;
+    }
+  });
+  assert.equal(lines.filter((line) => line.includes("the code host's runs of") && line.trimEnd().endsWith("level=error")).length, 1, lines.join(""));
+});
+
+/** An open board check `id` that watches the CI history of `branch`. */
+function ciHistoryCheck(id: string, branch: string): CheckRecord {
+  const spec = parseObserve(`ci-history ${REPOSITORY} ci.yml ${branch}`, { pass: "absent", window: "30d" });
+  assert.ok(typeof spec === "object");
+  return { id, key: "HEY-23", url: null, line: "CI stays green.", owner: null, runner: "board", evidence: "the runs", listedAt: BEGAN - DAY, state: "open", observe: { spec, from: BEGAN - DAY, began: BEGAN } };
+}

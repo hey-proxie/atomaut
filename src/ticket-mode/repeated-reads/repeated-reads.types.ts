@@ -1,3 +1,4 @@
+import type { RepeatedReads } from "./repeated-reads.ts";
 import type { CallLedger, CallService, Clock } from "../outside-calls/call-outcomes.types.ts";
 
 /** What the rule is told of one read that failed and that a sweep asks again. */
@@ -28,3 +29,6 @@ export type Failing = Readonly<{ miss: Miss; firstAt: number; askedAt: number; i
 
 /** One service's outage: when it began, and whether its error was said. */
 export type Outage = Readonly<{ since: number; isSaid: boolean }>;
+
+/** One board's reads, and the context that asked of them last, whose clock times them. */
+export type Board = { seen: BoardReads; readonly reads: RepeatedReads };

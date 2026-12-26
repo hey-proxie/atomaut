@@ -113,7 +113,7 @@ function endedMember(queue: Queue, key: string, { context, ends, record, ending 
 function afterEnding(context: PoolContext, entry: Entry, { outcome, movedTo, ends, name }: AfterEndingArguments): void {
   appendOutcomes(context, ends);
   if (movedTo !== undefined) context.wake.run();
-  void recordPullsAtEnd(context, entry, outcome).catch((error: unknown) => noteUnreadAtEnd(context, entry, ` (${messageOf(error)})`));
+  void recordPullsAtEnd(context, entry, outcome).catch((error: unknown) => log(`${entry.ticket.key}: the files and heads of its pull requests could not be read (${messageOf(error)}), so its repository is held until the next watch reads them`));
   if (!HANDED_BACK.has(outcome.kind)) for (const member of runMembers(context, entry)) void restoreAndLog(context, member.ticket.key);
   forgetRun(context, name);
 }
@@ -139,14 +139,14 @@ async function recordPullsAtEnd(context: PoolContext, entry: Entry, outcome: Out
   if (self === null) return;
   for (const { url } of pulls) codeHost.refreshPull?.(url);
   const readable = await readPullsAtEnd(context, pulls, self);
-  if (readable === null) return noteUnreadAtEnd(context, entry, "");
+  if (readable === null) return noteUnreadAtEnd(context, entry);
   recordReadPulls(context, { key: entry.ticket.key, outcome, readable });
 }
 
-/** Tells the rule of repeated reads of `context` that the pull requests of `entry` could not be read at its run's end, and `why`: the next watch reads them, and counts its own failures. */
-function noteUnreadAtEnd(context: PoolContext, entry: Entry, why: string): void {
+/** Tells the rule of repeated reads of `context` that the pull requests of `entry` could not be read at its run's end: the next watch reads them, and counts its own failures. */
+function noteUnreadAtEnd(context: PoolContext, entry: Entry): void {
   const { key } = entry.ticket;
-  readMissed(context, { key: `run-end ${key}`, service: "github", words: `${key}: the files and heads of its pull requests could not be read${why}, so its repository is held until the next watch reads them`, undone: "pull request feedback is not checked" });
+  readMissed(context, { key: `run-end ${key}`, service: "github", words: `${key}: the files and heads of its pull requests could not be read, so its repository is held until the next watch reads them`, undone: "pull request feedback is not checked" });
 }
 
 function pullsAtEnd(entry: Entry, outcome: Outcome) {

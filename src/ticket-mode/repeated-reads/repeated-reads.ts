@@ -110,14 +110,9 @@ export class RepeatedReads {
     const { key, service } = held.miss;
     if (held.isSaid || !this.hasFailedLong(key)) return;
     const outage = service === undefined ? undefined : this.#outages.get(service);
-    if (service !== undefined && outage !== undefined && this.#isOutageToBlame(held, service)) return this.#sayOutage(service, outage);
+    if (service !== undefined && outage !== undefined && !this.#hasAnsweredSince(service, held.firstAt)) return this.#sayOutage(service, outage);
     this.#failing.set(key, { ...held, isSaid: true });
     this.#error(`${held.miss.words}; it has failed for ${minutes(this.#dependencies.now() - held.firstAt)}`);
-  }
-
-  /** Whether `held` joined the outage of `service`, and the service has answered no call since the read first failed. It reads `isInOutage` and `firstAt` of `held`. */
-  #isOutageToBlame({ isInOutage, firstAt }: Failing, service: CallService): boolean {
-    return isInOutage && !this.#hasAnsweredSince(service, firstAt);
   }
 
   /** Whether the read counted under `key` has failed for long enough to be an error. */

@@ -2,6 +2,7 @@
 // no-token: gh -- A11-300: the board reruns a red job once before it asks a worker, records a pass on rerun as a flake, and reruns once more when a worker's reply says the failure is not its change's
 import { test } from "node:test";
 import { answerChecks } from "./pool-checks.ts";
+import { readCheckWhenAnswered } from "./check-log-reading.ts";
 import type { ReadCheck } from "./pool-checks.ts";
 import { jobFailureOf } from "../check-failures/job-failure.ts";
 import { isCallingUnrelated, failedTestOf, hasSaidUnrelated } from "../pr-state-machine/failure-words.ts";
@@ -13,7 +14,7 @@ import type { ForeignReds } from "./pool-foreign-checks.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { ReplyFields } from "./pool-checks-rerun.types.ts";
+import type { ReplyFields, Waited } from "./pool-checks-rerun.types.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 import assert from "node:assert/strict";
@@ -390,4 +391,22 @@ test("HEY-448: the worker's \"not mine\" reply is still read after a watch that 
   logs.isUp = true;
   const answered = await watch(RED, ROUND);
   assert.deepEqual([answered.heads[URL_1]?.rerun?.for, host.checksAndClaims.reruns], ["reply", [[SUITE_JOB]]]);
+});
+
+/** Whether a read of the log of `check` on `context` answered the check, four minutes then passing by `advance`. */
+async function readThenWait({ context, check, advance }: Waited): Promise<boolean> {
+  const read = await readCheckWhenAnswered(context, check);
+  advance(4 * MINUTE);
+  return read !== null;
+}
+
+test("HEY-448: a log that answered is counted afresh when it stops answering again", async () => {
+  const { ctx: context, logs, advance } = worldWithSilentLogs();
+  const check = { name: "suite (2)", detailsUrl: `${SUITE_JOB}0` };
+  const answers: boolean[] = [];
+  for (const state of ["down", "up", "down", "down", "down"]) {
+    logs.isUp = state === "up";
+    answers.push(await readThenWait({ context, check, advance }));
+  }
+  assert.deepEqual(answers, [false, true, false, false, false]);
 });

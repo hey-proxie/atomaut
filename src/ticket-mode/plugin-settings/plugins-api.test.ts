@@ -362,7 +362,7 @@ test("HEY-399: a host file with a setting this version does not know is read as 
 
 const LATE_WORDS = "its checks did not finish within 0.05 seconds";
 const FIRST_MISS = `plugin linear: ${LATE_WORDS}, so they are not read yet and run again in 60 seconds level=info`;
-const SECOND_MISS = `plugin linear fails: ${LATE_WORDS} (fix: run atomaut doctor to see them) (2 times in a row)`;
+const STILL_LATE = `plugin linear fails: ${LATE_WORDS} (fix: run atomaut doctor to see them); it has failed for 11 minutes level=error`;
 const pluginOf = (answer: Awaited<ReturnType<ReturnType<typeof pluginsApi>["read"]>>, name: string) => answer.concerns.flatMap(({ plugins }) => plugins).find((plugin) => plugin.name === name)!;
 
 /**
@@ -379,13 +379,14 @@ function lateApi(rerunMs?: number) {
   };
   const module = { doctorChecks } as unknown as PluginModule;
   const said: string[] = [];
-  const { api } = apiOver({}, {}, { seam: { load: async () => ({ loaded: [], unbuilt: script.enabled ? [{ plugin: LINEAR, module }] : [], refusals: [] }), log: (line) => { said.push(line); }, limitMs: 50, ...(rerunMs === undefined ? {} : { rerunMs }) } });
+  const clock = { at: 0 };
+  const { api } = apiOver({}, {}, { seam: { now: () => clock.at, load: async () => ({ loaded: [], unbuilt: script.enabled ? [{ plugin: LINEAR, module }] : [], refusals: [] }), log: (line) => { said.push(line); }, limitMs: 50, ...(rerunMs === undefined ? {} : { rerunMs }) } });
   const run = async (next: Script["next"]) => {
     script.next = next;
     await api.check();
     return api.read();
   };
-  return { api, script, said, run };
+  return { api, script, said, run, clock };
 }
 
 test("HEY-442: one miss is information, the plugin is not read yet rather than failing, and the checks run again by themselves", async () => {
@@ -401,16 +402,20 @@ test("HEY-442: one miss is information, the plugin is not read yet rather than f
   assert.equal(said.length, 1);
 });
 
-test("HEY-442: two misses in a row are an error that says it is the second, with the failing row; no run waits after it, and a third says nothing", async () => {
-  const { said, run, script } = lateApi(150);
+test("HEY-442: two misses in a row are the failing row, and no run waits after it; HEY-448: the log says no more until they have been late ten minutes, which is one error", async () => {
+  const { said, run, script, clock } = lateApi(150);
   await run("miss");
   const second = await run("miss");
-  assert.deepEqual(said, [FIRST_MISS.replace("in 60 seconds", "in 0.15 seconds"), SECOND_MISS]);
+  assert.deepEqual(said, [FIRST_MISS.replace("in 60 seconds", "in 0.15 seconds")]);
   assert.deepEqual([pluginOf(second, "linear").checks.map(({ detail }) => detail), pluginOf(second, "linear").unread, second.attention], [[LATE_WORDS], null, 1]);
   await new Promise((done) => { setTimeout(done, 300); });
   assert.equal(script.runs, 2, "the first miss's run was taken away, and the second arms none");
+  clock.at += 11 * 60_000;
   const third = await run("miss");
-  assert.equal(said.length, 2);
+  await run("miss");
+  assert.deepEqual(said.slice(1), [STILL_LATE]);
+  await run("pass");
+  assert.equal(said[2], `answers again after 11 minutes: plugin linear fails: ${LATE_WORDS} (fix: run atomaut doctor to see them) level=info`);
   assert.equal(third.attention, 1);
 });
 
@@ -434,7 +439,7 @@ test("HEY-442: a fault is an error at the first run, and one said before a miss 
 test("HEY-442: after two misses, a fault that ended during them is said to pass", async () => {
   const { said, run } = lateApi();
   for (const next of ["fault", "miss", "miss", "pass"] as const) await run(next);
-  assert.deepEqual(said.slice(1), [FIRST_MISS, SECOND_MISS, "plugin linear: token passes now"]);
+  assert.deepEqual(said.slice(1), [FIRST_MISS, "plugin linear: token passes now"]);
 });
 
 test("HEY-442: a plugin that is not asked leaves no count and no run waiting", async () => {
@@ -449,7 +454,7 @@ test("HEY-442: a plugin that is not asked leaves no count and no run waiting", a
   assert.equal(said.filter((line) => line.endsWith("level=info")).length, 2);
 });
 
-test("HEY-442: the messaging plugin late once is not read yet, and late twice is the failure the page showed", async () => {
+test("HEY-442: the messaging plugin late once is not read yet, and late twice is the failure the page shows", async () => {
   const said: string[] = [];
   const messaging = { state: async () => ({ provider: "telegram", enabled: true, settings: {} }) as const, checks: () => new Promise<never>(() => undefined) };
   const { api } = apiOver({}, {}, { seam: { messaging, limitMs: 50, log: (line) => { said.push(line); } } });
@@ -460,7 +465,7 @@ test("HEY-442: the messaging plugin late once is not read yet, and late twice is
   await api.check();
   const second = await api.read();
   assert.deepEqual([pluginOf(second, "telegram").checks.map(({ detail }) => detail), pluginOf(second, "telegram").unread, second.attention], [[LATE_WORDS], null, 1]);
-  assert.deepEqual(said.slice(1), [`the messaging plugin fails: ${LATE_WORDS} (fix: run atomaut doctor to see them) (2 times in a row)`]);
+  assert.equal(said.length, 1);
 });
 
 test("HEY-442: a saved secret whose check is late for the first time answers that the check is not read yet", async () => {

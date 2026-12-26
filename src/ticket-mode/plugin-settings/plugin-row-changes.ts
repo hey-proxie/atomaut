@@ -1,11 +1,6 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isLateRow } from "../../plugins/health-read.ts";
-import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
-import type { CheckNote, PluginRows, RowChanges, RowSinks, Said } from "./plugin-row-changes.types.ts";
-
-/** How often the late checks of a plugin are taken to be asked again. */
-const CHECKS_EVERY_MS = 60 * 60_000;
+import type { CheckNote, LineLog, PluginRows, RowChanges, Said } from "./plugin-row-changes.types.ts";
 
 /** The file, in the board's state folder, that keeps the failing rows the board has said. */
 export const SAID_FILE = "plugin-rows-said.json";
@@ -15,27 +10,13 @@ export const SAID_FILE = "plugin-rows-said.json";
  * The page's checks run in a child process with a silent log, so a plugin's own deps.log cannot say the change. The record is kept so a restarted board says nothing it has said.
  * @param stateDirectory the board's state folder, where the record is kept
  * @param rows the checks of each plugin run this time
- * A plugin whose only row says its checks did not finish was not checked in this run: what was said of its other rows is kept, and the late row is told to `reads`, the rule of repeated reads (HEY-448).
- * @param sinks where what is found is said
- * @param sinks.log where each line of a change is written
- * @param sinks.reads the rule of repeated reads
+ * @param log where each line of a change is written
  */
-export function sayRowChanges(stateDirectory: string, rows: PluginRows, { log, reads }: RowSinks): void {
-  const { lines, said } = changesOf(readSaid(stateDirectory), checkedOf(rows, reads));
+export function sayRowChanges(stateDirectory: string, rows: PluginRows, log: LineLog): void {
+  const { lines, said } = changesOf(readSaid(stateDirectory), rows);
   if (lines.length === 0) return;
   for (const line of lines) log(line);
   recordSaid(stateDirectory, said);
-}
-
-/** The plugins of `rows` that were checked, telling `reads` of each that was not. */
-function checkedOf(rows: PluginRows, reads: Pick<RepeatedReads, "missed" | "answered">): PluginRows {
-  return Object.fromEntries(Object.entries(rows).filter(([plugin, checks]) => {
-    const key = `plugin-checks ${plugin}`;
-    const late = checks.length === 1 && isLateRow(plugin, checks[0]!) ? checks[0] : undefined;
-    if (late === undefined) reads.answered(key);
-    else reads.missed({ key, words: `plugin ${plugin} fails: ${late.detail}${late.fix === null ? "" : ` (fix: ${late.fix})`}`, undone: "a plugin's checks are not run", everyMs: CHECKS_EVERY_MS });
-    return late === undefined;
-  }));
 }
 
 function recordSaid(stateDirectory: string, said: Said): void {

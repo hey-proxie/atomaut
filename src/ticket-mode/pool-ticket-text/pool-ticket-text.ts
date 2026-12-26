@@ -183,9 +183,9 @@ async function recordDeclaration({ context, entry, pull, read }: DeclarationRequ
   const recorded = await attemptAsync(async () => {
     const found = await read(url);
     if (found === null) return;
-    readAnswered(context, `declared ${url}`);
     const declared = declaredByBlockerPull(found.body, blocker, { pullCount, keywords: context.source.keywords ?? DEFAULT_KEYWORDS });
     update(context, (queue) => recordBlockerDeclared(queue, entry.ticket.key, { url, declared }));
+    readAnswered(context, `declared ${url}`);
   });
   if (!recorded.ok) readMissed(context, { key: `declared ${url}`, service: "github", words: `${entry.ticket.key}: what ${blocker}'s pull request declared could not be read, and is asked again at the next refresh: ${messageOf(recorded.error)}`, undone: "what merged pull requests declared is not recorded" });
 }

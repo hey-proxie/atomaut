@@ -221,9 +221,9 @@ function scrubbedChecked(found: Checked, scrub: ScrubText): Checked {
 
 function holdChecks(page: Page, held: Omit<Held, "unread">): void {
   const log = page.seam.log ?? boardLog;
-  const { checked, unread, said } = holdLate(page.late, held.checked, { limitMs: page.limitMs, rerunMs: page.rerunMs, log });
+  const { checked, unread, said } = holdLate(page.late, held.checked, { limitMs: page.limitMs, rerunMs: page.rerunMs, reads: page.reads });
   page.state.hold({ ...held, checked, unread });
-  sayRowChanges(page.settings.stateDir, said, { log, reads: page.reads });
+  sayRowChanges(page.settings.stateDir, said, log);
   runAgainLater(page.late, unread.length === 0 ? null : () => void startChecks(page), page.rerunMs);
 }
 

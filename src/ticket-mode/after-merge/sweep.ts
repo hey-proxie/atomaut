@@ -232,8 +232,8 @@ async function stacksOf(context: PoolContext, file: ChecksFile, isChangeInstalle
  * @param watch the pool's context, and the repository, workflow and branch whose runs are read
  */
 async function ciFailuresSaid(watch: CiWatch): Promise<readonly Sighting[] | null> {
-  const { context, repository } = watch;
-  const key = `after-merge-runs ${repository}`;
+  const { context, repository, workflow, branch } = watch;
+  const key = `after-merge-runs ${ciKey(repository, workflow, branch)}`;
   try {
     return await answeredSightings(watch, key);
   } catch (error) {

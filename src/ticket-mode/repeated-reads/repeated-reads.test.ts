@@ -87,6 +87,52 @@ test("a miss while the board stops is neither said nor counted", async () => {
   assert.deepEqual(board.lines, ["A-1: CI could not be read level=info"]);
 });
 
+test("an outage after an earlier answer is one line, and the next one says its own", () => {
+  const board = world();
+  board.up();
+  board.advance(MINUTE);
+  every3Minutes(board, 2, () => board.down(CI, STATE));
+  board.up();
+  board.advance(MINUTE);
+  board.down({ ...CI, key: "ci A-4", words: "A-4: CI could not be read" });
+  assert.deepEqual(board.lines, ["A-1: CI could not be read level=info", "A-4: CI could not be read level=info"]);
+});
+
+test("a read that was failing alone says the outage that begins, and one already said as an error does not say it again", () => {
+  const board = world();
+  board.alone(CI);
+  board.advance(MINUTE);
+  board.down(CI);
+  assert.equal(board.lines.length, 2);
+  const late = world();
+  every3Minutes(late, 6, () => late.alone(CI));
+  late.down(CI);
+  assert.deepEqual(late.lines.map((line) => line.slice(line.lastIndexOf(" ") + 1)), ["level=info", "level=error"]);
+});
+
+test("after an outage that was said, a read that fails again starts afresh", () => {
+  const board = world();
+  every3Minutes(board, 5, () => board.down(CI));
+  board.up();
+  board.advance(MINUTE);
+  board.down(CI);
+  assert.deepEqual(board.lines.slice(2), ["GitHub answers again, after 16 minutes level=info", "A-1: CI could not be read level=info"]);
+});
+
+test("the outage's error names only the reads that joined this outage and are still asked", () => {
+  const earlier = world();
+  earlier.down({ ...STATE, everyMs: 60 * MINUTE });
+  earlier.advance(MINUTE);
+  earlier.up();
+  earlier.advance(MINUTE);
+  every3Minutes(earlier, 5, () => earlier.down(CI));
+  assert.equal(earlier.lines.at(-1), "GitHub has not answered for 12 minutes, so meanwhile: CI is not counted level=error");
+  const dropped = world();
+  dropped.down(STATE);
+  every3Minutes(dropped, 5, () => dropped.down(CI));
+  assert.equal(dropped.lines.at(-1), "GitHub has not answered for 12 minutes, so meanwhile: CI is not counted level=error");
+});
+
 /** Plays `seen` `times` times over `board`, three minutes apart. */
 function every3Minutes(board: ReturnType<typeof world>, times: number, seen: Seen): void {
   for (let at = 0; at < times; at += 1) {
