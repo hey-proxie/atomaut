@@ -297,10 +297,10 @@ const factOrNothing = <K extends string, T>(key: K, read: T | undefined): Partia
  * @param opts.holdStands whether a hold still excuses a pull request
  * @param opts.stale the waits that stand although their condition is true
  */
-function workThatCouldLand({ prs, required, readyRows, prFiles = [], rowBranches, openRows }: DecideInput, { holdStands: isHoldStanding, stale }: WorkLandOptions): WorkThatCouldLand {
+function workThatCouldLand({ prs, required = null, readyRows, prFiles = [], rowBranches, openRows }: DecideInput, { holdStands: isHoldStanding, stale }: WorkLandOptions): WorkThatCouldLand {
   const staleReadyRows = stale.filter((s) => s.item.kind === "row" && s.item.labels.includes(READY_LABEL)).length;
   return {
-    greenPrs: isHoldStanding ? greenCountWithLapsedHoldsLifted(prs, required ?? null, isHoldStanding) : greenUnheldPrNumbers(prs, required ?? null).length,
+    greenPrs: isHoldStanding ? greenCountWithLapsedHoldsLifted(prs, required, isHoldStanding) : greenUnheldPrNumbers(prs, required).length,
     claimableRows: partitionUnclaimed(readyRows, prFiles, { rowBranches: rowBranches ?? undefined, openRows }).offerable.length + staleReadyRows,
   };
 }
