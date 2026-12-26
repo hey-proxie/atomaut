@@ -5,21 +5,13 @@ import type { ReadCheck } from "../pool-checks/pool-checks.ts";
 /** The most characters of the name of a test or step in the flake log. */
 const TEST_CHARS = 160;
 
-/** The line of a failing test's log that names the test: a TAP `not ok N - name`, or a runner's `FAIL <file> > <name>`. */
-const FAILED_TEST_LINE = /^(?:not ok\s+\d+\s+-\s+(.+)|(?:FAIL|✖|✗|×)\s+(.+))$/;
-
-/** A test file's path in a log line. */
-const TEST_FILE = /[\w@./-]+\.(?:test|spec)\.[cm]?[jt]sx?/;
-
 /**
- * The test or step a failing check's log names, for the flake log: the first failing test the log names, else the first test file it names, else the check itself, which is the step that failed. A test is named as the runner
+ * The test or step a failing check's log names, for the flake log: the first test it names as failed, else the error the job ended on, else the check itself, which is the step that failed. A test is named as the runner
  * names it, so the same test flaking twice is the same line. PURE.
- * @param check the failing check, with the lines of its log
+ * @param check the failing check, with what its log says
  */
 export function failedTestOf(check: ReadCheck): string {
-  const named = check.lines.map((line) => FAILED_TEST_LINE.exec(line)).find((found) => found !== null);
-  const test = named?.[1] ?? named?.[2] ?? check.lines.map((line) => TEST_FILE.exec(line)?.[0]).find((file) => file !== undefined) ?? check.name;
-  return test.trim().slice(0, TEST_CHARS);
+  return (check.failure?.text ?? check.name).trim().slice(0, TEST_CHARS);
 }
 
 /**

@@ -8,7 +8,10 @@ import { test } from "node:test";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import { mergeHoldsPath, writeHolds } from "../merge-holds/store.ts";
-import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
+import { TEARDOWN_JOB_LOG } from "../check-failures/fixture.ts";
+import { readReviewerMemory, writeReviewerMemory } from "../reviewer-port/reviewer-memory-file.ts";
+import { REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
+import { keepUnacquired } from "../unacquired-jobs/store.ts";
 import { followBoard } from "./fixture.ts";
 import type { FollowedRun } from "./fixture.types.ts";
 import type { KeptPull } from "./index.types.ts";
@@ -37,6 +40,23 @@ async function approved(): Promise<FollowedRun> {
 const removedBy = (run: FollowedRun, ...removals: QueueRemoval[]): void => { Object.assign(run.pull, { queue: { queued: false, removals } }); };
 const asks = (run: FollowedRun): number => run.host.stackMerges.requests.length;
 const reasons = (run: FollowedRun): string[] => run.items().map(({ reason }) => reason.replace(/^.+? at \w+ /, ""));
+const kinds = (run: FollowedRun): string[] => run.items().map(({ kind }) => kind);
+
+/** Make a run of the pull request of `run` out of tries for a Mac. */
+function spend(run: FollowedRun): void {
+  keepUnacquired(run.stateDir, "o/r#9", { repository: "o/r", runId: 9, pull: run.url, head: "h1", jobs: ["demo (macos)"], mac: true, tries: 8, hidden: [], view: { state: "spent", try: 8, at: 1000 } } as never);
+}
+
+/** Hold the head of the pull request of `run` for paperwork, long enough to be told. */
+function holdForPaperwork(run: FollowedRun): void {
+  const path = reviewerMemoryPath(run.stateDir);
+  const { memory } = readReviewerMemory(path);
+  memory.reposts.set(`${run.url}@h1`, { attempts: 0, blocked: { fault: "acceptance", command: "", reason: "paperwork", at: 1000, misses: ["no line says why"] } } as never);
+  writeReviewerMemory(path, memory);
+  run.restartPool();
+  const { clock } = run;
+  clock.now += 5 * 60_000;
+}
 
 test("a removal for failed checks is an item that names the job and its first failing test, and one requeue of the head", async () => {
   const run = await approved();
@@ -45,6 +65,7 @@ test("a removal for failed checks is an item that names the job and its first fa
   await run.sweep();
   assert.deepEqual(reasons(run), [`was thrown out of the merge queue: ${CAUSE}; the board queued it once more`]);
   assert.match(run.items()[0].act, /^nothing is needed unless it is thrown out again; /);
+  assert.deepEqual(kinds(run), ["followed-pull-waiting"], "only watched after the ask");
   await run.sweep();
   run.restartPool();
   await run.sweep();
@@ -52,6 +73,7 @@ test("a removal for failed checks is an item that names the job and its first fa
   await run.sweep();
   assert.equal(asks(run), 1, "one ask across sweeps and a restart");
   assert.equal(reasons(run).length, 1, "the item stays after the requeue");
+  assert.deepEqual(kinds(run), ["followed-pull-waiting"], "and is watched while queued");
 });
 
 test("a second removal of the head asks nothing and leaves it to the person, even while a person has queued it", async () => {
@@ -65,6 +87,7 @@ test("a second removal of the head asks nothing and leaves it to the person, eve
   assert.equal(asks(run), 1);
   assert.deepEqual(reasons(run), [`was thrown out of the merge queue twice at this head: ${CAUSE}; it is left to you`]);
   assert.match(run.items()[0].act, /^push a fix, or queue it again if the failure is not the change's; /);
+  assert.deepEqual(kinds(run), ["followed-pull"]);
   run.pull.queue = { queued: true, removals: [removal(1), removal(2)] };
   await run.sweep();
   assert.deepEqual(reasons(run), []);
@@ -132,6 +155,7 @@ test("an ask that armed nothing is told after ten minutes, and not made again", 
   run.clock.now += 1;
   await run.sweep();
   assert.match(reasons(run)[0], /; the board asked for it to be queued at 1970-01-01T00:00:01Z and it is still out: queue it by hand$/);
+  assert.deepEqual(kinds(run), ["followed-pull"]);
   assert.equal(asks(run), 1);
 });
 
@@ -141,12 +165,15 @@ test("a head that is not approved, not green or in conflict is told why it is no
   removedBy(run, removal(1));
   await run.sweep();
   assert.match(reasons(run)[0], /not queued again: it is not approved at this head$/);
+  assert.deepEqual(kinds(run), ["followed-pull"]);
   Object.assign(run.pull, { reviews: [approval("h1")], settled: false });
   await run.sweep();
   assert.match(reasons(run)[0], /not queued again: its own checks are not green$/);
+  assert.deepEqual(kinds(run), ["followed-pull"]);
   Object.assign(run.pull, { settled: true, feedback: { conflicting: true } });
   await run.sweep();
   assert.match(reasons(run)[0], /not queued again: it conflicts with its base$/);
+  assert.deepEqual(kinds(run), ["followed-pull"]);
   assert.equal(asks(run), 0);
   run.pull.feedback = {};
   await run.sweep();
@@ -159,6 +186,7 @@ test("a refused ask is told, and made again after the retry time", async () => {
   removedBy(run, removal(1));
   await run.sweep();
   assert.match(reasons(run)[0], /not queued again: the arm bot could not be asked \(HTTP 404\)$/);
+  assert.deepEqual(kinds(run), ["followed-pull"]);
   run.host.stackMerges.requestRefusal = null;
   await run.sweep();
   assert.equal(asks(run), 0, "refused just now");
@@ -249,4 +277,44 @@ test("HEY-368: the arm bot is not asked while the hold record cannot be read", a
   await run.sweep();
   assert.equal(asks(run), 0);
   assert.match(readFileSync(join(run.stateDir, FOLLOWED_FILE), "utf8"), /merge-holds\.json, cannot be read \(/);
+});
+
+test("HEY-435: a conflict beside a requeued removal waits on a person, and the act no longer says nothing is needed", async () => {
+  const run = await approved();
+  removedBy(run, removal(1));
+  await run.sweep();
+  Object.assign(run.pull, { feedback: { conflicting: true } });
+  await run.sweep();
+  assert.deepEqual(kinds(run), ["followed-pull"]);
+  assert.doesNotMatch(run.items()[0].act, /nothing is needed/);
+});
+
+test("HEY-435: a run out of tries beside a requeued removal waits on a person, and the act no longer says nothing is needed", async () => {
+  const run = await approved();
+  removedBy(run, removal(1));
+  await run.sweep();
+  spend(run);
+  await run.sweep();
+  assert.deepEqual(kinds(run), ["followed-pull"]);
+  assert.doesNotMatch(run.items()[0].act, /nothing is needed/);
+});
+
+test("HEY-435: a removed job with no failed test is named by the error it ended on, not by a passed test file", async () => {
+  const run = await approved();
+  run.host.checksAndClaims.logs.set(JOB, TEARDOWN_JOB_LOG);
+  removedBy(run, removal(1));
+  await run.sweep();
+  assert.match(reasons(run)[0], /^was thrown out of the merge queue: `ui` failed, and no failed test is named; it ended on: Error during global teardown: Error: test-spawn-limit: .*serve-ticket-only-gate\.e2e\.test\.ts started 66 programs, and its limit is 50 .*; the board queued it once more$/);
+  assert.doesNotMatch(reasons(run)[0], /class-match/);
+});
+
+test("HEY-435: an old paperwork hold beside a requeued removal waits on a person, and the act no longer says nothing is needed", async () => {
+  const run = await approved();
+  removedBy(run, removal(1));
+  await run.sweep();
+  holdForPaperwork(run);
+  await run.sweep();
+  assert.deepEqual(kinds(run), ["followed-pull"]);
+  assert.match(reasons(run)[0], /the board queued it once more; gets no reviewer until its paperwork is complete/);
+  assert.doesNotMatch(run.items()[0].act, /nothing is needed/);
 });

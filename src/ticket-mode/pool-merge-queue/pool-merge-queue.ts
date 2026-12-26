@@ -462,7 +462,15 @@ function rerunLines(earlier: QueueHead | undefined, own: readonly ReadJob[]): st
   const said = earlier.rerunPassed === true ? "The board reran the failed jobs once and they passed, so it asked the arm bot to queue the pull request again; the queue removed it again."
     : (earlier.step === "retrying" ? "The board reran the failed jobs and they did not pass."
       : "The board reran the failed jobs once before; the queue removed the pull request again.");
-  return [said, ...own.map(({ job, check }) => `The failing test in ${job.name}: ${failedTestOf(check)}`)];
+  return [said, ...own.flatMap(failureLines)];
+}
+
+/** The line that says why the failed `job` failed, by what `check` read of its log: its failing test, or what it ended on; none when its log says neither. PURE. */
+function failureLines({ job, check }: ReadJob): string[] {
+  const { failure } = check;
+  if (failure === undefined) return [];
+  const said = failure.kind === "test" ? `The failing test in ${job.name}: ${failedTestOf(check)}` : `What ${job.name} ended on: ${failure.text}`;
+  return [said];
 }
 
 /**

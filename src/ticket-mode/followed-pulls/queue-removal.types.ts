@@ -1,7 +1,7 @@
 import type { FollowedRead } from "./problem.types.ts";
 
-/** What an item says of a removal, and what it says to do about it. */
-export type Told = Readonly<{ words: string; act: string }>;
+/** What an item says of a removal, and what it says to do about it; `isWaiting` says nothing of it waits on a person, so it is only watched. */
+export type Told = Readonly<{ words: string; act: string; isWaiting?: true }>;
 
 /**
  * What the board keeps of the merge queue for a followed pull request, at one `head`:
