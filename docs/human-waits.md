@@ -30,9 +30,9 @@ Each Needs-you card for a `needs-human`, a `handedBack`, a `mergeNote`, a `revie
 
 | Path | Trigger | Item | Fallback | Gap |
 |---|---|---|---|---|
-| `pool-settle.ts:124` | A worker or planner wrote `needs-human` | its own `escalation` id | Stop hook refuses an outcome with no valid id twice (`hook.ts:729-737`); `answerBeforeParking` (`pool-auto-answer.ts:86`) answers first | on the list |
+| `pool-settle.ts:124` | A worker or planner wrote `needs-human` | its own `escalation` id | Stop hook refuses an outcome with no valid id twice (`hook.ts:729-737`); `answerBeforeParking` (`pool-auto-answer.ts:38`) answers first | on the list |
 | `hook.ts:736`, `hook.ts:745` | Off-list `needs-human` or `QUESTION.md` let through after two refusals (`MAX_STOP_REFUSALS`) | none (the card says "Off the escalation list:") | two refusals tell the agent to decide it itself | by design: this is the count that shows a defect |
-| `pool-auto-answer.ts:97`, `:103` | The answerer gave no answer, or herdr refused the message | the worker's id | the answerer is the fallback | on the list or last resort |
+| `pool-auto-answer.ts:64`, `:84`, `:109` | The answerer gave no answer, the ticket would not take the entry, or herdr refused the message | the worker's id | the answerer is the fallback | on the list or last resort |
 | `pool-board-runs.ts:35` | A grill run (a person's own choice) asked a question | none | none | by design: the Grill is a person's |
 | `pool-outcome.ts:52` | Outcome file invalid (`unreadable`) | none | hook refuses twice; the file is re-read every pass (`pool-watch.ts:338`) | none |
 | `pool-outcome.ts:54` | A ticket run wrote `published` or `drafted` | none | the refusal and the kinds this run can end on are sent back to the live worker once; a second refusal parks (A11-489) | fixed (A11-489) |

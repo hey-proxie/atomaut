@@ -8,7 +8,7 @@ import { IS_AUTO_ANSWER_ON_BY_DEFAULT, parseTicketSettings } from "../settings/s
 
 const sources = [{ label: "the parent ticket A11-429", url: "https://linear.app/x/A11-429", text: "**Repository:** agent-org" }];
 const asked = (over: Partial<ReplayCase> = {}): ReplayCase => ({ ticket: "A11-2", askedAt: "2026-11-01T00:00:00Z", question: "Which repository?", personAnswer: "agent-org", sources, ...over });
-const sure = (answer: string, confidence = 0.95) => async () => JSON.stringify({ answer, confidence, sources: ["the parent ticket A11-429"] });
+const sure = (answer: string, confidence = 0.95) => async () => JSON.stringify({ answer, confidence, sources: ["the parent ticket A11-429"], never: null });
 const agreeing: Judge = async (_q, person, auto) => ({ agrees: person === auto, why: "compared" });
 const dependencies = (answer: string, confidence?: number) => ({ ask: sure(answer, confidence), model: "haiku", judge: agreeing, threshold: 0.9 });
 
@@ -31,12 +31,19 @@ test("A11-438: a replayed question goes through the live gate, prompt and thresh
   assert.equal(other.result === "answered" && other.agrees, false, "a different answer does not agree");
   const low = await replayCase(asked(), dependencies("agent-org", 0.5));
   assert.equal(low.result, "parked", "under the threshold it is parked for a person, as on a live run");
-  for (const item of ["outward", "access", "discard", "frozen", "legal"]) {
+  for (const item of ["outward", "access", "discard", "frozen", "legal", "reserved", "contradicts"]) {
     const decided = await replayCase(asked({ escalation: item }), dependencies("agent-org"));
     assert.equal(decided.result, "not-tried", item);
   }
-  const contradicts = await replayCase(asked({ escalation: "contradicts" }), dependencies("agent-org"));
-  assert.equal(contradicts.result, "answered", "contradicts may be answered, as on a live run");
+  const barred = await replayCase(asked({ question: "Publish the package now?" }), dependencies("agent-org"));
+  assert.equal(barred.result, "not-tried", "the never list bars it, as on a live run");
+  const decision = "Keep the queue's order as it is today";
+  const quoting = asked({ question: `May I change this: ${decision}?`, sources: [...sources, { label: "the ticket A11-2", text: `## Decisions (Ann, 2026-11-01)\n\n* **Decision:** ${decision}` }] });
+  const quoted = await replayCase(quoting, dependencies("agent-org"));
+  assert.equal(quoted.result, "not-tried", "a quote of the case's own ticket's decision");
+  const whole = asked({ question: quoting.question, description: quoting.sources.at(-1)?.text });
+  const read = await replayCase(whole, dependencies("agent-org"));
+  assert.equal(read.result, "not-tried", "read from the whole description, which the source may cut");
 });
 
 test("A11-438: an answerer that fails parks the question, and a judge that fails counts the answer as not agreeing", async () => {
@@ -47,7 +54,7 @@ test("A11-438: an answerer that fails parks the question, and a judge that fails
 
 test("A11-438: the replay stops before a question once the token cap is spent", async () => {
   let asks = 0;
-  const counting = async () => { asks += 1; return JSON.stringify({ answer: "agent-org", confidence: 0.95, sources: ["the parent ticket A11-429"] }); };
+  const counting = async () => { asks += 1; return JSON.stringify({ answer: "agent-org", confidence: 0.95, sources: ["the parent ticket A11-429"], never: null }); };
   const results = await replay([asked(), asked(), asked()], { ...dependencies("x"), ask: counting }, () => asks >= 2);
   assert.equal(results.length, 2);
 });

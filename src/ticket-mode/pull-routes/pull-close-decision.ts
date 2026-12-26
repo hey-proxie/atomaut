@@ -2,7 +2,8 @@
 /**
  * `close_pr` closes nothing a person has not decided to close, so only persons and the board's answer routes write Decisions: the ticket hook keeps runs out of them.
  */
-import { decisionsOf, linesOf } from "../decisions/ticket-decisions.ts";
+import { linesOf } from "../decisions/ticket-decisions.ts";
+import { decisionsWithoutAutomatic } from "../auto-answers/entry.ts";
 import type { ClosingPull } from "./pull-close-decision.types.ts";
 
 const CLOSE_WORD = /\bclos(?:e|es|ed|ing)\b/i;
@@ -11,12 +12,12 @@ const CLOSE_WORD = /\bclos(?:e|es|ed|ing)\b/i;
 const escaped = (text: string): string => RegExp.escape(text);
 
 /**
- * The first line of `description`'s Decisions that names `pull` and says to close it, trimmed, or null when none does. Only the Decisions are read (`decisionsOf`), and a line a code fence holds is not. PURE. The board asks this before it reads the pull request's work or writes anything.
+ * The first line of `description`'s Decisions that names `pull` and says to close it, trimmed, or null when none does. Only the Decisions are read (`decisionsOf`), and a line a code fence holds is not, nor an automatic answer, which no person gave. PURE. The board asks this before it reads the pull request's work or writes anything.
  * @param description the ticket's description, which holds its Decisions
  * @param pull the pull request the decision must name
  */
 export function closeDecisionOf(description: string | null, pull: ClosingPull): string | null {
-  const decisions = decisionsOf(description ?? undefined);
+  const decisions = decisionsWithoutAutomatic(description ?? undefined);
   if (decisions === null) return null;
   const names = namesOf(pull);
   return linesOf(decisions).find(({ text, fenced }) => !fenced && names.test(text) && CLOSE_WORD.test(text))?.text.trim() ?? null;

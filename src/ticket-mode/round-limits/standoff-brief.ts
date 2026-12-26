@@ -1,4 +1,5 @@
 // @ts-check
+import { AUTOMATIC_RANK } from "../auto-answers/entry.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { PLANNER_TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { readLine } from "../brief-text/brief-ticket-text.ts";
@@ -47,7 +48,7 @@ const decisionStepsText = ({ folder, ticketDir, pathsDirectory, planDir, takesPl
 2. **Uphold** when the reviewer is right, or the worker's evidence does not show the decision cannot be met, or you are not confident. Change no plan file. The worker will act on the review's reasons. Upholding merges nothing, so it is the safe default: a dispute you cannot settle with confidence is upheld, not escalated.
 3. **Amend** a decision of the plan when it cannot be met or the worker's evidence shows it is wrong. ${amendText({ takesPlans, pathsDirectory, planDir })}
 4. **Override** only a reviewer defect: a review whose block cites paths that are not in the pull request's diff, or asks for what a Decision of the ticket rules out. Check it against the diff's file list and the Decision, and quote both. The board then writes your decision into the ticket's Decisions and the reviewer re-reviews bound by it; no code changes. Never override a security finding or a test failure: the board checks the review's text for a security finding and the pull request's required checks for a red one, refuses an override that trips either, and records it as upheld.
-5. **Whose decision is it.** A decision under a \`## Decisions\` heading headed \`the deciding agent\` or \`the planner\` is the organisation's own: you may amend it. Every other \`## Decisions\` heading is a person's: you neither amend it nor override a review that asks for it. If the worker is right that a person's decision cannot be met, stop with a \`needs-human\` outcome that names the \`contradicts\` item.
+5. **Whose decision is it.** A decision under a \`## Decisions\` heading headed \`the deciding agent\` or \`the planner\` is the organisation's own: you may amend it. ${AUTOMATIC_RANK} Every other \`## Decisions\` heading is a person's: you neither amend it nor override a review that asks for it. If the worker is right that a person's decision cannot be met, stop with a \`needs-human\` outcome that names the \`contradicts\` item.
 6. Write \`${ticketDir}/${STANDOFF_DECISION_FILE}\`: \`{ "decision": "amended" | "upheld" | "overridden", "reason": "<one or two sentences, with the evidence you read>" }\`. The reason is written into the ticket's Decisions under your name, and shown to the worker and to the person if the stand-off reaches one.
 
 `;

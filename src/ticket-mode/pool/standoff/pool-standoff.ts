@@ -11,7 +11,7 @@ import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { decisionUnrecorded, plannerDecided, recordRereview, standoffRound, workerRoundEnded } from "../../queue/queue-standoff.ts";
 import { decisionVerdict, earlierBlock, reviewVerdict, standingBlock } from "../../reviewer-port/reviewer-port.ts";
 import type { ReviewerPort, ReviewState } from "../../reviewer-port/reviewer-port.ts";
-import { decisionsOf } from "../../decisions/ticket-decisions.ts";
+import { decisionsWithoutAutomatic } from "../../auto-answers/entry.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
 import { parseStandoffDecision } from "../../round-limits/standoff-decision.ts";
 import { disputedDecision } from "../../round-limits/standoff-dispute.ts";
@@ -304,7 +304,7 @@ function isRoutableStage(stage: NonNullable<Entry["standoff"]>["stage"]): boolea
 function decisionAtIssue(context: PoolContext, entry: Entry, standoff: NonNullable<Entry["standoff"]>): string | null {
   if (standoff.contested === true) return "the worker contests the review and pushed nothing";
   if (standoff.decisions !== null) return "the ticket's Decisions changed and the re-review stayed not convinced";
-  const disputed = disputedDecision(standoff.reply === null ? [] : [standoff.reply], [planDecisions(context, entry.ticket.key) ?? "", decisionsOf(entry.ticket.description) ?? ""]);
+  const disputed = disputedDecision(standoff.reply === null ? [] : [standoff.reply], [planDecisions(context, entry.ticket.key) ?? "", decisionsWithoutAutomatic(entry.ticket.description) ?? ""]);
   return disputed === null ? null : `the worker's reply disputes a decision: ${disputed}`;
 }
 

@@ -141,6 +141,27 @@ test("HEY-250: a reply that disputes a decision sends the stand-off to the decid
   await settled();
 });
 
+const QUOTED = "The bundle stays under 200 KB whatever it costs";
+
+/**
+ * Where the stand-off goes when the worker's reply quotes a Decisions line headed `who`.
+ * @param who the name the entry is headed with
+ */
+async function stageForQuoteOf(who: string): Promise<string | undefined> {
+  const description = `${DESCRIPTION}\n## Decisions (${who}, 2026-10-20)\n\n* ${QUOTED}\n`;
+  const run = await rebased({ tracker: trackerWith(description), descriptions: { "NBF-1": description } }, `I followed this: ${QUOTED}`);
+  await run.refuse();
+  run.fixture.store.set({ ...run.fixture.store.get(), paused: true });
+  await run.pool.watchFeedback();
+  await settled();
+  return run.entry().standoff?.stage;
+}
+
+test("HEY-52: a reply that quotes a person's decision disputes it, and one that quotes an automatic answer does not", async () => {
+  assert.equal(await stageForQuoteOf("Ann"), "planner");
+  assert.equal(await stageForQuoteOf("automatic answer"), "worker");
+});
+
 test("HEY-250: after an amended decision one re-review starts at the new head, briefed with the change, and a second refusal is recorded once more", async () => {
   const plan = "# Plan\n\n## Key decisions\n\n- The bundle stays under 200 KB.\n";
   const run = await rebased({ tickets: PLANNER, tracker: trackerWith(DESCRIPTION), plan }, "Plan cannot be met: the plan's 200 KB limit.");

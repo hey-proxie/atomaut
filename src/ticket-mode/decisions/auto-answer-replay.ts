@@ -1,6 +1,7 @@
 // @ts-check
-import { answerPrompt, decide, firstLine, isAnswerableItem, objectIn, percent } from "./auto-answer.ts";
-import type { Decided, Source } from "./auto-answer.types.ts";
+import { firstLine, objectIn, percent } from "./auto-answer.ts";
+import { answerQuestion } from "../auto-answers/answer-question.ts";
+import { barredQuestion } from "../auto-answers/never.ts";
 import type { CaseResult, JudgeCall, Judgement, JudgeReply, PublicCase, PublicResult, ReplayCase, ReplayDependencies, ReplayResult, ReplayScore, Scored, SpentCheck } from "./auto-answer-replay.types.ts";
 
 /** The share of answered questions the answerer must agree with the person on before the key may be on by default. */
@@ -99,8 +100,10 @@ export async function replay(cases: readonly ReplayCase[], dependencies: ReplayD
  */
 export async function replayCase(each: ReplayCase, { ask, model, judge, threshold }: ReplayDependencies): Promise<CaseResult> {
   const { ticket, askedAt, question, escalation, personAnswer, sources } = each;
-  if (!isAnswerableItem(escalation)) return { ticket, askedAt, result: "not-tried", why: `it names ${escalation}, which always reaches a person` };
-  const decided = await answered(question, sources, { ask, model, threshold });
+  const asked = { question, escalation, sources, ticket: each.description ?? sources.find(({ label }) => label === `the ticket ${ticket}`)?.text ?? "" };
+  const barred = barredQuestion(asked);
+  if (barred !== null) return { ticket, askedAt, result: "not-tried", why: barred };
+  const decided = await answerQuestion({ ...asked, ask, model, threshold });
   if ("parked" in decided) return { ticket, askedAt, result: "parked", why: decided.parked };
   const { answer, confidence } = decided.answered;
   const { agrees, why } = await judgeOrDisagree({ question, personAnswer, answer, judge });
@@ -113,23 +116,6 @@ async function judgeOrDisagree({ question, personAnswer, answer, judge }: JudgeC
     return { agrees, why };
   } catch (error) {
     return { agrees: false, why: `the judge could not be asked, so it counts as not agreeing (${firstLine(error)})` };
-  }
-}
-
-/**
- * What the answerer decides on `question` from `sources` at the threshold, as on a live run: parked, saying why, when it cannot be asked.
- * @param question the question as the run wrote it
- * @param sources what the answerer reads
- * @param dependencies what it asks with
- * @param dependencies.ask the answerer
- * @param dependencies.model the answerer's model
- * @param dependencies.threshold the confidence the answerer must reach to answer
- */
-async function answered(question: string, sources: readonly Source[], { ask, model, threshold }: Omit<ReplayDependencies, "judge">): Promise<Decided> {
-  try {
-    return decide(await ask(answerPrompt(question, sources), model), sources, threshold);
-  } catch (error) {
-    return { parked: `the answerer could not be asked (${firstLine(error)})` };
   }
 }
 

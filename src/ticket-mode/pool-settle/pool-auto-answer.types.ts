@@ -11,14 +11,17 @@ export type HeldRun = Readonly<{ context: PoolContext; entry: Entry; outcome: Ha
 /** The answer the answerer decided on, when it gave one. */
 export type Answered = Extract<Decided, { answered: unknown }>;
 
-/** What the answerer is asked: the pool it is on, the question, the sources it reads, the threshold it answers at and the model it is asked with. */
-export type ModelAsk = Readonly<{ context: PoolContext; question: string; sources: readonly Source[]; threshold: number; model: string }>;
+/** The question a run asked, and the escalation item it names, if any. */
+export type Asked = Readonly<{ question: string; escalation?: string }>;
+
+/** What came of writing an automatic answer into the ticket: the heading it stands under, or why it was not written. */
+export type Written = Readonly<{ heading: string }> | Readonly<{ refused: string }>;
 
 /** The run's outcome, which holds the question it asked, and how the run is ended for a person. */
 export type GivenOutcome = { outcome: HandedBackOutcome; park: (entry: Entry) => void };
 
-/** The sources of a run's question, or the parked reason when one of them could not be read. */
-export type SourcesRead = Readonly<{ sources: readonly Source[] }> | Extract<Decided, { parked: string }>;
+/** The ticket's description and the sources of a run's question, or the parked reason when one of them could not be read. */
+export type SourcesRead = Readonly<{ ticket: string; sources: readonly Source[] }> | Extract<Decided, { parked: string }>;
 
 /** The parent ticket of a run, read fresh: its key, its description and its URL. */
 export type ParentTicket = Readonly<{ key: string; description: string; url: string }>;
