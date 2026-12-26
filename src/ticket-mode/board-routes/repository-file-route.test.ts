@@ -99,7 +99,7 @@ test("A11-505: the route answers only GET /api/repo-file", async () => {
 
 test("A11-505: the pure checks: a repository, a path and a ref", () => {
   assert.deepEqual(repositoryOf("Lab", REPOSITORIES), { repository: "a11ign/lab" });
-  assert.deepEqual(pathOf(null), "");
+  assert.deepEqual(pathOf(""), "");
   assert.deepEqual(pathOf("docs/"), "docs", "one trailing slash names the folder");
   assert.deepEqual(pathOf("a/./b"), { error: "path must name each folder once, with no empty, \".\" or \"..\" part: \"a/./b\"" });
   assert.deepEqual(pathOf(`a${BELL}b`), { error: "path must not hold a backslash or a control character" });

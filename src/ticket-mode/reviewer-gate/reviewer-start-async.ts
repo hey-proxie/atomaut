@@ -427,7 +427,7 @@ async function mintTokenInto({ dir, app, script }: TokenMintRequest): Promise<st
 
 async function mintIntoScratchAsync({ dir, app, script, scratch }: TokenScratchRequest): Promise<string | null> {
   const minted = await realExecAsync(process.execPath, [script, "reviewer"], { timeoutMs: APP_TOKEN_MINT_TIMEOUT_MS, ...exactly(mintEnvironment(app, scratch)) });
-  if (minted.status !== 0) return mintRefusal(minted.stderr);
+  if (minted.status !== 0) return mintRefusal(minted.stderr || "no reason was given");
   renameSync(join(scratch, "reviewer.token"), join(dir, "reviewer.token"));
   return null;
 }

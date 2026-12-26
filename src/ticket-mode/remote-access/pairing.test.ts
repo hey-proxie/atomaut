@@ -47,7 +47,7 @@ test("five wrong codes burn the live one, so it cannot be guessed", () => {
 test("a new code replaces the one before it, and nothing pairs before a code is made", () => {
   const pairs = pairing();
   assert.equal(pairs.redeem(""), false);
-  assert.equal(pairs.redeem(undefined), false);
+  assert.equal(pairs.redeem(""), false);
   const old = pairs.mint();
   const fresh = pairs.mint();
   assert.notEqual(old, fresh);

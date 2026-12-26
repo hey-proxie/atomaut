@@ -361,7 +361,7 @@ async function readPairBody(request: IncomingMessage, response: ServerResponse):
  * @param body the pairing request's body, with its code
  */
 function redeemCode(context: BoardContext, response: ServerResponse, body: Json): void {
-  if (!context.pairing.redeem(body.code)) return sendJson(response, 401, { value: { error: "That code is wrong, used or out of date. Run atomaut ticket:pair for a new one." } });
+  if (!context.pairing.redeem(String(body.code ?? ""))) return sendJson(response, 401, { value: { error: "That code is wrong, used or out of date. Run atomaut ticket:pair for a new one." } });
   sendJson(response, 200, { value: { paired: true }, headers: { "Set-Cookie": `${COOKIE}=${context.sessions.open()}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}` } });
 }
 

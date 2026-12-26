@@ -23,10 +23,9 @@ export const cliCheckGit: CheckGit = {
 
 const held: CheckGitHolder = { git: cliCheckGit };
 
-/** Puts `given` where the gate asks git, for a test; `null` puts the real git back. */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null means the real git, which a default parameter would not give
-export function substituteCheckGit(given: CheckGit | null): void {
-  held.git = given ?? cliCheckGit;
+/** Puts `given` where the gate asks git, for a test; `cliCheckGit` puts the real git back. */
+export function substituteCheckGit(given: CheckGit): void {
+  held.git = given;
 }
 
 /** The gate for a Bash `command` run in `cwd`. A command with no push is let through unread. */
