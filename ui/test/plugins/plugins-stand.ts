@@ -90,10 +90,11 @@ export const standOf = (fields: Partial<PluginsStand> = {}): PluginsStand => {
  * @param options.unfinished whether the first checks are still running, so the answer's `checkedAt` is null
  * @param options.checking whether the checks are running again
  * @param options.platform the platform the plugins are checked on
+ * @param options.unread why each plugin that is not read yet is not, by name
  */
-export function answerOf({ host = BOARD_HOST, checks = {}, claude = NO_CLAUDE, note, messaging = NO_PROJECT, refused = [], checkedAt = new Date().toISOString(), unfinished = false, checking = false, platform = "linux" }: AnswerOptions = {}): PluginsAnswer {
+export function answerOf({ host = BOARD_HOST, checks = {}, claude = NO_CLAUDE, note, messaging = NO_PROJECT, refused = [], checkedAt = new Date().toISOString(), unfinished = false, checking = false, platform = "linux", unread = {} }: AnswerOptions = {}): PluginsAnswer {
   const catalog = defaultCatalog();
-  const health = pluginHealth({ catalog: { ...catalog, refusals: [...catalog.refusals, ...refused] }, providers: resolveProviders(host, catalog), messaging, messagingFailure: null, load: { loaded: [], unbuilt: [], refusals: [] }, checks, version: "v0.289.0", platform });
+  const health = pluginHealth({ catalog: { ...catalog, refusals: [...catalog.refusals, ...refused] }, providers: resolveProviders(host, catalog), messaging, messagingFailure: null, load: { loaded: [], unbuilt: [], refusals: [] }, checks, unread, version: "v0.289.0", platform });
   return { ...health, claude, attention: attentionOf(health, claude), note: note ?? null, bases: { "host.json": "base-1", "project.json": "base-p1" }, checkedAt: unfinished ? null : checkedAt, checking };
 }
 
@@ -163,7 +164,7 @@ export function answerPlugins(state: PluginsStand, path: string, request: Plugin
   if (route === "/api/plugins/action" && request.method === "POST") return answered(answerAction(state, request.body as ActionBody));
   if (route === "/api/plugins/secret" && request.method === "POST") {
     const body = request.body as SecretBody;
-    return answered(state.secret?.(body) ?? { said: `stored ${body.setting} of ${body.name}`, inForce: [], backup: null, checks: [], checkedAt: new Date().toISOString() });
+    return answered(state.secret?.(body) ?? { said: `stored ${body.setting} of ${body.name}`, inForce: [], backup: null, checks: [], unread: null, checkedAt: new Date().toISOString() });
   }
   return null;
 }

@@ -82,7 +82,8 @@ export function checkRowsOf(concern: Concern, unchecked: string | null): CheckRo
 function rowsOfPlugin(concern: Concern, plugin: Plugin): CheckRow[] {
   const failure: CheckRow[] = plugin.failure === null ? [] : [{ name: checkNameOf(concern, plugin), detail: plugin.failure.why, tone: "danger", fixes: [plugin.failure.fix] }];
   const checks = plugin.checks.map((check): CheckRow => ({ name: check.name, detail: check.detail, tone: check.ok ? "ok" : "warn", fixes: check.ok || check.fix === null ? [] : [check.fix] }));
-  if (failure.length + checks.length > 0) return [...failure, ...checks];
+  const unread: CheckRow[] = plugin.unread ? [{ name: checkNameOf(concern, plugin), detail: plugin.unread, tone: "unknown", fixes: [] }] : [];
+  if (failure.length + unread.length + checks.length > 0) return [...failure, ...unread, ...checks];
   const detail = plugin.enabled ? `${plugin.name} is enabled.` : `${plugin.name} is disabled. Its settings are kept.`;
   return [{ name: checkNameOf(concern, plugin), detail, tone: plugin.enabled ? "ok" : "unknown", fixes: [] }];
 }
@@ -99,6 +100,7 @@ export function statusOf(concern: Concern, unchecked: string | null): Status {
   const plugin = shownPlugin(concern);
   if (plugin === null) return concern.required ? { tone: "warn", text: "Not running" } : { tone: "unknown", text: "None" };
   if (plugin.state === "failed") return { tone: "danger", text: "Failed" };
+  if (plugin.unread) return { tone: "unknown", text: "Not read yet" };
   const failing = failingCount(plugin);
   if (failing > 0) return { tone: "warn", text: `${failing} ${failing === 1 ? "check" : "checks"} failing` };
   return plugin.enabled ? { tone: "ok", text: "Checks pass" } : { tone: "unknown", text: "Disabled" };
