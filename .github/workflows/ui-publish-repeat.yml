@@ -46,8 +46,19 @@ jobs:
           version: ${{ env.PNPM_VERSION }}
       - name: Install the UI from its own lockfile
         run: pnpm --dir ui install --frozen-lockfile --ignore-scripts
-      - name: Chromium, the build playwright-core is pinned to, with its system libraries
-        run: pnpm --dir ui exec playwright-core install --with-deps chromium
+      - name: Chromium, the build playwright-core is pinned to
+        id: chromium
+        timeout-minutes: 1
+        continue-on-error: true
+        run: pnpm --dir ui exec playwright-core install chromium
+      - name: Download Chromium again when the first try stalled or failed
+        id: chromium-again
+        if: steps.chromium.outcome == 'failure'
+        timeout-minutes: 1
+        run: pnpm --dir ui exec playwright-core install chromium
+      - name: Say that the download server failed
+        if: failure() && steps.chromium-again.outcome == 'failure'
+        run: echo "::error::Chromium could not be installed from Playwright's download server (cdn.playwright.dev) in two tries of at most a minute each. This is usually the server and not the change; the two steps above hold the details."
       - name: pnpm ui:build -- static files in ui/dist
         run: pnpm ui:build
       - name: The publish page test, repeated RUNS times, each in a process of its own

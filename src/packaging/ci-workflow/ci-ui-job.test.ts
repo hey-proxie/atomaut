@@ -16,7 +16,7 @@ const PNPM_RELEASE = /pnpm-version: (\S+)/.exec(read(".github/workflows/release.
 /** What the `ui` job runs, in order: the install, then Chromium, then the three checks. */
 const ORDER = [
   /^pnpm --dir ui install --frozen-lockfile\b.*--ignore-scripts\b/m,
-  /^pnpm --dir ui exec playwright-core install --with-deps chromium$/m,
+  /^pnpm --dir ui exec playwright-core install chromium$/m,
   /^pnpm ui:typecheck$/m,
   /^pnpm ui:build$/m,
   /^pnpm ui:test$/m,

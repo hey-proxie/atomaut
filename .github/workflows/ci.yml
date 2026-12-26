@@ -294,14 +294,14 @@ jobs:
   # so it installs from its own lockfile. It runs on the same three events as `lint` and `typecheck`, because `gate` waits for a check reporting on `merge_group`. The steps are the UI's typecheck
   # (`astro check` and `tsc`), its build, and its tests: the components, the dev proxy and the page checks, which serve the build in Chromium and take each route's screenshots at 1440px and
   # 390px (they fail on horizontal overflow). The UI's LINT is not here: the root `lint` script covers `ui/`, so the `lint` job runs it.
-  # Chromium is the build `playwright-core` names, which `ui/test/package.test.ts` holds to the root's version; `--with-deps` adds the system libraries the runner lacks.
+  # Chromium is the build `playwright-core` names, which `ui/test/package.test.ts` holds to the root's version. The runner's image already has the system libraries, so none is installed: `--with-deps` once held a job for 11 minutes on Ubuntu's package server (HEY-432). If a later image lacks one, Playwright's launch error names it. The download has a minute and one more try.
   # ASTRO_TELEMETRY_DISABLED: the build reports nothing to a third party.
   ui:
     # A DRAFT PULL REQUEST DOES NOT RUN THE BROWSER JOB (A11-363 review). A stacked pull request is often a draft while the one below it is reviewed; its `suite`, `typecheck` and `lint` still run, so it has checks and a reviewer, and
     # `ready_for_review` above starts the run that includes this job. `gate` accepts this one skip on a draft pull request only.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    # Over three times the usual: Chromium's install has taken 8 minutes, and `ui:test` then needs its own 10 (`ui/test/run-limit/`) to say what it waited for (HEY-278).
+    # Over three times the usual: a slow setup has taken 9 minutes, and `ui:test` then needs its own 10 (`ui/test/run-limit/`) to say what it waited for (HEY-278).
     timeout-minutes: 20
     env:
       PNPM_VERSION: 10.34.5
@@ -322,8 +322,19 @@ jobs:
           version: ${{ env.PNPM_VERSION }}
       - name: Install the UI from its own lockfile
         run: pnpm --dir ui install --frozen-lockfile --ignore-scripts
-      - name: Chromium, the build playwright-core is pinned to, with its system libraries
-        run: pnpm --dir ui exec playwright-core install --with-deps chromium
+      - name: Chromium, the build playwright-core is pinned to
+        id: chromium
+        timeout-minutes: 1
+        continue-on-error: true
+        run: pnpm --dir ui exec playwright-core install chromium
+      - name: Download Chromium again when the first try stalled or failed
+        id: chromium-again
+        if: steps.chromium.outcome == 'failure'
+        timeout-minutes: 1
+        run: pnpm --dir ui exec playwright-core install chromium
+      - name: Say that the download server failed
+        if: failure() && steps.chromium-again.outcome == 'failure'
+        run: echo "::error::Chromium could not be installed from Playwright's download server (cdn.playwright.dev) in two tries of at most a minute each. This is usually the server and not the change; the two steps above hold the details."
       - name: pnpm ui:typecheck -- astro check and tsc --noEmit
         run: pnpm ui:typecheck
       - name: pnpm ui:build -- static files in ui/dist
