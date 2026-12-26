@@ -12,7 +12,7 @@ import { watchBoardRuns, watchRunning } from "./running-watch.ts";
  * for what is missing, sends no prompt for a wait, and leaves a run this board started and has not seen up to its start and the pass. When it ends a run of the pool `context`, a pass is asked for, which fills the slot.
  */
 export async function quickWatch(context: PoolContext): Promise<void> {
-  const listed = await readListings(context);
+  const listed = await readListings(context, { quick: true });
   if (listed === null) return;
   const before = runsUnderWay(context.store.get());
   await watchRunning(context, listed.status, { resumed: new Set(), quick: true });

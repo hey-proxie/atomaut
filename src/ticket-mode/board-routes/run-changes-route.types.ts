@@ -1,11 +1,11 @@
 import type { LastEvent } from "../stalls/detect.types.ts";
 import type { PaperworkHold } from "../paperwork/held-now.types.ts";
 import type { SendBackCounts } from "../paperwork/send-backs.types.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 
-/** What the route reads through: the board's clock, and its queue (absent on a board that serves none). */
-export type RunChangesDependencies = Readonly<{ now: () => number; queue?: () => Queue; stateDir?: string }>;
+/** What the route reads through: the board's clock, its queue (absent on a board that serves none) and, when its pool reads them, when each run's transcripts last grew. */
+export type RunChangesDependencies = Readonly<{ now: () => number; queue?: () => Queue; stateDir?: string; transcriptAt?: (entry: Entry) => number | null }>;
 
 /** One event of a run's log, with the key of the run's ticket. */
 export type RunChange = RunEvent & Readonly<{ key: string }>;

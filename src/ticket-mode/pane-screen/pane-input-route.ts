@@ -40,7 +40,7 @@ function paneInputOf(body: Body): Parsed {
   if (given.length !== 1) return { error: `give exactly one of ${INPUTS.join(", ")}` };
   const [name] = given;
   if (name === "keys") return keysOf(body.keys);
-  const read = lineOf(name, body[name]);
+  const read = lineOf(name, name === "choice" ? asWords(body.choice) : body.text);
   if ("error" in read) return read;
   return { input: name === "text" ? { kind: "text", text: read.line } : { kind: "choice", choice: read.line } };
 }
@@ -58,6 +58,9 @@ function keysOf(value: unknown): Parsed {
 
 const isKey = (value: unknown): value is PaneKey => (PANE_KEYS as readonly unknown[]).includes(value);
 
+/** A `value` that is a choice's number, as the words the pool reads it by; any other value as it was. PURE. */
+const asWords = (value: unknown): unknown => (Number.isSafeInteger(value) && Number(value) > 0 ? String(value) : value);
+
 /**
  * A value as one line a person may type, or why it is not one. PURE.
  *
@@ -65,7 +68,7 @@ const isKey = (value: unknown): value is PaneKey => (PANE_KEYS as readonly unkno
  * @param value what it holds
  */
 function lineOf(name: "text" | "choice", value: unknown): Readonly<LineText> | Readonly<ErrorBody> {
-  if (typeof value !== "string" || value.trim() === "") return { error: `${name} must be a non-empty string` };
+  if (typeof value !== "string" || value.trim() === "") return { error: `${name} must be a non-empty string${name === "choice" ? " or the number of a choice" : ""}` };
   if (CONTROL.test(value)) return { error: `${name} must be one line with no control character: a new line typed into a pane submits it early` };
   if (value.length > MAX_PANE_TEXT) return { error: `${name} must be at most ${MAX_PANE_TEXT} characters` };
   return { line: value };

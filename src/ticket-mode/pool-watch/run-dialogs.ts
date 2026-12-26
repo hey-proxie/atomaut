@@ -11,6 +11,7 @@ import type { PaneRead } from "../pool-resume/pool-decline.types.ts";
 import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isStillRunning } from "./run-state.ts";
+import { isPromptBehindWorking } from "./working-screens.ts";
 import type { RunWatch } from "./run-state.types.ts";
 import type { RunDialogs, SeenPane, ShownPane } from "./run-dialogs.types.ts";
 
@@ -27,6 +28,7 @@ export async function answerRunDialogs(context: PoolContext, run: RunWatch, seen
   const isSitting = !["working", "idle", "done"].includes(seen);
   if (isSitting && await didAnswerStartDialog(context, runPlace(context, run.entry))) { dialogGone(context, run.entry); return null; }
   const { read, shown } = await dialogPane(context, run, { seen, sitting: isSitting });
+  if (isSitting && shown === null && isPromptBehindWorking(context, run.name)) return null;
   if (shown?.kind === "resume-menu" && run.entry.talk !== true) return onMenu(context, run, { read, prompt: shown });
   if (read?.read === "shown") noResumeMenu(context, run.name);
   if (!isSitting && isUnreadInLane(run, read)) return null;
@@ -65,7 +67,7 @@ async function onMenu(context: PoolContext, run: RunWatch, dialogs: RunDialogs):
  */
 async function didDeclineOnce(context: PoolContext, run: RunWatch, prompt: PanePrompt): Promise<boolean> {
   if (prompt.kind === "safety" && wasJustDeclined(context, run, prompt.command)) return true;
-  const declined = await declineSafetyPrompt(context, run.entry, { place: runPlace(context, run.entry), prompt });
+  const declined = await declineSafetyPrompt(context, run.entry, { place: runPlace(context, run.entry), prompt, holdMessage: isPromptBehindWorking(context, run.name) });
   if (declined && run.quick) context.looks.declined.set(run.name, context.now());
   return declined;
 }

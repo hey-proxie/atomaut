@@ -325,3 +325,16 @@ function dialogLedgerFixture(directory: string) {
   const panes = { "reviewer-lab-45": REVIEWER_LAB_45, "worker-4202": WORKING };
   return { queue, ledger, reported, roster, order, panes };
 }
+
+test("HEY-427: a menu whose key hint wrapped is a dialog, and output that ends in similar words is not", () => {
+  assert.deepEqual(readDialog("Run it?\n\n  1. Yes\n  2. No\n\n  tab to amend · esc to\n  cancel")?.choices, ["Yes", "No"]);
+  const list = "The steps:\n\n  1. Install\n  2. Restart\n\n";
+  const controls = {
+    "a working pane's interrupt hint over two lines": `${list}  press esc to\n  interrupt`,
+    "prose that offers Esc but does not start as a hint": `${list}  Then you can use esc to\n  cancel`,
+    "a hint's words under an input box": `${list}❯ esc to\n  cancel`,
+    "a hint's words that end in a line of output": `${list}  esc to\n● cancel`,
+    "a hint wrapped into four lines": `${list}  esc\n  to\n  can\n  cel`,
+  };
+  for (const [name, text] of Object.entries(controls)) assert.equal(readDialog(text), null, `${name} must not read as a dialog`);
+});

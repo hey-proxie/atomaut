@@ -5,7 +5,7 @@ import { CONCISE_BYTES } from "./cap.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import type { Routes } from "./fake-board.test.support.types.ts";
 import { paneInputTools } from "./pane-input-tool.ts";
-import type { SchemaWithRequired } from "./tool-arguments.types.ts";
+import type { SchemaWithProperties, SchemaWithRequired } from "./tool-arguments.types.ts";
 
 const TYPED = { key: "HEY-2", pane: "w1:p1", sent: "text \"continue\"", screen: "● Carrying on.\n\n> \n" };
 const ROUTES: Routes = { "POST /api/queue/HEY-2/input": TYPED };
@@ -20,6 +20,8 @@ testEach("a confirmed call posts its one input to the run's input action", [
   { name: "text", input: { text: "continue" } },
   { name: "keys", input: { keys: ["esc"] } },
   { name: "choice", input: { choice: "Yes, I accept" } },
+  { name: "a choice's number", input: { choice: 2 } },
+  { name: "a choice's number as text", input: { choice: "2" } },
 ], async ({ input }) => {
   const { calls, isError } = await call({ key: "HEY-2", ...input, confirm: true });
   assert.equal(isError, undefined);
@@ -66,4 +68,10 @@ test("the tool is marked destructive, and its input requires the key and confirm
   const { tool } = await call({});
   assert.deepEqual(tool.annotations, { readOnlyHint: false, destructiveHint: true, openWorldHint: false });
   assert.deepEqual((tool.inputSchema as SchemaWithRequired).required, ["key", "confirm"]);
+});
+
+test("HEY-427: the tool takes a choice as words or as a whole number", async () => {
+  const { tool } = await call({});
+  const { properties } = tool.inputSchema as SchemaWithProperties;
+  assert.deepEqual(properties.choice.type, ["string", "integer"]);
 });

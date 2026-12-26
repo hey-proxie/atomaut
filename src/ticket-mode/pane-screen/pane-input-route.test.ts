@@ -14,6 +14,11 @@ import type { AnswerWithError, WhileSettling } from "./pane-input-route.types.ts
 
 const PANE = "w1:p1";
 const BYPASS = paneFixture("bypass");
+const SUBAGENT = paneFixture("safety-rm-2-1-348-subagent");
+/** The subagent's prompt on a narrow pane: its key hint wrapped onto a second line. */
+const WRAPPED = SUBAGENT.replace(" · esc to cancel", " · esc to\n cancel");
+/** A prompt only the warning's text reads: no selector and no numbers. */
+const UNMARKED = SUBAGENT.replace(" ❯ 1. Yes", " Yes").replace("   2. No", " No");
 
 /** A board's pool over fakes with NBF-1 running in `w1:p1`, and what it did: herdr's calls, the waits and the board's log lines. */
 async function liveRun() {
@@ -154,7 +159,8 @@ testEach("a body that names no one input a person may type is a 400 that says wh
   { name: "an escape sequence", body: { text: `a${ESC}[B` }, error: /^text must be one line with no control character/ },
   { name: "a blank text", body: { text: "  " }, error: /^text must be a non-empty string$/ },
   { name: "a long text", body: { text: "x".repeat(2001) }, error: /^text must be at most 2000 characters$/ },
-  { name: "a choice that is no string", body: { choice: 2 }, error: /^choice must be a non-empty string$/ },
+  { name: "a choice that is no string", body: { choice: true }, error: /^choice must be a non-empty string or the number of a choice$/ },
+  { name: "a choice that is no whole number", body: { choice: 1.5 }, error: /^choice must be a non-empty string or the number of a choice$/ },
   { name: "an unknown key", body: { keys: ["ctrl+c"] }, error: /^keys must be a list of 1 to 10 of esc, enter/ },
   { name: "no key", body: { keys: [] }, error: /^keys must be a list/ },
   { name: "eleven keys", body: { keys: Array.from({ length: 11 }, () => "down") }, error: /^keys must be a list/ },
@@ -239,4 +245,51 @@ test("a dialog that marks no selected choice is chosen from by keys alone", () =
   const picked = pickChoice("Run it?\n\n   1. Yes\n   2. No\n\n Enter to confirm · Esc to cancel", "Yes");
   assert.ok("refusal" in picked);
   assert.match(picked.refusal, /^shows no selected choice/);
+});
+
+testEach("HEY-427: a text is not typed onto a subagent's dialog on a pane herdr calls working", [
+  { name: "as captured", screen: SUBAGENT, answer: /answer it with choice or keys\. Its choices are "Yes", "No"$/ },
+  { name: "its key hint wrapped", screen: WRAPPED, answer: /answer it with choice or keys\. Its choices are "Yes", "No"$/ },
+  { name: "one only the warning's text reads", screen: UNMARKED, answer: /read it with pane and answer it with keys$/ },
+], async ({ screen, answer: expected }) => {
+  const run = await liveRun();
+  run.status.set(herdrName("NBF-1"), "working");
+  run.herdr.screens.set(PANE, screen);
+  const { status, answer } = await ask(run, { text: "what are you doing?" });
+  assert.equal(status, 409);
+  assert.match(answer.error ?? "", expected);
+  assert.deepEqual([run.sent(), run.typed()], [[], []]);
+});
+
+testEach("HEY-427: a choice given by its number, as a number or as text, picks the choice drawn with it and is answered in words", [
+  { name: "a number", choice: 2 },
+  { name: "a number as text", choice: "2" },
+], async ({ choice }) => {
+  const run = await liveRun();
+  run.herdr.screens.set(PANE, BYPASS);
+  const { status, answer } = await ask(run, { choice });
+  assert.deepEqual([status, answer.sent], [200, "choice \"Yes, I accept\" (keys down enter)"]);
+});
+
+testEach("HEY-427: a number that names no choice is a 409 that lists the choices by their words", [
+  { name: "a number the menu lacks", screen: BYPASS, error: "NBF-1's pane has no choice matching \"7\": its dialog's choices are \"No, exit\", \"Yes, I accept\"" },
+  { name: "a menu without numbers", screen: paneFixture("trust"), error: /^NBF-1's pane has no choice matching "7": its dialog's choices are "/ },
+], async ({ screen, error }) => {
+  const run = await liveRun();
+  run.herdr.screens.set(PANE, screen);
+  const { status, answer } = await ask(run, { choice: 7 });
+  assert.equal(status, 409);
+  if (typeof error === "string") assert.equal(answer.error, error);
+  else assert.match(answer.error ?? "", error);
+  assert.deepEqual(run.sent(), []);
+});
+
+test("HEY-427: a number on a menu drawn without numbers picks nothing, even one it has as many choices as", () => {
+  const picked = pickChoice(paneFixture("trust"), "1");
+  assert.ok("refusal" in picked);
+  assert.match(picked.refusal, /^has no choice matching "1"/);
+});
+
+test("HEY-427: a choice whose words are a number wins over the choice drawn with it", () => {
+  assert.deepEqual(pickChoice("How many?\n\n ❯ 1. 2\n   2. 1\n\n Esc to cancel", "1"), { choice: "1", keys: ["down", "enter"] });
 });

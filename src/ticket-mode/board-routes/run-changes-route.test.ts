@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { mcpDependenciesOf } from "../server/route-dependencies.ts";
 import { CHANGES_MAX, runChangesRoute } from "./run-changes-route.ts";
 import type { RunChangesRead } from "./run-changes-route.types.ts";
 
@@ -96,4 +97,12 @@ test("HEY-393: the pull requests held for paperwork now are answered whatever `s
   assert.deepEqual(holds(), [{ url, head: "new", misses: ["b"], since: NOW - MINUTE, body: "d" }]);
   writeFileSync(file, "{ half");
   assert.equal(holds(), null);
+});
+
+test("HEY-427: the board's MCP routes are handed the pool's transcript times, and a running run is stamped with them", () => {
+  const transcriptAt = () => NOW - 17 * MINUTE;
+  const board = { pool: { transcriptAt }, deps: { settings: { providers: { blocks: { reviewer: { enabled: false } } }, clones: {} } }, settings: { stateDir: undefined }, paths: {}, store: { get: () => QUEUE }, now: () => NOW };
+  const dependencies = mcpDependenciesOf(board as unknown as Parameters<typeof mcpDependenciesOf>[0]);
+  const [, read] = runChangesRoute(dependencies, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW) }) })!;
+  assert.deepEqual((read as RunChangesRead).latest["K-2"], { at: NOW - 17 * MINUTE, what: "transcript entry" });
 });

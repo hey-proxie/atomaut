@@ -32,7 +32,7 @@ export function runChangesRoute(dependencies: RunChangesDependencies, { method, 
   const since = Number(query.get("since") ?? NaN);
   if (!Number.isFinite(since)) return [400, { error: "since must be a time in milliseconds since the epoch" }];
   const queue = dependencies.queue();
-  const read: RunChangesRead = { changes: changesAfter(queue, since), latest: latestOf(queue, dependencies.now()), ...stateReadsOf(dependencies.stateDir, since) };
+  const read: RunChangesRead = { changes: changesAfter(queue, since), latest: latestOf(queue, dependencies), ...stateReadsOf(dependencies.stateDir, since) };
   return [200, read];
 }
 
@@ -61,12 +61,14 @@ function changesAfter(queue: Queue, since: number): RunChange[] {
 }
 
 /**
- * By ticket key, the newest thing each starting or running run of `queue` did, as the stall check reads it. PURE.
+ * By ticket key, the newest thing each starting or running run of `queue` did, as the stall check reads it, with each running run's transcript times where the board's pool reads them (HEY-427).
  * @param queue the queue the runs are on
- * @param now the current time, in ms
+ * @param dependencies the board's clock and transcript read
+ * @param dependencies.now the board's clock
+ * @param dependencies.transcriptAt when a run's transcripts last grew
  */
-function latestOf(queue: Queue, now: number): Record<string, LastEvent> {
-  const reads = { queue, pulls: new Map(), now, timeouts: { run: 0, pull: 0 } };
+function latestOf(queue: Queue, { now, transcriptAt }: RunChangesDependencies): Record<string, LastEvent> {
+  const reads = { queue, pulls: new Map(), now: now(), timeouts: { run: 0, pull: 0 }, ...(transcriptAt === undefined ? {} : { transcriptAt }) };
   const live = queue.entries.filter(({ phase }) => phase === "starting" || phase === "running");
   return Object.fromEntries(live.flatMap((entry) => {
     const last = runLastEvent(entry, reads);

@@ -27,7 +27,7 @@ export function paneInputTools(dependencies: ActionDependencies): Tool[] {
     actionTool({ name: "pane_input", title: "Type into a pane", annotations: DESTROYS, inputSchema: objectSchema({ key: KEY_SCHEMA,
       text: { type: "string", maxLength: MAX_PANE_TEXT, description: "one line, typed into the agent's prompt and submitted, such as continue or an instruction" },
       keys: { type: "array", items: { type: "string", enum: PANE_KEYS }, minItems: 1, maxItems: MAX_PANE_KEYS, description: "keys to press in order; [\"esc\"] interrupts a working agent" },
-      choice: { type: "string", description: "one choice of the dialog the pane shows, by all its words or its first ones, such as \"Yes, I accept\": the board moves to it and presses enter" },
+      choice: { type: ["string", "integer"], description: "one choice of the dialog the pane shows, by all its words or its first ones, such as \"Yes, I accept\", or by the number it is drawn with: the board moves to it and presses enter" },
       confirm: CONFIRM_SCHEMA }, ["key", "confirm"]),
     description: "For the person's own session only: type into the terminal of a run's agent, as they would in the run's terminal. Give exactly one of text, keys or choice. Use it to answer a dialog the pane shows (choice), "
       + "to message an agent idle at its prompt (text, such as \"continue\"; refused while the pane shows a dialog), or to interrupt one (keys: [\"esc\"]). Read the pane first with `pane`. The board records what was typed in its log and the run's, "

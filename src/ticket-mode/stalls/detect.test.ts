@@ -251,3 +251,12 @@ test("HEY-398: a waiting run with no until, inside the board's deadline for it, 
   assert.equal(signalOf(waiting({}), "A11-8", { timeouts }), null);
   assert.notEqual(signalOf(waiting({ at: NOW - 5 * HOUR }), "A11-8", { timeouts }), null, "past the deadline it is one");
 });
+
+/** The last event of a running run with the `fields` given, whose transcripts last grew at `written`. */
+const lastWithTranscript = (fields: Parameters<typeof run>[2], written: number) => runLastEvent(run("A11-9", "running", fields), { ...readsOf(queueOf([])), transcriptAt: () => written });
+
+test("HEY-427: a running run's pane stamp is its transcript time, never ahead of now, and an idle run keeps the time it went idle", () => {
+  assert.deepEqual(lastWithTranscript({}, NOW - HOUR), { at: NOW - HOUR, what: "transcript entry" });
+  assert.deepEqual(lastWithTranscript({}, NOW + HOUR), { at: NOW, what: "transcript entry" });
+  assert.deepEqual(lastWithTranscript({ idleSince: NOW - 2 * HOUR }, NOW - HOUR), { at: NOW - 2 * HOUR, what: "pane active" });
+});

@@ -1,3 +1,4 @@
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { BoardLogAsk, BoardLogRead } from "../board-log/board-log.types.ts";
 import type { PaneTail } from "../pane-screen/pool-pane-read.types.ts";
@@ -21,7 +22,7 @@ import type { TrackerWriteDependencies } from "./tracker-write-route.types.ts";
  */
 export type McpRouteDependencies = Readonly<{
   source: TicketSource; now: () => number; codeHost: CodeHost; repositories: () => Promise<readonly string[]>;
-  boardLog?: (ask: BoardLogAsk) => Promise<BoardLogRead>; host?: () => Promise<HostRead>; pane?: (key: string, lines: number) => Promise<PaneTail | null>;
+  boardLog?: (ask: BoardLogAsk) => Promise<BoardLogRead>; host?: () => Promise<HostRead>; pane?: (key: string, lines: number) => Promise<PaneTail | null>; transcriptAt?: (entry: Entry) => number | null;
   pageAddress?: () => Promise<PageAddress>;
   settings?: Omit<SettingsKeyDependencies, "decision">; doctor?: () => Promise<DoctorRead>;
   /** VictoriaLogs' address (`tickets.monitoring.logs`, HEY-289), which the errors route reads; absent or null on a board told of none. */

@@ -49,14 +49,17 @@ const canDecline = (entry: Entry): boolean => entry.talk !== true && (entry.decl
  * Claude Code asks a person before some commands even with permissions bypassed, and nobody answers on an unattended run, so the pool answers No with Esc, the key the prompt names for its No choice, never Enter and never a digit.
  * A subagent's prompt is declined the same way, since Claude Code stops on it in the same pane and the one Esc denies that tool call.
  * Only ticket runs are watched (`watchRunning`), so writer and publish runs are left as they are.
+ * The message of `holdMessage` is not sent here: herdr refuses a message to a blocked agent, but not to one it calls working (HEY-427), whose next prompt the message's enter would answer Yes. The decline stays
+ * untold, and {@link retellDeclined} sends it once the pane shows no prompt.
  * @param context the pool
  * @param entry the run whose agent is declined
  * @param given the run's files and the safety prompt read from the pane
  * @param given.place where the run's files are
  * @param given.prompt the safety prompt read from the pane
+ * @param given.holdMessage whether herdr calls the agent working, so the message waits for a later pass
  */
 export async function declineSafetyPrompt(context: PoolContext, entry: Entry, given: DeclineSafetyGiven): Promise<boolean> {
-  const { place, prompt } = given;
+  const { place, prompt, holdMessage = false } = given;
   if (prompt.kind !== "safety" || !canDecline(entry)) return false;
   const refusal = await sendEsc(context, place);
   if (refusal !== null) {
@@ -64,7 +67,7 @@ export async function declineSafetyPrompt(context: PoolContext, entry: Entry, gi
     return false;
   }
   recordDecline(context, entry, prompt);
-  await tellDeclined(context, entry, place);
+  if (!holdMessage) await tellDeclined(context, entry, place);
   return true;
 }
 
