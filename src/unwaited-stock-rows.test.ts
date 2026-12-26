@@ -8,7 +8,7 @@ import { renderReport } from "./org-retro.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { withoutKeys } from "./lib/without-keys.ts";
+import { withoutKeys } from "./lib/values/without-keys.ts";
 
 test.afterEach(() => forgetActivation());
 

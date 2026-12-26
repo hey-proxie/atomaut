@@ -1,7 +1,7 @@
 /**
  * The ends of a run: it finishes with its outcome and its workspace gone, or it is parked with its workspace and pane kept for a person to answer its agent.
  */
-import { withoutKeys } from "../../../lib/without-keys.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { logEvent, hasLogEvent, shortReason } from "../run-log.ts";
 import { find, replace, type Entry, type Outcome, type Queue } from "../queue-entries-and-outcomes.ts";
 import type { EndedGiven, FinishGiven, LastTerminalPart, LoggedEndGiven, RunTerminal } from "./run-endings.types.ts";

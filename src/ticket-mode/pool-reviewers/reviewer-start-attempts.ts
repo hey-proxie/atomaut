@@ -22,7 +22,7 @@ import { isLinksOnly } from "../decisions/decisions-change.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import type { StartHow, ReviewBodyLine, ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
 import { attempt } from "../../lib/attempt.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import { isStaleHold, paperworkHold } from "../paperwork/gate.ts";
 import { bodyOf, briefOf } from "./review-brief.ts";

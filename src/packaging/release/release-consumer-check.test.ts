@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 import { parse } from "yaml";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { Declared, Excusable, Job, JobChange, ProblemsOfTree, Step, StepChange, StepMatcher, TreeScan, Use, Workflow, WorkflowChange } from "./release-consumer-check.types.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");

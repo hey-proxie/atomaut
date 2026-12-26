@@ -3,7 +3,7 @@
  * Who owns each red check a held pull request waits on: the ticket its body or its log names, else the board's fix ticket for it, and the record the
  * hold is kept in at the pull request's head (A11-179, A11-428).
  */
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { MAX_LINES } from "../dependency-updates/ticket-request.ts";
 import { isRollUpCheck } from "../../ci/newest-check-run.ts";
 

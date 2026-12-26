@@ -26,7 +26,7 @@ import { parseTicketSettings } from "../../settings/settings.ts";
 import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { STALE_OUTCOME_FILE, STOP_ACTIVE_FILE } from "../../worker-files/worker-files.ts";
-import { withoutKeys } from "../../../lib/without-keys.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { put, endedOn, source, agentIs, setup, BATCH_PLANNER, BATCH, PLANNER, ticket, spendFreshPlanner, TRUST, settled, plannedBatch, ORDERED } from "../fixtures/run-setup-fixture.test.support.ts";
 import { stopDuringStart } from "../fixtures/herdr-stand-in-fixture.test.support.ts";
 import { draftOfNbf1, writing, WRITER, leaveOutcome, writerSettled, endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";

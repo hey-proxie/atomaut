@@ -5,7 +5,7 @@ import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import { defaultCatalog, isTrackerConnector } from "../../plugins/registry.ts";
 import { writeAtomic } from "../write-atomic.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
 import type { Host, HostFix, KeyHolder, MigratedHost, MoveContext, WriteFixOptions } from "./migrate-host.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

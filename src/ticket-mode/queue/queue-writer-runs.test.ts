@@ -12,7 +12,7 @@ import { liveRunCount } from "./live-runs.ts";
 import { enqueue, writerStatus, type Queue } from "./queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, park, pauseQueue, unpark } from "./queue-transitions.ts";
 import { emptyQueue, loadQueue, saveQueue, dismissFinishedWriters, dismissWriter, LEGACY_CREATING_FAILURE, LEGACY_REVIEW_FAILURE, markWriterRunning, markWriterStarting, queueWriter, stopWriter, writerEnded, writerFailed, writerOf, writerResumed, writerToStart, writerWaiting } from "../queue-store/queue.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { choice, ticket } from "./queue-fixture.ts";
 import type { DraftCreated } from "./queue-writer-runs.types.ts";
 

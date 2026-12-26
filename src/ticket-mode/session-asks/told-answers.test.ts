@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { loadAnswers, resultOf } from "./session-answers.ts";
 import type { AnswerRecord } from "./session-answers.types.ts";
 import { setToldAt, untoldAnswers } from "./told-answers.ts";

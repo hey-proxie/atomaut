@@ -1,6 +1,6 @@
 // @ts-check
 import { runOfBlocker, stepBetweenOf } from "../board-view/chained-step.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { Blocker } from "../ticket-source/source.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 

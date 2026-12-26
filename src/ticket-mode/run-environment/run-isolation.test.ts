@@ -10,7 +10,7 @@ import { MAX_REMOVALS_PER_PASS, makeRunTemporary, runTemporaryDirectory, runTemp
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { runEnvironmentOf } from "./run-environment.ts";
 import { newLegacySweepState } from "./legacy-temporary.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

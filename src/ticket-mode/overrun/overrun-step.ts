@@ -8,7 +8,7 @@
 import type { FailingCheck, PullFeedback, RunningCheck } from "../../plugins/contracts/code-host.ts";
 import type { OverlongCheck, Overrun, RerunRecord } from "../board-view/check-rerun-record.types.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { checkNames, type CheckStep, MAX_REFUSALS, runIdOf, shortHead } from "../pr-state-machine/pr-state-machine.ts";
 import type { OverrunHead, OverrunFound, StopRead, StopStep } from "./overrun-step.types.ts";
 

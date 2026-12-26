@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { TICKET_ONLY, WHY, assertSaysAndTouchesNothing, freshDirectory, hostFile } from "./ticket-only-host-host-check.test.support.ts";
 
 const HOST_UNITS = fileURLToPath(new URL("../../commands/host-units-cli.ts", import.meta.url));

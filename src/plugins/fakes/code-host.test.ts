@@ -8,7 +8,7 @@ import type { WrapperInputs } from "../contracts/code-host.ts";
 import { branchCiKey } from "./code-host-ci.ts";
 import { createFakeCodeHost, fakePullUrl, queueFailureKey } from "./code-host.ts";
 import { repositoryPathKey } from "./code-host-repository-path.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CodeHost } from "../contracts/code-host.types.ts";
 import type { ItemMap } from "./code-host.types.ts";
 import assert from "node:assert/strict";

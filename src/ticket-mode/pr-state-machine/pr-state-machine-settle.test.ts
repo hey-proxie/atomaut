@@ -5,7 +5,7 @@ import { reviewAtHead } from "../pool-settle/pool-settle.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import type { PullState } from "../ticket-source/source.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Random } from "./index.types.ts";
 import type { PlayInputs, StartOptions, World, WorldMaker } from "./pr-state-machine-settle.types.ts";

@@ -3,7 +3,7 @@
  */
 import { claimRecordOf } from "../claims/claim-record.ts";
 import { rows } from "../plugins/rows.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../lib/values/without-keys.ts";
 import type { Declaration, DoneWhenReading, Gh, Refusal, RowLook } from "./index.types.ts";
 import { failureLine } from "./command-output.ts";
 import type {

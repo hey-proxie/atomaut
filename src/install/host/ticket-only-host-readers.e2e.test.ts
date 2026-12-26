@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { freshDirectory, projectDirectory } from "./ticket-only-host-readers.test.support.ts";
 import type { PathChoice, RecordingGh } from "./ticket-only-host-readers.types.ts";
 

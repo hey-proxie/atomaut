@@ -11,7 +11,7 @@ import {
   withLaunchFlags, writeFileAtomic, type HerdrAgent,
 } from "./crash-recover.ts";
 import { layCheckout, memoryRepairGit } from "./crash-recover/repair-git-memory.test.support.ts";
-import { withoutKeys } from "./lib/without-keys.ts";
+import { withoutKeys } from "./lib/values/without-keys.ts";
 import type { Ports, PortsFixture, PortsOverrides, ResumeAction, SeenEntry } from "./crash-recover.types.ts";
 
 const made: string[] = [];

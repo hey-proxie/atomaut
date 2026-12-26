@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { ConformanceError, runProviderConformance } from "./provider-contract.ts";
 import { FULL_CAPABILITIES, createFakeProvider } from "./fake-provider.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { BrokenOverride, ConformanceSkip } from "./provider-contract.types.ts";
 

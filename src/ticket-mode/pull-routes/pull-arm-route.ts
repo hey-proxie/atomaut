@@ -18,7 +18,7 @@
 import type { CodeHost, StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { isPending, isRed } from "../../mcp/check-state.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { askHoldLine, withAsks } from "../merge-holds/ask.ts";
