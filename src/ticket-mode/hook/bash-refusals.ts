@@ -102,7 +102,7 @@ export const KEY_READERS: Readonly<Record<string, string>> = { Read: "file_path"
 /** Whether `path` is the board's key file. PURE. */
 export const isKeyFile = (path: string): boolean => basename(path) === KEY_FILE;
 /** The commands that install the host's programs, which write its `gh` wrapper and launcher: the host's to run (A11-84, HEY-400). */
-export const HOST_INSTALL_REFUSAL: Refusal = { pattern: /(?:\b(?:pnpm|atomaut)\s+(?:run\s+)?|^\s*)host:install\b|\bhost:check\b[^\n;&|]*--install\b|\bhost-units\.ts\b[^\n;&|]*--install\b|\bhost(?:Identity|Units)Install\s*\(|(?:\b(?:atomaut|bin\.ts|pnpm(?:\s+run)?)\s+|^\s*)tool:check\b[^\n;&|]*--fix\b|\bnode\b[^\n;&|]*\bhost-tool-cli\.ts\b[^\n;&|]*--fix\b|\b(?:atomaut|bin\.ts)\s+doctor\b(?![^\n;&|]*--dry-run)[^\n;&|]*--fix\b/,
+export const HOST_INSTALL_REFUSAL: Refusal = { pattern: /(?:\b(?:pnpm|atomaut)\s+(?:run\s+)?|^\s*)host:install\b|\bhost:check\b[^\n;&|]*--install\b|\bhost-units(?:-cli)?\.ts\b[^\n;&|]*--install\b|\bhost(?:Identity|Units)Install\s*\(|(?:\b(?:atomaut|bin\.ts|pnpm(?:\s+run)?)\s+|^\s*)tool:check\b[^\n;&|]*--fix\b|\bnode\b[^\n;&|]*\bhost-tool-cli\.ts\b[^\n;&|]*--fix\b|\b(?:atomaut|bin\.ts)\s+doctor\b(?![^\n;&|]*--dry-run)[^\n;&|]*--fix\b/,
   why: "installing the host's programs is the host's: `host:install` writes its gh wrapper and launcher, and `tool:check --fix` and `doctor --fix` the wrapper" };
 /**
  * A write to one of the host's programs (A11-84): a shell command that writes a path naming one, with its write verb before it. The path is matched as the command

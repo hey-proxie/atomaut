@@ -21,7 +21,7 @@ import type { HostAndKey, RpcToolResult, ToolReply } from "./server.types.ts";
 import { MCP_TOOL_NAMES, OWN_TOOL_NAMES } from "./tool-names.ts";
 import assert from "node:assert/strict";
 
-const SERVER = new URL("./server.ts", import.meta.url);
+const SERVER = new URL("../commands/mcp/server-cli.ts", import.meta.url);
 
 /** A host file naming a board on `port`, with its key made in the state directory as the instance makes it. */
 function hostOn(): HostAndKey {
@@ -99,7 +99,7 @@ test("startRefusal refuses only where ATOMAUT_TICKET names a run", () => {
 });
 
 test("the command table runs the server as atomaut mcp, and every tool it offers is a name the hook refuses", () => {
-  assert.equal(COMMANDS.mcp, "mcp/server.ts");
+  assert.equal(COMMANDS.mcp, "commands/mcp/server-cli.ts");
   assert.deepEqual(boardTools(fakeBoard({})).map(({ name }) => name), [...MCP_TOOL_NAMES]);
 });
 

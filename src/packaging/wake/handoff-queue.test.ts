@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterGate, GATE, EXIT as TICK_EXIT } from "../../work-tick.ts";
+import { afterGate, GATE, EXIT as TICK_EXIT } from "../../work-tick-program.ts";
 import { handoffId, handoffQueuePath, ledgerPathFrom, readHandoffs, queueHandoff, dropHandoffs, staleHandoffs, nothingToDeliver, HANDOFF_STALE_MS, HANDOFF_QUEUE_FILE } from "../../wake/seat-reset.ts";
 import { handoffOrder } from "../../wake/session-endings.ts";
 import { homeHostConfig } from "../../host/host-config.ts";

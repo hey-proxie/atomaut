@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: dora -- the four DORA metrics, per repository, from the registry and GitHub (a11ign/a11ign#3135, ADR 0041 decision 7).
 /**
  * This file imports nothing from the tool but the modules in `src/dora/` and `release-behind-main.ts`, so `org-retro.ts` can import it and the test can run it with injected readers and no network.
  */
@@ -14,8 +11,6 @@ import { channelBlocks, isPublishingStraightToLatest } from "../dora/promotion-w
 import { utcDate, fixesOf, oldestCommit, timeToRestore, changeFailure, leadTime, deploymentFrequency } from "../dora/metric-measures.ts";
 import { isRegressionInScope as regressionInScope } from "../dora/metric-measures.ts";
 import { frequencyText, leadText, duration, promotionText, qualifiedText, failureText, restoreText } from "../dora/reading-text.ts";
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { isShipped, noReleaseReason } from "../trunk/release-behind-main.ts";
 import type { AncestryField, ChannelBlocksInput, DoraDeclaration, DoraInput, DoraMetric, DoraReport, DoraReportInput, MeasureOptions, MeasureOrUnknownInput, MeasureScopeInput, MeasuredReading, MetricState, ReadDistributionTagsInput, ReadDoraInput, ReadPromotionsInput, ReadReleasesInput, ReadRepositoryInput, ReadScopeInput, ReadSourcesInput, ReadingOfInput, RepositoryReading, RepositoryReadings, SourcesOutcome, StampedRelease } from "./dora.types.ts";
 import type { Repository, Release, MergedPr, Readers } from "../dora/index.types.ts";
@@ -27,7 +22,6 @@ export type { Repository, Release, MergedPr, Regression, Readers, ReleaseWindow,
 export type { Context } from "../dora/ancestry-history.types.ts";
 export type { Wait } from "../dora/promotion-waits.types.ts";
 export type { CommitReaders } from "../dora/github-readers.types.ts";
-
 
 /** The chairman's targets (#3911): a merge is on `next` in under 30 minutes, and a version is on `latest` in under 24 hours. */
 const NEXT_TARGET_MINUTES = 30;
@@ -125,9 +119,9 @@ const targetNote = (metric: DoraMetric): string => (metric.targetMinutes === nul
 /**
  * The command's entry. The repositories come from the home project's declaration, because `agent-org` names no project: which repositories are read, and where each is read, come from `.agent-org/project.json` (field `dora`).
  */
-async function main() {
+export async function main() {
   const { refuseUnknownFlags, flagValue } = await import("../lib/cli-flags.ts");
-  refuseUnknownFlags(["--now"], { entry: import.meta.url, command: "atomaut dora" });
+  refuseUnknownFlags(["--now"], { entry: new URL("../commands/readings/dora-cli.ts", import.meta.url).href, command: "atomaut dora" });
   const nowFlag = flagValue(process.argv, "now");
   const now = nowFlag === undefined ? Date.now() : Date.parse(nowFlag);
   if (!Number.isFinite(now)) { process.stderr.write(`dora: --now=${nowFlag} is not a date this can read.\n`); process.exit(2); }
@@ -436,14 +430,4 @@ const metricLine = (reading: RepositoryReading, metric: DoraMetric): string => {
 function packagesLine(report: DoraReport): string[] {
   const read = report.repositories.filter((reading) => reading.npmPackage).map((reading) => `${reading.repo} reads \`${reading.npmPackage}\``);
   return read.length === 0 ? [] : [`- npm releases are read from ONE package per repository (a release of another is not a deployment here): ${read.join("; ")}`];
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-   
-  try {
-    await main();
-  } catch (error: any) {
-    process.stderr.write(`dora: ${String(error?.message ?? error)}\n`);
-    process.exit(1);
-  }
 }

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const COMMAND = fileURLToPath(new URL("./stack-live-check-command.ts", import.meta.url));
+const COMMAND = fileURLToPath(new URL("./stack-live-check-cli.ts", import.meta.url));
 
 /** Runs the command with `commandArguments` and a PATH with no gh on it, so a call that got past the checks would fail by name. */
 const run = (...commandArguments: string[]) => spawnSync(process.execPath, [COMMAND, ...commandArguments], { encoding: "utf8", env: { ...process.env, PATH: "/nonexistent" } });

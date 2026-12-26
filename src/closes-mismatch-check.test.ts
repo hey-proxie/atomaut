@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import {
   claimedBranchReport, claimedBranchStep, claimedBranchVerdict, closesVerdictOf, lookupClaimedRowsOfTrackers, lookupConsumerFile, lookupOpenClaimedRows, lookupPrHead,
   main, trackerReposFor,
-} from "./closes-mismatch-check.ts";
+} from "./closes-mismatch-check-program.ts";
 import type { CliVerdictOptions, ClosesFacts, HeadFixtureOptions, LinesVerdict, RunCheckWorld } from "./closes-mismatch-check.types.ts";
 import type { ClaimedRow, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
 import { lookupClosingIssues, lookupRecentClosesPrs } from "./merge-guard/lookups.ts";

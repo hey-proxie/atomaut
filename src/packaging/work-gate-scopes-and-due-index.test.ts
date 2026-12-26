@@ -17,7 +17,7 @@ import { writeTickScopes } from "../ticks/tick-scopes.ts";
 import { dueRepos, readDueIndex, writeDueIndex } from "../readings/due-index.ts";
 import type { DueEntry } from "../readings/due-index.types.ts";
 import { dueEntriesOf, recordDueInstants } from "../work-gate/due-index-write.ts";
-import { DUE_INDEX_ENTRY, TICK_SCOPES_ENV } from "../work-tick.ts";
+import { DUE_INDEX_ENTRY, TICK_SCOPES_ENV } from "../work-tick-program.ts";
 import { REPO } from "../project/project-identity.ts";
 import { BACKLOG_LABEL } from "../project/project-vocabulary.ts";
 import { AGED_BACKLOG_MS } from "../work-gate/causes/rows-backlog.ts";

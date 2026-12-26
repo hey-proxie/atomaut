@@ -1,10 +1,5 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: session:claim -- the person's own interactive session claims the checkout it stands in, so `pr:open` can label its pull request (A11-464)
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
@@ -14,8 +9,8 @@ import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
 import { INTERACTIVE_SESSION, OWNER_FILE, stampWorktree, worktreeOwner } from "../worktree/worktree-owner.ts";
 import type { ClaimDependencies, ClaimResult } from "./session-claim.types.ts";
 
-function main() {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut session:claim" });
+export function main() {
+  refuseUnknownFlags([], { entry: new URL("../commands/claims/session-claim-cli.ts", import.meta.url).href, command: "atomaut session:claim" });
   const tree = process.cwd();
     const result = sessionClaim({ env: process.env, tree, git: gitIn(tree), code: homeProjectDeclaration().code, owner: worktreeOwner, stamp: stampWorktree });
   (result.ok ? process.stdout : process.stderr).write(`${result.message}\n`);
@@ -60,5 +55,3 @@ function takenTreeReason({ owner, tree }: ClaimDependencies): string | null {
 }
 
 const gitIn = (cwd: string) => (commandArguments: string[]): string => execFileSync("git", commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnvironment() }).trim();
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

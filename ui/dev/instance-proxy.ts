@@ -156,13 +156,13 @@ function jsonOf(stdout: string): unknown {
 }
 
 /**
- * Runs `node <checkout>/src/ticket-mode/remote-info-command.ts`, with the environment as it is, so `$ATOMAUT_HOST` reaches it. Its stderr is the rejection.
+ * Runs `node <checkout>/src/commands/ticket-mode/remote-info-cli.ts`, with the environment as it is, so `$ATOMAUT_HOST` reaches it. Its stderr is the rejection.
  * @param checkout the checkout whose `ticket:remote-info` command is run
  * @param environment the environment the command runs with, which defaults to this process's
  */
 export function runRemoteInfo(checkout: string, environment: NodeJS.ProcessEnv = process.env): ReadRemoteInfo {
   return () => new Promise((done, fail) => {
-    const child = spawn(process.execPath, [`${checkout}/src/ticket-mode/remote-info-command.ts`], { env: environment, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [`${checkout}/src/commands/ticket-mode/remote-info-cli.ts`], { env: environment, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString("utf8"); });

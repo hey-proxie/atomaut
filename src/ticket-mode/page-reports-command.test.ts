@@ -134,7 +134,7 @@ const snapshot = (directory: string): string[] => listing(directory).flatMap((na
 });
 
 
-const PAGE_REPORTS = new URL("./page-reports-command.ts", import.meta.url);
+const PAGE_REPORTS = new URL("../commands/ticket-mode/page-reports-cli.ts", import.meta.url);
 
 test("HEY-22: a real `atomaut ticket:page-reports`, with the host's file and no key or code in its environment, prints the update and exits 0", async () => {
   const version = `v${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as PackageManifest).version}`;

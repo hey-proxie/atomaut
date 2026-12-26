@@ -16,7 +16,7 @@ const PROJECT_HOST = join(PROJECT, ".agent-org/host.json");
 if (!process.env.ATOMAUT_HOST && existsSync(PROJECT_HOST)) {
   process.env.ATOMAUT_HOST = PROJECT_HOST;
 }
-const { closesMismatchReport } = await import("./closes-mismatch-check.ts");
+const { closesMismatchReport } = await import("./closes-mismatch-check-program.ts");
 const { checkRegion } = await import("./pulls/pr-open.ts");
 const { REPO } = await import("./project/project-identity.ts");
 const { extractClosesDeclaration } = await import("./acceptance-commands/acceptance-report-and-closure.ts");

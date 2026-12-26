@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, opendirSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { DOOMED_PREFIX } from "./cache-root.ts";
-import { runCommand } from "./command.ts";
+import { runCommand } from "./command-program.ts";
 import { statusPath } from "./status.ts";
 import type { RenameUnderfoot } from "./set-aside.test.types.ts";
 import { aged, DAY, folder, host, noPile, NOW, status, timer, UNUSED, USED } from "./compile-cache.test.support.ts";

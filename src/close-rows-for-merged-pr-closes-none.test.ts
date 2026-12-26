@@ -300,7 +300,7 @@ async function dispatchRun(typename: string) {
     calls.push(args.join(" "));
     return dispatchAnswer(typename, args);
   };
-  const script = new URL("./close-rows-for-merged-pr.ts", import.meta.url);
+  const script = new URL("./commands/close-rows-for-merged-pr-cli.ts", import.meta.url);
   const ran = await answeringPrograms(gh, () => inProcess(asProgram(script, ["5751"], () => main()), { GITHUB_REPOSITORY: "a11ign/a11ign" }));
   return { status: ran.status, out: ran.stdout, calls };
 }

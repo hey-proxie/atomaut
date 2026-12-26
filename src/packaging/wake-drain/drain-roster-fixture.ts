@@ -65,7 +65,7 @@ export const agents = (spec: Record<string, string>) =>
  * The three standing engineers, drained in the fixture roster. A drained role is never spawned into, even when absent: an instance started under its address would be refused at the claim and sit holding the row.
  */
 export const STANDING = ["worker-capture", "worker-judge", "worker-tooling"];
-export const WAKE_ENTRY = fileURLToPath(new URL("../../wake.ts", import.meta.url));
+export const WAKE_ENTRY = fileURLToPath(new URL("../../commands/wake-cli.ts", import.meta.url));
 export const ALL_IDLE = agents(Object.fromEntries(STANDING.map((r) => [r, "idle"])));
 
 /**

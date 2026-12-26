@@ -3,7 +3,7 @@ import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { listingIsComplete } from "../../agents/herdr-agents.ts";
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
-import { familyMember } from "../../pulls/arm-pr.ts";
+import { familyMember } from "../../pulls/arm-pr-program.ts";
 import { capturingStderr, defaultRun, repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { ROW_LABELS, aimOf, labelledRows, labelsOf, scopesOf } from "../vocabulary.ts";

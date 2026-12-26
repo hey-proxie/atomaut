@@ -106,7 +106,7 @@ function isWait(process: RunProcess): boolean {
   return WAITERS.has(program) || (program === "tail" && isFollowing(process)) || isWaitingForBudget(process);
 }
 
-const isWaitingForBudget = ({ argv }: RunProcess): boolean => argv.some((argument, at) => (argument === "budget" || argument.endsWith("budget-command.ts")) && BUDGET_VERBS.has(argv[at + 1] ?? ""));
+const isWaitingForBudget = ({ argv }: RunProcess): boolean => argv.some((argument, at) => (argument === "budget" || argument.endsWith("budget-cli.ts")) && BUDGET_VERBS.has(argv[at + 1] ?? ""));
 
 /** The one line that tells a worker `command` has stood still since `since`, at `now`. */
 export function messageFor(command: Command, { since, now }: StillSince): string {

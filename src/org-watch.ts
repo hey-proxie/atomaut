@@ -1,12 +1,7 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: org-watch -- the org's clock. Hourly by default; `--weekly` renders the cost table.
 /**
  * One script serves both cadences: the weekly table and the hourly watch ask the same four questions of the same API, and a second script would copy those queries.
  */
-import { pathToFileURL } from "node:url";
-import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { mainColour, redWindows, RUNS_PAGE_SIZE } from "./org-watch/main-colour-reading.ts";
@@ -198,7 +193,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
  * Reads 2 to 4 (`queueReport`, `utilisation`, `boardDeadline`) are not wired into this path yet: they are built and tested as pure decisions, and their `gh` readers are the remaining half of #912. A watch that silently reported on one of its four questions would be the shape this row exists to end.
  * Exit 2 means the watch could not ask, which is a fact about the watch and not about main, so it must stay distinct from exit 1: a caller could never separate `could not ask` from `main is red` otherwise.
  */
-function main() {
+export function main() {
   const { weekly } = parseArguments();
   const repository = process.env.GITHUB_REPOSITORY ?? homeProjectDeclaration().repo;
   const colour = mainColour({ repo: repository });
@@ -246,7 +241,7 @@ function redLine(colour: MainColourReading): string {
 }
 
 function parseArguments(): WatchArguments {
-  refuseUnknownFlags(["--weekly"], { entry: import.meta.url, command: "node packages/agent-org/src/org-watch.ts" });
+  refuseUnknownFlags(["--weekly"], { entry: new URL("./commands/org-watch-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/org-watch-cli.ts" });
   return { weekly: process.argv.includes("--weekly") };
 }
 
@@ -339,5 +334,3 @@ export function renderFigure({ metric, figure: measurement }: { metric: typeof M
     : `${measurement.value} (examined ${measurement.examined})`;
   return `| ${metric.label} | ${metric.baseline} | ${metric.target} | ${value} | ${parts} |`;
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

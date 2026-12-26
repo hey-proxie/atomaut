@@ -1,10 +1,5 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: ticket:serve -- ticket mode's instance on 127.0.0.1: the queue, the pool of workers and their API, with no page. `ticket:ui` is the page
-import { realpathSync } from "node:fs";
 import { availableParallelism, constants, loadavg } from "node:os";
-import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { loadReviewerGate, warmOrigins, realOriginRun } from "./reviewer-port/reviewer-port.ts";
@@ -35,7 +30,6 @@ import { startChangeHints } from "./change-hints/start.ts";
 import { sourceBook } from "./change-hints/source-book.ts";
 import type { SourceBook } from "./change-hints/source-book.types.ts";
 import { declaredRepositories } from "./change-hints/declared.ts";
-import { startExitCode } from "./server/start-exit.ts";
 import { historySweep } from "./queue-store/history.ts";
 import { REQUEST_THREAD } from "./thread-messages.ts";
 import { toolVersionOf } from "../plugins/health-read.ts";
@@ -65,7 +59,6 @@ export type { ChoiceView } from "./server/saved-choice.types.ts";
 export type { QueueChildrenView } from "./server/queue-requests.types.ts";
 export type { Sweeping } from "./server/feedback-sweeps.types.ts";
 
-
 const TICK_MS = 30_000;
 
 /**
@@ -73,8 +66,8 @@ const TICK_MS = 30_000;
  * The load is made first, so every synchronous spawn from start-up on is in `/api/health`'s ledger.
  * The HTTP server runs on the request thread, so the pool's synchronous calls hold no request.
  */
-async function serve(): Promise<void> {
-  refuseUnknownFlags(["--no-open"], { entry: import.meta.url, command: "atomaut ticket:serve" });
+export async function serve(): Promise<void> {
+  refuseUnknownFlags(["--no-open"], { entry: new URL("../commands/ticket-mode/server-cli.ts", import.meta.url).href, command: "atomaut ticket:serve" });
   const load = new BoardLoad(liveUsageSeams());
   const health = startHealth("ticket:serve", load);
   const settings = await settingsAtStart();
@@ -332,13 +325,4 @@ export function unroutedWaitsOf(board: Pick<ReturnType<typeof createBoard>, "sto
 export function dependencyUpdatesOf(board: Pick<ReturnType<typeof createBoard>, "store" | "queueTickets" | "wake">, dependencies: BoardDependencies, waits?: Pick<WaitSweep, "requests">): SweepRun {
   const { settings, source, codeHost, queuePath, repositories } = dependencies;
   return boardDependencySweep({ settings, source, codeHost, queuePath, repositories, store: board.store, queueTickets: board.queueTickets, wake: board.wake, choice: () => readChoice(dependencies.choicePath), now: dependencies.now ?? Date.now, ...(waits === undefined ? {} : { moreRequests: waits.requests }) });
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  try {
-    await serve();
-  } catch (error) {
-    process.stderr.write(`ticket:serve: ${String((error as Error)?.message ?? error)}\n`);
-    process.exit(startExitCode(error));
-  }
 }

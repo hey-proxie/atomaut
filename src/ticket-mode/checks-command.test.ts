@@ -101,7 +101,7 @@ test("a ticket with no check, no ticket key given, and a host or file that canno
 
 test("`atomaut ticket:checks` runs, and a worker's and a verifier run's hook let it through", async () => {
   const { host } = instance({ records: [closed] });
-  const ran = await inProcess(asProgram(new URL("./checks-command.ts", import.meta.url), ["A11-282"], runCommand), { ATOMAUT_TICKET_HOST: host });
+  const ran = await inProcess(asProgram(new URL("../commands/ticket-mode/checks-cli.ts", import.meta.url), ["A11-282"], runCommand), { ATOMAUT_TICKET_HOST: host });
   assert.deepEqual([ran.status, ran.stdout, ran.stderr], [0, `A11-282#1: passed, run by board\nclosed by board: ${EVIDENCE}\n`, ""]);
   for (const options of [{}, { writer: true }]) assert.equal(toolVerdict("Bash", { command: "atomaut ticket:checks A11-282 --json" }, options).code, 0);
 });

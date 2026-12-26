@@ -3,7 +3,7 @@
  */
 
 import { extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { isRepositoryWideResolutionFault, recentClosesSiblings } from "../../closes-mismatch-check.ts";
+import { isRepositoryWideResolutionFault, recentClosesSiblings } from "../../closes-mismatch-check-program.ts";
 import { subjectMention } from "../../review/review-attribution.ts";
 import { standingText } from "../vocabulary.ts";
 import type { ClosesUnresolvedOrder, ClosingIssueReference } from "./closes-unresolved-orders.types.ts";

@@ -36,7 +36,7 @@ export const COMMENT_MARKER = "<!-- unpark-satisfied -->";
 export const NOT_PICKABLE_BESIDE_READY = Object.freeze(["fleet-gated", "disputed", "decision", "awaiting-merge", BLOCKED_LABEL, "review-only"]);
 /** What the promotion's report names as the session, since `row-file --promote` takes one. */
 const SESSION = "work-gate";
-const ROW_FILE_ENTRY = fileURLToPath(new URL("../row-file.ts", import.meta.url));
+const ROW_FILE_ENTRY = fileURLToPath(new URL("../commands/row-file-cli.ts", import.meta.url));
 const ROW_FILE_REFUSED = 1;
 /** The tick's own worktree, named the way a session's launch tree is (`role-<session>`, beside the checkout): `prune-worktrees` treats `role-*` as a tree that is moved between runs, never removed. */
 export const TICK_WORKTREE = `role-${SESSION}`;

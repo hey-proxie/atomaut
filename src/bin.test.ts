@@ -8,7 +8,7 @@ import { createServer, type AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { programEnvironment } from "./bin.ts";
+import { programEnvironment } from "./bin-program.ts";
 import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { stateDirectory } from "./messaging/listen.ts";
 

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { programEnvironment } from "../bin.ts";
+import { programEnvironment } from "../bin-program.ts";
 import { COMMANDS } from "../commands.ts";
 import { hostFilePath, hostGhConfigDirectory, unitHostFile } from "./paths.ts";
 import { unitFor, type ServiceDependencies } from "./service.ts";

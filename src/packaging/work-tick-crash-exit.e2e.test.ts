@@ -9,9 +9,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFil
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { EXIT } from "../work-tick.ts";
+import { EXIT } from "../work-tick-program.ts";
 import { withQuietSides } from "./work-tick-copy.test.support.ts";
 import type { EntryRunOptions, TickStubs } from "./work-tick-crash-exit.e2e.types.ts";
+import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "./tick-tree.test.support.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const PRELOAD = join(SRC, "lib", "crash-exit.ts");
@@ -76,15 +77,15 @@ function writeTickTree(directory: string, gate: string, wake: string) {
 }
 
 function linkTickSources(source: string) {
-  const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-  const shared = readdirSync(SRC).filter((entry) => !own.has(entry));
+  addTickScripts(SRC, source);
+  const shared = readdirSync(SRC).filter((entry) => !OWN_TICK_ENTRIES.has(entry));
   for (const name of shared) symlinkSync(join(SRC, name), join(source, name));
-  const original = readFileSync(join(SRC, "work-tick.ts"), "utf8");
-  writeFileSync(join(source, "work-tick.ts"), withQuietSides(original));
+  const original = readFileSync(join(SRC, "work-tick-program.ts"), "utf8");
+  writeFileSync(join(source, "work-tick-program.ts"), withQuietSides(original));
 }
 
 function writeWakeStub(source: string, marker: string, wake: string) {
-  writeFileSync(join(source, "wake.ts"),
+  writeFileSync(wakeScriptIn(source),
     `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
     + `import { writeFileSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\n`
     + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  writeFileSync(${JSON.stringify(marker)}, "ran");\n  ${wake}\n}\n`);

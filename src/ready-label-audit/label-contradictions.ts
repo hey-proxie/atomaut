@@ -152,7 +152,7 @@ function warnBothBoardLabels(count: number) {
   process.stderr.write(`\n${count} row(s) were promoted without the \`${BACKLOG_LABEL}\` label being `
     + `removed. Remove \`${BACKLOG_LABEL}\` -- never \`${READY_LABEL}\`: the promotion is the later, `
     + `deliberate act. Then promote through the one act that writes all three together, which cannot leave `
-    + `this state: \`node packages/agent-org/src/row-file.ts --promote=<n> --session=<you>\`.\n`);
+    + `this state: \`node packages/agent-org/src/commands/row-file-cli.ts --promote=<n> --session=<you>\`.\n`);
 }
 
 /**

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { lockfileMoved } from "../../update-primary.ts";
+import { lockfileMoved } from "../../update-primary-program.ts";
 import { changedFiles } from "../../lib/changed-files.ts";
 import { withGitSandbox } from "../../lib/git-sandbox.ts";
 

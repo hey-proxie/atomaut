@@ -16,7 +16,7 @@ import type {
 } from "./deliberate-refusal.types.ts";
 import {
   closesVerdictOf, lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, trackerReposFor,
-} from "../closes-mismatch-check.ts";
+} from "../closes-mismatch-check-program.ts";
 import type { ClosesFacts } from "../closes-mismatch-check.types.ts";
 
 /**

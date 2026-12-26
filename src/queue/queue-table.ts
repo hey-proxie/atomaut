@@ -1,13 +1,8 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: print the pipeline's sections -- trunk, open PRs, stalled work, red checks on merged PRs, this host, and (#790) branch prefixes
 import { execFileSync } from "node:child_process";
 import { loadavg } from "node:os";
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { behindByCount } from "./queue-stalled.ts";
+import { behindByCount } from "./queue-stalled-program.ts";
 import { REPO } from "../project/project-identity.ts";
 import { newestPerName } from "../ci/newest-check-run.ts";
 import { holdersOf } from "../pulls/pr-hold-state.ts";
@@ -38,7 +33,6 @@ export { GIT_PROCESS_CEILING, LOAD_CEILING, hostContention, reliefFor, renderHos
 export { newestPerName } from "../ci/newest-check-run.ts";
 export type { HostState } from "../queue-table/host-reading.types.ts";
 export type { Pool } from "../gh/api-pool.ts";
-
 
 export const EXIT = { EXAMINED: 0, INCOMPLETE: 2 };
 
@@ -81,8 +75,8 @@ const defaultRunGit: GitTextRunner = (commandArguments): string => execFileSync(
  */
 export const ghHeaders: RowsRun = (commandArguments) => rows().runnerWith({ echo: false })(commandArguments);
 
-function main() {
-  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "node packages/agent-org/src/queue/queue-table.ts" });
+export function main() {
+  refuseUnknownFlags(["--json"], { entry: new URL("../commands/queue/queue-table-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/queue/queue-table-cli.ts" });
   const data = collect();
   if (flagValue(process.argv, "json") !== undefined || process.argv.includes("--json")) {
     printJsonTable(data);
@@ -453,5 +447,3 @@ export function renderTrunk(trunk: any): SectionReading {
 function withBudget(host: SectionReading, budget: ApiBudget | null, spent: number): SectionReading {
   return { lines: [...host.lines, renderBudget(budget, spent)], incomplete: host.incomplete };
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

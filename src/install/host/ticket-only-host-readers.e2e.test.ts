@@ -11,7 +11,7 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 import { freshDirectory, projectDirectory } from "./ticket-only-host-readers.test.support.ts";
 import type { PathChoice, RecordingGh } from "./ticket-only-host-readers.types.ts";
 
-const OUTSIDE_TRUNK = fileURLToPath(new URL("../../outside/outside-trunk.ts", import.meta.url));
+const OUTSIDE_TRUNK = fileURLToPath(new URL("../../commands/outside/outside-trunk-cli.ts", import.meta.url));
 const UPDATE_PRIMARY = fileURLToPath(new URL("../../update-primary.ts", import.meta.url));
 const WORK_GATE = fileURLToPath(new URL("../../work-gate.ts", import.meta.url));
 const PROJECT_ROLES = fileURLToPath(new URL("../../project/project-roles.ts", import.meta.url));

@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { updateTool } from "./update-tool.ts";
+import { updateTool } from "./update-tool-program.ts";
 import { liveToolVersion } from "./lib/tool-version.ts";
 import { withGitSandbox } from "./lib/git-sandbox.ts";
 import type { CloneScratch } from "./update-tool.types.ts";

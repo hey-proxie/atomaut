@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PROJECT_ROOT } from "./host-units-project.ts";
-import { installPendingFindings, programsLostByMove, programsNamedBy, updateTool } from "../update-tool.ts";
+import { installPendingFindings, programsLostByMove, programsNamedBy, updateTool } from "../update-tool-program.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
 import { memoryToolGit, shaOf } from "./update-tool-git-memory.test.support.ts";
 import type { Host, HostCase, Release } from "./tick-survives-a-renamed-program.types.ts";

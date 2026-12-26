@@ -9,7 +9,7 @@ import { commandProgram } from "./command-program.ts";
 const SRC = fileURLToPath(new URL(".", import.meta.url));
 
 test("the two programs row mode spawns resolve to files under src/", () => {
-  for (const [name, program] of [["host:check", "host-units.ts"], ["messaging:selftest", "messaging/selftest/selftest.ts"]]) {
+  for (const [name, program] of [["host:check", "commands/host-units-cli.ts"], ["messaging:selftest", "commands/messaging/selftest/selftest-cli.ts"]]) {
     assert.equal(commandProgram(name), `${SRC}${program}`);
     assert.ok(existsSync(commandProgram(name)), `${name} names a file that exists`);
   }

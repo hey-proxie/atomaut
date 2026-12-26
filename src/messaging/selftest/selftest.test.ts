@@ -451,7 +451,7 @@ describe("a quiet tick starts no process and asks no model", () => {
 });
 
 /** `checkChairmanPath` spawns this file as a process; the cases above inject a queue, so they skip `realQueue()` and its `import()`. The run starts from a state that already holds a pending run, so it queues no order. */
-const ENTRY = fileURLToPath(new URL("./selftest.ts", import.meta.url));
+const ENTRY = fileURLToPath(new URL("../../commands/messaging/selftest/selftest-cli.ts", import.meta.url));
 /** Node exits 13 when a top-level await closes an import cycle on a module still waiting. */
 const UNSETTLED_TOP_LEVEL_AWAIT = 13;
 

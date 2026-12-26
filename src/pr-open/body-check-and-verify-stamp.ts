@@ -58,7 +58,7 @@ export function runForReal(command: string): number {
  * create, and with no shim a tracker-reaching test ran against the real `gh` inside pr-open, where nothing could
  * count its calls (#1576). `A11Y_ACCEPTANCE_PATH` is prepended to the CHILD's `PATH` alone:
  *
- *     A11Y_ACCEPTANCE_PATH="$SHIM_DIR" node packages/agent-org/src/pulls/pr-open.ts create --draft --body-file body.md ...
+ *     A11Y_ACCEPTANCE_PATH="$SHIM_DIR" node packages/agent-org/src/commands/pulls/pr-open-cli.ts create --draft --body-file body.md ...
  *
  * runs the Acceptance against the shim's `gh` while pr-open's own calls keep the real one. Unset or empty, the
  * child's environment is the process's, unchanged.

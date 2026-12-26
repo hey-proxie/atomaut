@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * `atomaut ticket:ui-served [--json]`: say which UI build the board of this tool folder serves at `/` (HEY-17).
@@ -8,12 +7,10 @@
  * `movedFromNext` for the redirect), so the answer cannot drift from what the server does. It reads files only: it calls no route, opens no socket, does not fetch a missing build, and reads neither the board's
  * key nor its browser sessions. Exit 0 with the build; exit 1 when no build was found (the answer is still printed); exit 2 for wrong arguments.
  */
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, sep } from "node:path";
-import { pathToFileURL } from "node:url";
 import { TOOL_ROOT } from "../install/paths.ts";
 import { toolVersionAt, versionNameOf } from "../install/tool-copy/tool-versions.ts";
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { findBuild, locate, movedFromNext, servedCandidates } from "./ui-server/ui-build.ts";
 import { noBuildOf } from "./ui-server.ts";
 import type { Landing, ServedBuild, UiServed, UiServedRender, UiServedResult } from "./ui-served-command.types.ts";
@@ -104,12 +101,7 @@ const rootLine = (build: ServedBuild): string => (build.title === null ? "its ro
 const landingLine = (landing: Landing): string => (landing.title === null ? `${landing.path} has no title` : `${landing.path} is titled "${landing.title}"`);
 
 /** Print the command's `result`, and set its exit code. */
-function print(result: UiServedResult): void {
+export function print(result: UiServedResult): void {
   (result.refused ? process.stderr : process.stdout).write(`${result.out}\n`);
   process.exitCode = result.code;
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:ui-served" });
-  print(main(process.argv.slice(2)));
 }

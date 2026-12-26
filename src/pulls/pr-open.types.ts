@@ -1,5 +1,5 @@
 import type { OpenPull } from "../pr-open/region-and-claim-checks.types.ts";
-import type { ClaimedRow, ClaimedRows } from "../closes-mismatch-check.ts";
+import type { ClaimedRow, ClaimedRows } from "../closes-mismatch-check-program.ts";
 import type { TicketContext } from "../ticket-mode/pull-opening/pr-open-ticket.types.ts";
 import type { sendToGitHub } from "../pr-open/create-send-and-labels.ts";
 import type { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

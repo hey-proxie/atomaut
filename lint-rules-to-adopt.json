@@ -1,5 +1,4 @@
 [
   "clean-code/filename-matches-module",
-  "clean-code/max-files-per-directory",
-  "unicorn/no-exports-in-scripts"
+  "clean-code/max-files-per-directory"
 ]

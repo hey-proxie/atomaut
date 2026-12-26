@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
-// command: onboard:herdr-check -- run onboard's herdr step on a scratch machine that has no herdr, against the pinned release, and read doctor's herdr rows there, on any host, touching only the directory it is given
 /**
  * `atomaut onboard:herdr-check <dir>`: put the pinned herdr on a scratch machine and say what onboard and doctor saw there (HEY-19).
  *
@@ -14,10 +11,8 @@
  * Exit 1 when the step refused (onboard's `✗ herdr was not installed: <why>` and the hand command, and no rows) or a row is not ok. Exit 2 for no directory, more than one, or a directory that is not empty: a herdr left in it
  * would make onboard skip the install and print no `Installed` line.
  */
-import { existsSync, mkdirSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { herdrRows } from "../doctor/rows/herdr-rows.ts";
 import { report } from "../doctor/report.ts";
 import type { Check } from "../doctor/rows/check-row.types.ts";
@@ -169,13 +164,8 @@ function problemWith(printed: string, rows: readonly Check[]): string | null {
 }
 
 /** Prints the command's `result` and sets its exit code. */
-function print(result: ScratchResult): void {
+export function print(result: ScratchResult): void {
   if (result.out !== "") process.stdout.write(`${result.out}\n`);
   if (result.err !== undefined) process.stderr.write(`${result.err}\n`);
   process.exitCode = result.code;
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut onboard:herdr-check" });
-  print(await main(process.argv.slice(2)));
 }

@@ -122,7 +122,7 @@ for (const [name, processes] of [
   ["a lock", [proc({ pid: 200, ppid: SHELL }, "flock /tmp/x.lock true")]],
   ["a sleep piped through tail", [proc({ pid: 200, ppid: SHELL }, "sleep 3600"), proc({ pid: 201, ppid: SHELL }, "tail -20")]],
   ["a followed tail", [proc({ pid: 200, ppid: SHELL }, "tail -f build.log")]],
-  ["a budget lease", [proc({ pid: 200, ppid: SHELL }, "node /tool/ticket-mode/jobserver/budget-command.ts acquire --name=x --wait")]],
+  ["a budget lease", [proc({ pid: 200, ppid: SHELL }, "node /tool/commands/ticket-mode/jobserver/budget-cli.ts acquire --name=x --wait")]],
   ["a local review", [proc({ pid: 200, ppid: SHELL }, "node /tool/src/bin.ts ticket:review-local"), proc({ pid: 201, ppid: 200 }, "codex exec")]],
 ] as const) {
   test(`HEY-367: ${name} is a wait on purpose and is not told`, async () => {

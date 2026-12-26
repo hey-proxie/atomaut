@@ -3,7 +3,7 @@
  */
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { areSessionsWorking, storeFreshness, transcriptRoots } from "./freshness.ts";
+import { areSessionsWorking, storeFreshness, transcriptRoots } from "./freshness-program.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 export const MINUTE = 60 * 1000;

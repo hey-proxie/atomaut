@@ -99,7 +99,7 @@ export function releaseHoldViaModule(number: number, session: string, repository
   return result.status === 0;
 }
 
-const PR_HOLD_ENTRY = fileURLToPath(new URL("../../pulls/pr-hold.ts", import.meta.url));
+const PR_HOLD_ENTRY = fileURLToPath(new URL("../../commands/pulls/pr-hold-cli.ts", import.meta.url));
 
 /**
  * agent-org#1209 (read step): WHICH STALE WAITS THE GATE MAY LIFT, from the wait read alone. Nothing is released here, so a rehearsal that reads tells nothing

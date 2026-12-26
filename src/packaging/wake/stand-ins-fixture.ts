@@ -107,7 +107,7 @@ export function backlogOf(session: string, count: number, { now, gap = 10 }: Bac
   }));
 }
 
-export const WAKE_ENTRY = fileURLToPath(new URL("../../wake.ts", import.meta.url));
+export const WAKE_ENTRY = fileURLToPath(new URL("../../commands/wake-cli.ts", import.meta.url));
 
 /** The tick invokes `herdr` as a command, so the stub has to be runnable. */
 export const STUB_MODE = 0o755;

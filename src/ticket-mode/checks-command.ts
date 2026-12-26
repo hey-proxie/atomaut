@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * `atomaut ticket:checks <KEY> [--json]`: print how the board's After-merge checks of a ticket stand (HEY-42).
@@ -8,8 +7,6 @@
  * instance's minutes and the pages' draw reports.
  * It calls no route, needs no key and writes nothing. Exit 0 when it answered; exit 1 for a host or file that cannot be read; exit 2 for wrong arguments.
  */
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { ADOPTED_CHECKS } from "./after-merge/adopted.ts";
 import type { CheckRecord } from "./after-merge/checks.ts";
@@ -22,14 +19,12 @@ import type { CheckStanding, ChecksPrinter, ChecksRequest, ChecksResult, HeldSta
 
 const USAGE = "usage: atomaut ticket:checks <KEY> [--json]";
 
-
-
 /**
  * The command as `atomaut ticket:checks` runs it, on the words `argv`: an unknown flag is refused, then its result is printed.
  * @param argv the command line's arguments, after the command's name
  */
 export function runCommand(argv: string[]): void {
-  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:checks" });
+  refuseUnknownFlags(["--json"], { entry: new URL("../commands/ticket-mode/checks-cli.ts", import.meta.url).href, command: "atomaut ticket:checks" });
   print(main(argv));
 }
 
@@ -43,7 +38,6 @@ export function main(argv: readonly string[], environment: NodeJS.ProcessEnv = p
   const keys = argv.filter((argument) => !argument.startsWith("--"));
   return keys.length === 1 ? answer({ key: keys[0], render: argv.includes("--json") ? asJson : asText }, environment, now) : { code: 2, out: USAGE, refused: true };
 }
-
 
 /**
  * The answer for the ticket `key`, printed by `render`, at the time `now`. A host or a file of the environment that cannot be read is said to be that: it is never a ticket with no check.
@@ -114,5 +108,3 @@ function print(result: ChecksResult): void {
   (result.refused ? process.stderr : process.stdout).write(`${result.out}\n`);
   process.exitCode = result.code;
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) runCommand(process.argv.slice(2));

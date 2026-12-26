@@ -12,7 +12,7 @@ import { PROJECT, HOST_FILE, GH_BIN, wakeRecord, blockRecord } from "./freshness
 
 afterEach(() => forgetActivation());
 
-const TRACE = fileURLToPath(new URL("./trace.ts", import.meta.url));
+const TRACE = fileURLToPath(new URL("../commands/trace/trace-cli.ts", import.meta.url));
 
 /** A scratch HOME for the CLI: a wake ledger, one transcript of one turn, and the places a run would write. */
 function cliHome() {

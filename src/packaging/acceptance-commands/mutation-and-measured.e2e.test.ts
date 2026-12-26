@@ -15,7 +15,7 @@ import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/tempora
 import { importHistory } from "../fixtures/git-history.ts";
 import type { HistoryCommit } from "../fixtures/git-history.types.ts";
 
-const SCRIPT = fileURLToPath(new URL("../../specs/acceptance-commands.ts", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("../../commands/specs/acceptance-commands-cli.ts", import.meta.url));
 const FENCE = "```";
 const EM_DASH = "\u{2014}";
 const ACCEPTANCE_FILE = ".acceptance/agent~pr.md";

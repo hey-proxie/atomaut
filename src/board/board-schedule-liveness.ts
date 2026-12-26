@@ -1,10 +1,5 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: say whether the board report's cron is still arriving, and comment once if not
 import { existsSync } from "node:fs";
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { REPO, ROOT, gh } from "./board-data.ts";
@@ -82,9 +77,9 @@ const summaryExists = (day: string) => existsSync(path.join(ROOT, "docs/board/su
  * It reports the second guarded workflow by asking whether it ran this morning, since the edition inference cannot see a workflow that publishes nothing; this is not an early exit, so one dead workflow does not hide the other.
  * A run must exist by 08:00 London, its last window being 07:45, and the silence line is printed in every state, because a reader who sees editions arriving cannot tell the sentence is a day old.
  */
-function main() {
+export function main() {
   refuseUnknownFlags(["--post", "--issue"],
-    { entry: import.meta.url, command: "pnpm run board:liveness" });
+    { entry: new URL("../commands/board/board-schedule-liveness-cli.ts", import.meta.url).href, command: "pnpm run board:liveness" });
   const argv = process.argv.slice(2);
   const issue = argv.find((a) => a.startsWith("--issue="))?.split("=", 2)[1] ?? ISSUE;
   if (isNeverFiredNow()) {
@@ -474,5 +469,3 @@ export function missedTodaysWindow({ runDays, today, londonHour, afterHour }: Mi
   if ((runDays === null) || (londonHour < afterHour)) return null;
   return !runDays.includes(today);
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

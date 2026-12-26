@@ -28,7 +28,7 @@ import { processDirectory, processUnit, readState, ticketFilesDirectory, writeSp
 const KEY = `HEYTEST-${process.pid}`;
 const RUN_UNIT = `agent-org-run-HEYTEST_${process.pid}`;
 askForOwnUnits();
-const COMMAND = fileURLToPath(new URL("./command.ts", import.meta.url));
+const COMMAND = fileURLToPath(new URL("../../commands/ticket-mode/ticket-process/command-cli.ts", import.meta.url));
 const WAIT_MS = 15_000;
 const LOOK_MS = 100;
 

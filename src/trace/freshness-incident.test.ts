@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
-import { advance, checkAndRaise, episodeFileFor, hostEffects, incidentComment, INCIDENT_CLASS, INCIDENT_ROW, incidentOrder, ingestThenCheck, NO_EPISODE, OWED_AFTER_MS, transcriptRoots } from "./freshness.ts";
+import { advance, checkAndRaise, episodeFileFor, hostEffects, incidentComment, INCIDENT_CLASS, INCIDENT_ROW, incidentOrder, ingestThenCheck, NO_EPISODE, OWED_AFTER_MS, transcriptRoots } from "./freshness-program.ts";
 import { freshnessRun, PUT_OFF_GRACE_MS, putOffFileFor } from "./freshness-run.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

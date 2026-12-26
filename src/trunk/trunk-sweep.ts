@@ -1,9 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: sweep main for a gate failure while GITHUB_TOKEN-authored merges suppress every triggering event
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
@@ -20,7 +15,7 @@ export const EXIT = { DONE: 0, COULD_NOT_TRIGGER: 1, CANNOT_ASK: 2 };
 const run: RowsRun = (commandArguments) => rows().runnerWith({})(commandArguments);
 
 export function main() {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/trunk/trunk-sweep.ts" });
+  refuseUnknownFlags([], { entry: new URL("../commands/trunk/trunk-sweep-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/trunk/trunk-sweep-cli.ts" });
 
   const repository = process.env.GITHUB_REPOSITORY;
   if (!repository) {
@@ -92,5 +87,3 @@ function dispatchTrunkOrFailure(repository: string): string | undefined {
 export function needsGateSweep(checkRunCount: number): boolean {
   return checkRunCount === 0;
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

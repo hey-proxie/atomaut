@@ -20,7 +20,7 @@ import { addressed, launchAdvice, HOST_REPOS, PRIMARY_CHECKOUT } from "./wake/fy
 import { engineerRoles } from "./wake/pull-request-spawn-orders.ts";
 import { engineerBrief } from "./wake/session-endings.ts";
 import { HOME_CHECKOUT } from "./project/project-config.ts";
-import { SPARE_FAMILIES } from "./pulls/arm-pr.ts";
+import { SPARE_FAMILIES } from "./pulls/arm-pr-program.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { CausedOrder, GateOrder, ScratchBody, Seams, TickNTimesOptions, UnclaimableOrder } from "./work-gate-engineer-order-paths.types.ts";
 

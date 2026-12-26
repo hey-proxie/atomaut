@@ -1,13 +1,8 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: close the rows every PR merged in the window declared, riding trunk.yml's push and nightly's hourly cron
 /**
  * Imports are relative, never the package specifier, because this job runs with actions/checkout and nothing else.
  * Running it twice against the same window closes nothing twice: the common outcome is ALREADY CLOSED, closurePlan's own already bucket.
  */
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { closurePlan, planClosesNone, stripClaimLabels, closeRowsExit, LIVE_SETTLE_DEPS, logRateLimit, fileVerifyRowsFor, liveVerifyEffects, isLivePullRequest, pullRequestNotRowLine }
   from "./close-rows-for-merged-pr.ts";
@@ -53,7 +48,7 @@ const TRANSIENT_5XX = /\bHTTP 5\d\d\b/;
  * Every line says SWEEP, so a sweep that does all the work shows that the pull_request trigger has degraded.
  */
 export function main() {
-  refuseUnknownFlags(["--window"], { entry: import.meta.url, command: "node packages/agent-org/src/close-rows-sweep.ts" });
+  refuseUnknownFlags(["--window"], { entry: new URL("./commands/close-rows-sweep-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/close-rows-sweep-cli.ts" });
   const repository = repositoryOrExit();
   const windowMinutes = Number(flagValue(process.argv, "window") ?? DEFAULT_WINDOW_MINUTES);
   logRateLimit("before sweep (push)");
@@ -375,5 +370,3 @@ export function mergedPrsInWindow(repository: string, windowMinutes: number): Me
   const since = new Date(Date.now() - windowMinutes * 60_000).toISOString();
   return readMergedPullRequests({ repo: repository, select: "number", run: gh, base: "main", window: { since } }).map((pr) => ({ number: Number(pr.number) }));
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

@@ -17,7 +17,7 @@ import { promptWithContext } from "./sessions/prompt-session.ts";
 import { emptyCanaryState } from "./org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "./org-health.ts";
 import { tellBlocked } from "./agents/worker-state.ts";
-import { tidyRoster } from "./work-tick.ts";
+import { tidyRoster } from "./work-tick-program.ts";
 import { clearContext, promptTarget, readAgent } from "./wake/fyi-queue.ts";
 import { hostSeams } from "./agent-tool-update/host-seams.ts";
 import { assistantTimestamps, performRelease } from "./wake/ci-class-and-spares.ts";

@@ -14,7 +14,7 @@ import { runShown } from "../monitoring/install.ts";
 import { runQuietly } from "../monitoring/refresh.ts";
 import { disableTimerNow } from "../shadow-window/window-end.ts";
 import { liveUnitSeams } from "../ticket-mode/ticket-process/machine.ts";
-import { restartLongRunning } from "../update-tool.ts";
+import { restartLongRunning } from "../update-tool-program.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -28,7 +28,7 @@ const ROUTED = [
   "src/monitoring/refresh.ts",
   "src/shadow-window/window-end.ts",
   "src/ticket-mode/ticket-process/machine.ts",
-  "src/update-tool.ts",
+  "src/update-tool-program.ts",
 ];
 
 /** The modules that start a manager and need not ask, and why. */

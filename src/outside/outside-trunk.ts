@@ -1,14 +1,11 @@
-#!/usr/bin/env node
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: the project's trunk jobs (close rows, revert guard, liveness) run from outside the project, behind `outside.trunk` in `.agent-org/decisions.json`
 /**
  * The checks are the project's own job scripts, not a second implementation, so a run's verdict is the job's by construction.
  * `parent-recheck-summary` has no copy here: its outside equivalent is `summarizeTestLog` in `trunk-red.ts` and `work-gate/causes/pr-ejected.ts`, and the test run it summarises is the product's and stays.
  */
 import { spawnSync, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
@@ -38,8 +35,8 @@ const CANNOT_ASK = 2;
  * @param sha the full hash of the commit to check
  */
 export const commitChecks = (sha: string): Check[] => [
-  { name: `trunk-revert-guard ${sha.slice(0, 10)}`, script: "trunk/trunk-revert-guard.ts", args: [`--merge=${sha}`] },
-  { name: `workflow:liveness ${sha.slice(0, 10)}`, script: "ci/workflow-run-liveness.ts", args: [`--sha=${sha}`] },
+  { name: `trunk-revert-guard ${sha.slice(0, 10)}`, script: "commands/trunk/trunk-revert-guard-cli.ts", args: [`--merge=${sha}`] },
+  { name: `workflow:liveness ${sha.slice(0, 10)}`, script: "commands/ci/workflow-run-liveness-cli.ts", args: [`--sha=${sha}`] },
 ];
 
 const here = (script: string): string => fileURLToPath(new URL(`../${script}`, import.meta.url));
@@ -183,9 +180,9 @@ const sweepCommits = ({ state, commits, window, deps }: CommitSweep): OutsideTru
   const asked = owed.slice(0, MAX_SHAS_PER_RUN);
   const outcomes: Outcome[] = [];
   const runAndNote = runNoterOf(deps, outcomes);
-  runAndNote({ name: "close-rows-sweep", script: "close-rows-sweep.ts", args: [`--window=${window}`] });
+  runAndNote({ name: "close-rows-sweep", script: "commands/close-rows-sweep-cli.ts", args: [`--window=${window}`] });
   for (const sha of asked) if (isCommitAnswered(sha, runAndNote)) checked[sha] = true;
-  runAndNote({ name: "board:liveness", script: "board/board-schedule-liveness.ts", args: ["--post"] });
+  runAndNote({ name: "board:liveness", script: "commands/board/board-schedule-liveness-cli.ts", args: ["--post"] });
   deps.writeState({ at: deps.now, checked, owed: [...owed.slice(asked.length), ...asked.filter((sha) => checked[sha] !== true)] });
   return { ran: true, outcomes, skipped: owed.length - asked.length };
 };
@@ -236,8 +233,8 @@ export function windowMinutes(lastAt: number | null, now: number): number {
   return Math.min(MAX_WINDOW_MINUTES, Math.max(MIN_WINDOW_MINUTES, Math.ceil((now - lastAt) / 60_000) + 10));
 }
 
-function main(): void {
-  refuseUnknownFlags(["--force"], { entry: import.meta.url, command: "atomaut outside-trunk [--force]" });
+export function main(): void {
+  refuseUnknownFlags(["--force"], { entry: new URL("../commands/outside/outside-trunk-cli.ts", import.meta.url).href, command: "atomaut outside-trunk [--force]" });
   const dependencies = liveDependencies({ force: process.argv.includes("--force"), say: (line) => console.log(line) });
   const result = outsideTrunk(dependencies);
   if (!result.ran) console.log(`outside-trunk: nothing ran (${result.why}${result.why === "off" ? `: ${OUTSIDE_TRUNK_SWITCH} is not true in ${decisionSwitchesPath(HOME_SETTINGS)}` : ""})`);
@@ -254,5 +251,3 @@ export function exitCodeOf(result: OutsideTrunkResult): number {
   if (codes.some((code) => code === null || code === CANNOT_ASK)) return CANNOT_ASK;
   return codes.some((code) => code !== 0) ? 1 : 0;
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

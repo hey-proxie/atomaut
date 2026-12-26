@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * `atomaut ticket:card <KEY> [--json]`: print the status and the line the board shows on a ticket's card (HEY-15).
@@ -7,8 +6,6 @@
  * draws a card with (`board-view/`), and a run reads the status and the line the person reads, but for what only the running board holds (`card-note.ts`). It calls no route, needs no key and writes nothing. Exit 0 with the card; exit 1 for a key the board holds
  * no run of, or for a host or queue file that cannot be read; exit 2 for wrong arguments.
  */
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { queueFileOf } from "../install/instance-queue.ts";
 import { readQueueAt } from "./queue-store/read.ts";
@@ -31,7 +28,7 @@ const asJson: CardPrinter = (card) => JSON.stringify(card);
  * @param argv the command line's arguments, after the command's name
  */
 export function runCommand(argv: string[]): void {
-  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:card" });
+  refuseUnknownFlags(["--json"], { entry: new URL("../commands/ticket-mode/card-cli.ts", import.meta.url).href, command: "atomaut ticket:card" });
   print(main(argv));
 }
 
@@ -93,5 +90,3 @@ function print(result: CardResult): void {
   (result.refused ? process.stderr : process.stdout).write(`${result.out}\n`);
   process.exitCode = result.code;
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) runCommand(process.argv.slice(2));

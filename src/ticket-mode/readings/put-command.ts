@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * `atomaut reading:put --file=<path>`: hand the board a reading built on this host (A11-548).
@@ -8,9 +7,8 @@
  * (within the hour) and tells the chairman once for its period. A newer file of the same name replaces the older. Exit 0 and `reading <name> <period> queued for the board`; exit 2, with the validator's reason on stderr and nothing
  * written, for a file that is not a reading or cannot be read; exit 1 when the host's settings cannot be read. The state directory is the host's (`$ATOMAUT_HOST`).
  */
-import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { readTicketSettings } from "../settings/settings.ts";
 import { parseReadingText, READINGS_DIRECTORY } from "./reading.ts";
@@ -30,7 +28,7 @@ export const realPutFiles: PutFiles = {
 
 /** Run the command on this process's arguments and host: print its line and exit with its code. */
 export function main(): never {
-  refuseUnknownFlags(["--file="], { entry: import.meta.url, command: "atomaut reading:put" });
+  refuseUnknownFlags(["--file="], { entry: new URL("../../commands/ticket-mode/readings/put-cli.ts", import.meta.url).href, command: "atomaut reading:put" });
   const { code, out } = putReading(flagValue(process.argv, "file"), readTicketSettings(process.env).stateDir);
   (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
   return process.exit(code);
@@ -66,5 +64,3 @@ function queue({ file, text, stateDirectory }: QueueRequest, files: PutFiles): P
   files.writeAtomically(join(stateDirectory, READINGS_DIRECTORY, `${reading.name}.json`), `${JSON.stringify(reading, null, 2)}\n`);
   return { code: 0, out: `reading ${reading.name} ${reading.period} queued for the board` };
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

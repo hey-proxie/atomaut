@@ -11,7 +11,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "./plugins/fakes/watched-rows.test.support.ts";
-import { HEARTBEAT_COMMENT_ID, heartbeatCommentBody, writeHeartbeat } from "./work-tick.ts";
+import { HEARTBEAT_COMMENT_ID, heartbeatCommentBody, writeHeartbeat } from "./work-tick-program.ts";
 
 afterEach(() => forgetActivation());
 

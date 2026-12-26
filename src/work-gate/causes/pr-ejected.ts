@@ -4,7 +4,7 @@ import { machineryFlagOn } from "../../org-health/fleet-build-readings.ts";
 import { queueEjectionOf, ejectionQueryArguments } from "../../pulls/pr-armed-state.ts";
 import { summarizeTestLog, testIdentity } from "../../queue/parent-recheck-summary.ts";
 import { TRACKER } from "../../ticket-port/github-adapter.ts";
-import { armedAlready, blockerVerdict } from "../../pulls/arm-pr.ts";
+import { armedAlready, blockerVerdict } from "../../pulls/arm-pr-program.ts";
 import { defaultRun, repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { MS_PER_MINUTE } from "../vocabulary.ts";

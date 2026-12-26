@@ -1,9 +1,4 @@
-#!/usr/bin/env node
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: find pushed branches with no open PR, which are otherwise invisible to CI and review
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
-import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { REPO } from "../project/project-identity.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
@@ -68,7 +63,7 @@ export const MAX_PR_PAGES = 100;
  */
 export function main(argv: string[], { run = defaultRun, gh, out = writeOut, err: error = writeError }: MainDependencies = {}): number {
   refuseUnknownFlags(["--dry-run", "--close", "--max-age-hours="],
-    { entry: import.meta.url, argv, command: "node packages/agent-org/src/worktree/stranded-branches.ts" });
+    { entry: new URL("../commands/worktree/stranded-branches-cli.ts", import.meta.url).href, argv, command: "node packages/agent-org/src/commands/worktree/stranded-branches-cli.ts" });
   if (argv.includes("--dry-run") || argv.includes("--close")) return sweepCommand(argv, { gh, err: error });
   const listed = listPushedAndPRs({ run, gh, err: error });
   if (listed === undefined) return EXIT.CANNOT_ASK;
@@ -421,8 +416,4 @@ function readPushedRefs(run: CommandRun): string {
     throw new Error(`stranded-branches: could not list pushed branches -- refusing to guess. `
       + `${(error as Error).message}`, { cause: error });
   }
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  process.exitCode = main(process.argv.slice(2));
 }

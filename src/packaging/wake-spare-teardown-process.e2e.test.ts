@@ -40,7 +40,7 @@ function inTemporaryDirectory(prefix: string, body: TemporaryDirectoryBody): voi
  * A spawn claims its row before it opens a pane, so the test stubs `git` and `node` under `--worktrees-dir`, which keeps the run from creating `role-worker-4` beside the real checkout.
  * The claim's `git fetch` runs in the primary checkout, which a CI runner does not have, so the test creates it rather than pass on a host that has one; the pane opens in the worktree the claim made.
  */
-const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
+const WAKE_ENTRY = fileURLToPath(new URL("../commands/wake-cli.ts", import.meta.url));
 /** The mode of the stub commands: the entry invokes `herdr` and `gh` as commands, so the stubs have to be runnable. */
 const STUB_MODE = 0o755;
 

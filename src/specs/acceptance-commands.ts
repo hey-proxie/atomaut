@@ -1,6 +1,3 @@
-#!/usr/bin/env node
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: run a PR's own stated Acceptance/Refutation command(s) and report RAN/REFUSED/MISSING NOTHING HAS EVER RUN A ROW'S ACCEPTANCE COMMAND -- pipeline unit 2, #353. Every PR body in this repo carries an `Acceptance:` line and its own PR argues its case; the only thing that has ever executed it is the author, reporting the result in prose. `capture-check` was mandatory after any `capture-core.mjs` change and had never run once; `scorer:verify` was a security check on the one artefact this project publishes and nothing invoked it; `release:gate` was broken from the day it was written. Every one of those was found the first time something actually ran it. This is the thing that actually runs it.
 /**
  * Three outcomes, RAN, REFUSED and MISSING, must never collapse into two: a PR with no Acceptance line fails the job, because a check that finds nothing must not report green.
  * REFUSED never gates, since a GitHub-hosted runner has no fleet, lab or Windows worker, and `runs/` is gitignored, so a corpus-reading gate would examine nothing.
@@ -17,9 +14,8 @@ import type {
   OrgSidePullRequest, OrgSideSeams, OrgSideVerdict, OutsideSwitches, ReleaseSeams, ReportOutcome, ReportRun, RowLabelsPart, ShadowAcceptance, ShadowAcceptanceOptions,
 } from "./acceptance-commands.types.ts";
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
@@ -45,7 +41,6 @@ import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-
  * `reason` is the sentence a person reads, so each refusal names the first rule that failed.
  */
 export const ORG_SIDE_BRANCH_PREFIX = "agent/";
-
 
 /**
  * agent-org#1579 (the epic "agent-org stands alone", a11ign#928): THE OUTSIDE HOME OF a11ign's `acceptance` JOB, SHIPPED OFF, AND SHADOW WHEN ON.
@@ -276,14 +271,12 @@ export function releasePullRequestCheckout({ repoRoot, git = (commandArguments, 
  * The PR body comes from an environment variable, never argv: a body is adversarial input, and a shell argument would put it on a command line for something else to misinterpret.
  * GitHub Actions' own `env:` mapping keeps it one opaque string, never re-parsed as shell.
  */
-function main() {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/specs/acceptance-commands.ts" });
+export function main() {
+  refuseUnknownFlags([], { entry: new URL("../commands/specs/acceptance-commands-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/specs/acceptance-commands-cli.ts" });
   const result = runCiBodyReports(ciInputOf(process.env));
   for (const line of result.lines) console.log(line);
   process.exit(result.ok ? 0 : 1);
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();
 
 export { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, pullRequestAuthorFromEnvironment, pullRequestAuthorFromEnvironment as prAuthorFromEnv } from "../acceptance-commands/acceptance-report-and-closure.ts";
 export { hasFullHistoryDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";

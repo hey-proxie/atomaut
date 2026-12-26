@@ -1,13 +1,9 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: render the board's PDF from the same data the daily GitHub report reads
 /**
  * Nothing runs on import: see the note in `board-report.ts`.
  */
-import { writeFileSync, mkdirSync, mkdtempSync, realpathSync, existsSync } from "node:fs";
+import { writeFileSync, mkdirSync, mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { pathToFileURL } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
@@ -27,7 +23,6 @@ export { LATE_EDITION_EARLIEST, LATE_EDITION_CUTOFF, lateEditionRefusal, minutes
 export { requireSummaryIsFresh, summaryFor } from "../board-document/summary-requirements.ts";
 export { DECISIONS, STAGES, RISKS, numberWord } from "../board-document/edition-body-sections.ts";
 export { document } from "../board-document/edition-document.ts";
-
 
 const PAGE_CSS = `
   /* TYPOGRAPHY IS WHERE THE TWO-PAGE BODY IS PAID FOR, not content.
@@ -89,7 +84,7 @@ const CHROME_PATH_NAMES = ["google-chrome-stable", "google-chrome", "chromium-br
  */
 export function main() {
   refuseUnknownFlags(["--pdf", "--since", "--out", "--allow-dirty-read-set", "--release",
-    "--late-edition", "--discussion"], { entry: import.meta.url, command: "pnpm run board:document" });
+    "--late-edition", "--discussion"], { entry: new URL("../commands/board/board-document-cli.ts", import.meta.url).href, command: "pnpm run board:document" });
   const argv = process.argv.slice(2);
   const published = publishedUrlFor(argv);
   if (published) {
@@ -328,5 +323,3 @@ function chromeOnPath(which: NameLookup) {
   }
   return undefined;
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

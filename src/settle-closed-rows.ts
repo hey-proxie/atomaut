@@ -1,9 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: settle every CLOSED row the board still shows at a live Status -- keyed on the board, never on a PR
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { settleBoardRows, settleClosedStatus, boardReadRefusal, shortReadRefusal, floorReadRefusal } from "./settle-closed-status.ts";
 import type { SettleOutcome } from "./settle-closed-status.types.ts";
@@ -28,8 +23,8 @@ const CLOSED_ROWS_MAX_PAGES = 50;
  * The exit codes are the contract `close-rows-for-merged-pr.ts` defines, imported rather than restated.
  * `fetchReady` is replaced with an empty list, not removed, because the floor's population is the caller's choice, and `shortReadRefusal` checks the population this pass acts on.
  */
-function main() {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/settle-closed-rows.ts" });
+export function main() {
+  refuseUnknownFlags([], { entry: new URL("./commands/settle-closed-rows-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/settle-closed-rows-cli.ts" });
   const items = readBoardItems();
   const boardedClosedRows = readBoardedClosedRows();
   refuseShortRead(items, boardedClosedRows);
@@ -132,5 +127,3 @@ function readClosedRowPage(walk: ClosedRowWalk, owner: string, name: string): Cl
   }
   return { numbers, after: result.endCursor, done: false };
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

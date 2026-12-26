@@ -30,7 +30,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stateEntryPath } from "../host/host-config.ts";
 import { leaseTrace } from "./memory-share.ts";
@@ -58,7 +58,7 @@ export const STAMP_FILE = ".published.json";
 export const ROW_PAGE_MAX_AGE_MS = MS_PER_DAY;
 export const MAP_PAGE = "map.html";
 const ROW_PAGE = /^row-(\d+)\.html$/;
-const TRACE = join(dirname(fileURLToPath(import.meta.url)), "trace.ts");
+const TRACE = fileURLToPath(new URL("../commands/trace/trace-cli.ts", import.meta.url));
 
 /** The directory the host serves: in the state directory, beside the store's `trace/`. */
 export const defaultOut = () => stateEntryPath("trace-pages");

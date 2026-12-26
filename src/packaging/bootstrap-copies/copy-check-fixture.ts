@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 export const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 export const LIB = join(ROOT, "src", "lib");
 /** The three modules the tick's unit runs (`work-tick.ts`, the gate it calls, and the wake it hands orders through). */
-export const TICK_ENTRIES = ["src/work-gate.ts", "src/work-tick.ts", "src/wake.ts"].map((path) => join(ROOT, path));
+export const TICK_ENTRIES = ["src/work-gate.ts", "src/work-tick.ts", "src/commands/wake-cli.ts"].map((path) => join(ROOT, path));
 /** A `// COPIED FROM` line, or the same line inside a file's leading doc comment: the lint keeps only a doc comment, so a copy with no `//` comment of its own has its header there. */
 const COPY_HEADER = /^(?:\/\/| \*) COPIED FROM `[^`]+` at /m;
 export const TOOLCHAIN = "@hey-proxie/toolchain";

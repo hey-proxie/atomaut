@@ -1,13 +1,8 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: the one way to move Codex (the CLI and its app-server daemon) and Claude Code together, prove the result with a smoke start, and revert a move that fails
 /**
  * This is the only thing that moves a version, and it proves the move before it keeps it. The seams that need a project are imported inside `liveDeps`, so a test that injects them resolves no project.
  */
-import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
 import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { SMOKES, TOOLS, describe, hostSeams } from "../agent-tool-update/host-seams.ts";
@@ -37,14 +32,12 @@ const oneLine = (text: string, max = 200): string => text.split("\n").map((line)
 const hasFailed = (smoke: SmokeResult): boolean => smoke.status === "dialog" || smoke.status === "not-ready";
 const pairs = (tools: readonly Tool[], from: Versions, to: Versions): string => tools.map((t) => `${t} ${from[t]}->${to[t]}`).join(", ");
 
-
-
 /**
  * Three programs update on three clocks (the Codex daemon's own loop, the Codex CLI and Claude Code), so a tool can change underneath the org and leave an agent stuck on an interactive prompt.
  */
-async function main() {
+export async function main() {
   refuseUnknownFlags(["--check", "--session=", "--let-finish=", "--wait-minutes=", "--claude=", "--ledger="],
-    { entry: import.meta.url, command: "atomaut agent-tool:update" });
+    { entry: new URL("../commands/agents/agent-tool-update-cli.ts", import.meta.url).href, command: "atomaut agent-tool:update" });
   const argv = process.argv.slice(2);
   const options = commandOptions(argv);
   const result = updateAgentTools(await liveDependencies(argv), options);
@@ -450,5 +443,3 @@ function recordIncidents(dependencies: Dependencies, bad: SmokeResult[], plan: P
   const recorded = events.length === 0 ? null : dependencies.record(events);
   return recorded === null ? "" : (recorded.refused === null ? ` ${events.length} ${TOOL_DRIFT_KIND} incident${events.length === 1 ? "" : "s"} recorded.` : ` INCIDENT NOT RECORDED (${recorded.refused}).`);
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await main();

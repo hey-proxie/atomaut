@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { EXIT, HEARTBEAT_COMMENT_ID, HEARTBEAT_ACTIONS_NAME, heartbeatCommentBody, writeHeartbeat } from "../work-tick.ts";
+import { EXIT, HEARTBEAT_COMMENT_ID, HEARTBEAT_ACTIONS_NAME, heartbeatCommentBody, writeHeartbeat } from "../work-tick-program.ts";
 import type { TestBody } from "../lib/environment-fixture.types.ts";
 import type { Restore } from "./suite-slots/suite-slot-hold.types.ts";
 import type { Call, Tick, TickPaths } from "./tick-heartbeat-is-written.e2e.types.ts";
@@ -21,6 +21,7 @@ import { withEnvironment } from "../lib/environment-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { completionPath, readCompletion } from "../lib/tick-completion.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "./tick-tree.test.support.ts";
 
 afterEach(() => forgetActivation());
 
@@ -73,17 +74,17 @@ function writeTickSource(source: string, bin: string, tick: Required<Tick>) {
   mkdirSync(source);
   writeFileSync(join(source, "package.json"), '{"type":"module"}');
   mkdirSync(bin);
-  const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-  const shared = readdirSync(SRC).filter((entry) => !own.has(entry));
+  addTickScripts(SRC, source);
+  const shared = readdirSync(SRC).filter((entry) => !OWN_TICK_ENTRIES.has(entry));
   for (const name of shared) symlinkSync(join(SRC, name), join(source, name));
-  const original = readFileSync(join(SRC, "work-tick.ts"), "utf8");
-  writeFileSync(join(source, "work-tick.ts"), tick.tickSource(original));
+  const original = readFileSync(join(SRC, "work-tick-program.ts"), "utf8");
+  writeFileSync(join(source, "work-tick-program.ts"), tick.tickSource(original));
   writeFileSync(join(source, "work-gate.ts"), tick.gate);
   writeWakeStub(source);
 }
 
 function writeWakeStub(source: string) {
-  writeFileSync(join(source, "wake.ts"),
+  writeFileSync(wakeScriptIn(source),
     `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
     + `import { fileURLToPath } from "node:url";\n`
     + `if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(0);\n`);

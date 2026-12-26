@@ -59,7 +59,7 @@ test("costBy reads a turn once priced from its tokens and the repricing of the s
 const ALLOWED: Record<string, string> = {
   "src/crash-recover.ts": "`lastTurnProfiles` runs at boot after a hard crash, where the last line of the file may be torn: it skips a line that does not parse, which `readStore` refuses to do, and keeps the last model and effort per transcript, so an id twice changes nothing",
   "src/trace/otel-receiver.ts": "`loadSeenIds`, the receiver's id scan: it reads the ids of the `source: otel` lines it already appended so it does not append one twice; it sums nothing",
-  "src/trace/freshness.ts": "`newestTurnAt`: the tail of the file, for the newest turn's `at`; a maximum, so an id twice and a stored `costUsd` change nothing, and the whole file is 500 MB every five minutes",
+  "src/trace/freshness-program.ts": "`newestTurnAt`: the tail of the file, for the newest turn's `at`; a maximum, so an id twice and a stored `costUsd` change nothing, and the whole file is 500 MB every five minutes",
   "src/trace/store/index-catch-up.ts": "`lineAt` reads the one line the index says an event is on, to compare or rule on that event; the index holds each id once, at its last copy, and nothing is summed from the file",
 };
 
@@ -265,12 +265,12 @@ test("no module under src/ reads the store file's lines itself, but the named ex
 const ENV_HOST = "ATOMAUT_HOST";
 
 /**
- * `node src/trace/trace.ts <word> ...`, as the host runs it.
+ * `node src/commands/trace/trace-cli.ts <word> ...`, as the host runs it.
  * @param directory the scratch directory the host file and project are written into
  * @param arguments_ the arguments after the script path
  */
 async function trace(directory: string, ...arguments_: string[]) {
-  const command = asProgram(new URL("../trace/trace.ts", import.meta.url), arguments_, () => mainOrReportStop());
+  const command = asProgram(new URL("../commands/trace/trace-cli.ts", import.meta.url), arguments_, () => mainOrReportStop());
   const run = await inProcess(crashingAsNode(command), hostEnvironment(directory), ROOT);
   return { status: run.status, out: run.stdout, err: run.stderr };
 }

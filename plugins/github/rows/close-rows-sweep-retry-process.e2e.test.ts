@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 
-const SWEEP = fileURLToPath(new URL("../../../src/close-rows-sweep.ts", import.meta.url));
+const SWEEP = fileURLToPath(new URL("../../../src/commands/close-rows-sweep-cli.ts", import.meta.url));
 
 test("the 4xx clause, end to end: a 404 exits CANNOT ASK after one read, switch ON, and is not retried", () => {
   const directory = temporaryDirectory("close-rows-sweep-retry-");

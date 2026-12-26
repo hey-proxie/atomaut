@@ -141,7 +141,7 @@ const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE_DIR = fileURLToPath(new URL("./fixtures/host-units/", import.meta.url));
 
 function hostCheck(environment: ReturnType<typeof seatHost>, ...flags: string[]) {
-  const done = spawnSync(process.execPath, [join(TOOL_ROOT, "src/host-units.ts"), ...flags], { encoding: "utf8", env: environment });
+  const done = spawnSync(process.execPath, [join(TOOL_ROOT, "src/commands/host-units-cli.ts"), ...flags], { encoding: "utf8", env: environment });
   assert.notEqual(done.stdout, "", `host-units.ts ${flags.join(" ")} wrote nothing (exit ${done.status}); stderr: ${done.stderr}`);
   return done;
 }

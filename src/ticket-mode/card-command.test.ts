@@ -17,7 +17,7 @@ import { noteOf } from "../../ui/src/runs/runs-model.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 
 const NOW = 1_000_000;
-const CARD = new URL("./card-command.ts", import.meta.url);
+const CARD = new URL("../commands/ticket-mode/card-cli.ts", import.meta.url);
 const HEAD = "abcdef1234567890";
 const AT = "abcdef12";
 

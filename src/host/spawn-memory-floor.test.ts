@@ -35,7 +35,7 @@ const RUNAWAY_KB = 351 * KB_PER_MB;
 /** The idle host when the row was filed (`MemAvailable: 23830268 kB`). */
 const IDLE_HOST_KB = 23_830_268;
 const FLOOR_KB = SPAWN_MEMORY_FLOOR_KB;
-const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
+const WAKE_ENTRY = fileURLToPath(new URL("../commands/wake-cli.ts", import.meta.url));
 
 /**
  * The text `/proc/meminfo` carries around the one line that matters, as the kernel prints it.

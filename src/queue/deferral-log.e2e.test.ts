@@ -14,7 +14,7 @@ import { T0, KEY, inTemporary, logOf } from "./deferral-log.test.support.ts";
 
 test("the QUIET tick (nothing offered, nothing queued) ends a deferral that went away: `finishTick` is never reached from there, so the entry itself must", () => {
   inTemporary((directory) => {
-    const wake = join(dirname(fileURLToPath(import.meta.url)), "..", "wake.ts");
+    const wake = join(dirname(fileURLToPath(import.meta.url)), "..", "commands/wake-cli.ts");
     writeFileSync(join(directory, "wake-deferred"), `${KEY}\t${T0}\n`);
     const ran = spawnSync(process.execPath, [wake, `--ledger=${join(directory, "wake-ledger")}`], { input: "", encoding: "utf8", env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory() } });
     assert.equal(ran.status, 0, ran.stderr);

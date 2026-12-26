@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { newestTurnAt } from "./freshness.ts";
+import { newestTurnAt } from "./freshness-program.ts";
 import type { NoteRecord, ParseSeen, RestoreParse, RunWatched } from "./freshness-store-reads.types.ts";
 import { readStore } from "./store.ts";
 import { forgetActivation } from "../plugins/active.ts";

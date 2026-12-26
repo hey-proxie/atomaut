@@ -1,11 +1,7 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: run the contingency drill: clone, compose each agent's first message, from nothing but a checkout
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { pathToFileURL } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
@@ -14,8 +10,8 @@ import type { AgentReportInput, Block, Drill, FlagReader, MemoryEntry, WorkerBlo
 const README_REL = ".agent-org/roles/README.md";
 const MEMORY_INDEX_REL = ".agent-org/roles/memory/MEMORY.md";
 
-function main() {
-  refuseUnknownFlags(["--checkout", "--clone", "--repo-url", "--json", "--out-dir"], { entry: import.meta.url, command: "node packages/agent-org/src/readings/reconstitution-drill.ts" });
+export function main() {
+  refuseUnknownFlags(["--checkout", "--clone", "--repo-url", "--json", "--out-dir"], { entry: new URL("../commands/readings/reconstitution-drill-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/readings/reconstitution-drill-cli.ts" });
   const argv = process.argv.slice(2);
   const flag: FlagReader = (name): string | undefined => argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");
   const has = (name: string) => argv.includes(name);
@@ -190,8 +186,4 @@ function composeMemorySection(entries: MemoryEntry[]) {
   const lines = entries.map((entry) => `  - ${entry.title} -- ${entry.hook}`);
   return `\n\nBefore anything else, skim ${MEMORY_INDEX_REL} (${entries.length} entr${entries.length === 1 ? "y" : "ies"}) `
     + `for lessons already learned; do not re-derive them:\n${lines.join("\n")}`;
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  main();
 }

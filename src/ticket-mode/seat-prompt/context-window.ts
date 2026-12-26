@@ -8,7 +8,7 @@
 
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { familyMember } from "../../pulls/arm-pr.ts";
+import { familyMember } from "../../pulls/arm-pr-program.ts";
 import { statMtime } from "../../claims/claim-stall.ts";
 import { persistentRoles } from "../../project/project-roles.ts";
 import { reviewerInstance } from "../../review/review-attribution.ts";

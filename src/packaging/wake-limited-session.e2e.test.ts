@@ -13,7 +13,7 @@ import { HOUR, agentGet, homeWith, scratch, CAUSE, orderTo, say } from "./wake-l
 
 afterEach(() => forgetActivation());
 
-const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
+const WAKE_ENTRY = fileURLToPath(new URL("../commands/wake-cli.ts", import.meta.url));
 const STUB_MODE = 0o755;
 
 /**

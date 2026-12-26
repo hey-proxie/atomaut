@@ -3,7 +3,7 @@
 import { afterEach, test } from "node:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterGate, GATE, EXIT as TICK_EXIT } from "../../work-tick.ts";
+import { afterGate, GATE, EXIT as TICK_EXIT } from "../../work-tick-program.ts";
 import { SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { forgetActivation } from "../../plugins/active.ts";

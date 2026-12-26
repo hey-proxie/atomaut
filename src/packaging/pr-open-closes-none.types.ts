@@ -1,4 +1,4 @@
-import type { ClaimedRow } from "../closes-mismatch-check.ts";
+import type { ClaimedRow } from "../closes-mismatch-check-program.ts";
 
 /** What one drive of `main` sent, asked, printed and exited with. */
 export interface Drive { code: number; sent: string[][]; acceptance: number; asked: string[]; out: string; err: string }

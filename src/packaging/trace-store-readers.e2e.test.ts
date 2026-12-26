@@ -12,7 +12,7 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 test("run as a program, `trace.ts duplicates` exits 1 above zero", () => {
   const store = join(temporaryDirectory("trace-program-"), "events.ndjson");
   writeFileSync(store, `${JSON.stringify({ id: "a" })}\n${JSON.stringify({ id: "a" })}\n`);
-  const ran = spawnSync(process.execPath, [fileURLToPath(new URL("../trace/trace.ts", import.meta.url)), "duplicates", "--store", store], { encoding: "utf8" });
+  const ran = spawnSync(process.execPath, [fileURLToPath(new URL("../commands/trace/trace-cli.ts", import.meta.url)), "duplicates", "--store", store], { encoding: "utf8" });
   assert.equal(ran.status, 1, ran.stderr);
   assert.match(ran.stdout, /^duplicate ids: 1 \(1 extra lines\)$/m);
 });

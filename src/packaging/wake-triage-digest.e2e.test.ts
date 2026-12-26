@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { DIGEST_FLUSH_MS } from "../routes/triage-route.ts";
 import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 
-const WAKE = fileURLToPath(new URL("../wake.ts", import.meta.url));
+const WAKE = fileURLToPath(new URL("../commands/wake-cli.ts", import.meta.url));
 const STUB_MODE = 0o755;
 const HELD_PROMPT = "the held org-health reading";
 

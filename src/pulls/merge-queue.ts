@@ -1,13 +1,9 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: refuse any route onto main other than the open-PR merge queue
 /**
  * The queue is the open pull requests, and nothing else merges.
  * It never runs `git merge` and never pushes: landing a PR is `gh pr merge`, which cannot merge a branch that has no PR and refuses one whose checks are not green.
  */
 import { appendFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 
 import { gitCommonDirectory } from "./merge-guard.ts";
 import { delegates } from "../plugins/rows.ts";
@@ -34,17 +30,13 @@ export const EXIT = { DONE: 0, NOT_MERGEABLE: 1, CANNOT_TELL: 2, MERGED_THEN_STE
 
 const reads = delegates("openPullsForQueue", "mergeQueuedPull", "compareWithMain", "deleteBranchOf");
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  main();
-}
-
 /**
  * Runs the queue only when this file is the entry point, so importing it runs nothing.
  * A test that imports the module to call `refusalFor` would otherwise run the queue, exit, and pass having checked nothing.
  * The check compares `pathToFileURL(...).href`, because string concatenation never matches a path containing a space.
  */
-function main() {
-  refuseUnknownFlags(["--merge"], { entry: import.meta.url, command: "node packages/agent-org/src/pulls/merge-queue.ts" });
+export function main() {
+  refuseUnknownFlags(["--merge"], { entry: new URL("../commands/pulls/merge-queue-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/pulls/merge-queue-cli.ts" });
   process.exitCode = runMergeQueue({ argv: process.argv });
 }
 

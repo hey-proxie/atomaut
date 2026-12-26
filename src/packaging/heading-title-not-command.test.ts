@@ -46,11 +46,11 @@ function testRealHeadingFixture({ name, extract }: BothField) {
       `## ${name} — old read vs new, on the live queue`,
       "",
       "```",
-      "node packages/agent-org/src/pulls/merge-guard.ts --armed-check=<a green-and-behind branch>",
+      "node packages/agent-org/src/commands/pulls/merge-guard-cli.ts --armed-check=<a green-and-behind branch>",
       "```",
     ].join("\n");
     assert.deepEqual(extract(body),
-      { kind: "commands", commands: ["node packages/agent-org/src/pulls/merge-guard.ts --armed-check=<a green-and-behind branch>"] });
+      { kind: "commands", commands: ["node packages/agent-org/src/commands/pulls/merge-guard-cli.ts --armed-check=<a green-and-behind branch>"] });
   });
 }
 

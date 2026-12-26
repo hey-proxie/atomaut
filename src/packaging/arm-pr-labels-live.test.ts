@@ -11,7 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { LIVE_SESSIONS, RETIRED_SESSIONS, isLiveSession } from "../pulls/arm-pr.ts";
+import { LIVE_SESSIONS, RETIRED_SESSIONS, isLiveSession } from "../pulls/arm-pr-program.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { GitHubLabel } from "./arm-pr-labels-live.types.ts";
 

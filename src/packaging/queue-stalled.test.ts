@@ -18,7 +18,7 @@ import { dirname, resolve } from "node:path";
 import {
   stalledVerdict, mergeTreeConflict, DEFAULT_STALL_THRESHOLD_MS,
   behindByCount, supersedingGateVerdict, supersededLine, examinePr,
-  neverScheduledVerdict, neverScheduledLine, DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, headCommittedAt } from "../queue/queue-stalled.ts";
+  neverScheduledVerdict, neverScheduledLine, DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, headCommittedAt } from "../queue/queue-stalled-program.ts";
 import { newestConclusion } from "../ci/newest-check-run.ts";
 
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";

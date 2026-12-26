@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: carry a stalled agent/* branch from a DETACHED checkout -- merge origin/main in and push, without ever checking the branch out locally, so it cannot collide with wherever its owner already has it (#656)
 /**
  * This is not a licence to write into somebody's branch generally: the escalation window authorises a carry, and the ref-lock keeps it safe whoever invokes this.
  * The ref-lock is read, never forced past, and the CLI never takes a force flag, so a caller cannot push over the owner's own push.
@@ -12,7 +9,6 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { REPO } from "../project/project-identity.ts";
 import { parseWorktreeList } from "../lib/worktree-git.ts";
@@ -69,9 +65,9 @@ export function branchCheckedOutLocally(branch: string, repositoryRoot: string, 
 const writeOut: TextSink = (text) => { process.stdout.write(text); };
 const writeError: TextSink = (text) => { process.stderr.write(text); };
 
-function main() {
+export function main() {
   refuseUnknownFlags(["--carrier=", "--reason=", "--repo-root="],
-    { entry: import.meta.url, command: "node packages/agent-org/src/worktree/carry-branch.ts" });
+    { entry: new URL("../commands/worktree/carry-branch-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/worktree/carry-branch-cli.ts" });
   process.exitCode = carryMain(process.argv.slice(2));
 }
 
@@ -318,7 +314,7 @@ function postCarryNote(note: PullNote): string | null {
 
 function usage() {
   return "Usage:\n"
-    + "  node packages/agent-org/src/worktree/carry-branch.ts <branch> --carrier=<session> --reason=<text> [--repo-root=<dir>]\n";
+    + "  node packages/agent-org/src/commands/worktree/carry-branch-cli.ts <branch> --carrier=<session> --reason=<text> [--repo-root=<dir>]\n";
 }
 
 /**
@@ -336,8 +332,4 @@ function readCarryArguments(argv: string[]): CarryArguments | null {
   const isIncomplete = !branch || branch.startsWith("--") || !carrier || !reason;
   if (isIncomplete) return null;
   return { branch, carrier, reason, repositoryRoot: flag("repo-root") };
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  main();
 }

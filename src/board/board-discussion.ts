@@ -1,9 +1,5 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: say whether today's board edition exists as a Discussion (exit 0 yes, 1 no, 2 could not ask)
-import { readFileSync, realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { readFileSync } from "node:fs";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { gh, REPO } from "./board-data.ts";
 import type { CategoryNode, EditionDayInput, EditionExistsInput, EditionNode, EditionPublication, OutsideBoardReaders, PublishEditionInput, ScheduledRunInput } from "./board-discussion.types.ts";
@@ -166,10 +162,10 @@ const EXIT_OFF = 1;
  * The status discriminates: the republish step refuses on 1 and 2 alike, but "absent" and "could not ask" send the reader to different places, so they are different codes as well as different words.
  */
 export function main() {
-  refuseUnknownFlags(["--exists", "--outside-on"], { entry: import.meta.url, command: "node packages/agent-org/src/board/board-discussion.ts" });
+  refuseUnknownFlags(["--exists", "--outside-on"], { entry: new URL("../commands/board/board-discussion-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/board/board-discussion-cli.ts" });
   if (process.argv.includes("--outside-on")) reportOutsideBoard();
   if (!process.argv.includes("--exists")) {
-    console.error("usage: node packages/agent-org/src/board/board-discussion.ts --exists | --outside-on");
+    console.error("usage: node packages/agent-org/src/commands/board/board-discussion-cli.ts --exists | --outside-on");
     process.exit(EXIT_CANNOT_ASK);
   }
   reportEdition();
@@ -205,5 +201,3 @@ export function outsideBoardOn({ path = decisionSwitchesPath(HOME_SETTINGS), dia
   const switches: Readonly<Record<string, boolean | undefined>> = readSwitches(path, { diagnostic, state: processState, read });
   return switches[OUTSIDE_BOARD_FLAG] === true;
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

@@ -7,8 +7,9 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tickCostPath } from "../work-tick.ts";
+import { tickCostPath } from "../work-tick-program.ts";
 import type { DirectoryUse, ScriptedReadings, Tick } from "./tick-run-fixture.types.ts";
+import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "../packaging/tick-tree.test.support.ts";
 
 export const SRC = fileURLToPath(new URL("..", import.meta.url));
 const PRELOAD = join(SRC, "lib", "crash-exit.ts");
@@ -54,16 +55,16 @@ function writeTickCopy(directory: string, gate: string, wake: string): string {
   mkdirSync(source);
   writeFileSync(join(source, "package.json"), '{"type":"module"}');
   linkSharedSources(source);
-  writeFileSync(join(source, "work-tick.ts"), readFileSync(join(SRC, "work-tick.ts"), "utf8"));
+  writeFileSync(join(source, "work-tick-program.ts"), readFileSync(join(SRC, "work-tick-program.ts"), "utf8"));
   writeFileSync(join(source, "work-gate.ts"), gate);
-  writeFileSync(join(source, "wake.ts"), wakeStub(wake));
+  writeFileSync(wakeScriptIn(source), wakeStub(wake));
   mkdirSync(join(directory, "empty"));
   return source;
 }
 
 function linkSharedSources(source: string): void {
-  const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-  const names = readdirSync(SRC).filter((entry) => !own.has(entry));
+  addTickScripts(SRC, source);
+  const names = readdirSync(SRC).filter((entry) => !OWN_TICK_ENTRIES.has(entry));
   for (const name of names) symlinkSync(join(SRC, name), join(source, name));
 }
 

@@ -1,17 +1,13 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: check a PR touching a corpus-invalidating path named the facts its own body must state
 /**
- * Usage: node packages/agent-org/src/ownership/owned-path-signoff.ts --diff=<file of changed paths> --body=<file with the PR body>
+ * Usage: node packages/agent-org/src/commands/ownership/owned-path-signoff-cli.ts --diff=<file of changed paths> --body=<file with the PR body>
  *
  * No CODEOWNERS review stands in for this check: every agent session pushes as one account, so no pull request here can be approved by its author, and a human approval
  * would have caught none of the failures these paths have had, each of which looked correct at the diff. With `require_code_owner_reviews` armed on `main`, adding a CODEOWNERS
  * file would block every pull request touching these paths.
  * The acceptance-commands import is type-only, since a value import would load a cycle with the gate.
  */
-import { readFileSync, realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
@@ -19,7 +15,6 @@ import { isAcceptancePath } from "../specs/acceptance-file.ts";
 import { isBrokenRed } from "../pulls/red-pr.ts";
 import type { ContradictedFact, FactDeclarations, FactEntry, FactFindings, OwnedPathFacts, OwnedPathsArguments, RollupCheck, ShadowArguments, ShadowOwnedPaths, SignoffArguments, SignoffVerdict } from "./owned-path-signoff.types.ts";
 import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
-
 
 const EXIT = { SIGNED: 0, REFUSED: 1, CANNOT_ASK: 2 };
 const REPO = HOME_CHECKOUT;
@@ -297,9 +292,9 @@ const readTextOrNull = (path: string): string | null => {
   try { return readFileSync(path, "utf8"); } catch { return null; }
 };
 
-function main() {
+export function main() {
   refuseUnknownFlags(["--diff=", "--body=", "--facts="],
-    { entry: import.meta.url, command: "node packages/agent-org/src/ownership/owned-path-signoff.ts" });
+    { entry: new URL("../commands/ownership/owned-path-signoff-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/ownership/owned-path-signoff-cli.ts" });
   const verdict = verdictOfArguments();
   if (verdict.code === EXIT.SIGNED) {
     process.stdout.write("owned-path sign-off: satisfied.\n");
@@ -319,5 +314,3 @@ const verdictOfArguments = (): SignoffVerdict => {
     facts: factsPath ? loadFacts(factsPath) : loadFacts(),
   });
 };
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

@@ -15,12 +15,12 @@ const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const ENV_HOST = "ATOMAUT_HOST";
 
 /**
- * `node src/trace/trace.ts compact-store ...`, as the host runs it.
+ * `node src/commands/trace/trace-cli.ts compact-store ...`, as the host runs it.
  * @param directory the scratch directory the host file is read from
  * @param arguments_ the compact-store arguments, such as `--store` and `--dry-run`
  */
 function cli(directory: string, ...arguments_: string[]) {
-  const run = spawnSync(process.execPath, ["src/trace/trace.ts", "compact-store", ...arguments_], { cwd: ROOT, env: hostEnvironment(directory), encoding: "utf8" });
+  const run = spawnSync(process.execPath, ["src/commands/trace/trace-cli.ts", "compact-store", ...arguments_], { cwd: ROOT, env: hostEnvironment(directory), encoding: "utf8" });
   return { status: run.status, out: run.stdout, err: run.stderr };
 }
 

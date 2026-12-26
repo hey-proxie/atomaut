@@ -1,12 +1,8 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: rescue one file's change off a stranded branch WITHOUT reverting what main gained since
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { MergeFileFailure, MergeResult, RescueRequest, ThreeCopies, Verdict, VerdictInput } from "./rescue-hunk.types.ts";
@@ -24,9 +20,9 @@ const GAINED_LINE_WIDTH = 110;
  * A rescue reads the published branch and `origin/main`, never a local copy, which may be stale.
  * The gained lines print before the verdict, even on a clean merge, because a clean merge still means main moved.
  */
-function main() {
+export function main() {
   refuseUnknownFlags(["--from=", "--file=", "--apply"],
-    { entry: import.meta.url, command: "pnpm run rescue:hunk" });
+    { entry: new URL("../commands/worktree/rescue-hunk-cli.ts", import.meta.url).href, command: "pnpm run rescue:hunk" });
   const from = flagValue(process.argv, "from");
   const file = flagValue(process.argv, "file");
   if (!from || !file) {
@@ -242,5 +238,3 @@ function advanceRegion(current: string[] | null, line: string, regions: string[]
   regions.push(current.join("\n"));
   return null;
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();

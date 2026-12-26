@@ -68,7 +68,7 @@ test("run as a command a failed read exits 1 with the error on stderr, never 0 a
   for (const file of ["wake-ledger", "spare-cycles"]) writeFileSync(join(home, ".cache", "atomaut", file), "");
   writeFileSync(join(home, ".cache", "atomaut", "spare-instances.json"), "{}");
   const argv = ["--from", "2026-10-04T00:00:00Z", "--to", "2026-10-04T13:00:00Z", "--repos", "a11ign/a11ign"];
-  const script = new URL("../readings/wakes-per-row.ts", import.meta.url);
+  const script = new URL("../commands/readings/wakes-per-row-cli.ts", import.meta.url);
   const run = await answeringPrograms(refused, () => inProcess(asProgram(script, argv, () => crashingAsNode(main)()), { HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory() }));
   assert.equal(run.status, 1, `stderr: ${run.stderr}`);
   assert.match(run.stderr, /rate limit exceeded|gh/i, "the cause is printed");

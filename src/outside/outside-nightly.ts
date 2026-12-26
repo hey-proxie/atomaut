@@ -1,11 +1,8 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: outside-nightly -- run the project's nightly org jobs from this repository's own workflow, when the project's `outside.nightly` is on
 import { spawnSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { gh as runGh } from "../merge-guard/lookups.ts";
@@ -42,8 +39,8 @@ const liveDependencies: Dependencies = {
 };
 
 /** With `--read-flag` it prints `on=` for `GITHUB_OUTPUT`: the workflow mints its token only when that reads `true`. */
-function main() {
-  refuseUnknownFlags(["--repo", "--only", "--report-issue", "--read-flag"], { entry: import.meta.url, command: "atomaut outside-nightly" });
+export function main() {
+  refuseUnknownFlags(["--repo", "--only", "--report-issue", "--read-flag"], { entry: new URL("../commands/outside/outside-nightly-cli.ts", import.meta.url).href, command: "atomaut outside-nightly" });
   const isOn = isOutsideNightlyOn(process.cwd());
   if (process.argv.includes("--read-flag")) {
     console.log(`on=${isOn}`);
@@ -230,5 +227,3 @@ export function isOutsideNightlyOn(projectDirectory: string, { diagnostic = prin
   const switches = readSwitches(decisionSwitchesPath(projectDirectory), { diagnostic, state, read }) as Record<string, boolean | undefined>;
   return switches[OUTSIDE_NIGHTLY_FLAG] === true;
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

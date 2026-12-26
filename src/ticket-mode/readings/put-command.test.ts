@@ -71,7 +71,7 @@ test("A11-548: run as `atomaut reading:put`, a good file lands in the host's sta
   writeFileSync(hostFile, JSON.stringify({ clones: { "a11ign": home }, stateDir: stateDirectory }));
   const file = join(home, "reading.json");
   writeFileSync(file, JSON.stringify(GOOD));
-  const command = new URL("./put-command.ts", import.meta.url);
+  const command = new URL("../../commands/ticket-mode/readings/put-cli.ts", import.meta.url);
   const run = (...arguments_: string[]) => inProcess(asProgram(command, arguments_, () => main()), { ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: hostFile });
   const good = await run(`--file=${file}`);
   assert.equal(good.status, 0, good.stderr);

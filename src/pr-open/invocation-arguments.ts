@@ -37,6 +37,6 @@ export function bodyFromArguments(commandArguments: readonly string[]): string |
 
 export function usage() {
   return "Usage:\n"
-    + "  node packages/agent-org/src/pulls/pr-open.ts create <gh pr create args...>   (checks --body/--body-file first)\n"
-    + "  node packages/agent-org/src/pulls/pr-open.ts edit <pr-number> <gh pr edit args...>   (same check, same refusal)\n";
+    + "  node packages/agent-org/src/commands/pulls/pr-open-cli.ts create <gh pr create args...>   (checks --body/--body-file first)\n"
+    + "  node packages/agent-org/src/commands/pulls/pr-open-cli.ts edit <pr-number> <gh pr edit args...>   (same check, same refusal)\n";
 }

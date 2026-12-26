@@ -41,7 +41,7 @@ import type { GateOrder } from "./index.types.ts";
 
 afterEach(() => forgetActivation());
 
-const HOLD_ENTRY = fileURLToPath(new URL("../pulls/pr-hold.ts", import.meta.url));
+const HOLD_ENTRY = fileURLToPath(new URL("../commands/pulls/pr-hold-cli.ts", import.meta.url));
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const NOW = Date.parse("2026-10-02T11:00:00Z");

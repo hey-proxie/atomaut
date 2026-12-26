@@ -14,7 +14,7 @@ import { FILES, LAB } from "../../../src/packaging/fixtures/cross-repository-red
 import { answeringPrograms } from "../../../src/lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../../src/lib/stand-in-programs.test.support.types.ts";
 import { asProgram, inProcess } from "../../../src/lib/in-process-command.test.support.ts";
-import { runSweep } from "../../../src/pulls/auto-arm-sweep.ts";
+import { runSweep } from "../../../src/pulls/auto-arm-sweep-program.ts";
 import { actionsOf, ghSays } from "./cross-repository-red-refusal.test.support.ts";
 import type { Lab81 } from "./cross-repository-red-refusal.test.support.types.ts";
 

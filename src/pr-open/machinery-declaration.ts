@@ -11,9 +11,9 @@ import { STANDARD_MACHINERY_SIGNALS } from "../org-health/fleet-build-readings.t
 export const MACHINERY_PATHS: readonly RegExp[] = Object.freeze([
   /^src\/work-gate(\.ts|\/)/, /^src\/row-claim(\.ts|\/)/, /^src\/claim-[^/]+\.ts$/,
   /^src\/work-tick[^/]*\.ts$/, /^host\/work-tick\./,
-  /^src\/(wake|wakes-per-row|prompt-session)\.ts$/,
-  /^src\/pulls\/(arm-pr|auto-arm-sweep|pr-armed-state|pr-hold|pr-hold-state|merge-queue|merge-guard)\.ts$/, /^src\/merge-guard\//, /^\.github\/workflows\/auto-arm\.yml$/,
-  /^src\/release-[^/]+\.ts$/, /^src\/update-tool\.ts$/, /^\.github\/workflows\/release\.yml$/,
+  /^src\/(wake|wakes-per-row|prompt-session|commands\/wake-cli)\.ts$/,
+  /^src\/pulls\/(arm-pr|auto-arm-sweep|pr-armed-state|pr-hold|pr-hold-state|merge-queue|merge-guard)(-program)?\.ts$/, /^src\/commands\/pulls\//, /^src\/merge-guard\//, /^\.github\/workflows\/auto-arm\.yml$/,
+  /^src\/release-[^/]+\.ts$/, /^src\/update-tool(-program)?\.ts$/, /^\.github\/workflows\/release\.yml$/,
   /^src\/host\/host-config\.ts$/, /^host\/gh$/,
   /^src\/(org-health|pulls\/pr-open|lib\/diff-base)\.ts$/,
 ]);

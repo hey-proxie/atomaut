@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * `atomaut herdr-move:transcript <dir>`: write what `atomaut start herdr --move` prints on macOS into `<dir>`, from a stand-in Mac, on any host and without changing it (HEY-20).
@@ -15,10 +14,9 @@
  * NOTHING ON THE HOST CHANGES: no program is run (the stand-in's `run` records and answers), every write but one goes into the stand-in's file map, and the one real write is the unit's log folder, made
  * under a scratch HOME in the temp directory and removed when the move ends. A transcript of a stubbed move shows wording, order and ending only: not launchd, and not a real unsettled wait.
  */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/directory-command.ts";
 import { macStandIn } from "./herdr-move-mac.ts";
 import type { Case, Transcript, Written, WrittenTranscripts } from "./herdr-move-transcript.types.ts";
@@ -132,7 +130,3 @@ async function moveIn(home: string, one: Case, boundMs: number): Promise<Transcr
 }
 
 const printerInto = (lines: string[]): Pick<Console, "log" | "error"> => ({ log: (line: string) => { lines.push(line); }, error: (line: string) => { lines.push(line); } });
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  process.exitCode = await main(process.argv.slice(2));
-}

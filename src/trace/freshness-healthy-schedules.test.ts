@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, rmSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { stateFileFor } from "./ingest-state.ts";
-import { freshnessLine, storeFreshness } from "./freshness.ts";
+import { freshnessLine, storeFreshness } from "./freshness-program.ts";
 import type { Line, Schedule, Writing } from "./freshness-healthy-schedules.types.ts";
 import type { Freshness } from "./freshness-reading.types.ts";
 import { ingestTranscripts } from "./trace.ts";

@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: list every git stash entry with the branch it was made on, since git alone will not say
 /**
  * WHOSE STASH IS THAT? — every entry with the branch it was made on (#290).
  *
@@ -31,8 +28,6 @@
  * message is the only place a human can put what git cannot derive.
  */
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
@@ -40,8 +35,8 @@ import type { StashEntry, StashOwner } from "./stash-whose.types.ts";
 
 const EXIT = { DONE: 0, CANNOT_ASK: 2 };
 
-function main() {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "pnpm run stash:whose" });
+export function main() {
+  refuseUnknownFlags([], { entry: new URL("../commands/worktree/stash-whose-cli.ts", import.meta.url).href, command: "pnpm run stash:whose" });
   const raw = readStashList();
   if (raw === null) process.exit(EXIT.CANNOT_ASK);
   const entries = parseStashEntries(raw);
@@ -105,5 +100,3 @@ export function ownerOf(subject: string): StashOwner {
   if (named) return { branch: named[1], label: named[2] };
   return { branch: null, label: null };
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

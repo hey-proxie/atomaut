@@ -1,6 +1,6 @@
 /** The types of tick-in-process.test.support.ts. */
 import type { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { TickHands } from "../work-tick.ts";
+import type { TickHands } from "../work-tick-program.ts";
 import type { readCompletion } from "../lib/tick-completion.ts";
 
 /** What a program the tick started came back with. */

@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { READS_DIR } from "../shadow-window.ts";
+import { READS_DIR } from "../shadow-window-program.ts";
 import { encodeShadowValue } from "../readings/shadow-reads.ts";
 import type { ClosingsTickOptions, LineReader, Rig, RigBody } from "./shadow-window.test.support.types.ts";
 

@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { withoutKeys } from "../lib/without-keys.ts";
 
-const SCRIPT = fileURLToPath(new URL("../close-rows-sweep.ts", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("../commands/close-rows-sweep-cli.ts", import.meta.url));
 
 test("close-rows-sweep.ts started as a program with no GITHUB_REPOSITORY says CANNOT ASK and exits 2", () => {
   const ran = spawnSync(process.execPath, [SCRIPT], { encoding: "utf8", env: withoutKeys(process.env, "GITHUB_REPOSITORY") });

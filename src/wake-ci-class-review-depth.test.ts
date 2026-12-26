@@ -46,7 +46,7 @@ const { depthEffort, readDepthState } = await import("./review/review-depth.ts")
 const { freshState } = await import("./routes/triage-provider.ts");
 const { main } = await import("./wake.ts");
 
-const WAKE_ENTRY = new URL("./wake.ts", import.meta.url);
+const WAKE_ENTRY = new URL("./commands/wake-cli.ts", import.meta.url);
 /** Outside the cases that answer for it, the program whose `file` is `gh` is refused, as the run's own `gh` refuses it. */
 const ghRefused: StandIn = ({ file }) => (file === "gh" ? { status: 1, stderr: "gh: refused\n" } : undefined);
 after(standInForFile(ghRefused));

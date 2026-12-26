@@ -1,12 +1,7 @@
-#!/usr/bin/env node
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: watchdog: did CI actually run before this commit reached main, checked automatically
 /**
  * It runs on push to main, never on a schedule: GitHub disables a scheduled workflow after 60 days without repository activity, silently, and a push cannot be disabled that way.
  * Imports stay relative, not the package specifier: that export map points at `dist/`, which needs node_modules and a completed build. This file is reachable from a pre-install entry, where the package specifier dies with ERR_MODULE_NOT_FOUND.
  */
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { REPO } from "../project/project-identity.ts";
 import { gh, lookup, lookupRequiredContexts, lookupCheckRuns, checkReasons } from "../pulls/merge-guard.ts";
@@ -15,9 +10,9 @@ import type { CommitLivenessInput, CommitVerdict, PullRequestHead, UnreadableChe
 
 export const EXIT = { TESTED: 0, NOT_TESTED: 1, CANNOT_TELL: 2 };
 
-function main() {
+export function main() {
   const KNOWN_FLAGS = ["--sha"];
-  refuseUnknownFlags(KNOWN_FLAGS, { entry: import.meta.url, command: "node packages/agent-org/src/ci/workflow-run-liveness.ts" });
+  refuseUnknownFlags(KNOWN_FLAGS, { entry: new URL("../commands/ci/workflow-run-liveness-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/ci/workflow-run-liveness-cli.ts" });
   const sha = flagValue(process.argv, "sha") ?? process.env.GITHUB_SHA;
   if (!sha) {
     printUsage();
@@ -30,7 +25,7 @@ function main() {
 }
 
 function printUsage() {
-  console.error("Usage: node packages/agent-org/src/ci/workflow-run-liveness.ts --sha=<commit>\n"
+  console.error("Usage: node packages/agent-org/src/commands/ci/workflow-run-liveness-cli.ts --sha=<commit>\n"
     + "Answers whether the pull request that produced this commit was actually tested before it reached\n"
     + "main, by reading its check RUNS rather than `mergeStateStatus`. Defaults to $GITHUB_SHA.");
 }
@@ -128,5 +123,3 @@ function unreadableChecks({ sha, pr, requiredUnread, runsUnread }: UnreadableChe
     reasons: [`CANNOT SAY whether ${short} (#${pr}) was tested: could not read ${missing.join("; ")}.\n`
       + "  This is INCONCLUSIVE, not clear. Re-run with a network and a `gh` credential."] };
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

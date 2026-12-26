@@ -1,14 +1,9 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: compare main's before/after state on a merge and refuse one that silently deletes prior work
 /**
  * Nothing reverts a merge: the org fixes forward, so the remedy for a refusal is a new pull request, never `git revert`.
  * This runs as a step inside `trunk.yml`'s `trunkGate` job, never a separate one, and a refusal fails that job, which is what fires `trunkRecheck` and the gate's `trunk-red` cause.
  */
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { DeletionEvidence, GuardGit, MergeParents } from "./trunk-revert-guard.types.ts";
@@ -29,7 +24,7 @@ const liveGit: GuardGit = { fetchOrigin: () => void execFileSync("git", ["fetch"
  * @param argv the command line, as `process.argv`
  */
 export function main(repository: GuardGit = liveGit, argv: string[] = process.argv): void {
-  refuseUnknownFlags(["--merge"], { entry: import.meta.url, command: "node packages/agent-org/src/trunk/trunk-revert-guard.ts" });
+  refuseUnknownFlags(["--merge"], { entry: new URL("../commands/trunk/trunk-revert-guard-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/trunk/trunk-revert-guard-cli.ts" });
 
   const merge = mergeFlagOrExit(argv);
   fetchOriginOrExit(repository);
@@ -52,7 +47,7 @@ function unexplainedOnBranch(parents: MergeParents, deleted: string[], repositor
 function mergeFlagOrExit(argv: string[]): string {
   const merge = flagValue(argv, "merge");
   if (!merge) {
-    console.error("CANNOT ASK: need --merge=<sha>.\n  node packages/agent-org/src/trunk/trunk-revert-guard.ts --merge=<sha>");
+    console.error("CANNOT ASK: need --merge=<sha>.\n  node packages/agent-org/src/commands/trunk/trunk-revert-guard-cli.ts --merge=<sha>");
     process.exit(EXIT.CANNOT_ASK);
   }
   return merge;
@@ -179,5 +174,3 @@ export function mergeParents(sha: string, git_ = git): MergeParents | null {
 export function unexplainedDeletions({ deletedPaths, branchTouchedPaths }: DeletionEvidence): string[] {
   return deletedPaths.filter((p) => !branchTouchedPaths.has(p));
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

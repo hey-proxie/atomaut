@@ -1,9 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: ticket:watchdog -- restarts the instance when it is stalled, from outside its event loop (A11-363)
-import { pathToFileURL } from "node:url";
-import { realpathSync } from "node:fs";
 import { uptime } from "node:os";
 import { NO_START_MS, noStartForMs } from "./instance-health/no-start.ts";
 import { attempt } from "../lib/attempt.ts";
@@ -374,8 +369,4 @@ function recordOf({ recordPath, now, log }: Pick<WatchdogDependencies, "recordPa
 function reportUnreadableRecord(error: unknown, { recordPath, now, log }: Pick<WatchdogDependencies, "recordPath" | "now" | "log">): void {
   const aside = setUnreadableAside(recordPath, now());
   log(`ERROR watchdog: ${String((error as Error)?.message ?? error).split("\n", 1)[0]}; ${aside === null ? "it could not be moved aside either" : `it is kept as ${aside}`}, and restarts are counted from none`);
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  process.exitCode = await main(process.argv.slice(2));
 }

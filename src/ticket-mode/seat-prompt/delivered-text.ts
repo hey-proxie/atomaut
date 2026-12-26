@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { familyMember, SPARE_FAMILIES } from "../../pulls/arm-pr.ts";
+import { familyMember, SPARE_FAMILIES } from "../../pulls/arm-pr-program.ts";
 import { blastTail } from "../../trunk/blast-tail.ts";
 import { escalationNote } from "../../routes/engineer-escalation.ts";
 import { haikuBriefTail } from "../../sessions/haiku-brief.ts";
@@ -13,7 +13,7 @@ import { isReviewerOrder } from "../reviewer-gate/reviewer-invocation.ts";
 import { CONTEXT_ACTION, isPerRowInstance } from "./context-window.ts";
 import { sessionsFile } from "./handoff-queue.ts";
 import { LAUNCH_PLACEHOLDER } from "./launch-placeholder.ts";
-import type { SpareFamily } from "../../pulls/arm-pr.ts";
+import type { SpareFamily } from "../../pulls/arm-pr-program.ts";
 import type { AddressedOptions, AddressedOrder, ClaimedRow, ClosedPullRequestWorktree, FollowUpFields, LaunchFacts, OrderCause, OrderPromptArguments, OrderTitle, RowRef } from "./delivered-text.types.ts";
 import type { RosterFile } from "./handoff-queue.types.ts";
 

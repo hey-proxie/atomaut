@@ -55,7 +55,7 @@ function readableScripts() {
 /**
  * #2724: the ONE file `scriptBody` runs, when it is nothing but a bare `node <file>` invocation -- optional
  * leading env assignments (the same shape `firstRealToken` already strips), optional trailing flags, but no
- * `&&`/`||`/`|`/`;` of its own. `board:settle`'s body (`node packages/agent-org/src/settle-closed-rows.ts`)
+ * `&&`/`||`/`|`/`;` of its own. `board:settle`'s body (`node packages/agent-org/src/commands/settle-closed-rows-cli.ts`)
  * is exactly this shape; a script that chains further commands, or does not invoke `node` at all, resolves
  * to `null` -- this only ever ADDS a file to check, never guesses one where the shape is ambiguous.
  *

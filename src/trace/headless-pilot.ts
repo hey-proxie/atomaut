@@ -1,11 +1,8 @@
-#!/usr/bin/env node
 // @ts-check
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { stateEntryPath } from "../host/host-config.ts";
@@ -64,9 +61,9 @@ export const isSuccessful = (subtype: string | null, acceptanceExit: number | nu
  */
 export const worktreePathFor = (scratch: string, row: number) => join(scratch, `wt-${row}`);
 
-async function main() {
+export async function main() {
   const argv = normalizeArgv(process.argv.slice(2));
-  refuseUnknownFlags(FLAGS, { entry: import.meta.url, argv, command: "node src/trace/headless-pilot.ts" });
+  refuseUnknownFlags(FLAGS, { entry: new URL("../commands/trace/headless-pilot-cli.ts", import.meta.url).href, argv, command: "node src/commands/trace/headless-pilot-cli.ts" });
   const got = await runPilot(pilotOptionsOf(argv), pilotDependenciesOf(argv));
   if ("refused" in got) exitRefused(got.refused);
 }
@@ -430,13 +427,4 @@ function printDryRun(arguments_: string[], order: string, out: LogLine) {
   out(`claude ${arguments_.map((a) => JSON.stringify(a)).join(" ")}`);
   out(`--- the order's first ${ORDER_PREVIEW_LINES} lines ---`);
   for (const line of order.split("\n").slice(0, ORDER_PREVIEW_LINES)) out(line);
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  try {
-    await main();
-  } catch (error) {
-    process.stderr.write(`headless-pilot: ${Error.isError(error) ? error.stack ?? error.message : String(error)}\n`);
-    process.exit(1);
-  }
 }

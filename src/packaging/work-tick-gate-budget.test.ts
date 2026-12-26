@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { GATE, GATE_BUDGET_MS, WAKE_ROOM_MS, gateBudgetLine, wholeOrderLines } from "../work-tick.ts";
+import { GATE, GATE_BUDGET_MS, WAKE_ROOM_MS, gateBudgetLine, wholeOrderLines } from "../work-tick-program.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { tickHere } from "../work-tick-cost/tick-in-process.test.support.ts";
 

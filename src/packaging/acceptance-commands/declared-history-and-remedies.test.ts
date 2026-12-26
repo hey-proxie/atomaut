@@ -113,7 +113,7 @@ test("#1116: a closure refusal names `// no-token:` when that declaration would 
 
 test("#1116: the remedy is NOT offered on a declaration already judged wrong", () => {
   const wrong = { requirement: "token" as const, file: "x.mjs", line: 1, wrongDeclaration: true,
-    chain: [MERGE_GUARD_TEST, join(TOOL_SRC, "pulls/merge-guard.ts")] };
+    chain: [MERGE_GUARD_TEST, join(TOOL_SRC, "commands/pulls/merge-guard-cli.ts")] };
   const message = closureRequirementMessage(wrong);
   assert.match(message, /DOES call/, "the wrong-declaration refusal itself is unchanged");
   assert.doesNotMatch(message, /may declare/,

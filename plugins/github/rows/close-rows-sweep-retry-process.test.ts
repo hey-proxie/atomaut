@@ -9,7 +9,7 @@ import { asProgram, inProcess } from "../../../src/lib/in-process-command.test.s
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { SweepScript } from "./close-rows-sweep-retry-process.types.ts";
 
-const SWEEP = new URL("../../../src/close-rows-sweep.ts", import.meta.url);
+const SWEEP = new URL("../../../src/commands/close-rows-sweep-cli.ts", import.meta.url);
 
 const LISTED = JSON.stringify({ data: { repository: { pullRequests: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } } });
 

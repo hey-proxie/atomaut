@@ -1,15 +1,9 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: snapshot every Project item before any board-mutating call, so a bad mutation is recoverable
 /**
  * Importing this file from a test costs a token the acceptance job cannot meet, so the pure parts live in `board-snapshot-scope.ts`, which must not import constants from here: they would carry this file's token into its closure. The CLI at the bottom takes no flags, because it only ever takes a snapshot and never mutates.
  */
 import { statusContradictions, statusCensus, vocabularyDrift } from "./board-status-health.ts";
 import { mkdirSync, writeFileSync, existsSync } from "node:fs";
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { REPO } from "../project/project-identity.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
@@ -37,7 +31,6 @@ export const SNAPSHOT_MAX_AGE_MS = 5 * 60 * 1000;
 const processState: ProcessSnapshotState = { snapshot: null };
 
 const defaultRun: RowsRun = (commandArguments) => rows().runnerWith({})(commandArguments);
-
 
 /**
  * Reads issue N's Status through the same request and validity rule as `withBoardSnapshot`'s scoped route, so the move that follows reuses this read. It throws when the read fails, so `settleClosedStatus` refuses with the cause.
@@ -437,15 +430,4 @@ function describeAge(at: Date, takenAt: Date) {
 export function forgetProcessSnapshot() {
   processState.snapshot = null;
   forgetScopedSnapshots();
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/board/board-snapshot.ts" });
-  try {
-    const path = writeBoardSnapshot();
-    process.stdout.write(`wrote ${path}\n`);
-  } catch (error) {
-    process.stderr.write(`${(error as Error).message}\n`);
-    process.exitCode = 1;
-  }
 }

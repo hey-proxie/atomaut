@@ -1,15 +1,11 @@
-#!/usr/bin/env node
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: run one of a project's weekly reports (CI health, token cost, weekly review, the outsider verdict) from outside the project, behind `outside.reports` in `.agent-org/decisions.json`
 /**
  * No project path or name may be written in this file: the project declares its scripts in .agent-org/project.json.
  * The reports are the project's own scripts run from here, never a second implementation, because the two actors must print the same thing.
  * The project's scripts must stay idempotent per period, so the org's run and the host's run post once whichever fires first.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join, normalize } from "node:path";
-import { pathToFileURL } from "node:url";
 import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { HOME_PROJECT, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 import type { HomeProject } from "../project/project-config.types.ts";
@@ -45,7 +41,7 @@ export const isScriptPathUsable = (script: unknown): script is string =>
  */
 const firstLine = (text: string): string => text.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "";
 
-function main(): void {
+export function main(): void {
   const [name, ...extra] = process.argv.slice(2);
   if (name === undefined || name.startsWith("-")) {
     console.error(`usage: atomaut outside-reports <${Object.keys(REPORTS).join("|")}> [arguments the report's script takes, after the declared ones]`);
@@ -170,5 +166,3 @@ const parseDeclarationJson = (text: string): unknown => {
     return undefined;
   }
 };
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

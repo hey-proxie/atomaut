@@ -12,7 +12,7 @@ import type { Recorder, SystemdRun } from "./work-tick-cost.types.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { TICK_COST_BYTES, TICK_COST_FILE, appendTickCost, childrenCpuMs, createMeter, readUnitFacts, relayGateStderr, tickCostPath, wokenCount } from "./work-tick.ts";
+import { TICK_COST_BYTES, TICK_COST_FILE, appendTickCost, childrenCpuMs, createMeter, readUnitFacts, relayGateStderr, tickCostPath, wokenCount } from "./work-tick-program.ts";
 import { recordCost } from "./work-tick/tick-cost-line.ts";
 import type { Run } from "./work-tick/tick-run.types.ts";
 import { currentCensusPhase } from "./lib/spawn-census.ts";
@@ -136,7 +136,7 @@ test("#3566 slice 7: the meter names the phase while its step runs, clears it af
 });
 
 test("#3566: the tick still has ONE exit, so no path out of main() skips the cost line", () => {
-  const source = readFileSync(join(SRC, "work-tick.ts"), "utf8");
+  const source = readFileSync(join(SRC, "work-tick-program.ts"), "utf8");
   assert.equal((source.match(/process\.exit\(/g) ?? []).length, 1);
 });
 

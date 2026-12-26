@@ -10,7 +10,7 @@ import { lookupOtherHeldIssues } from "../../row-claim/own-pr-health-rule.ts";
 import { isPrimaryWorktree } from "../../lib/primary-worktree.ts";
 import { parseWorktreeList, workingTreeCleanOf, mergeStatus, detachedMergeStatus } from "../../lib/worktree-git.ts";
 import { worktreeOwner } from "../../worktree/worktree-owner.ts";
-import { familyMember } from "../../pulls/arm-pr.ts";
+import { familyMember } from "../../pulls/arm-pr-program.ts";
 import { listingIsComplete, firstLine, herdrReason } from "../../agents/herdr-agents.ts";
 import { defaultGh } from "../exit-and-limits.ts";
 import type { SpareInstance } from "../exit-and-limits.types.ts";

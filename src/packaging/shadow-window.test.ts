@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { shadowTick, gapBetween, COPY_MARKER } from "../shadow-window.ts";
+import { shadowTick, gapBetween, COPY_MARKER } from "../shadow-window-program.ts";
 import type { CandidateSpawn } from "../shadow-window.types.ts";
 import { parseShadowRecord } from "../readings/shadow-reads.ts";
 import { lines, MINUTE, orderFor, T1, tree, withRig, writeClosingsTick, writeTick, writeTicks } from "./shadow-window.test.support.ts";

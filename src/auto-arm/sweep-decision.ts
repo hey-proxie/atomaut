@@ -6,7 +6,7 @@ import { authorshipVerdict } from "../ownership/lane-ownership.ts";
 import { PARITY } from "../review/review-attribution.ts";
 import { SESSION_PREFIX, BLOCKED_LABEL } from "../project/project-vocabulary.ts";
 import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
-import { announceBlocked, blockerVerdict } from "../pulls/arm-pr.ts";
+import { announceBlocked, blockerVerdict } from "../pulls/arm-pr-program.ts";
 import { runOrOwn } from "../plugins/rows.ts";
 import { crossRepositoryRedVerdict } from "../pulls/cross-repository-red.ts";
 import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";

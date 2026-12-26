@@ -18,7 +18,7 @@ import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts
 import type { SpareRegistryEntry } from "./wake-one-row.e2e.types.ts";
 
 const STUB_MODE = 0o755;
-const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
+const WAKE_ENTRY = fileURLToPath(new URL("../commands/wake-cli.ts", import.meta.url));
 const ROW_ORDER = {
   session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/2407",
   prompt: "Ready row #2407 is unclaimed. Claim it with `--session=<you>`.",

@@ -262,13 +262,13 @@ test("10. THE EXIT: 0 for a clean run and for one that did not happen, 1 for a r
 });
 
 test("11. WIRING: every script the checks name exists beside the module and is a registered command, the gate calls the home, and the flag key is spelled once", () => {
-  const scripts = [...commitChecks(sha(1)), { script: "close-rows-sweep.ts" }, { script: "board/board-schedule-liveness.ts" }].map((c) => c.script);
+  const scripts = [...commitChecks(sha(1)), { script: "commands/close-rows-sweep-cli.ts" }, { script: "commands/board/board-schedule-liveness-cli.ts" }].map((c) => c.script);
   assert.equal(scripts.length, 4, "CONTROL: the list that is checked is not empty");
   for (const script of scripts) {
     assert.ok(existsSync(new URL(`../${script}`, import.meta.url)), `${script} exists`);
     assert.ok(Object.values(COMMANDS).includes(script), `${script} is a registered command`);
   }
-  assert.equal(COMMANDS["outside-trunk"], "outside/outside-trunk.ts");
+  assert.equal(COMMANDS["outside-trunk"], "commands/outside/outside-trunk-cli.ts");
   assert.equal(OUTSIDE_TRUNK_SWITCH, "outside.trunk");
 });
 

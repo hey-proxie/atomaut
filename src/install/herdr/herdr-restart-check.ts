@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
-// command: herdr:restart-check -- restart a scratch herdr under two stand-in runs and see the board's own restart pass resume them, writing what it saw into a directory, without touching the host's herdr
 /**
  * `atomaut herdr:restart-check <dir>`: restart a scratch herdr under two stand-in runs, run the board's own restart pass over them, and write what it saw into `<dir>` (HEY-32).
  *
@@ -24,11 +21,9 @@
  * A process killed outright leaves the unit to its own time limit, and the temporary directory where it is.
  */
 import { randomUUID } from "node:crypto";
-import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
-import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { hostExposure } from "../../plugins/host-exposure.ts";
 import { resumeLine } from "../../ticket-mode/board-view/run-reason.ts";
 import { defaultGit } from "../../ticket-mode/worktree-ready/worktree.ts";
@@ -54,7 +49,7 @@ import { whichOn } from "../onboard.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import type { PoolContext } from "../../ticket-mode/pool/pool-context.types.ts";
 
-const COMMAND = "herdr:restart-check";
+export const COMMAND = "herdr:restart-check";
 const USAGE = `usage: atomaut ${COMMAND} <dir>  (a directory that is absent or empty)`;
 /** The stand-in runs' ticket keys, which no tracker has. */
 const KEYS = ["HRC-1", "HRC-2"] as const;
@@ -424,20 +419,15 @@ function writeEvidence(directory: string, observation: Observation, summary: str
 }
 
 /** Prints the command's `result` and sets its exit code. */
-function print(result: ScratchResult): void {
+export function print(result: ScratchResult): void {
   if (result.out !== "") process.stdout.write(`${result.out}\n`);
   if (result.err !== undefined) process.stderr.write(`${result.err}\n`);
   process.exitCode = result.code;
 }
 
 /** Aborted when this process is asked to end. Each signal stays listened for, since `bin.ts` passes on one the terminal has already sent. */
-function signalled(): AbortSignal {
+export function signalled(): AbortSignal {
   const controller = new AbortController();
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => controller.abort());
   return controller.signal;
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags([], { entry: import.meta.url, command: `atomaut ${COMMAND}` });
-  print(await main(process.argv.slice(2), { stopped: signalled() }));
 }

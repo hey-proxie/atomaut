@@ -1,10 +1,5 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: read a node:test TAP log and print its failing subtests by name -- #744, never a fixed tail
 import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
-import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import type { TestLogSummary } from "./parent-recheck-summary.types.ts";
 
@@ -23,8 +18,8 @@ export function testIdentity(notOkLine: string): string {
 /**
  * Prints the failing subtests, then the `RECHECK_RESULT` line that the workflow captures to decide `result=fail` or `result=unknown`, so that line's text must not change.
  */
-function main() {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/queue/parent-recheck-summary.ts <log-file>" });
+export function main() {
+  refuseUnknownFlags([], { entry: new URL("../commands/queue/parent-recheck-summary-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/queue/parent-recheck-summary-cli.ts <log-file>" });
   const path = process.argv[2];
   if (!path) {
     reportMissingLogPath();
@@ -35,7 +30,7 @@ function main() {
 }
 
 function reportMissingLogPath(): void {
-  process.stderr.write("usage: node packages/agent-org/src/queue/parent-recheck-summary.ts <log-file>\n");
+  process.stderr.write("usage: node packages/agent-org/src/commands/queue/parent-recheck-summary-cli.ts <log-file>\n");
   process.exitCode = 2;
 }
 
@@ -83,8 +78,4 @@ function mismatchedSummaryReason(failCount: number): string {
 function unrecognisedLogReason(): string {
   return "no \"not ok\" line or \"# fail N > 0\" summary found in the log -- this is not a node:test TAP "
     + "failure this function recognises, so the cause cannot be named";
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  main();
 }

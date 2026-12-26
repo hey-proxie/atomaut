@@ -7,11 +7,12 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { EXIT } from "../work-tick.ts";
+import { EXIT } from "../work-tick-program.ts";
 import { completionPath } from "../lib/tick-completion.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { withQuietSides } from "./work-tick-copy.test.support.ts";
 import type { CopiedTickInput } from "./work-tick-gate-budget.e2e.types.ts";
+import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "./tick-tree.test.support.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 /** The gate budget of the copy, in milliseconds: short, so that a test does not wait for the real five minutes. */
@@ -33,16 +34,16 @@ function runCopiedTick(directory: string, { gate, wake }: CopiedTickInput) {
   const source = join(directory, "src");
   mkdirSync(source);
   writeFileSync(join(source, "package.json"), '{"type":"module"}');
-  const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-  const names = readdirSync(SRC).filter((entry) => !own.has(entry));
+  addTickScripts(SRC, source);
+  const names = readdirSync(SRC).filter((entry) => !OWN_TICK_ENTRIES.has(entry));
   for (const name of names) symlinkSync(join(SRC, name), join(source, name));
-  const tick = readFileSync(join(SRC, "work-tick.ts"), "utf8");
+  const tick = readFileSync(join(SRC, "work-tick-program.ts"), "utf8");
   const budgeted = tick.replace("export const GATE_BUDGET_MS = 300_000;", () => `export const GATE_BUDGET_MS = ${COPY_BUDGET_MS};`);
   assert.notEqual(budgeted, tick, "the budget constant is where this test expects it");
-  writeFileSync(join(source, "work-tick.ts"), withQuietSides(budgeted));
+  writeFileSync(join(source, "work-tick-program.ts"), withQuietSides(budgeted));
   writeFileSync(join(source, "work-gate.ts"), gate);
   const marker = join(directory, "wake-ran");
-  writeFileSync(join(source, "wake.ts"),
+  writeFileSync(wakeScriptIn(source),
     `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
     + `import { writeFileSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\n`
     + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  writeFileSync(${JSON.stringify(marker)}, "ran");\n  ${wake}\n}\n`);

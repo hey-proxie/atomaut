@@ -15,7 +15,7 @@ import { MAX_DELIVERIES } from "../wake/fyi-delivery-and-limits.ts";
 import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import type { DirectoryBody } from "../claims/idle-claimant-stopped.types.ts";
 
-const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
+const WAKE_ENTRY = fileURLToPath(new URL("../commands/wake-cli.ts", import.meta.url));
 const STUB_MODE = 0o755;
 const MINUTE = 60_000;
 const DELIVERY_GAP = 20 * MINUTE;

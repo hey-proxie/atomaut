@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ClaimedRow } from "./closes-mismatch-check.ts";
+import type { ClaimedRow } from "./closes-mismatch-check-program.ts";
 import type { ClaimedWorld } from "./closes-mismatch-check.e2e.types.ts";
 import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { FIXTURE, FIXTURE_DECLARATION, OTHER_BRANCH, OTHER_ROWS, ROWS } from "./closes-mismatch-check.test.support.ts";

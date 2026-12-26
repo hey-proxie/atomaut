@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * COPIED FROM `packages/guards/src/walk-scope.ts` at 42cfb887d (#2623, child 5 of #69; ADR 0040, decision 4): the tool's own copy, and the ONE copy the tool keeps (a11ign/agent-org#522).
  * The product keeps its original and the two can drift, with no cross-repository pin: `agent-org-outward-edges.test.ts` compares them.
@@ -38,7 +37,7 @@ const moduleApi: Record<string, any> = require("node:module");
 export const REPO_ROOT = fs.realpathSync.native(projectRootOrRefuse(HOME_CHECKOUT, "walk-scope's REPO_ROOT (the project tree a declared scope is relative to)"));
 
 /** One observer per process, not per copy of this module: under rstest a test file and its imports are bundled into two instances, and only the copy preloaded before the bundle installs before a test binds a built-in. So both copies share this state, and the second reuses the first's unwrapped `fs` functions, whose lookups would otherwise be recorded as the guard's reads. */
-// eslint-disable-next-line unicorn/no-global-object-property-assignment -- the one observer must be shared by every copy of this module, which is what the state on globalThis is for
+// eslint-disable-next-line unicorn/no-global-object-property-assignment, unicorn/no-top-level-side-effects -- the one observer must be shared by every copy of this module, which is what the state on globalThis is for
 const STATE: WalkScopeState = (globalThis as any)[Symbol.for("agent-org.walk-scope")] ??= {
   observedReads: new Set(), installed: false };
 

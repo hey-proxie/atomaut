@@ -1,15 +1,11 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: ticket:pair -- print the codes that pair a new device: one for the board page (`ticket:ui`), one for the worker terminal (herdr web ui), or both (A11-93). `--board` prints the board's only, `--terminal` the terminal's only.
 /**
  * Pairing reads no tracker key, so the entry point activates only the exposure plugin.
  */
 import { spawn } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { findBun } from "../install/programs/bun.ts";
 import { isWholeRelease, pluginRelease, stagedReleaseDirectory } from "../install/terminal-holder/terminal-release.ts";
@@ -30,7 +26,7 @@ import type { TicketSettings } from "./settings/index.types.ts";
 /** How long a terminal pairing code lasts, as herdr web ui's `pair` says: ten minutes, for one device. */
 const TERMINAL_MINUTES = 10;
 
-async function runFromCommandLine(): Promise<void> {
+export async function runFromCommandLine(): Promise<void> {
   const mode = commandLineMode();
   try {
     process.exit(await runPairFromCli(mode));
@@ -233,14 +229,10 @@ async function askPairCode(settings: TicketSettings, key: string, request: typeo
 
 /** The mode the command line names, or an exit for the flags it cannot take. */
 function commandLineMode(): PairMode {
-  refuseUnknownFlags(["--board", "--terminal"], { entry: import.meta.url, command: "atomaut ticket:pair" });
+  refuseUnknownFlags(["--board", "--terminal"], { entry: new URL("../commands/ticket-mode/pair-cli.ts", import.meta.url).href, command: "atomaut ticket:pair" });
   if (process.argv.includes("--board") && process.argv.includes("--terminal")) {
     process.stderr.write("ticket:pair: name --board or --terminal, not both: with neither, both codes are printed\n");
     process.exit(1);
   }
   return process.argv.includes("--board") ? "board" : (process.argv.includes("--terminal") ? "terminal" : "both");
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  await runFromCommandLine();
 }

@@ -6,7 +6,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_SETTINGS } from "../../../project/project-config.ts";
 import { decisionSwitchesPath } from "../../../decisions/decision-provider.ts";
-import { outsideArmPass, type OutsideArmPr } from "../../../pulls/auto-arm-sweep.ts";
+import { outsideArmPass, type OutsideArmPr } from "../../../pulls/auto-arm-sweep-program.ts";
 import type { OutsideArmResult } from "../../../pulls/auto-arm-sweep.types.ts";
 import { deliberateRefusalVerdict, outsideRefusalsOn, type DeliberateRefusal } from "../../../decisions/deliberate-refusal.ts";
 import type { LineSink } from "../../index.types.ts";

@@ -1,12 +1,6 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: update -- move this install to the newest release (or `--version vX.Y.Z`, or `--channel main`), and restart the instance and the ui; it applies within minutes, and a BREAKING release drains first unless `--force`
-import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
-import { pathToFileURL } from "node:url";
-import { runCommand } from "./shell-command/command-exit.ts";
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/release-tag.ts";
 import { TOOL_SERVICES } from "./service.ts";
 import type { ServiceName } from "./service.ts";
@@ -29,9 +23,7 @@ export { conventionsWiring, herdrPluginWiring, herdrWiring, pinnedVersion, runsS
 export { UpdateRefusal } from "./update/dependencies.ts";
 export type { Channel, UpdateDependencies, UpdateLock } from "./update/index.types.ts";
 
-
-
-async function updateFromArgv(arguments_: string[]): Promise<number> {
+export async function updateFromArgv(arguments_: string[]): Promise<number> {
   const asked = updateOptions(arguments_);
   const upkeep = await pluginUpkeep(hostSettings(), { env: process.env, hostText: readOrNull(hostFilePath(process.env)) });
   const newestHerdr = await fetchHerdrNewest(runHerdr);
@@ -472,17 +464,6 @@ function recordStatus(dependencies: UpdateDependencies, channel: Channel, { late
     }
   };
   dependencies.status.write({ checkedAt: new Date(dependencies.now()).toISOString(), channel, installed, latest, latestSince: date(channel === "main" ? "refs/heads/main" : `refs/tags/${latest}`) });
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  await runCommand("update", async () => {
-    try {
-      return await updateFromArgv(process.argv.slice(2));
-    } catch (error) {
-      console.error(`atomaut update: ${(error as Error).message}`);
-      return 2;
-    }
-  });
 }
 
 function updateOptions(arguments_: string[]): Parameters<typeof didUpdate>[0] {
