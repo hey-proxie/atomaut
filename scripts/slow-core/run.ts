@@ -27,7 +27,7 @@ export async function runFiles(request: RunRequest): Promise<RunReadings> {
   }
 }
 
-/** A directory for the report and, for the slow run, the busy process; `tidy` removes both, and runs too when an interrupt ends this process. */
+/** A directory for the report and, when `mode` is slow, the busy process on `core`; `tidy` removes both, and runs too when an interrupt ends this process. */
 function prepare({ mode, core }: RunRequest): Prepared {
   const scratch = mkdtempSync(join(tmpdir(), "slow-core-"));
   const busy = mode === "slow" ? spawn("taskset", ["-c", String(core), process.execPath, "-e", BUSY], { stdio: "ignore" }) : undefined;

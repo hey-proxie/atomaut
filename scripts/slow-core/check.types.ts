@@ -14,9 +14,13 @@ export interface CheckRequest {
   say: (line: string) => void;
 }
 
-/** One of the runs of a batch. */
-export interface BatchRun {
-  mode: Mode;
+/** The files run together, and when their runs are ended. */
+export interface Batch {
   files: readonly string[];
   deadline: number;
+}
+
+/** One of the runs of a batch. */
+export interface BatchRun extends Batch {
+  mode: Mode;
 }

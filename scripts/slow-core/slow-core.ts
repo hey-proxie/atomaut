@@ -18,7 +18,7 @@ import { runFiles } from "./run.ts";
 
 const MODULE_FILE = /^(src|plugins|scripts|ui\/src)\/.*\.(ts|tsx|mjs)$/;
 const STARTS_MODULES = /^(package\.json|\.github\/.+|(plugins\/[^/]+\/)?host\/.+)$/;
-/** Three and a half minutes, so that the job's own limit of five is never what ends it. */
+/** Three and a half minutes of test runs, which leaves the job's limit of five minutes its checkout and install. */
 const BUDGET_MS = 210_000;
 
 const { values } = parseArgs({

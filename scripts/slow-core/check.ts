@@ -3,7 +3,7 @@
  * A file counts as judged only when all its runs finished; one the time did not reach is a warning, since running out of time is no evidence against a test. What a finished run already showed against such a file is still red.
  */
 import { judgeFile } from "./judge.ts";
-import type { BatchRun, CheckRequest } from "./check.types.ts";
+import type { Batch, BatchRun, CheckRequest } from "./check.types.ts";
 import type { FileReadings, Mode, Reading } from "./judge.types.ts";
 import type { Finished, RunReadings } from "./run.types.ts";
 
@@ -21,24 +21,16 @@ export async function checkFiles(request: CheckRequest): Promise<boolean> {
 async function judgeFrom(request: CheckRequest, files: readonly string[], deadline: number): Promise<boolean> {
   if (files.length === 0) return true;
   const batch = files.slice(0, BATCH);
-  const said = await runBatch(request, batch, deadline);
+  const said = new Map(await runBatch(request, { files: batch, deadline }, MODES));
   if (said.size < MODES.length) return sayUnreached(request, files, readingsByFile(batch, said));
   const isGreen = sayJudged(request, readingsByFile(batch, said));
   return (await judgeFrom(request, files.slice(BATCH), deadline)) && isGreen;
 }
 
-async function runBatch(request: CheckRequest, files: readonly string[], deadline: number): Promise<Map<Mode, Finished>> {
-  const said = new Map<Mode, Finished>();
-  for (const mode of MODES) {
-    if (!(await noteRun(said, request, { mode, files, deadline }))) break;
-  }
-  return said;
-}
-
-async function noteRun(said: Map<Mode, Finished>, request: CheckRequest, batch: BatchRun): Promise<boolean> {
-  const readings = await runMode(request, batch);
-  if (readings !== null) said.set(batch.mode, readings);
-  return readings !== null;
+async function runBatch(request: CheckRequest, batch: Batch, [mode, ...later]: readonly Mode[]): Promise<[Mode, Finished][]> {
+  if (mode === undefined) return [];
+  const readings = await runMode(request, { ...batch, mode });
+  return readings === null ? [] : [[mode, readings], ...(await runBatch(request, batch, later))];
 }
 
 function runMode({ root, onTime, core, run }: CheckRequest, { mode, files, deadline }: BatchRun): Promise<RunReadings> {
