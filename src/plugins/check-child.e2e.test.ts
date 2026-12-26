@@ -40,7 +40,9 @@ test("A11-270: checks that throw in the child are thrown here with their own mes
 });
 
 test("A11-270: a child still running at its limit is stopped, and the reason says so", async () => {
-  await assert.rejects(foundInChild(requestOf("local"), 1), /^Error: the checks were stopped after 0\.001 seconds$/);
+  const program = join(temporaryDirectory("check-child-waits-"), "waits.mjs");
+  writeFileSync(program, "setInterval(() => undefined, 60_000);");
+  await assert.rejects(foundInChild(requestOf("local"), 1, program), /^Error: the checks were stopped after 0\.001 seconds$/);
 });
 
 /**
