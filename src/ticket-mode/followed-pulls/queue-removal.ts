@@ -115,7 +115,7 @@ function leftToPerson(count: number, failed: string, { read }: QueueLook): Told 
 
 /** What is said, after the `cause`, of a removal the board asked about (`asked`), by the `look`. */
 function askedTold(cause: string, asked: NonNullable<QueueWatch["asked"]>, look: QueueLook): Told {
-  return isStillOut(asked, look) ? { words: `${cause}; ${stillOutWords(asked.at)}`, act: PUSH_OR_REQUEUE } : { words: `${cause}; the board queued it once more`, act: NOTHING_NEEDED };
+  return isStillOut(asked, look) ? { words: `${cause}; ${stillOutWords(asked.at)}`, act: PUSH_OR_REQUEUE } : { words: `${cause}; the board queued it once more`, act: NOTHING_NEEDED, isWaiting: true };
 }
 
 /** What is said, after the `cause`, of a removal the board did not ask about: why, by the `look` and the `record`, unless the pull request is on its way again. */

@@ -68,11 +68,13 @@ function hasFailure({ removedAt, failed, readRetryAt = 0 }: QueueWatch, removal:
   return failed !== null || now < readRetryAt;
 }
 
-/** A failed `job` by name, with the first failing test its log, read as `check`, names. */
+/** A failed `job` by name, with the first failing test its log, read as `check`, names, or else the error it ended on. */
 function failedWords({ job, check }: ReadJob): string {
   if (!check.readable) return `\`${job.name}\` failed, and its log could not be read`;
-  const test = failedTestOf(check);
-  return test === job.name ? `\`${job.name}\` failed` : `\`${job.name}\` failed, first failing test: \`${test}\``;
+  const { failure } = check;
+  if (failure === undefined) return `\`${job.name}\` failed`;
+  if (failure.kind === "error") return `\`${job.name}\` failed, and no failed test is named; it ended on: ${failure.text}`;
+  return `\`${job.name}\` failed, first failing test: \`${failedTestOf(check)}\``;
 }
 
 /** Ask for the pull request of `watch` to be queued, after the removal at `after` (null for a new head), unless a person holds it or the following ended meanwhile; give the `record` of it. */

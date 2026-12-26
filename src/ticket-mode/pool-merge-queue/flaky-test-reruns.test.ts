@@ -1,5 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, herdr and the clock are all injected fakes; nothing is spawned
+import { TEARDOWN_JOB_LOG } from "../check-failures/fixture.ts";
 import { test } from "node:test";
 import type { CiRun, PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { queueNote } from "../board-view/run-reason.ts";
@@ -203,4 +204,15 @@ test("HEY-364: an ejection the board reruns is info, and a rerun that did not pa
   clock.at += 10 * MINUTE;
   const failed = await boardLogOf(() => answerQueue(context, entryWith(first!.heads), [{ url: URL, read }]));
   assert.match(failed.join(""), /ejected from the merge queue: middleware: the rerun did not pass \(.*\) level=error$/m);
+});
+
+test("HEY-435: a round for a job with no failed test says what the job ended on, and calls nothing a failing test", async () => {
+  const run = world({ readsRuns: true, logs: { [MIDDLEWARE]: TEARDOWN_JOB_LOG, [GATE]: stamped(["a job reported 'failure', not success"]) } });
+  run.host.ciRuns.runs.set(RUN_KEY, rerunOf("completed", "success"));
+  const first = await answerQueue(run.ctx, entryWith(), [{ url: URL, read: removedRead(removal(0)) }]);
+  run.clock.at += MINUTE;
+  const passed = await answerQueue(run.ctx, entryWith(first.heads), [{ url: URL, read: removedRead(removal(0)) }]);
+  const second = await answerQueue(run.ctx, entryWith(passed.heads), [{ url: URL, read: removedRead(removal(0), removal(1)) }]);
+  assert.match(second.feedback ?? "", /^What middleware ended on: Error during global teardown: .* started 66 programs/m);
+  assert.doesNotMatch(second.feedback ?? "", /The failing test in|class-match|✓/, "nor is a passed test quoted among the error lines");
 });
