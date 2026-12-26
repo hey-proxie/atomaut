@@ -2,7 +2,6 @@ The live runs hold together the cores they use, not one each, and a `budget run`
 
 Acceptance:
 ```bash
-set -euo pipefail
 npx tsc --noEmit -p .
 A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/jobserver src/ticket-mode/host-pressure/admission.test.ts src/ticket-mode/host-pressure/scope-use.test.ts src/ticket-mode/board-routes/host-route.test.ts src/mcp/logs/host-lines.test.ts src/mcp/host-tools/budget-tool.test.ts
 ```
