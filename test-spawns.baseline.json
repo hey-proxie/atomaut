@@ -78,8 +78,6 @@
     "src/packaging/work-gate-pull-requests/work-gate-closed-pr-branch.test.ts",
     "src/packaging/work-gate/host-drift-and-history-population.test.ts",
     "src/packaging/worktree/worktree-owner.test.ts",
-    "src/plugins/check-child.test.ts",
-    "src/plugins/health.test.ts",
     "src/project/project-config.test.ts",
     "src/readings/scheduled-reading.test.ts",
     "src/run-eval/local-review.test.ts",
