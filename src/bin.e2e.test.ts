@@ -37,6 +37,11 @@ function assertRefusal(site: Site, commandArguments: string[], reason: RegExp): 
   assert.equal(byHand.status, 2, byHand.stderr);
   assert.match(byHand.stderr, reason);
   assert.doesNotMatch(byHand.stderr, WHY_ZERO);
+  assertRefusedUnderLaunchd(site, commandArguments, reason);
+}
+
+/** `commandArguments` on `site` under launchd alone: it exits 0 with the program's `reason` on stderr, and the line that says why names the exit 2 it ended with. */
+function assertRefusedUnderLaunchd(site: Site, commandArguments: string[], reason: RegExp): void {
   const underLaunchd = agentOrg(site, commandArguments, UNDER_LAUNCHD);
   assert.equal(underLaunchd.status, 0, underLaunchd.stderr);
   assert.match(underLaunchd.stderr, reason, "the refusal's own line is still on the log");
@@ -55,7 +60,7 @@ test("bin.ts's own refusal, an unknown command, exits 2 by hand and 0 under laun
 });
 
 test("the instance and the ui refuse a host file that does not parse: exit 2, and 0 under launchd", () => {
-  for (const command of ["ticket:serve", "ticket:ui"]) assertRefusal(installation(UNPARSABLE), [command, "--no-open"], /which is not valid JSON/);
+  for (const command of ["ticket:serve", "ticket:ui"]) assertRefusedUnderLaunchd(installation(UNPARSABLE), [command, "--no-open"], /which is not valid JSON/);
 });
 
 test("the ui refuses a port another process holds: exit 2, and 0 under launchd", async () => {

@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { fixRunning } from "./running.ts";
+import { commitsHeld, fixRunning } from "./running.ts";
+import { toolRelease } from "../after-merge/tool-release-fixture.ts";
 
 const work = temporaryDirectoryForFile("running-e2e-");
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -23,4 +24,9 @@ test("real git: a merge in the install's history is running, one after it is not
   const second = run("rev-parse", "HEAD");
   run("checkout", "--quiet", "--detach", first);
   assert.deepEqual([await asked(first), await asked(second), await asked("0".repeat(40)), await asked(first, "plugin")], ["running", "not-running", "not-running", "elsewhere"]);
+});
+
+test("HEY-355: real git: a release folder is read in the tool's mirror, which holds the merge under its tag and not the one after it", async () => {
+  const { root, released, unreleased } = await toolRelease();
+  assert.deepEqual(await commitsHeld([released, unreleased], { toolRoot: root }), { held: new Set([released]) });
 });

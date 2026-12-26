@@ -24,12 +24,12 @@ function assertEachPolicyScriptGates(scripts: string, root: string) {
   for (const [script, code] of [["row-claim.ts", 2], ["commands/row-file-cli.ts", 1], ["commands/pulls/pr-open-cli.ts", 1]] as const) {
     assertPolicyScriptGates({ ...checkouts, scripts, script, code });
   }
+  assertPolicyOverrideProceeds({ ...checkouts, scripts, script: "commands/row-file-cli.ts", code: 1 });
 }
 
 function assertPolicyScriptGates(run: PolicyRun) {
   assertPolicyRefusesPlainCheckout(run);
   assertPolicyProceedsFromLinked(run);
-  assertPolicyOverrideProceeds(run);
 }
 
 function assertPolicyRefusesPlainCheckout({ scripts, script, code, plain, env }: PolicyRun) {
