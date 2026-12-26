@@ -4,11 +4,11 @@
 
 import { idleFillText } from "../../ticket-mode/board-view/idle-fill-text.ts";
 import { minuteText } from "../../ticket-mode/board-load/words.ts";
-import { eventSourceLines, liveRuns } from "../board-reads.ts";
-import type { HealthRead } from "../board-reads.types.ts";
+import { eventSourceLines, liveRuns } from "../board/board-reads.ts";
+import type { HealthRead } from "../board/board-reads.types.ts";
 import { agoWords, CONCISE_BYTES, fitLines, oneLine } from "../cap.ts";
-import { hostLines } from "../host-lines.ts";
-import { queuedReason } from "../queued-reason.ts";
+import { hostLines } from "../logs/host-lines.ts";
+import { queuedReason } from "../tickets/queued-reason.ts";
 import { shortRunLines } from "../attention/short-run-waiting.ts";
 import type { DetailFigures, StatusReads, SummaryFigures } from "./status-text.types.ts";
 import type { BoardSignal } from "../../ticket-mode/board-signals/store.types.ts";

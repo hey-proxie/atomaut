@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { serveFakeBoard } from "../../mcp/fake-board.test.support.ts";
+import { serveFakeBoard } from "../../mcp/board/fake-board.test.support.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";

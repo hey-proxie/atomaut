@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ATTENTION_KINDS, attentionItems } from "../needs-attention.ts";
-import { HOUR, MINUTE, NOW } from "../board-cases.test.support.ts";
+import { HOUR, MINUTE, NOW } from "../board/board-cases.test.support.ts";
 import { LONG_WAIT_MINUTES } from "./long-wait.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 

@@ -1,5 +1,5 @@
 import type { Attempted } from "../lib/attempt.types.ts";
-import type { BoardClient } from "../mcp/board-client.types.ts";
+import type { BoardClient } from "../mcp/board/board-client.types.ts";
 import type { ErrorsRead } from "./failure-alerts/errors.types.ts";
 import type { ProcessMachine, UnitCleaner } from "./ticket-process/machine.types.ts";
 
