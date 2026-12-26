@@ -11,19 +11,26 @@ import type { PendingFinding } from "./pending.types.ts";
 import { runKeysOf, withAlso } from "./settle-group.ts";
 import type { TicketGroup } from "./settle-group.types.ts";
 
-/** How the reason starts for a finding that was not itself tried, but waits for another of its defect. */
-const WAITS_WITH = "it waits to be sent with a finding of the same defect that ";
-
 /**
  * Send what `bound` holds to the boards that own its repositories, one filing for each defect, and hold what they have not taken.
  * @param state the pass
  * @param bound the pass's findings that are not this board's to file
  */
-export async function sendElsewhere(state: PassState, bound: readonly Bound[]): Promise<void> {
+export async function sendElsewhere(state: PassState, bound: readonly Bound<PendingFinding>[]): Promise<void> {
   const memberOf = new Map(bound.map((each) => [each.finding.id, each]));
   const parts = Map.groupBy(bound, ({ moved }) => moved.movedTo.toLowerCase());
-  const groups = parts.values().flatMap((part) => groupsOf(part.map(({ finding }) => finding as PendingFinding)) as TicketGroup[]).toArray();
-  for (const group of groups) await sendGroup(state, group, membersOf(group).map(({ id }) => memberOf.get(id)!) as unknown as BoundGroup);
+  const groups = parts.values().flatMap((part) => groupsOf(part.map(({ finding }) => finding)) as TicketGroup[]).toArray();
+  for (const group of groups) await sendGroup(state, group, boundOf(group, memberOf));
+}
+
+/**
+ * The members of `group`, each with its repository, as `memberOf` has them. PURE.
+ * @param group findings of one defect, the one that stands for them first
+ * @param memberOf what was collected, by the finding's id
+ */
+function boundOf(group: TicketGroup, memberOf: ReadonlyMap<string, Bound>): BoundGroup {
+  const [first, ...others] = membersOf(group).map(({ id }) => memberOf.get(id)!);
+  return [first!, ...others];
 }
 
 /**
@@ -36,7 +43,7 @@ async function sendGroup(state: PassState, group: TicketGroup, members: BoundGro
   const isSent = members.every(({ finding }) => !state.isResting(finding.id));
   if (isSent) await fileMovedGroup(state.movedPass(), members, sentFor(state, group));
   const untaken = members.filter(({ finding }) => !state.isDone(finding.id) && !state.isAside(finding.id));
-  for (const member of untaken) holdUntaken(state, member, isSent || state.isResting(member.finding.id) ? "" : WAITS_WITH);
+  for (const member of untaken) holdUntaken(state, member, isSent || state.isResting(member.finding.id) ? refusedWords(member) : waitingWords(member));
 }
 
 /**
@@ -50,14 +57,25 @@ function sentFor(state: PassState, group: TicketGroup): Sent {
 }
 
 /**
+ * Why a finding that was itself tried is held. PURE.
+ * @param member the finding and its repository
+ */
+const refusedWords = (member: Bound): string => `the board that owns ${member.moved.movedTo} did not take it at the last try`;
+
+/**
+ * Why a finding that waits for another of its defect is held. PURE.
+ * @param member the finding and its repository
+ */
+const waitingWords = (member: Bound): string => `it waits to be sent with a finding of the same defect that the board that owns ${member.moved.movedTo} did not take at the last try`;
+
+/**
  * Hold a finding that the board that owns its repository has not taken, so that it is still known once its run has left the queue.
  * @param state the pass
  * @param member the finding and its repository
- * @param lead empty when the last try was of this finding, else {@link WAITS_WITH}
+ * @param why why it has not been taken
  */
-function holdUntaken(state: PassState, member: Bound, lead: string): void {
-  const { finding, moved } = member;
-  const untaken = lead === "" ? "did not take it at the last try" : "did not take at the last try";
-  const reason = `${finding.runKey}'s worker found "${finding.title}": ${lead}the board that owns ${moved.movedTo} ${untaken}`;
+function holdUntaken(state: PassState, member: Bound, why: string): void {
+  const { finding } = member;
+  const reason = `${finding.runKey}'s worker found "${finding.title}": ${why}`;
   state.holdAside(finding.id, { key: null, since: finding.since, reason, act: "no board action: the board sends it again" }, movedMeta(finding));
 }

@@ -12,7 +12,7 @@ import type { Elsewhere } from "../repo-holds/repository-owner.types.ts";
 export type MovedFiling = Readonly<{ id: string; runKey: string | null; title: string; filing: Readonly<{ title: string; description: string; who: string }>; item?: Readonly<{ kind: string; target: string; repository: string | null }>; unconfirmed?: string; since: number; severity?: Severity }>;
 
 /** A finding bound for another board: what is filed, and the repository it is about. */
-export type Bound = Readonly<{ moved: Elsewhere; finding: MovedFiling }>;
+export type Bound<Filed extends MovedFiling = MovedFiling> = Readonly<{ moved: Elsewhere; finding: Filed }>;
 
 /** The findings of one defect that are sent as one filing, the one that stands for them first. */
 export type BoundGroup = readonly [Bound, ...Bound[]];

@@ -8,7 +8,7 @@ import type { PendingFinding } from "./pending.types.ts";
 export type Run = Readonly<{ key: string; dir: string; entry: Entry | undefined }>;
 
 /** A finding as its run wrote it, and as the pass would file it, with where the pass collects the findings bound for another board. */
-export type Read = Readonly<{ run: Run; found: Finding; finding: PendingFinding; bound: Bound[] }>;
+export type Read = Readonly<{ run: Run; found: Finding; finding: PendingFinding; bound: Bound<PendingFinding>[] }>;
 
 /** The repository a finding is about, whose it is, and why the connections file was refused, or null. */
 export type Named = Readonly<{ repository: string; owner: RepositoryOwner; refusal: string | null }>;

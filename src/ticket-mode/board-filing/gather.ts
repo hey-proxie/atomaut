@@ -43,7 +43,7 @@ const HOUR_MS = 60 * 60 * 1000;
  */
 export async function gatherPending(state: PassState): Promise<Pending[]> {
   const pending: Pending[] = await dueDetectors(state);
-  const bound: Bound[] = [];
+  const bound: Bound<PendingFinding>[] = [];
   for (const run of runsOf(state)) pending.push(...(await pendingFindings(state, run, bound)), ...pendingRequests(state, run));
   await sendElsewhere(state, bound);
   return pending;
@@ -138,7 +138,7 @@ const sinceOf = (state: PassState, id: string, path: string): number => lastHeld
  * @param run a run on the queue, or one that left it with something held
  * @param bound where the findings bound for another board are collected
  */
-async function pendingFindings(state: PassState, run: Run, bound: Bound[]): Promise<PendingFinding[]> {
+async function pendingFindings(state: PassState, run: Run, bound: Bound<PendingFinding>[]): Promise<PendingFinding[]> {
   const { findings, skipped, unread } = readFindings(run.dir, run.key);
   for (const line of skipped) state.say(`board filing: ${line}`);
   if (unread === true) holdUnread(state, run, FOUND_PREFIX);
