@@ -95,7 +95,8 @@ function uncovered(drift: Finding[]): string {
     + manualFixNotes(drift)
     + seatAbsentNotes(drift)
     + hostProgramNotes(drift)
-    + missingProgramNotes(drift);
+    + missingProgramNotes(drift)
+    + idleProgramNotes(drift);
 }
 
 function runnerVersionNotes(drift: Finding[]): string {
@@ -136,4 +137,10 @@ function missingProgramNotes(drift: Finding[]): string {
       + `     the repository. The file it starts, ${finding.missingProgram}, is what is missing, and\n`
       + "     re-installing an already-correct unit will not create it. Update the checkout its\n"
       + "     `WorkingDirectory=` names, or fix the path in the unit and ship that.\n").join("");
+}
+
+function idleProgramNotes(drift: Finding[]): string {
+  return drift.filter((finding) => finding.idleProgram && finding.installedCopy !== "stale")
+    .map((finding) => `  !! ${finding.unit} is NOT fixed by the remedy below -- no newer copy of it is shipped. The file it\n`
+      + `     starts, ${finding.idleProgram}, does nothing when started. Correct the path in the unit.\n`).join("");
 }
