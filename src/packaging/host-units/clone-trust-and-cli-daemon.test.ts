@@ -4,7 +4,7 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import "../host-units-project.ts";
@@ -13,6 +13,10 @@ import { codexTrustDrift, codexTrustedProjects } from "../../host-units/host-dri
 import { hostUnitDrift } from "../../host-units.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
 import type { CodexConfigReader } from "./clone-trust-and-cli-daemon.types.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
+
+after(standInForFile(hostProbes));
 
 const cloneHost = (clones: Record<string, string> | undefined) => ({ ...homeHostConfig(), home: "/h", ...(clones === undefined ? {} : { clones }) } as never);
 const CLONES = { "agent-org": "/r/agent-org", toolchain: "/r/toolchain" };
