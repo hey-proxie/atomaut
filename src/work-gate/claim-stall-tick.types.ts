@@ -28,7 +28,7 @@ export type TrackerClaimsSource = () => TrackerClaims[];
 /** `evaluateClaims`'s inputs: the rows and their comments, the reads and seams, and the home tracker's facts. */
 export type EvaluateClaimsInputs = {
   rows: any[]; claimedComments: any[] | null; openPrs: any[]; mergedPrs: any[] | null; restartAt?: number | null;
-  elsewhere?: ElsewherePrs; agents?: { label: string; status: string; }[] | null; agentSessions?: Map<string, string> | null;
+  elsewhere?: ElsewherePrs; agents?: { label: string; status: string; }[] | null; agentSessions?: Map<string, string>;
   ledger?: () => string; io: HostReads; repo: string; now: number; stateDir: string;
   log: LogLine; read: typeof readStallState; write: typeof writeStallState; onFacts?: OnClaimFacts; record?: typeof recordStalledNudges;
   trackers?: TrackerClaims[]; labelEventsOf?: LabelEventsOf; waitFacts?: WaitFacts;
@@ -51,7 +51,7 @@ export type TrackerClaimsRead = { unit: TrackerUnit } & ClaimsRead;
 export type ClaimStallTickInputs = {
   rows: any[]; claimedComments: any[] | null; openPrs: any[]; mergedPrs: any[] | null;
   elsewhere?: ElsewherePrs; io?: HostReads; repo?: string; now?: number; restartAt?: number | null;
-  agents?: { label: string; status: string; }[] | null; agentSessions?: Map<string, string> | null;
+  agents?: { label: string; status: string; }[] | null; agentSessions?: Map<string, string>;
   stateDir?: string; log?: LogLine; ledger?: () => string;
   read?: typeof readStallState; write?: typeof writeStallState; onFacts?: OnClaimFacts; record?: typeof recordStalledNudges;
   trackers?: TrackerClaims[]; labelEventsOf?: LabelEventsOf;
@@ -82,7 +82,7 @@ export type UnitStateAsk = Readonly<{ before: StallState; others: TrackerClaimsR
 
 /** The orders and acked sessions of one tick, with the state directory they are kept in. */
 export type SessionsAndOrdersAsk = {
-  stateDir: string; everyHeld: any[]; agentSessions: Map<string, string> | null | undefined; agents: unknown; homeUnread: boolean;
+  stateDir: string; everyHeld: any[]; agentSessions?: Map<string, string>; agents: unknown; homeUnread: boolean;
   home: ClaimsRead; units: TrackerUnit[]; others: TrackerClaimsRead[]; now: number; wakeLedger: () => string;
 };
 

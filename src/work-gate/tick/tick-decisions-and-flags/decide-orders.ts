@@ -178,7 +178,7 @@ export function decide(input: DecideInput): DecidedOrders {
 function heldOrdersOf(input: DecideInput): DecidedOrders {
   const { prs, required = null, baseTip, openRows = [], claimedComments = [], trunkRed, primaryDrift, answerOwed = [], closings, claimFacts, claimStalls, bareAnswerLabels, answerGiven, labJobs, nowMs, recheck, rowReviewSkill, sameHeadRefail, identities } = input;
   return [
-    ...trunkRedOrders(trunkRed), ...primaryStaleOrders(primaryDrift), ...answerOrders(answerOwed),
+    ...trunkRedOrders(trunkRed), ...primaryStaleOrders(primaryDrift ?? undefined), ...answerOrders(answerOwed),
     ...claimedRowAmendedOrders(openRows, claimedComments),
     ...blockerClearedOrders(openRows, { today: todayIso(), nowMs: Date.now(), openPrs: prs, closings, claimFacts }),
     ...stallOrdersOrNone(claimStalls), ...bareAnswerOrdersOrNone(bareAnswerLabels), ...answerGivenOrdersOrNone(answerGiven), ...labJobFinishedOrders(openRows, labJobs ?? undefined, Date.now()),
@@ -195,7 +195,7 @@ function offerOf(input: DecideInput) {
 function offerOrdersOf(input: DecideInput, offer: ReturnType<typeof offerOf>): DecidedOrders {
   const { readyRows, rowBranches, branchPrs, prs, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced = false, claimRefusals, openRows = [], closings, primaryDrift } = input;
   return [
-    ...rowBranchOrders(readyRows, { rowBranches, openPrs: prs, branchPrs }), ...incompleteRowOrders(readyRows),
+    ...rowBranchOrders(readyRows, { rowBranches: rowBranches ?? undefined, openPrs: prs, branchPrs: branchPrs ?? undefined }), ...incompleteRowOrders(readyRows),
     ...rowOfferOrders({ offerable: offer.offerable, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced, rowBranches, branchPrs, claimRefusals }),
     ...hierarchyOrders(offerHierarchy, { yielding: offer.yielding, openRows, prs }),
     ...unclaimedClearedOrdersOf({ openRows, closings, primaryDrift }),

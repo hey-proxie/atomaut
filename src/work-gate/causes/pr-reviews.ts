@@ -1,3 +1,4 @@
+import type { StampsAsked } from "./pr-reviews.types.ts";
 import { patchIdOfDiff, evidenceHeads, refusalHeads, isRefusalLiftedAt } from "../../review/review-verdict.ts";
 import { newestPerName } from "../../ci/newest-check-run.ts";
 import { subjectIdentity } from "../../review/review-attribution.ts";
@@ -430,10 +431,10 @@ export function readEvidenceLabelledAt(number: number, run: GhRun = defaultRun):
  * @param read reads every worktree's stamp, or returns null when git refused
  */
 export function stampLookup(read: StampRead = readWorktreeStamps): BranchStampLookup {
-  let stamps: Map<string, string> | null | undefined;
+  let asked: StampsAsked | undefined;
   return (branch) => {
-    if (stamps === undefined) stamps = read();
-    return stamps?.get(branch) ?? null;
+    if (asked === undefined) asked = { stamps: read() };
+    return asked.stamps?.get(branch) ?? null;
   };
 }
 

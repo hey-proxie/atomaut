@@ -115,7 +115,7 @@ test("#2781: a primary CARRYING commits origin lacks is a signal too", () => {
 
 test("#2781: a current primary, and an UNASKABLE one, emit nothing -- two different claims, asserted apart", () => {
   assert.deepEqual(primaryStaleOrders(PRIMARY_CURRENT), [], "looked at, and current");
-  assert.deepEqual(primaryStaleOrders(null), [], "not asked (a linked worktree, CI): never a false alarm");
+  assert.deepEqual(primaryStaleOrders(), [], "not asked (a linked worktree, CI): never a false alarm");
   assert.deepEqual(primaryStaleOrders(undefined), [], "omitted is the same claim as null");
 });
 
@@ -144,7 +144,7 @@ test("#2781 done-when 2: every other order is headed with the stale sha and the 
   assert.match(other.prompt, /run host:install$/, "the original text follows, unchanged");
   assert.equal(own.prompt, "own text", "primary-stale already says it");
   assert.deepEqual(withStalePrimaryNotice(orders, PRIMARY_CURRENT), orders, "current: not one byte changed");
-  assert.deepEqual(withStalePrimaryNotice(orders, null), orders, "not asked: not one byte changed");
+  assert.deepEqual(withStalePrimaryNotice(orders), orders, "not asked: not one byte changed");
   assert.deepEqual(withStalePrimaryNotice(orders, { ...PRIMARY_CURRENT, dirty: ["x"] }), orders,
     "dirty but AT origin/main: the orders ARE current, so they are not bannered");
 });

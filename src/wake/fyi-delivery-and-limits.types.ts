@@ -25,7 +25,7 @@ export type TargetDependencies = {
   env?: Record<string, string>; registerSpawn?: (role: string) => void; drained?: readonly string[];
   claimable?: (order: { causeKey: string; startFresh?: boolean; }) => string | null; claimer?: SpawnClaimer; hostLoad?: () => HostLoad;
   claimRefused?: ClaimRefused; oneShot?: OrchestratorOneShot; ceoOneShot?: CeoOneShot; toolchain?: ToolchainGate;
-  accountPause?: AccountLimit | null;
+  accountPause?: AccountLimit;
 } & ReviewerDependencies;
 
 /** A placed target: the label it takes, the profile it runs under, the row it claimed, and the workspace it works in. */

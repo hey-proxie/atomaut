@@ -369,7 +369,7 @@ function populationOf(placement: Placement, { withPr, red = false }: PopulationO
     const tick = claimStallTick({ rows: isOtherRow ? [] : [popRow(row)], claimedComments: isOtherRow ? [] : [popClaim(row)], openPrs: homeOpen, mergedPrs: [],
       elsewhere: { open: elsewhereOpen, merged: [] } as never, trackers: isOtherRow ? [{ ...POP_OTHER_TRACKER, rows: [popRow(row)], claimedComments: [popClaim(row)] }] : [],
       io, repo: "/home/agent/repos/a11y-witness", now: POP_CLAIM + minutes * 60_000, restartAt: null, agents: POP_AGENTS,
-      agentSessions: null, stateDir: "/state", ledger: () => "", log: () => {}, read: () => structuredClone(memory),
+      stateDir: "/state", ledger: () => "", log: () => {}, read: () => structuredClone(memory),
       write: (_path: string, state: object) => { for (const k of Object.keys(memory)) delete memory[k]; Object.assign(memory, state); },
       onFacts: (f: unknown) => { if (minutes === 0) claimFacts = f as Facts; } } as never) as unknown as TypedOrder[];
     typed.push(...tick.map((o) => ({ cause: o.cause, causeKey: o.causeKey })));
