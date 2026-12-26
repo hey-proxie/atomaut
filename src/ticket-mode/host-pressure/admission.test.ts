@@ -327,6 +327,13 @@ test("HEY-446: a start sees the cores the live runs use, not one for each", () =
   assert.match(waitOf(busy), /^waits for CPU/);
 });
 
+test("HEY-451: short work borrows the cores a confined load leaves idle, and none past a load whose share in use is not known", () => {
+  const ledger = [{ id: "l", unit: null, name: "test", jobs: 16, memoryBytes: GB, pid: 1, at: 0, baselineBytes: 0 }];
+  const borrowing = (inUse: number | undefined) => admit({ role: "reviewer", keys: [] }, view({ sample: hostSample({ load: 53.1, inUse }), ledger }), BUSY);
+  assert.ok("start" in borrowing(0.3));
+  assert.match(waitOf(borrowing(undefined)), /none idle to borrow \(load 53\.1 of 16 cores\)$/);
+});
+
 test("HEY-450: a round with one heavy peak is taken to need the default, and says why", () => {
   const heavy: Peaks = { "run:round:a/": [{ memoryBytes: 12 * GB, cores: 1, at: 0 }] };
   const answer = admit({ role: "round", keys: ["run:round:a/"] }, view({ peaks: heavy, sample: hostSample({ availableBytes: GB + FLOOR }) }), BUSY);

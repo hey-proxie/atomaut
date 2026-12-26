@@ -8,7 +8,7 @@ import { readUpdateStatus } from "../../install/update/update-safety.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hostRoute, pressureRead, readHost } from "./host-route.ts";
 import type { HostDependencies, LeaseFigures } from "./host-route.types.ts";
-import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
+import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { mcpRoutes } from "./mcp-routes.ts";
 
 const PRESSURE = { unavailable: "no PSI", held: [], frozen: [] };
@@ -135,4 +135,15 @@ test("HEY-397: the reviewer's Codex limits are served when the board has a reade
   const withReader = await readHost({ ...DEPS, reviewLimits: async () => reviewLimits });
   assert.deepEqual(withReader.reviewLimits, reviewLimits);
   assert.equal("reviewLimits" in await readHost(DEPS), false);
+});
+
+test("HEY-451: the pressure read gives the share in use, whether the load holds, and the run with the most runnable processes", () => {
+  const scopes = [scopeSample({ unit: "agent-org-run-HEY_7", scope: "s", bytes: GB, runnable: 50 })];
+  const read = (inUse: number, setAside: readonly "load"[] = []) => {
+    const served = pressureRead({ sample: hostSample({ load: 41, inUse, runnable: 54, scopes }), state: { state: "calm", why: "", quiet: 0, setAside }, ledger: [], held: [], frozen: [] });
+    return "processors" in served ? served.processors : undefined;
+  };
+  assert.deepEqual(read(0.3), { inUse: 0.3, isHolding: false, runnable: 54, most: { run: "HEY-7", runnable: 50 } });
+  assert.equal(read(0.85)?.isHolding, true);
+  assert.equal(read(0.85, ["load"])?.isHolding, false);
 });

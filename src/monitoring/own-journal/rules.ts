@@ -56,6 +56,7 @@ export const SHAPE_RULES = {
   clientGone: /^Read error from remote host \S+ port \d+: (No route to host|Connection timed out)$/,
   ansibleInvoked: /^ansible-.*Invoked with/,
   cleanRecap: /^\S+ +: ok=\d+ +changed=\d+ +unreachable=0 +failed=0( |$)/,
+  paneGone: /^herdr events: pane_not_found: pane \S+ not found$/,
 } as const;
 
 /** The expressions of the `memory_kills` transform (HEY-439): the line with which the kernel names the cgroup whose limit was reached, and that of a cgroup break-check held a faulty run in. */
@@ -127,13 +128,13 @@ const levelOfVector = (line: string): Level | null =>
 /** The level whose shape in `shapes` the `line` matches, or null. */
 const levelOfShapes = (line: string, shapes: Readonly<Record<Level, RegExp>>): Level | null => (["error", "warn", "info"] as const).find((level) => shapes[level].test(line)) ?? null;
 
-/** The level of a `line` of `unit` that is known whatever it says: a ticket's process that failed, which the board tells the ticket's run; snapd with nothing to update; a tailnet peer, mostly Tailscale's own Funnel entry points, that hung up before its TLS handshake; Ansible's recap of a host with nothing unreachable and nothing failed; sshd's logout record at the end of a login on a host with no `/run/utmp`, which loses nothing and which a short login still files under `ssh.service`; sshd's read error for a client that is gone without closing its connection, as a laptop that sleeps is, but not for one that reset it (HEY-438); and what is info by being one event of a terminal's episode, judged as a pair, or a browser's refused sandbox. Null for any other line. */
+/** The level of a `line` of `unit` that is known whatever it says: a ticket's process that failed, which the board tells the ticket's run; snapd with nothing to update; a tailnet peer, mostly Tailscale's own Funnel entry points, that hung up before its TLS handshake; Ansible's recap of a host with nothing unreachable and nothing failed; sshd's logout record at the end of a login on a host with no `/run/utmp`, which loses nothing and which a short login still files under `ssh.service`; sshd's read error for a client that is gone without closing its connection, as a laptop that sleeps is, but not for one that reset it (HEY-438); the terminal's refused subscription to a pane that closed just before it, which the terminal answers by listing the panes again (HEY-453); and what is info by being one event of a terminal's episode, judged as a pair, or a browser's refused sandbox. Null for any other line. */
 function knownLevel(unit: string, line: string): Level | null {
   if (SHAPE_RULES.instanceUnit.test(unit) && SHAPE_RULES.processFailed.test(line)) return "warn";
   if (unit === "snapd.service" && SHAPE_RULES.noSnapUpdates.test(line)) return "info";
   if (unit === "tailscaled.service" && isVisitorGone(line)) return "info";
   if (SHAPE_RULES.cleanRecap.test(line) || isQuietLoginLine(unit, line)) return "info";
-  return isTerminalEpisode(unit, line) || isSandboxRefusal(unit, line) ? "info" : null;
+  return isKnownTerminalLine(unit, line) || isSandboxRefusal(unit, line) ? "info" : null;
 }
 
 /** The level of a `line` of `unit` that states none, where `isFailure` says systemd or its priority already calls it one. A page server's access line is judged by its status alone: the path it asks for may say "error". */
@@ -165,6 +166,9 @@ const isQuietLoginLine = (unit: string, line: string): boolean => SHAPE_RULES.lo
 function isVisitorGone(line: string): boolean {
   return SHAPE_RULES.funnelHungUp.test(line) || SHAPE_RULES.proxyVisitorLeft.test(line);
 }
+
+/** Whether the `line` of `unit` is one the terminal writes that is no error: an event of an episode, or a pane gone before its subscription. */
+const isKnownTerminalLine = (unit: string, line: string): boolean => isTerminalEpisode(unit, line) || (unit === TERMINAL_UNIT && SHAPE_RULES.paneGone.test(line));
 
 /** Whether the `line` of `unit` is one event of a terminal's episode. */
 const isTerminalEpisode = (unit: string, line: string): boolean => unit === TERMINAL_UNIT && SHAPE_RULES.terminalEpisode.test(line);

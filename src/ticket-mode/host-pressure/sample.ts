@@ -8,15 +8,21 @@
  */
 import { readFile } from "node:fs/promises";
 import { availableParallelism, freemem, loadavg } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import { liveMemorySeams, parseMeminfo, RUN_SCOPE } from "../host-memory/reading.ts";
 import type { MemorySeams } from "../host-memory/reading.types.ts";
+import { parseProcessorStat } from "./processor-use.ts";
 import { parsePsi } from "./psi.ts";
+import { CPU_SOME_MARK } from "./cpu-some-mark.ts";
+import { isHeldToShare, quotaCores, readRunnable } from "./runnable.ts";
+import { liveProcSeams } from "./run-processes.ts";
 import type { Psi } from "./psi.types.ts";
 import type { Resource, ScopeSample, ServiceSample, HostSample, Sample, SampleSeams } from "./sample.types.ts";
 import type { ServiceWalk, UnitUsage } from "./sample.types.ts";
+import type { ProcessorStat } from "./processor-use.types.ts";
+import type { Judged } from "./sample.types.ts";
 
 /** How often the board looks at the host. PSI's `avg10` moves on this scale. */
 export const SAMPLE_MS = 5_000;
@@ -33,7 +39,7 @@ const readPressure = (resource: Resource): Promise<string> => readFile(`/proc/pr
 
 /** This machine's reads, with the files `environment` names in their place. */
 export function liveSampleSeams(environment: NodeJS.ProcessEnv = process.env): SampleSeams {
-  return { ...liveMemorySeams(environment), pressure: readPressure, load: () => loadavg()[0]!, cores: availableParallelism, freeBytes: freemem, now: Date.now };
+  return { ...liveMemorySeams(environment), pressure: readPressure, load: () => loadavg()[0]!, cores: availableParallelism, freeBytes: freemem, now: Date.now, processorStat: () => readFile("/proc/stat", "utf8"), children: liveProcSeams().children };
 }
 
 /** The host as `seams` read it now. Never rejects. */
@@ -48,8 +54,23 @@ async function hostOf(seams: SampleSeams): Promise<HostSample> {
   const [memory, cpu, io] = await Promise.all([psiOf(seams, "memory"), psiOf(seams, "cpu"), psiOf(seams, "io")]);
   const host = parseMeminfo(await seams.meminfo());
   if (host === null) throw new Error("the memory figures lack MemTotal, MemAvailable, SwapTotal or SwapFree");
-  return { ...host, at: seams.now(), psi: { memory, cpu, io }, load: seams.load(), cores: seams.cores(), scopes: await scopesOf(seams), services: await servicesOf(seams) };
+  const [load, cores, processors] = [seams.load(), seams.cores(), await processorsOf(seams)];
+  const reads: Judged = { cores, isAsked: load > cores || cpu.some.avg10 >= CPU_SOME_MARK };
+  const [scopes, services] = await Promise.all([scopesOf(seams, reads), servicesOf(seams, reads)]);
+  return { ...host, at: seams.now(), psi: { memory, cpu, io }, load, cores, scopes, services, ...processorFigures(processors) };
 }
+
+/** What `/proc/stat` says as `seams` read it, or null when it cannot be read: the share in use is then not known. */
+async function processorsOf(seams: SampleSeams): Promise<ProcessorStat | null> {
+  const read = seams.processorStat;
+  if (read === undefined) return null;
+  const attempted = await attemptAsync(() => read());
+  return attempted.ok ? parseProcessorStat(attempted.value) : null;
+}
+
+/** The fields a sample takes from `stat`. PURE. */
+const processorFigures = (stat: ProcessorStat | null): Pick<HostSample, "processors" | "runnable"> =>
+  stat === null ? {} : { processors: stat.ticks, ...(stat.runnable === null ? {} : { runnable: stat.runnable }) };
 
 /** The pressure figures of `resource` as `seams` read them. THROWS when they cannot be read or parsed. */
 async function psiOf(seams: SampleSeams, resource: Resource): Promise<Psi> {
@@ -58,27 +79,46 @@ async function psiOf(seams: SampleSeams, resource: Resource): Promise<Psi> {
   return psi;
 }
 
-/** Every scope of the runs' slice as `seams` read it now; none when the slice has no directory or cannot be listed. */
-async function scopesOf(seams: MemorySeams): Promise<ScopeSample[]> {
+/** Every scope of the runs' slice as `seams` read it now, its processes read as `judged` says; none when the slice has no directory or cannot be listed. */
+async function scopesOf(seams: SampleSeams, judged: Judged): Promise<ScopeSample[]> {
   const attemptedDirectory = await attemptAsync(() => seams.sliceDir());
   const directory = attemptedDirectory.ok ? attemptedDirectory.value : null;
   if (directory === null) return [];
   const attemptedNames = await attemptAsync(() => seams.list(directory));
   const names = attemptedNames.ok ? attemptedNames.value : [];
-  const scopes = await Promise.all(names.map((name) => scopeOf(seams, directory, name)));
+  const scopes = await Promise.all(names.map((name) => scopeOf(seams, join(directory, name), judged)));
   return scopes.filter((scope) => scope !== null);
 }
 
-/** The scope `name` of the slice at `directory`, read through `seams`, or null for an entry that is no run's scope or whose memory cannot be read, as when it ended before it was: its charge alone would count its page cache (HEY-290). */
-async function scopeOf(seams: MemorySeams, directory: string, name: string): Promise<ScopeSample | null> {
+/** The scope whose cgroup is at `path`, read through `seams` and `judged` by, or null for an entry that is no run's scope or whose memory cannot be read, as when it ended before it was: its charge alone would count its page cache (HEY-290). */
+async function scopeOf(seams: SampleSeams, path: string, judged: Judged): Promise<ScopeSample | null> {
+  const name = basename(path);
   const unit = RUN_SCOPE.exec(name)?.[1];
   if (unit === undefined) return null;
-  const read = (file: string): Promise<string> => textOf(seams, join(directory, name, file));
+  const read = (file: string): Promise<string> => textOf(seams, join(path, file));
   const [current, stat, cpu, swap] = await Promise.all([read("memory.current"), read("memory.stat"), read("cpu.stat"), read("memory.swap.current")]);
   const charged = wholeNumber(current);
   if (charged === null || stat === "") return null;
   const bytes = heldBytes(charged, stat);
-  return { scope: name, unit, bytes, cpuUsec: usageOf(cpu), swapBytes: wholeNumber(swap) ?? 0 };
+  return { scope: name, unit, bytes, cpuUsec: usageOf(cpu), swapBytes: wholeNumber(swap) ?? 0, ...(await shareOf(seams, path, judged)) };
+}
+
+/**
+ * How the scope at `directory`, read through `seams`, waits for the CPU, and whether it is held to a share; and, when `judged` asks for its processes, what is runnable in it. They are asked for only when what they say
+ * can change a judgement, so a look at a quiet host costs two small files a scope.
+ */
+async function shareOf(seams: SampleSeams, directory: string, judged: Judged): Promise<Pick<ScopeSample, "cpuSome" | "runnable" | "isHeld">> {
+  const { cores, isAsked } = judged;
+  const [pressure, max] = await Promise.all(["cpu.pressure", "cpu.max"].map((file) => textOf(seams, join(directory, file))));
+  const counted = isAsked && seams.children !== undefined ? await readRunnable({ read: seams.read, children: seams.children, procRoot: "/proc" }, directory, cores) : null;
+  const isHeld = isHeldToShare({ quota: quotaCores(max!), counted, cores });
+  return { ...cpuSomeOf(pressure!), ...(counted === null ? {} : { runnable: counted.runnable }), ...(isHeld ? { isHeld } : {}) };
+}
+
+/** The `cpu some` figure the pressure file text `text` gives, when it gives one. PURE. */
+function cpuSomeOf(text: string): Pick<ScopeSample, "cpuSome"> {
+  const psi = parsePsi(text);
+  return psi === null ? {} : { cpuSome: psi.some.avg10 };
 }
 
 /** The text of `path` read through `seams`, or an empty text when it cannot be read. */
@@ -90,12 +130,12 @@ async function textOf(seams: MemorySeams, path: string): Promise<string> {
 /** How far under the user manager a service is looked for: `app.slice` and a slice or two below it. */
 const SERVICE_DEPTH = 4;
 
-/** Every service of the user manager outside the runs' slice, as `seams` read it now; none when the slice has no directory, or none under a user manager. */
-async function servicesOf(seams: MemorySeams): Promise<ServiceSample[]> {
+/** Every service of the user manager outside the runs' slice, as `seams` read it now and `judged` by; none when the slice has no directory, or none under a user manager. */
+async function servicesOf(seams: SampleSeams, judged: Judged): Promise<ServiceSample[]> {
   const attemptedSlice = await attemptAsync(() => seams.sliceDir());
   const slice = attemptedSlice.ok ? attemptedSlice.value : null;
   const manager = /^.*\/user@\d+\.service(?=\/)/.exec(slice ?? "")?.[0];
-  return slice === null || manager === undefined ? [] : servicesUnder({ seams, runs: slice }, manager, SERVICE_DEPTH);
+  return slice === null || manager === undefined ? [] : servicesUnder({ seams, runs: slice, judged }, manager, SERVICE_DEPTH);
 }
 
 /** The services in the slice at `directory` and the slices in it, down to `depth`, as `walk` reads them, leaving out its `runs` slice. */
@@ -104,23 +144,28 @@ async function servicesUnder(walk: Readonly<ServiceWalk>, directory: string, dep
   const names = attemptedNames.ok ? attemptedNames.value : [];
   const found = await Promise.all(names.map(async (name) => {
     const path = join(directory, name);
-    if (name.endsWith(".service")) return serviceAt(walk.seams, path, name);
+    if (name.endsWith(".service")) return serviceAt(walk, path);
     return name.endsWith(".slice") && path !== walk.runs && depth > 0 ? servicesUnder(walk, path, depth - 1) : [];
   }));
   return found.flat();
 }
 
-/** The service `name` whose cgroup is at `path`, read through `seams`, as a list of one, or none when it ended before it was read. */
-async function serviceAt(seams: MemorySeams, path: string, name: string): Promise<ServiceSample[]> {
-  const read = async (file: string): Promise<string> => {
-    const attempted = await attemptAsync(() => seams.read(join(path, file)));
-    return attempted.ok ? attempted.value : "";
-  };
-  const [current, stat] = await Promise.all([read("memory.current"), read("memory.stat")]);
+/** The service whose cgroup is at `path`, read as `walk` reads, as a list of one, or none when it ended before it was read. */
+async function serviceAt(walk: Readonly<ServiceWalk>, path: string): Promise<ServiceSample[]> {
+  const { seams, judged } = walk;
+  const name = basename(path);
+  const [current, stat] = await Promise.all([textOf(seams, join(path, "memory.current")), textOf(seams, join(path, "memory.stat"))]);
   const charged = wholeNumber(current);
   if (charged === null) return [];
   const bytes = heldBytes(charged, stat);
-  return [{ service: name, bytes, recentBytes: bytes }];
+  const share = await shareOf(seams, path, judged);
+  return [{ service: name, bytes, recentBytes: bytes, ...ofService(share) }];
+}
+
+/** What a service keeps of its `share`: its runnable processes are no run's, so they are not counted. PURE. */
+function ofService(share: Pick<ScopeSample, "cpuSome" | "isHeld">): Pick<ServiceSample, "cpuSome" | "isHeld"> {
+  const { cpuSome, isHeld } = share;
+  return { ...(cpuSome === undefined ? {} : { cpuSome }), ...(isHeld === undefined ? {} : { isHeld }) };
 }
 
 /** What a cgroup charged `charged` bytes, with the `memory.stat` text `stat`, holds that the kernel cannot take back. PURE. */

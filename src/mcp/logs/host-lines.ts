@@ -1,8 +1,9 @@
 // @ts-check
-import type { ServiceRow, HostRead, PressureRead } from "../../ticket-mode/board-routes/host-route.types.ts";
+import type { ServiceRow, HostRead, PressureRead, ProcessorRead } from "../../ticket-mode/board-routes/host-route.types.ts";
 import { gigabytes, megabytes } from "../../compile-cache/report.ts";
 import { checkedWords, isOldCheck, lastCheckOf } from "../../install/update/update-safety.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
+import { percentOf } from "../../ticket-mode/host-pressure/processor-use.ts";
 import { shareWords } from "../../ticket-mode/board-load/words.ts";
 import { amountWords, gbWords } from "../../ticket-mode/host-memory/words.ts";
 import { agoWords } from "../cap.ts";
@@ -183,10 +184,30 @@ function serviceWords({ name, state, why }: ServiceRow): string {
 /** Whether the load past the cores was set aside as the board's own (HEY-274), as `pressure` says. PURE. */
 const isLoadOwn = (pressure: PressureRead | undefined): boolean => pressure !== undefined && "state" in pressure && pressure.board?.setAside.includes("load") === true;
 
-/** The load line of `host`: the 1-minute load of the cores, and that the board starts nothing while the load is past them, unless it causes that load itself. Under it, as at `now`, what the board says of the reviewer's Codex limits (HEY-397), when it says anything: `check_in` and `board_status` both print this. PURE. */
+/**
+ * The load line of `host`: the 1-minute load of the cores, and what it means for starts: by the share of the processors in use when the board says it (HEY-451), with the run that has the most runnable processes. Under
+ * it, as at `now`, what the board says of the reviewer's Codex limits (HEY-397), when it says anything: `check_in` and `board_status` both print this. PURE.
+ */
 export function loadLine(host: HostRead, now: number): string {
   const { load, cores, pressure, reviewLimits } = host;
   const limits = reviewLimits === undefined ? "" : `\n${limitsSaid(reviewLimits, now).line}`;
-  const minute = load[0] ?? 0;
-  return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${minute > cores ? `, past them${isLoadOwn(pressure) ? ", which the board causes itself, so that holds no start" : ": the board starts nothing"}` : ""}${limits}`;
+  const figures = pressure !== undefined && "state" in pressure && pressure.processors !== undefined ? pressure : null;
+  const minute = figures?.load ?? load[0] ?? 0;
+  const past = isLoadOwn(pressure) ? BOARDS_OWN_LOAD : pastWords(figures?.processors);
+  const said = minute > cores ? past : withinWords(figures?.processors);
+  return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${said}${limits}`;
+}
+
+/** What a load within the cores adds: the share of the processors in use, when `processors` says it. PURE. */
+const withinWords = (processors: ProcessorRead | undefined): string => (processors === undefined ? "" : `, ${percentOf(processors.inUse)}% of the processors in use`);
+
+const BOARDS_OWN_LOAD = ", past them, which the board causes itself, so that holds no start";
+
+/** What a load past the cores that the board does not cause means: what `processors` says, and, from a board that says nothing of them, that the board starts nothing. PURE. */
+function pastWords(processors: ProcessorRead | undefined): string {
+  if (processors === undefined) return ", past them: the board starts nothing";
+  const { inUse, isHolding, runnable, most } = processors;
+  const share = `${percentOf(inUse)}% of the processors in use`;
+  const verdict = isHolding ? `, past them, and ${share}: the board starts nothing` : `, past them, but only ${share}, so that holds no start`;
+  return most === null ? verdict : `${verdict}; most runnable: ${most.run} (${most.runnable}${runnable === null ? "" : ` of ${runnable}`})`;
 }

@@ -144,3 +144,22 @@ test("HEY-446: board_status says the cores the live runs hold together, and says
   assert.match(pressureLine({ tokens: { ...tokens, runs: 0, runCores: 3 } }), /, 0 runs \(3 cores\); /);
   assert.match(pressureLine({ tokens: { ...tokens, runs: 0, runCores: 0 } }), /; tokens: 13 of 16 free; /);
 });
+
+/** The first line of a board that says the share in use, with `over` in place of what its figures say, on a load of `load`, the board having set aside `setAside`. */
+function confinedLine(load: number, over: Partial<NonNullable<ReadPressure["processors"]>> = {}, setAside: readonly "load"[] = []): string | undefined {
+  const processors = { inUse: 0.31, isHolding: false, runnable: 54, most: { run: "A11-1011", runnable: 50 }, ...over };
+  return hostLines(host({ load: [1, 1, 1], pressure: pressure({ load, processors, board: { share: null, setAside } }) }), null, { now: 0 })[0];
+}
+
+test("HEY-451: the load line gives the share in use that decided, and names the run with the most runnable processes", () => {
+  assert.equal(confinedLine(9.1, { inUse: 0.41 }), "Host: load 9.1 (1 min) of 16 cores, 41% of the processors in use");
+  assert.equal(confinedLine(52.1), "Host: load 52.1 (1 min) of 16 cores, past them, but only 31% of the processors in use, so that holds no start; most runnable: A11-1011 (50 of 54)");
+  assert.equal(confinedLine(41, { inUse: 0.85, isHolding: true, runnable: 40, most: { run: "HEY-140", runnable: 22 } }),
+    "Host: load 41.0 (1 min) of 16 cores, past them, and 85% of the processors in use: the board starts nothing; most runnable: HEY-140 (22 of 40)");
+});
+
+test("HEY-451: the line leaves out what it does not know, and keeps the board's own words", () => {
+  assert.equal(confinedLine(52.1, { most: null }), "Host: load 52.1 (1 min) of 16 cores, past them, but only 31% of the processors in use, so that holds no start");
+  assert.match(confinedLine(52.1, { runnable: null }) ?? "", /; most runnable: A11-1011 \(50\)$/);
+  assert.equal(confinedLine(20, {}, ["load"]), "Host: load 20.0 (1 min) of 16 cores, past them, which the board causes itself, so that holds no start");
+});

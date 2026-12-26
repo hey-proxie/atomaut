@@ -318,10 +318,13 @@ async function reviewNamedIn(context: PoolContext, repository: string, { urls, t
 }
 
 /**
- * The one line the board shows while some pull request cannot be claimed for review, or runs without a claim (A11-172), or null: only a machine with a reviewer on has one.
+ * The one warning line the board shows of its reviewer, or null: that a reviewer which should start is missing (HEY-66), else that some pull request cannot be claimed for review, or runs without a claim (A11-172).
  * @param context the pool
  */
-export const claimWarningOf = (context: PoolContext): string | null => (context.reviewerState === "on" ? claimWarning(context.pullReads.values()) : null);
+export function claimWarningOf(context: PoolContext): string | null {
+  if (context.reviewerMissing !== null) return context.reviewerMissing.sentence;
+  return context.reviewerState === "on" ? claimWarning(context.pullReads.values()) : null;
+}
 
 /** The key under which a sweep remembers it said the open pull requests cannot be listed (it shares `refusedHeads`, whose keys are `url@head`, so it can name no head). */
 const UNLISTABLE = "unlistable";

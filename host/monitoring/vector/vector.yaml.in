@@ -138,6 +138,8 @@ transforms:
       if stated == "" && match(name, r'^(session-\d+\.scope|ssh\.service)$') && match(line, r'^Read error from remote host \S+ port \d+: (No route to host|Connection timed out)$') { stated = "info" }
       # Each event of a terminal's episode is kept as it is: the pair is judged below, after a minute.
       if stated == "" && name == "atomaut-terminal.service" && match(line, r'"event":"machine\.local\.(failed|recovered)"') { stated = "info" }
+      # The terminal lists the panes and then subscribes to them: one that closed in between, as a run's does when it ends, has herdr refuse the subscription, and the terminal lists them again (HEY-453). Only this line: any other `herdr events:` failure stays an error.
+      if stated == "" && name == "atomaut-terminal.service" && match(line, r'^herdr events: pane_not_found: pane \S+ not found$') { stated = "info" }
       # A test's headless browser asks for a sandbox Ubuntu does not give it, and goes on without one (HEY-364). `comm` is cut to 15 characters.
       # A `bwrap` inside a `bwrap` sandbox is refused too: Ubuntu's `unpriv_bwrap` profile takes its rights away on purpose.
       # A `locale` started in a sandbox may not inherit the sandbox's socket: its own Ubuntu profile leaves sockets out.

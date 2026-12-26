@@ -484,3 +484,11 @@ test("HEY-381: the agent is never stopped as the loop or as the parent of a stop
   await host.looks(20 * MINUTE_LOOKS + 2, grow, IO_FULL);
   assert.deepEqual(host.sent.filter((each) => each.startsWith("SIGTERM")), ["SIGTERM 105", "SIGTERM 110"]);
 });
+
+test("HEY-451: a held run alone that lifts the host's cpu some on an idle host is neither named nor stopped after 10 minutes", async () => {
+  const host = rig();
+  const grow = heavyA(host);
+  const scopes = [scopeSample({ unit: FIRST, scope: `${FIRST}-1.scope`, bytes: GB, cpuSome: 99, isHeld: true })];
+  await host.looks(10 * MINUTE_LOOKS + 2, grow, { ...CPU_SOME, inUse: 0.3, scopes });
+  assert.deepEqual([host.signals(), host.sent, host.told], [[], [], []]);
+});

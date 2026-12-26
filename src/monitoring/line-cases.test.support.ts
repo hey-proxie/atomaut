@@ -25,6 +25,9 @@ const TERMINAL = "atomaut-terminal.service";
 export const TERMINAL_FAILED = '{"time":"2026-12-24T15:54:17.288Z","event":"machine.local.failed","episode_id":"739d1fe5-6ecf-489e-b15c-f0bba275823b","operation":"snapshot","code":"refresh_failed","failures":1}';
 export const TERMINAL_RECOVERED = '{"time":"2026-12-24T15:54:17.439Z","event":"machine.local.recovered","episode_id":"739d1fe5-6ecf-489e-b15c-f0bba275823b"}';
 
+/** What the terminal writes when a pane closed between its list of the panes and its subscription to them (HEY-453). */
+const PANE_GONE = "herdr events: pane_not_found: pane w1K2:p1 not found";
+
 const DOCKER = "docker.service";
 const NETWORKD = "networkd-dispatcher.service";
 const docker = (level: string) => `time="2026-12-24T18:56:32.931079355Z" level=${level} msg="ShouldRestart failed, container will not be restarted" container=9485517e96c5 error="restart canceled" hasBeenManuallyStopped=true`;
@@ -187,6 +190,7 @@ export const NOT_ERRORS: readonly [string, string][] = [
   [SESSION_SCOPE, readError("fd7a:115c:a1e0::af01:ada1", "Connection timed out")],
   [FLEET_FOLLOW, recap(0, 0)],
   [VECTOR, LAST_CURSOR],
+  [TERMINAL, PANE_GONE],
 ];
 
 /** Their nearest neighbours that are failures. */
@@ -221,6 +225,11 @@ export const STILL_ERRORS: readonly [string, string][] = [
   ["b.service", TIMED_OUT],
   [SESSION_SCOPE, `${TIMED_OUT}: the request failed`],
   [SESSION_SCOPE, `error: ${NO_ROUTE}`],
+  [TERMINAL, "herdr events: internal: the stream failed"],
+  [TERMINAL, "herdr events: workspace_not_found: workspace w1K2 not found"],
+  [TERMINAL, `${PANE_GONE}: connection refused`],
+  [TERMINAL, `cannot reconnect: ${PANE_GONE}`],
+  ["b.service", PANE_GONE],
 ];
 
 const FAILED_ID = "d9b373ed55a64feb8242e02dbe79a49c";
@@ -265,6 +274,8 @@ export const EVENT_CASES: readonly EventCase[] = [
   { name: "the veth of an ended container, at a priority of error", fields: { message: 'Interface "veth073023a" not found.', PRIORITY: "3", _SYSTEMD_UNIT: NETWORKD }, event: "log", level: "info", unit: NETWORKD },
   { name: "a browser's refused sandbox at a priority of error", fields: { message: sandboxDenied("unprivileged_userns", "chrome"), PRIORITY: "3", SYSLOG_IDENTIFIER: "kernel" }, event: "log", level: "error", unit: "kernel" },
   { name: "a failed unit whose line is a browser's refused sandbox", fields: { message: sandboxDenied("unprivileged_userns", "chrome"), MESSAGE_ID: FAILED_ID, SYSLOG_IDENTIFIER: "kernel" }, event: "failed", level: "error", unit: "kernel" },
+  { name: "a terminal's gone pane, at its own priority", fields: { message: PANE_GONE, PRIORITY: "6", _SYSTEMD_USER_UNIT: TERMINAL }, event: "log", level: "info", unit: TERMINAL },
+  { name: "a terminal's gone pane, at a priority of error", fields: { message: PANE_GONE, PRIORITY: "3", _SYSTEMD_USER_UNIT: TERMINAL }, event: "log", level: "error", unit: TERMINAL },
   { name: "a logout record with no utmp, at its own priority", fields: { message: NO_UTMP_LOGOUT, PRIORITY: "6", _SYSTEMD_UNIT: SESSION_SCOPE }, event: "log", level: "info", unit: SESSION_SCOPE },
   { name: "a logout record with no utmp, at a priority of error", fields: { message: NO_UTMP_LOGOUT, PRIORITY: "3", _SYSTEMD_UNIT: SESSION_SCOPE }, event: "log", level: "error", unit: SESSION_SCOPE },
   { name: "a gone ssh client, at its own priority", fields: { message: NO_ROUTE, PRIORITY: "6", _SYSTEMD_UNIT: SESSION_SCOPE }, event: "log", level: "info", unit: SESSION_SCOPE },

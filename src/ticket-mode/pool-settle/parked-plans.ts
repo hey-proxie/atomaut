@@ -22,8 +22,9 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
 import { whileHolding, settleFailed } from "./run-end.ts";
 import { attachTaken } from "./plan-writes.ts";
+import { narrowingStop } from "../narrowed-lines/narrowing-check.ts";
 import { entryOf, ATTACH_FAILED, NO_PLANS } from "./plan-attach.ts";
-import type { MovedFiles } from "./plan-attach.types.ts";
+import type { HandedBackOutcome, MovedFiles } from "./plan-attach.types.ts";
 import type { RefusedOnRelease } from "./parked-plans.types.ts";
 
 /**
@@ -132,10 +133,24 @@ async function attachParked(context: PoolContext, entry: Entry, found: MovedFile
   const key = entry.ticket.key;
   if (context.source.attachPlan === undefined) return log(`${key}'s parked plan passes the board's checks, but this tracker takes no plans: its card stays as it is`);
   const attached = await attemptAsync(async () => {
+    const stop = found.narrowings.length === 0 ? null : await narrowingStop(context, key, found.narrowings);
+    if (stop !== null) return keepParked(context, entry, stop);
     await attachTaken(context, entry, { found, taking: { current: () => isStillParked(context, entry), ends: () => new Map() } });
     log(`${key}'s parked plan passes this release's checks: it is attached and the ticket queued to be worked`);
   });
   if (!attached.ok) log(`${key}'s parked plan could not be attached (${messageOf(attached.error)}), so its card stays as it is until the next release`);
+}
+
+/**
+ * Leave the parked card `entry`, whose plan narrows what only a person may, or could not be checked: a plan judged to give up what the ticket is for is shown under that item, and one not judged is checked again on the next release.
+ * @param context the pool
+ * @param entry the parked card
+ * @param stop why the plan is not attached
+ */
+function keepParked(context: PoolContext, entry: Entry, stop: HandedBackOutcome): void {
+  const key = entry.ticket.key;
+  if (stop.escalation !== undefined && isStillParked(context, entry)) update(context, (queue) => replace(queue, key, (each) => ({ ...each, outcome: stop })));
+  log(`${key}'s parked plan is not attached (${stop.reason})`);
 }
 
 /**
