@@ -45,7 +45,7 @@ function host() {
   writeFileSync(storePath, Array.from({ length: STORED }, (_, number) => `${JSON.stringify(stored(number))}\n`).join(""));
   const ledger = join(directory, "gh-calls.tsv");
   writeFileSync(ledger, "");
-  const run = (now: number) => ingestTranscripts({ root: join(directory, "projects"), since: 0, ledger: [], rowRepo: "a11ign/a11ign", storePath, ghLedgers: [ledger], now, light: true }).report;
+  const run = (now: number) => ingestTranscripts({ codexRoot: null, root: join(directory, "projects"), since: 0, ledger: [], rowRepo: "a11ign/a11ign", storePath, ghLedgers: [ledger], now, light: true }).report;
   return { storePath, ledger, run };
 }
 

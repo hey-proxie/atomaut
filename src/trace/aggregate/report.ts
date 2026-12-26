@@ -42,8 +42,8 @@ function deltaOf(a: number | null, b: number | null) {
  * Every dollar, the waterfalls' included, is at the prices now and not at the price the turn was stored with.
  * `readings` is wakes-per-row's `measure` result for each week by its start (`null` for a week it was not run for).
  * `moves` are the packages that left the primary repository (`MOVES`, each with its closing time) and `pullPaths` the paths each pull request of the primary repository changed, by `<repo>#<number>`.
- * `openRows` are the rows GitHub says are open at the reading (`null` when not asked: none is then called open). `unreadRows` are the merged rows whose GitHub events the run did not get to: a week holding one is PARTIAL.
- * `trackerOf` is each merged row's tracker by its Region, as the run read it (`null` when the run did not read Regions: every row is then UNCLASSIFIED and no week is marked for it). A merged row
+ * `openRows` are the rows GitHub says are open at the reading (left out when not asked: none is then called open). `unreadRows` are the merged rows whose GitHub events the run did not get to: a week holding one is PARTIAL.
+ * `trackerOf` is each merged row's tracker by its Region, as the run read it (left out when the run did not read Regions: every row is then UNCLASSIFIED and no week is marked for it). A merged row
  * missing from a map that was read is a Region the run did not get to: its week is PARTIAL.
  * @param options the reading's inputs, as one object
  * @param options.events the store's events, bound here as `stored`, before they are repriced
@@ -55,12 +55,12 @@ function deltaOf(a: number | null, b: number | null) {
  * @param options.readings wakes-per-row's readings by week start
  * @param options.unreadable the transcripts the ingest could not read
  * @param options.unreadRows the merged rows whose GitHub events were not read
- * @param options.openRows the rows GitHub says are open, or `null` when not asked
+ * @param options.openRows the rows GitHub says are open, or left out when not asked (then none is called open)
  * @param options.moves the packages that left the primary repository
  * @param options.pullPaths the changed paths of each pull request, by `<repo>#<number>`
- * @param options.trackerOf each merged row's tracker, or `null` when the Regions were not read
+ * @param options.trackerOf each merged row's tracker, or left out when the Regions were not read (every row is then UNCLASSIFIED)
  */
-export function aggregate({ events: stored, pulls, rowRepo, now, since, held, readings = new Map(), unreadable = [], unreadRows = [], openRows = null, moves = [], pullPaths = new Map(), trackerOf = null }: AggregateOptions) {
+export function aggregate({ events: stored, pulls, rowRepo, now, since, held, readings = new Map(), unreadable = [], unreadRows = [], openRows, moves = [], pullPaths = new Map(), trackerOf }: AggregateOptions) {
   const context = readingContext({
     events: stored, pulls, rowRepo, now, held, readings, unreadable, unreadRows, trackerOf, moves, pullPaths,
   });
@@ -102,11 +102,11 @@ function weekReport(start: number, context: WeekContext) {
 
 function completenessOf(merged: MergedRow[], start: number, { unreadSet, trackerOf, now, held }: WeekContext) {
   const githubUnread = merged.filter((entry) => unreadSet.has(entry.row)).length;
-  const regionsUnread = trackerOf === null ? 0 : merged.filter((entry) => !trackerOf.has(entry.row)).length;
+  const regionsUnread = trackerOf === undefined ? 0 : merged.filter((entry) => !trackerOf.has(entry.row)).length;
   return { githubUnread, partial: partialReason({ start, now, held, unread: githubUnread, regionsUnread }) };
 }
 
-function mergedByTracker(merged: MergedRow[], trackerOf: Map<number, TrackerClass> | null) {
+function mergedByTracker(merged: MergedRow[], trackerOf?: Map<number, TrackerClass>) {
   const mergedBy: Record<TrackerClass, number> = { product: 0, org: 0, unclassified: 0 };
   for (const entry of merged) mergedBy[trackerOf?.get(entry.row) ?? "unclassified"] += 1;
   return mergedBy;
@@ -146,7 +146,7 @@ function partialReason({ start, now, held, unread, regionsUnread }: PartialReaso
  * @param input the rows with turns, the merged rows and the open rows
  * @param input.byRow each row's turns and spend
  * @param input.merged the merged rows of the reading
- * @param input.openRows the rows GitHub says are open, or `null` when not asked
+ * @param input.openRows the rows GitHub says are open, or left out when not asked
  */
 export function unmerged({ byRow, merged, openRows }: UnmergedInput) {
   const done = new Set(merged.map((entry) => entry.row));
@@ -155,5 +155,5 @@ export function unmerged({ byRow, merged, openRows }: UnmergedInput) {
     row, status: (stillOpen.has(row) ? "open" : "outside") as "open" | "outside", turns: tally.turns, tokens: tally.tokens,
     dollars: tally.priced > 0 ? tally.dollars : null, floor: tally.unpriced > 0,
   })).toSorted((a, b) => (b.dollars ?? -1) - (a.dollars ?? -1) || b.tokens - a.tokens || a.row - b.row);
-  return { open: listed.filter((entry) => entry.status === "open"), outside: listed.filter((entry) => entry.status === "outside"), openKnown: openRows !== null };
+  return { open: listed.filter((entry) => entry.status === "open"), outside: listed.filter((entry) => entry.status === "outside"), openKnown: openRows !== undefined };
 }
