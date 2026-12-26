@@ -375,8 +375,8 @@ test("runDoorAsync rejects with the door's exit status and stderr, which the por
   assert.ok(existsSync(file));
 });
 
-/** Every start fails: there is no such program. */
-const cannotStart: StandIn = () => ({ error: "ENOENT" });
+/** A start of `door` fails as that of a program that is not there; any other program is left unanswered. */
+const cannotStart: StandIn = ({ file }) => (file === "door" ? { error: "ENOENT" } : undefined);
 
 test("runDoorAsync rejects with the reason as the message and no stderr for a door that cannot start, which the verdict poster reads as it reads the synchronous error", async () => {
   await answeringPrograms(cannotStart, () => assert.rejects(runDoorAsync("/no/such/door", [], {}), (error: any) => error.status === null && error.stderr === undefined && /ENOENT/.test(String(error.stderr ?? error.message))));
