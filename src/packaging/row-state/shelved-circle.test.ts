@@ -5,12 +5,12 @@
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFileSync } from "node:child_process";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { Asked } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { CircleOrder, Pr, Rows } from "./shelved-circle.types.ts";
 
@@ -18,7 +18,6 @@ const SCRATCH = mkdtempSync(join(tmpdir(), "shelved-circle-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("../fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
-execFileSync("git", ["init", "-q", PROJECT], { env: sandboxGitEnvironment() });
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
@@ -28,6 +27,24 @@ mkdirSync(join(SCRATCH, "fakebin"));
 writeFileSync(join(SCRATCH, "fakebin", "gh"), `#!/bin/sh\necho "$@" >> "${GH_LOG}"\nexit 1\n`);
 chmodSync(join(SCRATCH, "fakebin", "gh"), 0o755);
 process.env.PATH = `${join(SCRATCH, "fakebin")}:${process.env.PATH}`;
+
+after(standInForFile(answeredAsBefore));
+
+/**
+ * What an empty repository's git answers, and what the recording `gh` below does: the call is noted and refused.
+ * @param asked the program the gate asked for
+ * @param asked.file the program's name
+ * @param asked.args its arguments
+ */
+function answeredAsBefore({ file, args }: Asked) {
+  if (file === "gh") {
+    appendFileSync(GH_LOG, `${args.join(" ")}\n`);
+    return { status: 1 };
+  }
+  if (file !== "git") return undefined;
+  if (args[0] === "ls-files") return { stdout: "" };
+  return args[0] === "ls-tree" ? { status: 128, stderr: "fatal: Not a valid object name\n" } : undefined;
+}
 
 const { fileOverlapReason, declaredClosedRows } = await import("../../row-claim/file-overlap-rule.ts");
 const { orgHealthNow } = await import("../../work-gate/org-health.ts");

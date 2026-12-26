@@ -14,13 +14,11 @@
  * second off the store's) is caught by it; and the feed ignores everything but the store's records, so a decoy beside them moves nothing.
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { clockFeedOf, openMsOf } from "./clock-feed.ts";
 import type { ClaimFlags, FixtureItem, NumberedFixture, StatedReading } from "./clock-feed.types.ts";
 import { readGithubEvents } from "../github-reads/github-events.ts";
@@ -37,7 +35,6 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: PROJECT_SCRATCH, binD
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(PROJECT_SCRATCH, "workers"), leads: join(PROJECT_SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
-execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnvironment() });
 process.chdir(PROJECT);
 
 const { overdueReading } = await import("../../org-health/overdue-readings.ts");
