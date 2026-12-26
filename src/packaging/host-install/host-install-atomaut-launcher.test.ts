@@ -27,7 +27,7 @@ import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.suppo
 import { identityStandIn } from "../host-units/git-config.test.support.ts";
 import { matchedCodex } from "../host-units/host-units-fixture.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { installInto, stubTool, where } from "./host-install-atomaut-launcher.test.support.ts";
+import { installInto, scratch, stubTool, where } from "./host-install-atomaut-launcher.test.support.ts";
 
 const { hostIdentityDrift, ownedIdentityFiles } = await import("../../host-units/host-drift-findings-and-notes.ts");
 const { hostUnitDrift } = await import("../../host-units.ts");
@@ -53,8 +53,9 @@ test("1. `host:install` writes an executable atomaut into binDir whose bytes are
 });
 
 test("1. the positive control: the owned list HAS the launcher for a host with a tool and has NONE for a host without one", () => {
-  const withTool = ownedIdentityFiles(where("/nonexistent-bin", "/nonexistent-tool") as never).map((f) => f.label);
-  const without = ownedIdentityFiles(where("/nonexistent-bin") as never).map((f) => f.label);
+  const binDirectory = scratch();
+  const withTool = ownedIdentityFiles(where(binDirectory, scratch()) as never).map((f) => f.label);
+  const without = ownedIdentityFiles(where(binDirectory) as never).map((f) => f.label);
   assert.ok(withTool.includes("atomaut launcher"), `the launcher is owned on a host that names a tool: ${withTool}`);
   assert.deepEqual(without.filter((label) => /atomaut/.test(label)), [], "a host with no tool has no checkout to launch, so it owns no launcher");
   assert.ok(without.includes("gh"), "and the list is the same list otherwise: the control reads the gh wrapper in both");
