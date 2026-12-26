@@ -86,6 +86,14 @@ test("a push is refused without a stamp of its own tree, saying which of the two
   assert.equal(stampRefusal({ tree: "abc", at: 1 }, "abc"), null);
 });
 
+test("a file edited while the stages ran leaves no stamp: the tests that start after typecheck ran on the edit, not on the tree the run started on", async () => {
+  const root = repository();
+  const passing = actsEnding();
+  const editing: RunActs = { ...passing, execute: (at, plan) => { writeFileSync(join(at, "NOTES.md"), "two\n"); return passing.execute(at, plan); } };
+  assert.equal(await check([], root, editing), 0);
+  assert.equal(existsSync(stampPathOf(root)), false);
+});
+
 test("a tree that cannot be made still runs the check, and removes the stamp an earlier pass left", async () => {
   const root = repository();
   assert.equal(await check([], root), 0);
