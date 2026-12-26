@@ -48,3 +48,8 @@ export type InfoOverrides = Partial<{ uid: number; dev: number; mtimeMs: number;
 
 /** The pool's deps that a test sets the legacy directory on. */
 export type PoolLegacyDependencies = { legacyTmp: LegacyTemporary };
+
+/** A step run while a directory has a mode that the test restores after it. */
+export type ModeStep = () => void;
+/** The mode of the folder a set-aside tree holds, and the directory outside it that its symlink points at. */
+export type LockedTree = { mode: number; outside: string };

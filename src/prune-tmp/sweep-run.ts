@@ -1,6 +1,7 @@
 /**
  * One run's walk: the state a run starts with, the step it repeats for each candidate path, and the loop that stops when the run's budget or its time is spent.
  */
+import { isSetAsideByBoard } from "../lib/set-aside.ts";
 import { isYoungByItself } from "./entry-age-and-owner.ts";
 import { agedFamilyOf, familyOf, relativeUnder } from "./family-names.ts";
 import { heldEntries, processStrings, selfSessions } from "./process-holds.ts";
@@ -34,7 +35,7 @@ export function sweepAll(queue: string[], run: SweepRun): void {
 function sweepCandidate(path: string, run: SweepRun): void {
   const { read, report } = run;
   const isAged = agedFamilyOf(relativeUnder(path, run.temporaryRoot) ?? "").family === "aged";
-  if (isAged && isYoungByItself(path, run.now, run.windowMs ?? ACTIVITY_WINDOW_MS)) return refuseYoungAged(path, run);
+  if (isAged && !isSetAsideByBoard(path) && isYoungByItself(path, run.now, run.windowMs ?? ACTIVITY_WINDOW_MS)) return refuseYoungAged(path, run);
   const family = isAged ? "aged" : "other";
   if (read[family] >= run.maxExamined) return;
   read[family] += 1;
