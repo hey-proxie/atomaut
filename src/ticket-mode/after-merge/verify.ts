@@ -1,6 +1,6 @@
 // @ts-check
 import { closeCheck, evidenceRefusal, isUnmigrated, type CheckRecord, type ChecksFile } from "./checks.ts";
-import { plannedFrom, PLANNED_EVIDENCE_CHARS } from "./plan-section.ts";
+import { plannedFrom, PLANNED_EVIDENCE_CHARS, VERIFIER_RECORD_RULE } from "./plan-section.ts";
 import { ESCALATION_IDS } from "../decisions/escalation.ts";
 import { OBSERVE_FORMS } from "./observe.ts";
 import { capabilityOf, CAPABILITY_CHARS } from "./capability.ts";
@@ -110,6 +110,7 @@ function whatToDoOf(check: CheckRecord): string {
 ## What to do
 
 Do what the line says, with the tools this machine gives you, and look at the real thing: run the command, read the log, open the page, read the file. You only look: change nothing, open no pull request, post nothing, and file no ticket (the board files the follow-up of a failure).
+When the check closes, the board posts your evidence line on the ticket. So where the line or its \`Evidence:\` asks for figures or command output on the ticket, take them yourself, put them in that line and judge the check on them; do not fail it because no other comment holds them. Something you cannot take now, such as a "before" figure, is still looked for on the ticket. A line that checks whether the product or another run posted something is still judged on that post. You still post nothing yourself.
 The one change you may make: for a line that asks for a planted failure of a unit, run \`atomaut ticket:plant-failure\` (it takes no argument). It makes a user unit fail once, waits up to a minute for \`atomaut errors\` to list it, and clears it. Exit 0: it was listed; judge the rest of the line. Exit 1: the check fails. Exit 3: it could not plant or read, so end \`cannot-run-here\` with \`needs: "plant-failing-unit"\`, never \`passed\` or \`failed\`. Errors of \`atomaut-planted-failure-\` units are the plant, not noise the line counts.
 Read the ticket (${check.key}) and its pull requests if the line refers to what they changed. A prediction is not evidence: say what you saw.
 
@@ -329,7 +330,7 @@ function decideSection(): string {
 ## What to decide for each
 
 - **\`board\`**, for a check the board can watch itself. It needs \`observe\` (one of ${OBSERVE_FORMS.map((form) => `\`${form}\``).join(", ")}), and for the windowed ones \`pass\` (\`absent\` or \`present\`) and \`window\` (\`30m\`, \`6h\`, \`7d\`). A week-long check ("for a week, no X happens") is \`board\` with \`pass: "absent"\` and \`window: "7d"\`: it passes when the window closes clean and fails on the first breach.
-- **\`agent\`**, for a check a short verifier run can do on the host once the change is installed: it reads the line and your \`evidence\`, does what it says, and records passed or failed. Make \`evidence\` say what to do and what to quote. A check that cannot be run until some time after release ("7 days after release") takes \`window\` (\`30m\`, \`6h\`, \`7d\`) and no \`observe\` or \`pass\`: the board starts its run only when the window has ended.
+- **\`agent\`**, for a check a short verifier run can do on the host once the change is installed: it reads the line and your \`evidence\`, does what it says, and records passed or failed. Make \`evidence\` say what to do and what to quote. ${VERIFIER_RECORD_RULE} A check that cannot be run until some time after release ("7 days after release") takes \`window\` (\`30m\`, \`6h\`, \`7d\`) and no \`observe\` or \`pass\`: the board starts its run only when the window has ended.
 - **\`person\`**, only for something only a person may do, with \`escalation\` set to an id of the escalation list (${ESCALATION_IDS.join(", ")}). Name, licence and a message to an outside organisation are the person's; a check the person would merely run is an \`agent\` check.
 - **\`superseded\`**, with a \`reason\`, when the check no longer applies: a machine is frozen by policy or no longer in use, the cutover plainly happened, the thing was replaced. Read the ticket and the code before you say so; do not supersede a check only because it is old.
 `;
@@ -354,7 +355,7 @@ function outcomeExampleSection(): string {
 \`\`\`json
 { "kind": "migrated", "checks": [
   { "id": "A11-12#1", "runner": "board", "observe": "run-log finished \\"lost in a restart\\"", "pass": "absent", "window": "7d", "evidence": "the run log, quoted if a run was lost" },
-  { "id": "A11-13#1", "runner": "agent", "evidence": "run the command on the host and quote its output" },
+  { "id": "A11-13#1", "runner": "agent", "evidence": "run the command on the host and put the version it prints in your evidence line" },
   { "id": "A11-14#1", "runner": "person", "escalation": "legal", "evidence": "the person's choice, recorded on the ticket" },
   { "id": "A11-15#1", "runner": "superseded", "reason": "that machine is frozen by policy, so this check cannot run" }
 ] }

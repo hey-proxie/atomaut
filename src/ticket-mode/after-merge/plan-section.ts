@@ -6,7 +6,7 @@ import { linesOf, sectionEnd } from "../decisions/ticket-decisions.ts";
 import type { Line } from "../decisions/ticket-decisions.types.ts";
 import { OBSERVE_FORMS, parseObserve, parseWindow, WINDOWED_KINDS } from "./observe.ts";
 import type { ObserveSpec } from "./observe.ts";
-import { lineKey, doesNameLine, isPlannedRunnerNeeded } from "./checks.ts";
+import { lineKey, doesNameLine, EVIDENCE_CHARS, isPlannedRunnerNeeded } from "./checks.ts";
 import type { Runner } from "./checks.ts";
 import type { PlannedCheck } from "./checks.types.ts";
 import type { BulletRead, CheckFields, CheckInput, Cursor, FieldValue, ObserveRefusalNeed, PlannedCheckFields, PlannedCheckInput, PlannedChecksReading, Written } from "./plan-section.types.ts";
@@ -17,6 +17,9 @@ export const AFTER_MERGE_CHECKS_HEADING = "## After-merge checks";
 
 /** The longest a plan's `Evidence:` line may be. */
 export const PLANNED_EVIDENCE_CHARS = 200;
+
+/** What a planner of an `agent` check is told of the record its verifier run can leave. */
+export const VERIFIER_RECORD_RULE = `A verifier run posts nothing: only its one evidence line, of at most ${EVIDENCE_CHARS} characters, reaches the ticket, so an \`agent\` check's \`Evidence:\` asks for no more than that line can hold.`;
 
 /**
  * The exact shape of the section, as the planner brief shows it and as the board's send-back file repeats it, so the two can never describe two formats. The worked examples are generic, since atomaut is public, so no organisation's own names go in them.
@@ -42,6 +45,7 @@ export const AFTER_MERGE_CHECKS_FORMAT = [
   `- \`Evidence:\` is one line of at most ${PLANNED_EVIDENCE_CHARS} characters, with no line break.`,
   "- `Escalation:`, `Observe:`, `Pass:` and `Window:` only when they apply.",
   "- `session` is not a runner, and no field names the chairman's session: the org verifies its own work.",
+  `- ${VERIFIER_RECORD_RULE}`,
   "",
   "A worked example of a `board` check, and of an `agent` check:",
   "",
@@ -57,7 +61,7 @@ export const AFTER_MERGE_CHECKS_FORMAT = [
   "",
   "- `The next release's settings page shows the new field.`",
   "  - Runner: agent",
-  "  - Evidence: a screenshot of the settings page on the host, quoted on this ticket",
+  "  - Evidence: open the settings page on the host and put the new field's label, as the page shows it, in your evidence line",
   "```",
 ].join("\n");
 
