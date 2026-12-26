@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the code host and the clock are injected
 /** module: HEY-447 -- a run that only waits holds no slot: on a full board the next ticket starts, and the woken run goes on over the maximum */
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
