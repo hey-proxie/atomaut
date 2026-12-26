@@ -44,14 +44,14 @@ const kinds = (run: FollowedRun): string[] => run.items().map(({ kind }) => kind
 
 /** Make a run of the pull request of `run` out of tries for a Mac. */
 function spend(run: FollowedRun): void {
-  keepUnacquired(run.stateDir, "o/r#9", { repository: "o/r", runId: 9, pull: run.url, head: "h1", jobs: ["demo (macos)"], mac: true, tries: 8, hidden: [], view: { state: "spent", try: 8, at: 1000 } } as never);
+  keepUnacquired(run.stateDir, "o/r#9", { repository: "o/r", runId: 9, pull: run.url, workflow: "ci", head: "h1", jobs: ["demo (macos)"], mac: true, tries: 8, hidden: [], view: { state: "spent", try: 8, at: 1000 } });
 }
 
 /** Hold the head of the pull request of `run` for paperwork, long enough to be told. */
 function holdForPaperwork(run: FollowedRun): void {
   const path = reviewerMemoryPath(run.stateDir);
   const { memory } = readReviewerMemory(path);
-  memory.reposts.set(`${run.url}@h1`, { attempts: 0, blocked: { fault: "acceptance", command: "", reason: "paperwork", at: 1000, misses: ["no line says why"] } } as never);
+  memory.reposts.set(`${run.url}@h1`, { attempts: 0, blocked: { fault: "acceptance", command: "", reason: "paperwork", at: 1000, misses: ["no line says why"] } });
   writeReviewerMemory(path, memory);
   run.restartPool();
   const { clock } = run;

@@ -4,16 +4,18 @@
  * before the step failed. Cut to a size that fits an answer, with anything that looks like a token hidden first. PURE.
  */
 import { redactLeaks } from "../pane-screen/pane-redact.ts";
-import { endingErrorLines, isPassedLine, plainLines, testNamedBy } from "./job-failure.ts";
+import { distinctTests, endingErrorLines, isExitLine, isPassedLine, plainLines, testNamedBy } from "./job-failure.ts";
 import type { ExcerptLimits, Failure, LineCheck } from "./log-excerpt.types.ts";
 import { TOKEN_PATTERNS } from "./token-patterns.ts";
 
 const REPORT_MESSAGE = /^\s*"message": (".*"),?$/;
-const END_OF_FAILURE = /^(?:##|VERDICT\b|\s*Test Files\b)/;
+const END_OF_FAILURE = /^(?:##|VERDICT\b|\s*FAIL\s|\s*Test Files\b)/;
+const BLOCK_HEADING = /^(?:###|\s*FAIL\s)/;
 const ERROR_LINE = /^##\[error\]|::error\b/;
+/** A passed test's own line: what ends the message of a failure named by a cross or `not ok`, when it is indented no deeper than that. */
+const PASSED_RESULT = /^\s*(?:[✓✔√]|ok \d+\b)/;
 /** What `private-temporary.ts` prints when test files left something in their temporary directory, which fails a run whose tests all passed. */
 const LEFTOVER_LINE = /^private-tmp: \d+ test file|^\s+\S.* left \d+ in its TMPDIR: /;
-const EXIT_LINE = /^##\[error\]Process completed with exit code/;
 
 /** The most lines of a failure that are read, and of a message shown at each end. */
 const READ_LINES = 60;
@@ -44,7 +46,8 @@ function sections(lines: readonly string[]): string[] {
   const found = failures.length === 0 ? [] : [`failing tests (${failures.length}):`, ...failures.map(({ name }) => `- ${name}`), ...failures.flatMap(messageLines)];
   const leftovers = leftoverLines(lines);
   if (failures.length > 0) return [...found, ...leftovers, ...errorLines(lines), ...verdicts];
-  const ending = endingErrorLines(lines).filter((line) => !leftovers.includes(line));
+  const quoted = endingErrorLines(lines).filter((line) => !leftovers.includes(line));
+  const ending = quoted.every(isExitLine) ? [] : quoted;
   const isUnsaid = (line: string): boolean => !leftovers.includes(line) && !ending.includes(line);
   const ended = ending.length === 0 ? [] : ["the job ended on:", ...ending];
   return [...leftovers, ...ended, ...errorLines(lines).filter(isUnsaid), ...verdicts.filter(isUnsaid), ...tailLines(lines, isUnsaid)];
@@ -64,7 +67,7 @@ function failuresOf(lines: readonly string[]): Failure[] {
     const held = found.get(failure.name);
     if (held === undefined || held.length === 0) found.set(failure.name, failure.message);
   }
-  return [...found].map(([name, message]) => ({ name, message }));
+  return distinctTests(found.keys().toArray()).map((name) => ({ name, message: found.get(name)! }));
 }
 
 /**
@@ -80,15 +83,21 @@ function namedFailureAt(lines: readonly string[], at: number, line: string): Fai
 }
 
 /**
- * The lines after `lines[at]` that belong to its failure. PURE.
+ * The lines after `lines[at]` that belong to its failure. A `FAIL` block and a report's block end where the next one or the summary starts; one named by a cross or `not ok` also ends at the next test's result. PURE.
  * @param lines the log's lines
  * @param at the index of the line that names the failure
  */
 function bodyAfter(lines: readonly string[], at: number): readonly string[] {
   const rest = lines.slice(at + 1, at + 1 + READ_LINES);
-  const end = rest.findIndex((line) => END_OF_FAILURE.test(line) || isPassedLine(line) || testNamedBy(line) !== null);
+  const isBlock = BLOCK_HEADING.test(lines[at]);
+  const end = rest.findIndex((line) => END_OF_FAILURE.test(line) || (!isBlock && isNextResult(line, lines[at])));
   return end === -1 ? rest : rest.slice(0, end);
 }
+
+/** Whether `line` is the result of a test after the one `failed` names: another failure, or a pass indented no deeper, which a diff inside the message is not. */
+const isNextResult = (line: string, failed: string): boolean => testNamedBy(line) !== null || (PASSED_RESULT.test(line) && indentOf(line) <= indentOf(failed));
+
+const indentOf = (line: string): number => line.length - line.trimStart().length;
 
 /**
  * The error message lines of a plain `FAIL` block: what it says, without blank lines and stack frames. PURE.
@@ -133,7 +142,7 @@ const messageLines = ({ name, message }: Failure): string[] =>
  * The `::error` lines, without the runner's line for the exit code, which names no reason. PURE.
  * @param lines the log's lines
  */
-const errorLines = (lines: readonly string[]): readonly string[] => bothEnds(lines.filter((line) => ERROR_LINE.test(line) && !EXIT_LINE.test(line)), ERROR_ENDS);
+const errorLines = (lines: readonly string[]): readonly string[] => bothEnds(lines.filter((line) => ERROR_LINE.test(line) && !isExitLine(line)), ERROR_ENDS);
 
 /**
  * The last lines before the step failed, or the log's last lines when it does not say where that was, without what passed. PURE.
@@ -141,7 +150,7 @@ const errorLines = (lines: readonly string[]): readonly string[] => bothEnds(lin
  * @param isUnsaid whether a line is not in the excerpt already
  */
 function tailLines(lines: readonly string[], isUnsaid: LineCheck): string[] {
-  const failed = lines.findIndex((line) => EXIT_LINE.test(line));
+  const failed = lines.findIndex((line) => isExitLine(line));
   const before = lines.slice(0, failed === -1 ? lines.length : failed).filter((line) => line.trim() !== "" && !line.startsWith("##[") && !isPassedLine(line) && isUnsaid(line));
   return before.length === 0 ? [] : ["last lines before the step failed:", ...before.slice(-TAIL_LINES)];
 }

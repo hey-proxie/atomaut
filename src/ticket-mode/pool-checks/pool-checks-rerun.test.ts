@@ -248,6 +248,7 @@ test("A11-300: the test a failing check names is the first failing test of its l
   assert.equal(failedTestOf(read(["SandboxNotRemovedError at src/packaging/row-specification/region-paths-checkout.test.ts:41", "##[error]Process completed with exit code 1."])),
     "SandboxNotRemovedError at src/packaging/row-specification/region-paths-checkout.test.ts:41 ##[error]Process completed with exit code 1.");
   assert.equal(failedTestOf(read(["npm error code ETARGET"], "publish")), "publish");
+  assert.equal(failedTestOf(read(["see 2026-12-26T12_00_00_123Z-debug-0.log", "##[error]boom"], "publish")), "see <time>-debug-0.log ##[error]boom", "a time is not part of the failure");
   const longFailure = `FAIL  ${"x".repeat(400)}`;
   assert.equal(failedTestOf(read([longFailure])).length, 160);
 });

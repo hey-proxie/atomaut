@@ -5,13 +5,16 @@ import type { ReadCheck } from "../pool-checks/pool-checks.ts";
 /** The most characters of the name of a test or step in the flake log. */
 const TEST_CHARS = 160;
 
+/** A time in a log line, as a debug log's path holds one: it differs from run to run. */
+const TIME = /\d{4}-\d\d-\d\dT[\d_:.]+Z/g;
+
 /**
  * The test or step a failing check's log names, for the flake log: the first test it names as failed, else the error the job ended on, else the check itself, which is the step that failed. A test is named as the runner
- * names it, so the same test flaking twice is the same line. PURE.
+ * names it, and an error without its times, so the same failure flaking twice is the same line. PURE.
  * @param check the failing check, with what its log says
  */
 export function failedTestOf(check: ReadCheck): string {
-  return (check.failure?.text ?? check.name).trim().slice(0, TEST_CHARS);
+  return (check.failure?.text.replaceAll(TIME, "<time>") ?? check.name).trim().slice(0, TEST_CHARS);
 }
 
 /**

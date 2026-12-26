@@ -253,7 +253,7 @@ function endFollowing(context: PoolContext, url: string, why: string): void {
 }
 
 /**
- * Write `needs_attention`'s items for the followed pull requests from the record: one for each with a problem, under "watching" while its description's rerun is to come. The file is written only when they changed.
+ * Write `needs_attention`'s items for the followed pull requests from the record: one for each with a problem, under "watching" while nothing of it waits on a person: its description's rerun is to come, or the board queued it again. The file is written only when they changed.
  * @param context the board
  */
 export function writeFollowedSignals(context: PoolContext): void {

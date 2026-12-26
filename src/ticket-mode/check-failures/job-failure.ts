@@ -22,8 +22,14 @@ const FAILED_LINE = /^\s*(?:not ok\s+\d+\s+-\s+(.+)|(?:FAIL|✖|✗|×)\s+(.+))$
 const NOT_A_TEST = /^(?:failing tests:$|\d+ problems?\b)|# (?:TODO|SKIP)\b/i;
 /** The time a reporter prints after a test's name, which differs from run to run. */
 const DURATION = /\s+\(\d+(?:\.\d+)?\s?m?s\)$/;
+/** A runner's heading of a failed file, with the count of its tests. */
+const FILE_HEADING = /^(\S+\.(?:test|spec)\.[cm]?[jt]sx?) \(\d+\)$/;
 const PASSED_LINE = /^\s*(?:[✓✔√]|ok \d+\b)/;
 const TABLE_ROW = /^\s*\|/;
+/** A line of the runner's own, such as a group's edge; an `##[error]` says something. */
+const MARKER_LINE = /^##\[(?!error\])/;
+/** The exit code every failed step ends on, which names no reason. */
+const EXIT_LINE = /^##\[error\]Process completed with exit code/;
 const STACK_FRAME = /^\s*at /;
 const TEARDOWN_ERROR = /^\s*Error during global teardown\b/;
 
@@ -39,8 +45,14 @@ export const plainLines = (log: string): string[] => log.split("\n").map((line) 
  */
 export const isPassedLine = (line: string): boolean => PASSED_LINE.test(line) || TABLE_ROW.test(line);
 
+/**
+ * Whether `line` is the runner's line for a step's exit code. PURE.
+ * @param line a plain line of a log
+ */
+export const isExitLine = (line: string): boolean => EXIT_LINE.test(line);
+
 /** Whether `line` may be quoted as what was said before an error. */
-const isTelling = (line: string): boolean => line.trim() !== "" && !line.startsWith("##[") && !STACK_FRAME.test(line) && !isPassedLine(line);
+const isTelling = (line: string): boolean => line.trim() !== "" && !MARKER_LINE.test(line) && !EXIT_LINE.test(line) && !STACK_FRAME.test(line) && !isPassedLine(line);
 
 /** Whether `line` is past the end of a teardown's error. */
 const isPastError = (line: string): boolean => line.trim() === "" || line.startsWith("##[") || STACK_FRAME.test(line);
@@ -51,10 +63,10 @@ const isPastError = (line: string): boolean => line.trim() === "" || line.starts
  */
 export function jobFailureOf(log: string): JobFailure | null {
   const lines = plainLines(log);
-  const test = lines.map(testNamedBy).find((named) => named !== null);
-  if (test !== undefined) return { kind: "test", text: hidden(test.name) };
+  const [test] = distinctTests(lines.map(testNamedBy).filter((named) => named !== null).map(({ name }) => name));
+  if (test !== undefined) return { kind: "test", text: redacted(test) };
   const error = endingErrorLines(lines).map((line) => line.trim()).join(" ");
-  return error === "" ? null : { kind: "error", text: clippedError(hidden(error)) };
+  return error === "" ? null : { kind: "error", text: clippedError(redacted(error)) };
 }
 
 /**
@@ -88,6 +100,17 @@ function teardownLines(lines: readonly string[]): readonly string[] {
   return end === -1 ? lines : lines.slice(0, end);
 }
 
-const hidden = (text: string): string => redactLeaks(text, TOKEN_PATTERNS).text;
+/**
+ * `names` without those that another of them says in full: a file's heading (`src/a.test.ts (2)`) or a test's own name beside its `file > group > test`, as a runner prints both for one failure. PURE.
+ * @param names the failed tests' names, in the log's order
+ */
+export function distinctTests(names: readonly string[]): string[] {
+  return names.filter((name) => {
+    const file = FILE_HEADING.exec(name)?.[1];
+    return names.every((other) => !other.endsWith(` > ${name}`) && (file === undefined || !other.startsWith(`${file} > `)));
+  });
+}
+
+const redacted = (text: string): string => redactLeaks(text, TOKEN_PATTERNS).text;
 
 const clippedError = (text: string): string => (text.length > ERROR_CHARS ? `${text.slice(0, ERROR_CHARS - 1)}…` : text);

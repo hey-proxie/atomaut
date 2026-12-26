@@ -82,3 +82,18 @@ test("HEY-435: a TAP failure names its test, and its message stops at the next p
   const said = excerpt(stamped("not ok 1 - adds", "  expected 2", "ok 2 - a test that FAILS softly"));
   assert.equal(said, "failing tests (1):\n- adds\nadds:\n    expected 2");
 });
+
+test("HEY-435: one rstest failure printed three ways is listed once", () => {
+  const said = excerpt(stamped(" ✗ src/b.test.ts (2)", "  ✗ group > adds (12ms)", " FAIL  src/b.test.ts > group > adds", "AssertionError: x"));
+  assert.match(said, /^failing tests \(1\):\n- src\/b\.test\.ts > group > adds\n/);
+});
+
+test("a failure's message keeps table rows and ticks of its own", () => {
+  const block = excerpt(stamped(" FAIL  src/a.test.ts > t", "- Expected", "| name | value |", "✓ done"));
+  assert.match(block, /\| name \| value \|\n {2}✓ done/);
+  assert.match(excerpt(stamped("not ok 1 - adds", "  expected: |-", "    ✓ done")), /expected: \|-\n +✓ done/);
+});
+
+test("an ##[error] of the exit code alone is not called what the job ended on", () => {
+  assert.doesNotMatch(excerpt(stamped("##[group]Run x", "##[error]Process completed with exit code 1.")), /the job ended on/);
+});

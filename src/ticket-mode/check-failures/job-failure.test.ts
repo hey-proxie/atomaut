@@ -35,3 +35,12 @@ test("HEY-435: the error a job ended on has its credentials hidden, and is cut t
   assert.match(text, /password=\[redacted: secret\]/);
   assert.equal(text.length, 500);
 });
+
+test("HEY-435: an earlier ##[error] is the line before the last one, and a runner's group line is not", () => {
+  const { text } = jobFailureOf(log("##[error]src/a.ts(1,1): error TS2322", "##[error]src/b.ts(2,1): error TS2304", "##[endgroup]", "##[error]Process completed with exit code 2."))!;
+  assert.equal(text, "##[error]src/b.ts(2,1): error TS2304 ##[error]Process completed with exit code 2.");
+});
+
+test("HEY-435: a file's heading and a case's own name beside the FAIL line are one failed test", () => {
+  assert.deepEqual(jobFailureOf(log(" ✗ src/b.test.ts (2)", "  ✗ group > adds (12ms)", " FAIL  src/b.test.ts > group > adds")), { kind: "test", text: "src/b.test.ts > group > adds" });
+});
