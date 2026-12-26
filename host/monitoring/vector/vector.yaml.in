@@ -138,7 +138,8 @@ transforms:
       if stated == "" && name == "atomaut-terminal.service" && match(line, r'"event":"machine\.local\.(failed|recovered)"') { stated = "info" }
       # A test's headless browser asks for a sandbox Ubuntu does not give it, and goes on without one (HEY-364). `comm` is cut to 15 characters.
       # A `bwrap` inside a `bwrap` sandbox is refused too: Ubuntu's `unpriv_bwrap` profile takes its rights away on purpose.
-      if stated == "" && name == "kernel" && match(line, r'apparmor="DENIED" .*(profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"|profile="unpriv_bwrap" .*comm="bwrap")') { stated = "info" }
+      # A `locale` started in a sandbox may not inherit the sandbox's socket: its own Ubuntu profile leaves sockets out.
+      if stated == "" && name == "kernel" && match(line, r'apparmor="DENIED" .*(profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"|profile="unpriv_bwrap" .*comm="bwrap"|profile="locale" .*comm="locale" family="unix" .*peer="(unpriv_)?bwrap")') { stated = "info" }
       # Ansible's recap of a host with nothing unreachable and nothing failed (HEY-426).
       if stated == "" && match(line, r'^\S+ +: ok=\d+ +changed=\d+ +unreachable=0 +failed=0( |$)') { stated = "info" }
       # A diff the updater printed, what the board typed into a terminal, and Ansible's record of a command it starts, whole text and all.
