@@ -89,7 +89,7 @@ export type ApiStart = Readonly<{ warm?: boolean; dependencyEpic?: string }>;
 export type ApiParts = Readonly<{ seam?: PluginsSeam; options?: ApiStart }>;
 
 /** What a stand-in plugin's next check does, and how many checks have run. */
-export type Script = { next: "pass" | "miss" | "fault" | "throw"; runs: number };
+export type Script = { next: "pass" | "miss" | "fault" | "throw"; runs: number; enabled: boolean };
 
 /** A test clock: the time the seam reports, in milliseconds, which the test moves. */
 export type Clock = { at: number };
