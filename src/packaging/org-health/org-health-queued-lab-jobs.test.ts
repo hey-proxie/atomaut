@@ -15,12 +15,18 @@
  * "ended" tick and the "not a dispatch" test); `dispatchedJobNames` never matching turns 3 red; `fleetWaitingFacts` reading a refused job read
  * as `[]` turns 2 red (the refused-read tick and the facts test).
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { orgHealthNow, fleetWaitingFacts } from "../../work-gate/org-health.ts";
 import { dispatchedLabJobsOrSay } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { dispatchedJobNames, readDispatchedLabJobs } from "../../work-gate/lab-job-orders.ts";
 import type { ProcessListingRead } from "./org-health-queued-lab-jobs.types.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+
+/** A tick reads the host's processes: where the program `file` is `ps`, it lists none. */
+const standIn: StandIn = ({ file }) => (file === "ps" ? { stdout: "" } : undefined);
+after(standInForFile(standIn));
 
 const HOUR_MS = 3_600_000;
 const NOW = Date.parse("2026-10-02T12:00:00Z");

@@ -12,6 +12,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+
+/** No case is about a repository: where the program `file` is `git`, it says this is none. */
+const standIn: StandIn = ({ file }) => (file === "git" ? ({ status: 128, stderr: "fatal: not a git repository\n" }) : undefined);
+after(standInForFile(standIn));
 
 /**
  * The path is absolute: CI runs the suite from the project root, where a cwd-relative `src/...` is no file.
