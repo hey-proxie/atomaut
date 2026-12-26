@@ -74,6 +74,7 @@ export type ReviewerPort = Readonly<{
    * reviewer has ended with no verdict file, and then starts no other for the head by itself. A reviewer without the method is prompted and replaced as before.
    * @param ref the pull request and head whose block is read
    */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- a published contract: a reviewer plugin may leave the method out, and one that has it answers null for nothing written (plugins/atomic-reviewer/port.ts)
   blockedOf?(ref: ReviewerRef): BlockedRead | null;
   /**
    * Posts a verdict file through the verdict door for `ref`, minting the reviewer's token first.
@@ -108,6 +109,7 @@ export type ReviewerPort = Readonly<{
    * of one it has retired.
    * @param pr the pull request whose seat is named
    */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- a published contract: a reviewer plugin may leave the method out, and one that has it answers null for no seat (plugins/atomic-reviewer/port.ts)
   seatLabelOf?(pr: string): string | null;
 }>;
 

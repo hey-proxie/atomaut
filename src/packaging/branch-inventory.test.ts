@@ -218,7 +218,7 @@ test("#1278 POSITIVE CONTROL: identical reads report NO drift -- it must stay sa
 });
 
 test("#1278: ownerOfBranch tolerates `row: undefined` rather than throwing", () => {
-  assert.deepEqual(ownerOfBranch({ branch: "agent/x", row: null }),
+  assert.deepEqual(ownerOfBranch({ branch: "agent/x", row: undefined }),
     { owner: null, source: "unknown" });
 });
 

@@ -4,8 +4,8 @@ import type { BlockersOf } from "./open-pr-file-reads.types.ts";
 /** A predicate over one repo-relative path. */
 export type PathPredicate = (path: string) => boolean;
 
-/** What an open pull request declares it closes: a list of rows, one row written bare, or nothing. */
-export type ClosesValue = number[] | number | null;
+/** What an open pull request declares it closes: a list of rows, or one row written bare. */
+export type ClosesValue = number[] | number;
 
 /** An open pull request as B4 compares it: its changed files, the count GitHub reports for them, the rows it closes, and whether a hold keeps it. */
 export type OtherPr = {

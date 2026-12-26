@@ -11,6 +11,7 @@ export type Exec = NonNullable<Parameters<typeof serveOrdersByRun>[1]["exec"]>;
 
 /** The dependencies a test scenario overrides for one tick of the serve. */
 export type Scenario = {
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- left out takes the tick's default seats file and item, and `null` is a tick with no seats file or an unreadable item, which the tests pass
   seats?: string | null; apply?: ServeByRunDependencies["apply"]; item?: TicketItem | null; exec?: Exec; classes?: string; heldBy?: string;
 };
 

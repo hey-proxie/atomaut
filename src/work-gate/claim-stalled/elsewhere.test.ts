@@ -35,7 +35,7 @@ afterEach(() => forgetActivation());
 
 /** `a11ign/agent-org`'s #38 for #3039: the row is in one repository, the work and its pull request in the other. */
 const ELSEWHERE_PR = { number: 38, headRefName: BRANCH, repoKey: "agent-org", repo: "a11ign/agent-org", reviewDecision: "APPROVED" };
-const CLEAN = { commit: null, refExists: false, worktreeExists: false } as const;
+const CLEAN = { refExists: false, worktreeExists: false } as const;
 
 test("#3075 (8) an OPEN edge and an empty home list do NOT release a claim whose branch has an open PR in the OTHER repository: it reads `pr-owned`", () => {
   const held = tickWith(CLEAN, [claim(20)], { blockedBy: [2258], elsewhere: { open: [ELSEWHERE_PR], merged: [] } });

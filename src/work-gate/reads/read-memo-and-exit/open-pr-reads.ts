@@ -28,7 +28,7 @@ import type { PrViewReader, NarrowedOpenPrsInput, ReadPrsOptions, ReadWholeNoted
  * @param options.memoryPath the open list's memory file, the state directory's own when omitted
  * @param options.nowMs the clock in milliseconds, `Date.now()` by default
  */
-export function readPrs({ run = defaultRun, conditional = isGhRun(run) ? conditionalFor(undefined) ?? undefined : undefined, home = isAmbientRun(run), tickScopesPath = process.env[TICK_SCOPES_ENV], memoryPath, nowMs = Date.now() }: ReadPrsOptions = {}): any[] | null {
+export function readPrs({ run = defaultRun, conditional = isGhRun(run) ? conditionalFor(undefined) : null, home = isAmbientRun(run), tickScopesPath = process.env[TICK_SCOPES_ENV], memoryPath, nowMs = Date.now() }: ReadPrsOptions = {}): any[] | null {
   const scopes = home && tickScopesPath !== undefined ? readTickScopes(tickScopesPath) : null;
   return readPrsWithScopes({ run, conditional, scopes, memoryPath, nowMs });
 }
@@ -79,10 +79,10 @@ function readWholeNoted({ pr, memoryFile, repo, narrowed }: ReadWholeNotedInput)
 /**
  * The open list read whole: through the conditional reader when it is on, and as `readPrsAsListed` asks it when it is not or it fell back. `null` when refused.
  * @param run how `gh` is run
- * @param conditional the conditional reader, or left out when the flag is off
+ * @param conditional the conditional reader, or `null` when the flag is off
  */
-function readPrsWhole(run: GhRun, conditional: ConditionalReads | undefined): any[] | null {
-  return conditional === undefined ? readPrsAsListed(run) : conditionalPrs({ run, conditional });
+function readPrsWhole(run: GhRun, conditional: ConditionalReads | null): any[] | null {
+  return conditional === null ? readPrsAsListed(run) : conditionalPrs({ run, conditional });
 }
 
 /** Where the whole open list is remembered per repository, so a webhook tick re-reads only the pull requests its scopes name (`pr-list-memory.ts`). */

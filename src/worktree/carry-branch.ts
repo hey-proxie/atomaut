@@ -241,7 +241,7 @@ function errorMessage(error: unknown): string {
  * @param deps.record the removal log's writer, `removing` before and `removed` or `failed` after
  */
 function removeCarryScratch(directory: string, repositoryRoot: string, { run, record }: ScratchRemovalDependencies) {
-  const line: ScratchRemovalLine = { path: directory, branch: null, caller: "carry-branch.ts carryBranch", reason: "the carry's throwaway detached worktree (#656)" };
+  const line: ScratchRemovalLine = { path: directory, caller: "carry-branch.ts carryBranch", reason: "the carry's throwaway detached worktree (#656)" };
   if (!didLogRemoving(line, directory, record)) return;
   logRemoved({ ...line, ...removeScratchTree(directory, repositoryRoot, run) }, directory, record);
 }

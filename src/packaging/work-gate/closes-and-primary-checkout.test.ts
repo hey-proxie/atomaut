@@ -144,7 +144,7 @@ test("#2781 done-when 2: every other order is headed with the stale sha and the 
   assert.match(other.prompt, /run host:install$/, "the original text follows, unchanged");
   assert.equal(own.prompt, "own text", "primary-stale already says it");
   assert.deepEqual(withStalePrimaryNotice(orders, PRIMARY_CURRENT), orders, "current: not one byte changed");
-  assert.deepEqual(withStalePrimaryNotice(orders), orders, "not asked: not one byte changed");
+  assert.deepEqual(withStalePrimaryNotice(orders, null), orders, "not asked: not one byte changed");
   assert.deepEqual(withStalePrimaryNotice(orders, { ...PRIMARY_CURRENT, dirty: ["x"] }), orders,
     "dirty but AT origin/main: the orders ARE current, so they are not bannered");
 });
@@ -154,5 +154,5 @@ test("#2781 the tick READS the primary and WIRES it: main() reads it once, feeds
   assert.match(source, /primaryDrift = readPrimaryDriftNow\(\)/);
   assert.match(source, /const decideArguments = \{ primaryDrift,/);
   assert.match(source, /withStalePrimaryNotice\(decideAndTap\(decideArguments\), primaryDrift\)/, "the SAME reading banners the orders");
-  assert.match(source, /const input = decideInputOf\(decideArguments\), orders = decide\(input\);/, "and `decideAndTap` still calls `decide` with the arguments it was given, each `null` reading left out");
+  assert.match(source, /const orders = decide\(decideArguments\);/, "and `decideAndTap` still calls `decide` with the object it was given");
 });

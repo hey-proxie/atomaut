@@ -110,7 +110,7 @@ test("#2470 (7b) the respawn's claim ADOPTS the kept tree: nothing is created, n
   const adopt = (over: AdoptOver = {}) => claimWithWorktree(2416, "worker-2416", {
     branch: BRANCH, worktree: WT, adopt: "worker-7",
     run: ((command: string, arguments_: string[]) => { order.push(`${command} ${arguments_.join(" ")}`); return arguments_.includes("symbolic-ref") ? `${over.head ?? BRANCH}\n` : ""; }) as never,
-    exists: () => over.exists ?? true, owner: () => (over.owner === undefined ? "worker-7" : over.owner),
+    exists: () => over.exists ?? true, owner: () => (over.owner ?? "worker-7"),
     stamp: (w: string, sess: string) => { stamped.push([w, sess]); },
     claim: ((_n: number, _s: string, dependencies: ClaimDependencies) => { claims.push(dependencies); return over.claimed === false ? { claimed: false, reason: "B2 refused" } : { claimed: true, statusMoved: true }; }) as never });
   const won = adopt();

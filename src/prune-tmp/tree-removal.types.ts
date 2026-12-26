@@ -7,7 +7,7 @@ export type RemoveRecordedOptions = { remove: TreeRemover; record: typeof record
 /** Whether a path's worktrees may be removed: refused with the first reason, or not refused. */
 export type ClaimCheck = { refused: false; } | { refused: true; reason: string; };
 /** The line the removal log writes before a removal: the path, who asks, why, and the detail. */
-export type RemovingLine = { path: string; caller: string; reason: string; branch: null; detail: string | undefined; };
+export type RemovingLine = { path: string; caller: string; reason: string; detail: string | undefined; };
 /** Gives the path a removal takes its tree from. */
 export type PathTaker = () => string;
 /** The path, the temp root it must be under, the removal call and the target a removal takes. */
