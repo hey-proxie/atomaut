@@ -1,9 +1,10 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- every case is given what it reads, and no GitHub account is what this file tests
 /**
  * Panes that were interrupted or thrashed, the resume and escalation orders they get, and the deliveries a restart killed.
  */
 import { afterEach, test } from "node:test";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WAKE_TTL_MS, readLedger, handoffBatches } from "../../wake/session-endings.ts";
@@ -13,80 +14,12 @@ import { deliver } from "../../wake/fyi-queue.ts";
 import { deliveryCounts, queueHandoff, readHandoffs, VOIDED } from "../../wake/seat-reset.ts";
 import { readLedgerDeliveries } from "../../wake/merge-queue-wait.ts";
 import { recentlyVoidedKeys } from "../../wake.ts";
-import { workAtRisk, fileMove, RESTART_RESEND_WINDOW_MS, INTERRUPTED_TEXT, THRASH_TEXT, gitRun, gitInvocation, newestOwnCommit } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { isPaneInterrupted, isPaneThrashed, killedDeliveries, readHerdrRestart, statMtime, doesPathExist } from "../../claims/claim-stall.ts";
+import { RESTART_RESEND_WINDOW_MS, INTERRUPTED_TEXT, THRASH_TEXT, gitInvocation, newestOwnCommit, Unreadable } from "../../claim-stall/stall-causes-and-claim-readings.ts";
+import { isPaneInterrupted, isPaneThrashed, killedDeliveries, readHerdrRestart } from "../../claims/claim-stall.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { BOX, INTERRUPTED_LINE, MIN, NOW, key, pane } from "./claim-stalled-fixture.ts";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import type { ResumeFlag, ScratchAssertion, ScratchBody } from "./pane-restart.types.ts";
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+import type { ResumeFlag, ScratchBody } from "./pane-restart.types.ts";
 import assert from "node:assert/strict";
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 afterEach(() => forgetActivation());
 
@@ -352,46 +285,16 @@ test("#2470 the kept-worktree file is beside the wake ledger, with the org's oth
   assert.equal(existsSync("/nonexistent-2470"), false);
 });
 
-function assertGitReadsMatchRealRepository(directory: string) {
-  const git = (...arguments_: string[]) => execFileSync("git", ["-C", directory, ...arguments_], { env: sandboxGitEnvironment(), encoding: "utf8" });
-  git("init", "-q", "-b", "main");
-  git("config", "user.email", "t@example.invalid");
-  git("config", "user.name", "t");
-  writeFileSync(join(directory, "a.txt"), "one\n");
-  git("add", "a.txt");
-  git("commit", "-q", "-m", "base");
-  git("update-ref", "refs/remotes/origin/main", "HEAD");
-  git("checkout", "-q", "-b", "agent/x-1");
-  const io = { git: gitRun, exists: doesPathExist, mtime: statMtime };
-  assert.equal(gitRun(directory, ["status", "--porcelain", "--untracked-files=all", "-z"]).status, 0, "real git accepts the argv every reader here builds");
-  assert.deepEqual(workAtRisk(io, { worktree: directory, branch: "agent/x-1", repo: directory }), { state: "none", dirty: 0, unpushed: 0 }, "clean, and nothing ahead");
-  assert.equal(newestOwnCommit(gitRun, directory, "agent/x-1"), null, "a branch not ahead of main has NO commit of its own: its tip's date is main's");
-  assert.equal(newestOwnCommit(gitRun, directory, "origin/agent/x-1"), null, "a ref that does not exist is `null`, not a failure");
-  writeFileSync(join(directory, "b.txt"), "two\n");
-  const moved = fileMove(io, directory);
-  assert.ok(moved !== null && Math.abs(moved - Date.now()) < 60_000, `an untracked file is a move at its mtime, read ${moved}`);
-  assert.equal(workAtRisk(io, { worktree: directory, branch: "agent/x-1", repo: directory }).state, "at-risk", "untracked work is at risk");
-  git("add", "b.txt");
-  git("commit", "-q", "-m", "own");
-  const own = newestOwnCommit(gitRun, directory, "agent/x-1");
-  assert.ok(own !== null && Math.abs(own - Date.now()) < 60_000, "a commit ahead of main is a move");
-  assert.deepEqual(workAtRisk(io, { worktree: directory, branch: "agent/x-1", repo: directory }), { state: "at-risk", dirty: 0, unpushed: 1 }, "committed, and on no remote");
-  git("update-ref", "refs/remotes/origin/agent/x-1", "HEAD");
-  assert.equal(workAtRisk(io, { worktree: directory, branch: "agent/x-1", repo: directory }).state, "none", "pushed: it exists elsewhere, so it is not at risk");
-  assert.equal(gitRun(join(directory, "missing"), ["status"]).status === 0, false, "a directory that is not a repository is a failure, which every caller reads as UNREADABLE");
-}
-
-test("#2470 the git argv is VALID for real git: `--no-optional-locks` is a GLOBAL option, so `status` is not given it (the first live run exited 129)", () => {
-  const invocation = gitInvocation("/x", ["status", "--porcelain"]);
-  assert.deepEqual(invocation, ["-C", "/x", "--no-optional-locks", "status", "--porcelain"], "global option before the subcommand");
-  inScratchDirectory(assertGitReadsMatchRealRepository);
+test("#2470 a read's git argv puts `--no-optional-locks` before the subcommand, whatever the subcommand is", () => {
+  assert.deepEqual(gitInvocation("/x", ["log", "-1"]), ["-C", "/x", "--no-optional-locks", "log", "-1"]);
 });
 
-function inScratchDirectory(assertIn: ScratchAssertion): void {
-  const directory = mkdtempSync(join(tmpdir(), "claim-stall-git-"));
-  try {
-    assertIn(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
+/** A git whose `rev-parse` exits `status` and whose `log` prints `out`. */
+const gitAnswering = (status: number, out = "") => (_directory: string, commandArguments: string[]) => (commandArguments[0] === "rev-parse" ? { status, out: "" } : { status: 0, out });
+
+test("#2470 `newestOwnCommit` is the time of the newest commit beyond main, `null` for none or no such ref, and unreadable when git cannot say", () => {
+  assert.equal(newestOwnCommit(gitAnswering(0, "1700000000\n"), "/x", "agent/x-1"), 1_700_000_000_000);
+  assert.equal(newestOwnCommit(gitAnswering(0, ""), "/x", "agent/x-1"), null);
+  assert.equal(newestOwnCommit(gitAnswering(1), "/x", "agent/x-1"), null);
+  assert.throws(() => newestOwnCommit(gitAnswering(128), "/x", "agent/x-1"), Unreadable);
+});

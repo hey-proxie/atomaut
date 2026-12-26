@@ -4,6 +4,7 @@ import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { BOARD_LINES_2026_10_25 } from "./board-lines-fixture.ts";
@@ -274,32 +275,32 @@ async function captureStderr(written: string[], work: WorkStep): Promise<void> {
 }
 
 test("HEY-355: a check whose merge commit the running version holds is queued a verifier run, though no acceptance file names its ticket", async () => {
-  const { root, released } = await toolRelease();
+  const { root, released, git } = toolRelease();
   const board = mergedBoard(root, [released]);
-  await board.sweep();
+  await answeringPrograms(git, board.sweep);
   const check = board.checks()["A11-605#1"];
   assert.equal(check.waitingFor, undefined);
   assert.equal(typeof check.verifier?.run, "string");
 });
 
 test("HEY-355: a ticket with a second merge the running version does not hold still waits for a release", async () => {
-  const { root, released, unreleased } = await toolRelease();
+  const { root, released, unreleased, git } = toolRelease();
   const board = mergedBoard(root, [released, unreleased]);
-  await board.sweep();
+  await answeringPrograms(git, board.sweep);
   assert.equal(board.checks()["A11-605#1"].waitingFor, "release");
   assert.equal(board.checks()["A11-605#1"].verifier, undefined);
 });
 
 test("HEY-355: a history that cannot be read leaves the check waiting for a release, and the log says why once over two sweeps", async () => {
-  const { root, released } = await toolRelease();
+  const { root, released, git } = toolRelease();
   const unreadable = join(root, "..", "v9.9.9");
   mkdirSync(unreadable);
   writeFileSync(join(unreadable, "package.json"), JSON.stringify({ repository: `https://github.com/${TOOL_REPOSITORY}` }));
   const board = mergedBoard(unreadable, [released]);
-  const written = await stderrOf(async () => {
+  const written = await stderrOf(() => answeringPrograms(git, async () => {
     await board.sweep();
     await board.sweep();
-  });
+  }));
   const said = written.filter((line) => line.includes("history"));
   assert.equal(board.checks()["A11-605#1"].waitingFor, "release");
   assert.equal(said.length, 1);

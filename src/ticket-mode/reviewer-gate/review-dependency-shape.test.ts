@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- CI's acceptance job reads the next line only as a `//` comment (#827)
-// no-token: declaredGhAccount -- `git` and the repository root are injected and `pnpm` is a stub on PATH; no call here reaches the GitHub account lookup, which is only in the import graph
+// no-token: declaredGhAccount -- `git` and the repository root are injected and `pnpm` is answered in process; no call here reaches the GitHub account lookup, which is only in the import graph
 /**
  * HEY-10: A REVIEW TREE'S DEPENDENCY STEP FOLLOWS THE REPOSITORY'S SHAPE, NOT WHETHER ITS KEY IS EMPTY.
  *
@@ -10,12 +10,14 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, relative } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { prepareReviewCheckout } from "../../reviewer/reviewer-gate-sync.ts";
 import { prepareReviewCheckoutAsync } from "./reviewer-start-async.ts";
-import type { Form, CheckoutPair, FormBody, FormSessionBody, Restore, StubLog, WorkspaceManifest } from "./review-dependency-shape.types.ts";
+import type { DeclaredPackages, Form, CheckoutPair, FormBody, FormSessionBody, Registry, Restore, WorkspaceManifest } from "./review-dependency-shape.types.ts";
 
 const restores: Restore[] = [];
 afterEach(() => { while (restores.length > 0) restores.pop()?.(); });
@@ -24,63 +26,68 @@ afterEach(() => { while (restores.length > 0) restores.pop()?.(); });
 const SESSIONS = ["reviewer-7", "reviewer-plugin-7"];
 const FORMS: Form[] = ["sync", "async"];
 
-/** A `pnpm` that logs `<directory> <arguments>` and, for an install, writes what the manifest declares the way pnpm does: THROUGH whatever link is at `.bin` or a scope. */
-const PNPM_STUB = String.raw`#!/usr/bin/env node
-const { appendFileSync, existsSync, readFileSync, mkdirSync, writeFileSync, symlinkSync } = require("node:fs");
-const { dirname, relative } = require("node:path");
-appendFileSync(process.env.PNPM_STUB_LOG, process.cwd() + " " + process.argv.slice(2).join(" ") + "\n");
-if (process.argv[2] !== "install") process.exit(0);
-if (process.env.PNPM_STUB_UNPUBLISHED) {
-  console.log("ERR_PNPM_FETCH_404  " + process.env.PNPM_STUB_UNPUBLISHED + " is not in the npm registry");
-  process.exit(1);
-}
-const manifest = JSON.parse(readFileSync("package.json", "utf8"));
-mkdirSync("node_modules/.bin", { recursive: true });
-for (const name of Object.keys({ ...manifest.devDependencies, ...manifest.dependencies })) {
-  if (existsSync("node_modules/" + name)) continue;
-  const stored = "node_modules/.pnpm/" + name.replace("/", "+") + "/node_modules/" + name;
-  mkdirSync(stored, { recursive: true });
-  mkdirSync(dirname("node_modules/" + name), { recursive: true });
-  symlinkSync(relative(dirname("node_modules/" + name), stored), "node_modules/" + name);
-  writeFileSync("node_modules/.bin/" + name.split("/").pop(), "");
-}
-`;
-
-const PNPM_STUB_VARIABLES = ["PATH", "npm_execpath", "PNPM_STUB_LOG", "PNPM_STUB_UNPUBLISHED"];
-
 const git = (_command: string, arguments_: string[]): string => (arguments_.includes("rev-parse") ? "abc12345abc12345\n" : "");
 
-/** A clone and the review tree of `session`, both empty, with a stub `pnpm`; `link` runs the whole checkout in `form`. */
+/** A clone and the review tree of `session`, both empty, with a stand-in `pnpm`; `link` runs the whole checkout in `form`, and `unpublish` names a package the registry does not hold. */
 function world(session = "reviewer-7") {
   const directory = temporaryDirectory("review-shape-");
   const clone = join(directory, "clone");
   const root = join(directory, "reviews");
   const tree = join(root, session);
   for (const made of [clone, tree]) mkdirSync(made, { recursive: true });
-  const calls = stubPnpm(directory);
+  pnpmOnPath(directory);
+  const registry: Registry = {};
+  const calls: string[] = [];
   const where = { pr: 7, session, root, repoRoot: clone };
+  const checkout = async (form: Form) => (form === "sync" ? prepareReviewCheckout({ ...where, git }) : await prepareReviewCheckoutAsync({ ...where, git: async (command, arguments_) => git(command, arguments_) }));
   const link = async (form: Form) => {
-    const answer = form === "sync" ? prepareReviewCheckout({ ...where, git }) : await prepareReviewCheckoutAsync({ ...where, git: async (command, arguments_) => git(command, arguments_) });
+    const answer = await answeringPrograms(pnpmAnswering(calls, registry), () => checkout(form));
     return "refusal" in answer ? answer.refusal : null;
   };
-  return { clone, tree, calls, link };
+  return { clone, tree, calls: () => calls, link, unpublish: (name: string) => { registry.unpublished = name; } };
+}
+
+/** A `pnpm` that records `<directory> <arguments>` in `calls`, holds no package `registry` names as unpublished, and, for an install, writes what the manifest declares the way pnpm does: THROUGH whatever link is at `.bin` or a scope. */
+const pnpmAnswering = (calls: string[], registry: Registry): StandIn => ({ file, args: commandArguments, cwd }) => {
+  if (file !== "pnpm") return undefined;
+  calls.push(`${cwd} ${commandArguments.join(" ")}`);
+  if (commandArguments[0] !== "install") return {};
+  if (registry.unpublished !== undefined) return { status: 1, stdout: `ERR_PNPM_FETCH_404  ${registry.unpublished} is not in the npm registry\n` };
+  installDeclared(cwd);
+  return {};
+};
+
+function installDeclared(directory: string): void {
+  const declared = JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as DeclaredPackages;
+  mkdirSync(join(directory, "node_modules", ".bin"), { recursive: true });
+  const names = Object.keys({ ...declared.devDependencies, ...declared.dependencies });
+  for (const name of names) installPackage(directory, name);
+}
+
+function installPackage(directory: string, name: string): void {
+  const link = join(directory, "node_modules", name);
+  if (existsSync(link)) return;
+  const stored = join(directory, "node_modules", ".pnpm", name.replace("/", "+"), "node_modules", name);
+  mkdirSync(stored, { recursive: true });
+  mkdirSync(dirname(link), { recursive: true });
+  symlinkSync(relative(dirname(link), stored), link);
+  writeFileSync(join(directory, "node_modules", ".bin", name.split("/").pop()!), "");
 }
 
 /**
- * Puts {@link PNPM_STUB}, written into `dir`, first on PATH until the test ends, and answers the calls it was given.
- * @param directory the directory the stub is written into
+ * Until the test ends, the first `pnpm` on PATH is an empty file in `directory`: the code looks for one on disk before it starts it, and the start is answered in process.
+ * @param directory the directory the file is written into
  */
-function stubPnpm(directory: string): StubLog {
-  const log = join(directory, "pnpm.log");
-  writeFileSync(join(directory, "pnpm"), PNPM_STUB);
+function pnpmOnPath(directory: string): void {
+  writeFileSync(join(directory, "pnpm"), "");
   chmodSync(join(directory, "pnpm"), 0o755);
-  const before = PNPM_STUB_VARIABLES.map((name): [string, string | undefined] => [name, process.env[name]]);
+  const before = PNPM_VARIABLES.map((name): [string, string | undefined] => [name, process.env[name]]);
   restores.push(() => { for (const variable of before) restoreVariable(variable); });
-  Object.assign(process.env, { PATH: `${directory}${delimiter}${process.env.PATH}`, PNPM_STUB_LOG: log });
+  process.env.PATH = `${directory}${delimiter}${process.env.PATH}`;
   delete process.env.npm_execpath;
-  delete process.env.PNPM_STUB_UNPUBLISHED;
-  return () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []);
 }
+
+const PNPM_VARIABLES = ["PATH", "npm_execpath"];
 
 function restoreVariable([name, value]: [string, string | undefined]): void {
   if (value === undefined) delete process.env[name];
@@ -241,7 +248,7 @@ inBothFormsAndKeys("a tree that starts without an unpublished dependency still r
   inBothCheckouts(at, "packages/x", "@acme/x");
   installed(at.clone, "@acme/registry");
   manifest(at.tree, { dependencies: { unpublished: "1" } });
-  process.env.PNPM_STUB_UNPUBLISHED = "unpublished";
+  at.unpublish("unpublished");
   assert.equal(await at.link(form), null);
   assert.equal(existsSync(join(at.tree, "node_modules", "unpublished")), false, "CONTROL: the install did not supply it");
   assert.equal(sourceOf(at.tree, "@acme/x"), at.tree);

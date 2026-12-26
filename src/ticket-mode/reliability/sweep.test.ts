@@ -15,6 +15,7 @@ import { enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.t
 import { loadWatches, reliabilityWatchesPath } from "./store.ts";
 import { HAND_FIX_AFTER_MS, syncReliabilityWatches } from "./sweep.ts";
 import type { ServedHolder, ToolFolder, WithDependencies, WithHook, WithRestoreState, WithSource, WithStateTypes, WithStore, WorldOptions } from "./sweep.types.ts";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { TOOL_REPOSITORY, toolRelease } from "../after-merge/tool-release-fixture.ts";
 
 const DESCRIPTION = "## Done-when\n\n### After merge (who runs it)\n\n* Figure: synchronous holds under 10 an hour, for 7d\n";
@@ -299,11 +300,11 @@ test("the figure of the week before the fix is installed is no breach", async ()
 
 test("HEY-355: a fix whose acceptance file does not name its ticket is installed when the running version holds its merge commit", async () => {
   const harness = world();
-  const { root, released } = await toolRelease();
+  const { root, released, git } = toolRelease();
   (harness.ctx as WithHook).hook = { bin: join(root, "src", "bin.ts") };
   harness.store.set({ ...harness.queue(), runLog: { "A11-900": [{ kind: "merged", url: `https://github.com/${TOOL_REPOSITORY}/pull/2323`, commit: released, at: 1 }] } });
   harness.tracker.completeAs("A11-900", "person");
-  await harness.sweep();
+  await answeringPrograms(git, harness.sweep);
   assert.deepEqual([harness.watch().state, harness.watch().began], ["watching", harness.now()]);
 });
 
