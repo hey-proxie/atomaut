@@ -17,11 +17,11 @@ import { IO_FULL_MARK } from "./io-full-mark.ts";
 export {IO_FULL_MARK} from "./io-full-mark.ts";
 import { CPU_SOME_MARK } from "./cpu-some-mark.ts";
 export { CPU_SOME_MARK } from "./cpu-some-mark.ts";
-import { FULL_SHARE, percentOf } from "./processor-use.ts";
+import { FULL_SHARE, percentOf, PROCESSOR_WINDOW_MS } from "./processor-use.ts";
 import { heldUnits } from "./runnable.ts";
 import type { OwnResource } from "../board-load/share.types.ts";
 import type { HostSample, Resource } from "./sample.types.ts";
-import type { SetAside, PressureState, Mark, LoadReading } from "./state.types.ts";
+import type { SetAside, PressureState, Mark, LoadReading, LastLook } from "./state.types.ts";
 
 
 
@@ -122,15 +122,17 @@ const lowMemoryReason = (sample: HostSample): string[] => (isLowAvailable(sample
 export const isOverloaded = ({ load, cores }: LoadReading, inUse: number | undefined): boolean => load > cores && (inUse === undefined || inUse >= FULL_SHARE);
 
 /**
- * The host's `cpu some` at `sample` as it is judged: without the runs held to a share while the processors are not full. It is then the most that a run that is not held, or a service, waits, and never more than the host's own, since
+ * The host's `cpu some` at `sample` as it is judged: without the runs and services held to a share while the processors are not full. It is then the most that a run or a service that is not held waits, and never more than the host's own, since
  * pressure is a share of time that cannot be subtracted. PURE.
  */
 export function cpuStall(sample: HostSample): number {
   const { psi, inUse, scopes, services } = sample;
   const host = psi.cpu.some.avg10;
   const held = heldUnits(scopes);
-  if (inUse === undefined || inUse >= FULL_SHARE || held.size === 0) return host;
-  const others = [...scopes.filter(({ unit }) => !held.has(unit)), ...services];
+  const free = services.filter(({ isHeld }) => isHeld !== true);
+  const isNoneHeld = held.size === 0 && free.length === services.length;
+  if (isNoneHeld || inUse === undefined || inUse >= FULL_SHARE) return host;
+  const others = [...scopes.filter(({ unit }) => !held.has(unit)), ...free];
   return Math.min(host, Math.max(0, ...others.map(({ cpuSome }) => cpuSome ?? 0)));
 }
 
@@ -140,6 +142,16 @@ function loadReason({ load, cores, inUse }: HostSample): string[] {
   return [`load ${load.toFixed(1)} past ${cores} cores${full}`];
 }
 
+
+/**
+ * The load that starts are held by at `now`, after the `look` the jobserver made last: {@link heldLoad} of `reading`, with the share in use of that look only while it is no older than {@link PROCESSOR_WINDOW_MS}. A look
+ * that hangs would otherwise keep a share from before an overload, and the load would hold nothing. PURE.
+ */
+export function heldLoadAfter(reading: LoadReading, look: LastLook, now: number): LoadReading {
+  const { state, sample } = look;
+  const isFresh = !("unavailable" in sample) && now - sample.at <= PROCESSOR_WINDOW_MS;
+  return heldLoad(reading, state, isFresh ? sample.inUse : undefined);
+}
 
 /**
  * The load that starts are held by: `reading`'s, but never past the cores while that was set aside as the board's own, or while the processors are not full. PURE.

@@ -56,7 +56,7 @@ async function hostOf(seams: SampleSeams): Promise<HostSample> {
   if (host === null) throw new Error("the memory figures lack MemTotal, MemAvailable, SwapTotal or SwapFree");
   const [load, cores, processors] = [seams.load(), seams.cores(), await processorsOf(seams)];
   const reads: Judged = { cores, isAsked: load > cores || cpu.some.avg10 >= CPU_SOME_MARK };
-  const [scopes, services] = await Promise.all([scopesOf(seams, reads), servicesOf(seams)]);
+  const [scopes, services] = await Promise.all([scopesOf(seams, reads), servicesOf(seams, reads)]);
   return { ...host, at: seams.now(), psi: { memory, cpu, io }, load, cores, scopes, services, ...processorFigures(processors) };
 }
 
@@ -130,12 +130,12 @@ async function textOf(seams: MemorySeams, path: string): Promise<string> {
 /** How far under the user manager a service is looked for: `app.slice` and a slice or two below it. */
 const SERVICE_DEPTH = 4;
 
-/** Every service of the user manager outside the runs' slice, as `seams` read it now; none when the slice has no directory, or none under a user manager. */
-async function servicesOf(seams: MemorySeams): Promise<ServiceSample[]> {
+/** Every service of the user manager outside the runs' slice, as `seams` read it now and `judged` by; none when the slice has no directory, or none under a user manager. */
+async function servicesOf(seams: SampleSeams, judged: Judged): Promise<ServiceSample[]> {
   const attemptedSlice = await attemptAsync(() => seams.sliceDir());
   const slice = attemptedSlice.ok ? attemptedSlice.value : null;
   const manager = /^.*\/user@\d+\.service(?=\/)/.exec(slice ?? "")?.[0];
-  return slice === null || manager === undefined ? [] : servicesUnder({ seams, runs: slice }, manager, SERVICE_DEPTH);
+  return slice === null || manager === undefined ? [] : servicesUnder({ seams, runs: slice, judged }, manager, SERVICE_DEPTH);
 }
 
 /** The services in the slice at `directory` and the slices in it, down to `depth`, as `walk` reads them, leaving out its `runs` slice. */
@@ -144,23 +144,28 @@ async function servicesUnder(walk: Readonly<ServiceWalk>, directory: string, dep
   const names = attemptedNames.ok ? attemptedNames.value : [];
   const found = await Promise.all(names.map(async (name) => {
     const path = join(directory, name);
-    if (name.endsWith(".service")) return serviceAt(walk.seams, path, name);
+    if (name.endsWith(".service")) return serviceAt(walk, path);
     return name.endsWith(".slice") && path !== walk.runs && depth > 0 ? servicesUnder(walk, path, depth - 1) : [];
   }));
   return found.flat();
 }
 
-/** The service `name` whose cgroup is at `path`, read through `seams`, as a list of one, or none when it ended before it was read. */
-async function serviceAt(seams: MemorySeams, path: string, name: string): Promise<ServiceSample[]> {
-  const read = async (file: string): Promise<string> => {
-    const attempted = await attemptAsync(() => seams.read(join(path, file)));
-    return attempted.ok ? attempted.value : "";
-  };
-  const [current, stat, pressure] = await Promise.all([read("memory.current"), read("memory.stat"), read("cpu.pressure")]);
+/** The service whose cgroup is at `path`, read as `walk` reads, as a list of one, or none when it ended before it was read. */
+async function serviceAt(walk: Readonly<ServiceWalk>, path: string): Promise<ServiceSample[]> {
+  const { seams, judged } = walk;
+  const name = basename(path);
+  const [current, stat] = await Promise.all([textOf(seams, join(path, "memory.current")), textOf(seams, join(path, "memory.stat"))]);
   const charged = wholeNumber(current);
   if (charged === null) return [];
   const bytes = heldBytes(charged, stat);
-  return [{ service: name, bytes, recentBytes: bytes, ...cpuSomeOf(pressure) }];
+  const share = await shareOf(seams, path, judged);
+  return [{ service: name, bytes, recentBytes: bytes, ...ofService(share) }];
+}
+
+/** What a service keeps of its `share`: its runnable processes are no run's, so they are not counted. PURE. */
+function ofService(share: Pick<ScopeSample, "cpuSome" | "isHeld">): Pick<ServiceSample, "cpuSome" | "isHeld"> {
+  const { cpuSome, isHeld } = share;
+  return { ...(cpuSome === undefined ? {} : { cpuSome }), ...(isHeld === undefined ? {} : { isHeld }) };
 }
 
 /** What a cgroup charged `charged` bytes, with the `memory.stat` text `stat`, holds that the kernel cannot take back. PURE. */

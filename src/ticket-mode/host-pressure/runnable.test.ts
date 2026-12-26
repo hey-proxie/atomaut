@@ -70,3 +70,18 @@ test("HEY-451: processes are read only when the load is past the cores or cpu so
   const [loaded, stalled] = [await readsOf(16.1, 0), await readsOf(1, 40)];
   assert.deepEqual([loaded.length, stalled.length], [1, 1]);
 });
+
+test("HEY-451: a service gives its cpu some, and one with a quota under the host's cores is held", async () => {
+  const manager = "/cgroup/user@1000.service";
+  const files: Record<string, string> = { "memory.current": "1\n", "memory.stat": "anon 1\n", "cpu.max": "100000 100000\n", "cpu.pressure": "some avg10=90 avg60=0 avg300=0 total=0\n" };
+  const sample = await takeSample({
+    meminfo: async () => "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n",
+    sliceDir: async () => `${manager}/agent-org-runs.slice`,
+    list: async (path) => (path === manager ? ["a.service"] : []),
+    read: async (path) => files[path.slice(path.lastIndexOf("/") + 1)] ?? "",
+    pressure: async () => "some avg10=0 avg60=0 avg300=0 total=0\n",
+    load: () => 1, cores: () => 16, freeBytes: () => 0, now: () => 0,
+  });
+  assert.ok(!("unavailable" in sample));
+  assert.deepEqual(sample.services, [{ service: "a.service", bytes: 1, recentBytes: 1, cpuSome: 90, isHeld: true }]);
+});

@@ -10,7 +10,7 @@ export type Resource = "memory" | "cpu" | "io";
 export type ScopeSample = Readonly<{ scope: string; unit: string; bytes: number; cpuUsec: number | null; swapBytes: number; cores?: number; cpuSome?: number; runnable?: number; isHeld?: boolean }>;
 
 /** A service outside the runs' slice: its unit's name, what it holds now (the page cache and reclaimable slab the kernel counts as available left out), and the most it has lately used, which is what it uses now until a watch over the looks raises it (`services.ts`). */
-export type ServiceSample = Readonly<{ service: string; bytes: number; recentBytes: number; cpuSome?: number }>;
+export type ServiceSample = Readonly<{ service: string; bytes: number; recentBytes: number; cpuSome?: number; isHeld?: boolean }>;
 
 /** The host at `at`, when it can be read. `processors` is the time of `/proc/stat`, `runnable` its runnable tasks, and `inUse` the share of the processors in use over the last looks (`processor-use.ts`, HEY-451). */
 export type HostSample = HostMemory & Readonly<{ at: number; psi: Readonly<Record<Resource, Psi>>; load: number; cores: number; scopes: readonly ScopeSample[]; services: readonly ServiceSample[]; processors?: ProcessorTicks; runnable?: number; inUse?: number }>;
@@ -33,8 +33,8 @@ export type SampleSeams = MemorySeams & Readonly<{
   children?: ProcSeams["children"];
 }>;
 
-/** Where the services under a directory are walked from: the seams to read with and the runs' slice. */
-export type ServiceWalk = { seams: MemorySeams; runs: string };
+/** Where the services under a directory are walked from: the seams to read with, the runs' slice, and what a service's processes are judged by. */
+export type ServiceWalk = { seams: SampleSeams; runs: string; judged: Judged };
 
 /** What a scope's processes are judged by: the host's cores, and whether they are read at this look. */
 export type Judged = Readonly<{ cores: number; isAsked: boolean }>;

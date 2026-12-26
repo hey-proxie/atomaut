@@ -28,6 +28,7 @@ import { expectedPeak } from "./peaks.ts";
 import type { Expected, Peaks } from "./peaks.types.ts";
 import type { HostSample, Resource } from "./sample.types.ts";
 import { serviceMemory, unleasedServices } from "./services.ts";
+import { isOverloaded } from "./state.ts";
 import type { PressureState } from "./state.types.ts";
 import type { HostView, Candidate, Claim, UnderWay, Admission, Need, Free, ReadHost, Standing } from "./admission.types.ts";
 import type { PressedWait, FigureOf } from "./admission.types.ts";
@@ -143,12 +144,19 @@ function lessReserve(free: Free, sample: HostSample): Free {
 const BORROW_LEAVES_SHARE = 0.05;
 
 /**
- * What measured use of the host of `sample` leaves idle, whatever its leases hold: the cores its 1-minute load does not use, and the memory still available beyond the heavy services, the `claims` of the starts under way and
+ * What measured use of the host of `sample` leaves idle, whatever its leases hold: the cores {@link coresInUse} leaves, and the memory still available beyond the heavy services, the `claims` of the starts under way and
  * the larger of the host's floor and {@link BORROW_LEAVES_SHARE} of it. PURE.
  */
 function idleRoom(sample: HostSample, { claims }: UnderWay): Free {
   const memoryBytes = sample.availableBytes - serviceMemory(sample.services) - claimedOf(claims, (claim) => claim.memoryBytes) - Math.max(floorOf(sample), BORROW_LEAVES_SHARE * sample.totalBytes);
-  return { memoryBytes: Math.max(0, memoryBytes), tokens: Math.max(0, sample.cores - Math.ceil(sample.load) - claimedOf(claims, (claim) => claim.tokens)) };
+  return { memoryBytes: Math.max(0, memoryBytes), tokens: Math.max(0, sample.cores - coresInUse(sample) - claimedOf(claims, (claim) => claim.tokens)) };
+}
+
+/** The cores the host of `sample` uses: its 1-minute load, or, past the cores on a host whose processors are not full, the share in use, since that load counts tasks that wait for a core they may not leave (HEY-451). PURE. */
+function coresInUse(sample: HostSample): number {
+  const { load, cores, inUse } = sample;
+  const isConfined = load > cores && inUse !== undefined && !isOverloaded(sample, inUse);
+  return Math.ceil(isConfined ? inUse * cores : load);
 }
 
 /** Why a short start could borrow nothing: `figure` is what measured use shows, and a host not calm, as its `state` says, lends nothing, so its `room` is null. PURE. */

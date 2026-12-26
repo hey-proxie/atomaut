@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import type { HostSample } from "./sample.types.ts";
 import {GB, hostSample, scopeSample, stall} from "./samples.test.support.ts";
-import { cpuStall, heldLoad, pressureState } from "./state.ts";
+import { cpuStall, heldLoad, heldLoadAfter, pressureState } from "./state.ts";
 import type { PressureState } from "./state.types.ts";
 import type { PressureCase } from "./state.types.ts";
 
@@ -133,4 +133,17 @@ test("HEY-451: cpu some without the held runs is the most another run or a servi
   assert.equal(stallOf(60, 0.3, { ...service, cpuSome: 0 }), 10);
   assert.equal(stallOf(60, 0.8), 60);
   assert.equal(stallOf(60, undefined), 60);
+  const pinned = { ...service, cpuSome: 90, isHeld: true };
+  const psi = { memory: stall(), cpu: stall(60), io: stall() };
+  const alone = hostSample({ psi, inUse: 0.3, services: [pinned] });
+  assert.equal(cpuStall(alone), 0);
+});
+
+test("HEY-451: a look older than 15 seconds no longer says the processors are idle", () => {
+  const look = { state: null, sample: hostSample({ at: 1000, inUse: 0.3 }) };
+  const reading = { load: 41, cores: 16 };
+  assert.deepEqual(heldLoadAfter(reading, look, 16_000), { load: 16, cores: 16 });
+  assert.deepEqual(heldLoadAfter(reading, look, 16_001), reading);
+  const unread = { at: 1000, unavailable: "no PSI", cores: 16, freeBytes: 0 };
+  assert.deepEqual(heldLoadAfter(reading, { state: null, sample: unread }, 1000), reading);
 });

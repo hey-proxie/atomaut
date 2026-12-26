@@ -1,6 +1,6 @@
 import type { OwnResource } from "../board-load/share.types.ts";
 import type { Resource } from "./sample.types.ts";
-import type { HostSample } from "./sample.types.ts";
+import type { HostSample, Sample } from "./sample.types.ts";
 
 export type Pressure = "calm" | "busy" | "pressure";
 
@@ -9,6 +9,9 @@ export type SetAside = OwnResource | "load";
 
 /** The state, why it is that, how many samples in a row have been under the marks of `pressure` while it still stands, what was set aside as the board's own, when anything was, and, under `pressure`, what pressed at the last look that reached its marks. */
 export type PressureState = Readonly<{ state: Pressure; why: string; quiet: number; setAside?: readonly SetAside[]; pressedOn?: readonly Resource[] }>;
+
+/** The jobserver's last look: its sample of the host, and the state it judged. */
+export type LastLook = Readonly<{ sample: Sample; state: PressureState | null }>;
 
 /** One mark: what it is called, the figure a sample has, and the line it is held against. */
 export type Mark = Readonly<{ name: string; on: Resource; of: (sample: HostSample) => number; atLeast: number }>;
