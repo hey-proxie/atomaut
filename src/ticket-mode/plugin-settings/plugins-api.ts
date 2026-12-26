@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { agentOrgHome } from "../../install/paths.ts";
-import { foundInChild, pageDependencies } from "../../plugins/check-child.ts";
+import { foundInChild, pageDependencies } from "../../plugins/check-child-program.ts";
 import type { CheckScope } from "../../plugins/check-child.types.ts";
 import type { PluginCliDependencies } from "../../plugins/cli.types.ts";
 import { liveSwitchListener } from "../../install/listener-switch.ts";

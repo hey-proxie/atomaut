@@ -1,6 +1,6 @@
 import type { treeOfWorkingCopy } from "../src/lib/test-runs/check-stamp.ts";
 import type { CheckedRun } from "../src/lib/test-runs/check-stamp.types.ts";
-import type { executePlan, planInChild } from "./check-changed.ts";
+import type { executePlan, planInChild } from "./check-changed-program.ts";
 import type { CheckPlan } from "./check-plan.types.ts";
 import type { StagedRun } from "./check-stages.types.ts";
 import type { publishCaches, seedCaches } from "./warm-caches.ts";

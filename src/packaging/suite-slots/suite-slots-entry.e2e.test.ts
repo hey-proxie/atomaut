@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findOnPath, IONICE_CLASS, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, slotDirectory, isInsideSlot } from "../../suite-slots/suite-slots.ts";
+import { findOnPath, IONICE_CLASS, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, slotDirectory, isInsideSlot } from "../../suite-slots/suite-slots-program.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 
 

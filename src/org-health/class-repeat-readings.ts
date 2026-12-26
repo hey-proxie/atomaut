@@ -4,9 +4,9 @@
 import { SIGNALS, clear, unknown } from "./thresholds.ts";
 import type { Reading } from "./index.types.ts";
 import type { ClassRepeatReadingsInput, ClassRepeatTrippedInput, FilingsByClass, RepeatReadingsInput } from "./class-repeat-readings.types.ts";
-import { CLASS_REPEAT_WINDOW_MS, FAILURE_CLASSES_PATH, CLASS_LABEL_PREFIX, groupByClass, newestOccurrence, occurrencesOf, type ClassGroup, type Filing } from "../failures/class-repeat.ts";
+import { CLASS_REPEAT_WINDOW_MS, FAILURE_CLASSES_PATH, CLASS_LABEL_PREFIX, groupByClass, newestOccurrence, occurrencesOf, type ClassGroup, type Filing } from "../failures/class-repeat-program.ts";
 
-const rowsText = (rows: import("../failures/class-repeat.ts").ClassRow[]): string => rows.map((r) => `#${r.number}`).join(", ");
+const rowsText = (rows: import("../failures/class-repeat-program.ts").ClassRow[]): string => rows.map((r) => `#${r.number}`).join(", ");
 
 /**
  * A SECOND CLOSED ROW UNDER ONE `class:<id>` LABEL MEANS THE CLASS'S GUARD FAILED. One reading PER CLASS, so each class has its own
@@ -70,7 +70,7 @@ function classCountsText(groups: ClassGroup[]): string {
 }
 
 function classRepeatTripped({ signal, group, beside, filing }: ClassRepeatTrippedInput): Reading {
-  const entry = (group.entry as import("../failures/class-repeat.ts").FailureClass);
+  const entry = (group.entry as import("../failures/class-repeat-program.ts").FailureClass);
   const guard = entry.guard ?? `NONE IN FORCE (${entry.guardNote ?? "the index says nothing more"}), so the first thing to fix is that there is no guard`;
   const { at, key } = newestOccurrence(group);
   return { signal, status: "tripped", firstTrippedAt: at, discriminator: `${signal}/${group.id}@${key}`,

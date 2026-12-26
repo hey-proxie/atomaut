@@ -529,7 +529,7 @@ jobs:
           set -euo pipefail
           tool="$RUNNER_TEMP/release-age"
           mkdir -p "$tool/src/release-age" "$tool/src/lib"
-          cp src/release-age/release-age.ts src/release-age/release-age-cli.ts "$tool/src/release-age/"
+          cp src/release-age/release-age.ts src/release-age/release-age-cli.ts src/release-age/release-age-cli-program.ts "$tool/src/release-age/"
           cp src/lib/git-environment.ts "$tool/src/lib/"
           (cd "$tool" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund "yaml@^2.9.0")
           node "$tool/src/release-age/release-age-cli.ts" --base HEAD^1 --head HEAD --lockfile pnpm-lock.yaml --lockfile ui/pnpm-lock.yaml --checkout "$GITHUB_WORKSPACE"
@@ -582,7 +582,7 @@ jobs:
           export PR_BODY
           tool="$RUNNER_TEMP/test-titles"
           mkdir -p "$tool/src/test-titles" "$tool/src/lib"
-          cp src/test-titles/read-titles.ts src/test-titles/test-titles.ts src/test-titles/test-titles-cli.ts "$tool/src/test-titles/"
+          cp src/test-titles/read-titles.ts src/test-titles/test-titles.ts src/test-titles/test-titles-cli.ts src/test-titles/test-titles-cli-program.ts "$tool/src/test-titles/"
           cp src/lib/git-environment.ts "$tool/src/lib/"
           (cd "$tool" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund "typescript@^6.0.3")
           node "$tool/src/test-titles/test-titles-cli.ts" --base HEAD^1 --head HEAD^2 --checkout "$GITHUB_WORKSPACE"

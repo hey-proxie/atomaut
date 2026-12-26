@@ -5,7 +5,7 @@
  */
 import { oneLine } from "../../lib/text/level-line.ts";
 import { secretPatterns } from "../../monitoring/journal.ts";
-import { compiledPatterns } from "../../monitoring/scan.ts";
+import { compiledPatterns } from "../../monitoring/scan-program.ts";
 import { STATED_LEVEL } from "./board-stop.ts";
 
 const SECRET_PATTERNS = compiledPatterns(secretPatterns()).map(([, pattern]) => pattern);

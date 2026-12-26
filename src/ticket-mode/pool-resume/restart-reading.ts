@@ -9,7 +9,7 @@ import { readBootId } from "../../install/update/reboot-hold.ts";
 import { log, runMembers } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { writeFileAtomic } from "../../crash-recover.ts";
+import { writeFileAtomic } from "../../crash-recover-program.ts";
 import { owedAfter, isTriedAgain, without } from "./owed-runs.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { OwedRun, OwedRuns, Restart, RestartRead } from "./owed-runs.types.ts";

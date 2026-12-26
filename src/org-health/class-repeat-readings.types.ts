@@ -1,4 +1,4 @@
-import type { ClassGroup, ClassRepeatFact, Filing } from "../failures/class-repeat.ts";
+import type { ClassGroup, ClassRepeatFact, Filing } from "../failures/class-repeat-program.ts";
 
 /** The filing made for each class, by class id: the row it was filed as, or the refusal. */
 export type FilingsByClass = Record<string, Filing>;

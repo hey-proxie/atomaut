@@ -1,4 +1,4 @@
-import type { NOT_MEASURED } from "./route-accuracy.ts";
+import type { NOT_MEASURED } from "./route-accuracy-program.ts";
 
 /** The question a scored answer is for: the score level, or whether the change is mechanical. */
 export type Scored = "score" | "mechanical";

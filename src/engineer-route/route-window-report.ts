@@ -31,7 +31,7 @@ export const isWindowTooSmall = (facts: WindowFacts | undefined): boolean => fac
 export async function windowReportMain(argv: readonly string[]): Promise<void> {
   const flag = (name: string): string | undefined => argv[argv.indexOf(name) + 1];
   const logPath = (argv.includes("--log") ? flag("--log") : undefined) ?? decisionLogPathFrom(stateEntryPath("wake-ledger"));
-  const [{ eventsForRow, readStore, repriceEvents }, { defaultStore }, { measuresOf }] = await Promise.all([import("../trace/store.ts"), import("../trace/otel-receiver.ts"), import("../trace/reports/haiku-tier-report.ts")]);
+  const [{ eventsForRow, readStore, repriceEvents }, { defaultStore }, { measuresOf }] = await Promise.all([import("../trace/store.ts"), import("../trace/otel-receiver-program.ts"), import("../trace/reports/haiku-tier-report-program.ts")]);
   const lines = readFileSync(logPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as unknown);
   const events = repriceEvents(readStore((argv.includes("--store") ? flag("--store") : undefined) ?? defaultStore()));
   const readings = windowReadings(lines);

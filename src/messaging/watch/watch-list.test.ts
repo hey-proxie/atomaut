@@ -14,7 +14,7 @@ import { createLedger } from "../ledger/ledger.ts";
 import { parsePlaceholders, readPlaceholders } from "../placeholders.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { WATCHED, runWatch } from "../watch-program.ts";
-import { createWatchList, createWatchReaders, foldWatches, hostFiles, main } from "./watch-list.ts";
+import { createWatchList, createWatchReaders, foldWatches, hostFiles, main } from "./watch-list-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CliPlace, LedgerOptions, PlaceholderReading, RunOptions, RunStatus, WatchReadersOptions, WatchThing, WatchThingRef } from "./watch-list.types.ts";
 

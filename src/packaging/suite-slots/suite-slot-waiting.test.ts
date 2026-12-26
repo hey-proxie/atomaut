@@ -11,7 +11,7 @@ import { test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { startTimeOf, waitersIn, WAITING_PREFIX } from "../../suite-slots/suite-slot-record.ts";
-import { waitReport } from "../../suite-slots/suite-slots.ts";
+import { waitReport } from "../../suite-slots/suite-slots-program.ts";
 
 const scratch = temporaryDirectoryForFile("suite-waiting-");
 const fresh = (() => {

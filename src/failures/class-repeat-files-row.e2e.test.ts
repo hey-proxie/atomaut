@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { FAILURE_CLASSES_PATH, groupByClass, guardChangedCommand } from "./class-repeat.ts";
+import { FAILURE_CLASSES_PATH, groupByClass, guardChangedCommand } from "./class-repeat-program.ts";
 import type { CommandFailure } from "./class-repeat-files-row.types.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 

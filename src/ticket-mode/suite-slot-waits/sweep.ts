@@ -9,7 +9,7 @@
  */
 import { holdersIn, waitersIn } from "../../suite-slots/suite-slot-record.ts";
 import type { Holder, Waiting } from "../../suite-slots/suite-slot-record.types.ts";
-import { SLOT_COUNT, slotDirectory } from "../../suite-slots/suite-slots.ts";
+import { SLOT_COUNT, slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import { isWaitingOnPerson } from "../board-view/person-wait.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";

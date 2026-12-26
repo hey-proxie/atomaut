@@ -40,7 +40,7 @@ const { OVERRUN_MARKER, SWEEP_OVERRUN_KIND, readSweepWindows, recordOverrunRefus
 const { claimRow, sessionEligibilityReason } = await import("../row-claim-program.ts");
 const { forgetActivation, substituteCodeHost } = await import("../plugins/active.ts");
 const { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND, parseFailureLedger, repeatsIn } = await import("../failures/failure-ledger.ts");
-const { groupByClass } = await import("../failures/class-repeat.ts");
+const { groupByClass } = await import("../failures/class-repeat-program.ts");
 const { stateEntryPath } = await import("../host/host-config.ts");
 const { CHAIRMAN_LOGINS } = await import("../work-gate/vocabulary.ts");
 

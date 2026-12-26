@@ -11,7 +11,7 @@ import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "../fail
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { createFakeProvider } from "../messaging/providers/fake-provider.ts";
 import { createLedger } from "../messaging/ledger/ledger.ts";
-import { TRACKER_EPIC } from "../decision-confidence-post.ts";
+import { TRACKER_EPIC } from "../decision-confidence-post-program.ts";
 import type { Delivery } from "../decision-confidence-post.types.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -19,7 +19,7 @@ import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import {
   ROUTE_FIRST_PASS_GAP, ROUTE_FIRST_PASS_GAP_POINTS, TUNING, firstPassByRoute, formatRouteGuard, guardEvents, guardVerdicts, postRouteGuard, providerRoutedRows,
   renderRouteGuardPost, routeShares, routeStartsIn, type Route,
-} from "./route-guard.ts";
+} from "./route-guard-program.ts";
 import type { EpicComment, OutcomeOptions, RowResult, TierRowsOptions, TrackerDelivery } from "./route-guard.types.ts";
 
 const HOUR = 3_600_000;
@@ -186,7 +186,7 @@ test("two tiers in breach file two incidents, each naming its tier; a second day
 });
 
 test("an incident names the constants to change, in the direction that sends fewer rows down, and every one is a constant engineer-route.ts exports", () => {
-  const source = readFileSync(new URL("./engineer-route.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("./engineer-route-program.ts", import.meta.url), "utf8");
   const isExported = (name: string): boolean => new RegExp(`^export const ${name} =`, "m").test(source);
   const named = Object.values(TUNING).flatMap((text) => text.match(/[A-Z][A-Z_]{6,}/g) ?? []);
   assert.deepEqual([...named].toSorted((a, b) => Number(a > b) - Number(a < b)), ["HAIKU_MIN_P_MECHANICAL", "HAIKU_MIN_P_SCORE", "MEDIUM_MAX_P_SUBSYSTEMS", "MEDIUM_MIN_P_SCORE"], "the four the row names");

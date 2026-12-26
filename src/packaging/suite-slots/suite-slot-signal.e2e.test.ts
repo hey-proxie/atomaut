@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { freshIn } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
-import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots.ts";
+import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 
 const SLOTS = fileURLToPath(new URL("../../suite-slots/suite-slots.ts", import.meta.url));

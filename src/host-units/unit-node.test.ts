@@ -19,7 +19,7 @@ import { bareHost, SERVICE } from "./unit-node.test.support.ts";
 import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import { hostProbes } from "../lib/stand-ins/host-probes.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { defaultPlace } from "../monitoring/install.ts";
+import { defaultPlace } from "../monitoring/install-program.ts";
 import { secretPatterns } from "../monitoring/journal.ts";
 import { serviceText, vectorConfig } from "../monitoring/render.ts";
 import type { ManagerCall } from "./unit-node.types.ts";

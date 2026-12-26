@@ -1,4 +1,4 @@
-import type { GithubRole } from "./app-token.ts";
+import type { GithubRole } from "./app-token-program.ts";
 
 /**
  * What mints a token: the app, the file its private key is in (a path, never the key) and, when it has several, the installation to use.

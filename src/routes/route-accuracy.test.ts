@@ -5,7 +5,7 @@
 // no-token: none -- reads lines this file builds and, for the CLI, one temporary file; nothing here reaches `gh`, `herdr` or `git`
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { criteriaOf, formatRouteAccuracy, isMechanicalDiff, MECHANICAL_MAX_FILES, MECHANICAL_MAX_LINES, mergesOf, MIN_SAMPLE, rowOfMergeSubject, routeAccuracy, routingDecisionsIn, truthScore } from "./route-accuracy.ts";
+import { criteriaOf, formatRouteAccuracy, isMechanicalDiff, MECHANICAL_MAX_FILES, MECHANICAL_MAX_LINES, mergesOf, MIN_SAMPLE, rowOfMergeSubject, routeAccuracy, routingDecisionsIn, truthScore } from "./route-accuracy-program.ts";
 import type { AccuracyReading, Criteria, CriteriaExample, Level3Options, Level3Rows, MergedDiff, RoutingDecision } from "./route-accuracy.types.ts";
 
 /**
@@ -260,7 +260,7 @@ test("mergesOf reads `git diff --numstat <merge>^1 <merge>` less .acceptance/ an
 });
 
 test("the real criteria give five levels of two examples each, and the held-out rows the row names", { skip: process.env.ATOMAUT_HOST ? false : "ATOMAUT_HOST is unset: engineer-route.ts cannot be imported" }, async () => {
-  const route = await import("./engineer-route.ts");
+  const route = await import("./engineer-route-program.ts");
   const view = criteriaOf({ score: route.SCORE_LEVEL_DATA, others: [route.MECHANICAL_DATA.yes, route.MECHANICAL_DATA.no, route.SUBSYSTEMS_DATA.yes, route.SUBSYSTEMS_DATA.no, route.DEBUGGING_DATA.yes, route.DEBUGGING_DATA.no] });
   assert.equal(view.scoreExamples.length, 5);
   assert.ok(view.scoreExamples.every((examples) => examples.length === 2));

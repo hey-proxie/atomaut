@@ -20,7 +20,7 @@ import { parseRollup, perHour, renderPerHour, rollupPathOf } from "../../gh-ledg
 import { settle } from "../../gh-ledger/settle-points.ts";
 import { topSpender } from "../../gh-ledger/top-spender.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { main } from "../../gh-ledger.ts";
+import { main } from "../../gh-ledger-program.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { line, WORKERS } from "./gh-ledger-per-hour.test.support.ts";
 import type { CountedLineFields } from "./gh-ledger-per-hour.e2e.types.ts";

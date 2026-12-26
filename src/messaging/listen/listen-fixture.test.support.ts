@@ -30,8 +30,8 @@ export const { voiceSettings } = await import("../../../plugins/voice/settings.t
 export const { realProcesses } = await import("../../../plugins/voice/seams.ts");
 export const { createFakeProvider } = await import("../providers/fake-provider.ts");
 export const { createIntentHandler } = await import("../intent.ts");
-export const { checkMessage } = await import("../ledger/record.ts");
-export const { verifyApproval } = await import("../session-queue.ts");
+export const { checkMessage } = await import("../ledger/record-program.ts");
+export const { verifyApproval } = await import("../session-queue-program.ts");
 export const { TICKET_ONLY_CHECKOUT } = await import("../config.ts");
 
 export const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });

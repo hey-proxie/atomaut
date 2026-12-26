@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { confidenceReading, formatConfidenceReading, MAX_WINDOW_MS, parseWindow, main } from "./provider-confidence.ts";
+import { confidenceReading, formatConfidenceReading, MAX_WINDOW_MS, parseWindow, main } from "./provider-confidence-program.ts";
 import type { AnswerLine, ConfidenceReading, ReadingWindow } from "./provider-confidence.types.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";

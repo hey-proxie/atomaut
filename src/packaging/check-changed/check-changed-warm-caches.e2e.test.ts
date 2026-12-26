@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { main } from "../../../scripts/check-changed.ts";
+import { main } from "../../../scripts/check-changed-program.ts";
 import { eslintEntryOf, runKeyedEslint } from "../../../scripts/lint-cache.ts";
 import { publishCaches, seedCaches, gitCommonDirectory, TSC_CACHE } from "../../../scripts/warm-caches.ts";
 import { gitOutput } from "../../lib/test-runs/check-stamp.ts";

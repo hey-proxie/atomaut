@@ -12,9 +12,9 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { allSlotsHeld, slotReport } from "../../suite-slots/suite-slot-hold.ts";
+import { allSlotsHeld, slotReport } from "../../suite-slots/suite-slot-hold-program.ts";
 import { HOLDER_NAME, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
-import { NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots.ts";
+import { NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { Condition, FullHost, FullHostMemo, Run, StartRunOptions, UnreapedRun } from "./suite-slot-hold.types.ts";
 import { isLockFree, lockFreedWithin, locksAreListed } from "../slot-ceiling/slot-lock.test.support.ts";

@@ -3,8 +3,8 @@
  * scheduler App the webhook belongs to; the receiver's own ledger, on the same host, says what arrived. GitHub keeps a delivery's GUID over a redelivery, so a double is queued once.
  */
 import { readFile } from "node:fs/promises";
-import { STORED_EVENTS } from "../../event-receiver.ts";
-import { failedDeliveries, realFetch, redeliver } from "../../event-tunnel.ts";
+import { STORED_EVENTS } from "../../event-receiver-program.ts";
+import { failedDeliveries, realFetch, redeliver } from "../../event-tunnel-program.ts";
 import type { Call, Delivery } from "../../event-tunnel.types.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { Stop } from "./start.types.ts";

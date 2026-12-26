@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { checkKindOf } from "./check-kind.ts";
-import { checkTime, renderCheckTime, main } from "./check-time.ts";
+import { checkTime, renderCheckTime, main } from "./check-time-program.ts";
 import type { TraceEvent } from "../store.ts";
 import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { standInForFile } from "../stand-ins/stand-in-programs.test.support.ts";
 import type { Asked } from "../stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../temporary-fixture.ts";
-import { agreement, installedReleaseCycleMs, readFacts, readInstalledTool, readToolCheckout, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement.ts";
+import { agreement, installedReleaseCycleMs, readFacts, readInstalledTool, readToolCheckout, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement-program.ts";
 import { UPDATE_INTERVAL_SECONDS } from "../../install/tool-copy/tool-versions.ts";
 import type { RunnerFact } from "../test-runs/runner-comparison.types.ts";
 import type { InstalledLink } from "./tool-version-agreement-installed.types.ts";

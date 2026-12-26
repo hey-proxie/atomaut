@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { assetName, checksumLine, pack } from "../../../scripts/ui-asset.ts";
+import { assetName, checksumLine, pack } from "../../../scripts/ui-asset-program.ts";
 import { builtUi } from "./ui-asset-build.test.support.ts";
 import { gitHistory, releaseOnTopOf } from "./ui-asset-releases.test.support.ts";
 

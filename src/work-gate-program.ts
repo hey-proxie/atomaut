@@ -19,7 +19,7 @@ import { TICK_RECORD_FILE, readTickRecordState } from "./ticks/work-tick-health.
 import { tickHealthNow } from "./work-gate/tick-health-reading.ts";
 import { readFlagSwitchesFor } from "./flags/flag-switch-ledger.ts";
 import { readNodeStrips } from "./host/node-strips-types.ts";
-import { liveClassRepeatIo, readClassRepeat } from "./failures/class-repeat.ts";
+import { liveClassRepeatIo, readClassRepeat } from "./failures/class-repeat-program.ts";
 import { tapShadowReads } from "./readings/shadow-reads.ts";
 import { holdersOf } from "./pulls/pr-hold-state.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
@@ -31,7 +31,7 @@ import { isPrOwnerRoutingFlagOn, ownerlessUnreached, outsideSessionPrFlagOn, blo
 import { sessionPrOutsideNow } from "./work-gate/outside-session-pr.ts";
 import { declaredIdentities, VERDICT_DELIVERY_FLAG } from "./review/review-trust.ts";
 import { orgHealthTogether, readSweepFact, rulingOrdersNow, waitTickFacts } from "./work-gate/org-health.ts";
-import { approvedUnqueuedNow } from "./pulls/approved-unqueued.ts";
+import { approvedUnqueuedNow } from "./pulls/approved-unqueued-program.ts";
 import { recordRouteOutcomesOnHost } from "./work-gate/route-outcome-pass.ts";
 import { quietOrgHealth } from "./work-gate/org-health-suppression.ts";
 import { unparkOtherTrackers, unparkingWaits, withTrackerRows } from "./queue/unpark-satisfied.ts";

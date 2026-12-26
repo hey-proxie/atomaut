@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
-import { CLASS_REPEAT_WINDOW_MS, CLASS_ROW_MILESTONE, FAILURE_CLASSES_PATH, classRowArgv, groupByClass, liveClassRepeatIo, readClassRepeat, type ClassRepeatFact } from "./class-repeat.ts";
+import { CLASS_REPEAT_WINDOW_MS, CLASS_ROW_MILESTONE, FAILURE_CLASSES_PATH, classRowArgv, groupByClass, liveClassRepeatIo, readClassRepeat, type ClassRepeatFact } from "./class-repeat-program.ts";
 import { orgHealthOrders, classRepeatReadings } from "../org-health/fleet-build-readings.ts";
 import type { FilerOptions, RefusedFiling, TickInput, TrackerOptions } from "./class-repeat-files-row.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";

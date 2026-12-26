@@ -6,7 +6,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { TitlesGit, TreeEntry } from "../../test-titles/test-titles-cli.ts";
+import type { TitlesGit, TreeEntry } from "../../test-titles/test-titles-cli-program.ts";
 import type { Files, TitlesRepository } from "./titles-git-memory.test.support.types.ts";
 
 /**

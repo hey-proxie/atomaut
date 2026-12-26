@@ -3,7 +3,7 @@
  */
 
 import { TERMINAL, execOf, dependencies, byName, HOST } from "./fake-machine-fixture.ts";
-import { type TailscaleState, freshState, createTailscale } from "../../../plugins/tailscale/stub.ts";
+import { type TailscaleState, freshState, createTailscale } from "../../../plugins/tailscale/stub-program.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import { test } from "node:test";
 import { diagnose } from "./diagnose.ts";

@@ -6,11 +6,11 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resetFailedUnits } from "../../crash-recover.ts";
-import { REBOOT_ARGV, realRun } from "../../host-kernel.ts";
+import { resetFailedUnits } from "../../crash-recover-program.ts";
+import { REBOOT_ARGV, realRun } from "../../host-kernel-program.ts";
 import { defaultSystemctl } from "../../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
 import { defaultRun, runWithin } from "../../install/service/command-runs.ts";
-import { runShown } from "../../monitoring/install.ts";
+import { runShown } from "../../monitoring/install-program.ts";
 import { runQuietly } from "../../monitoring/refresh.ts";
 import { disableTimerNow } from "../../shadow-window/window-end.ts";
 import { liveUnitSeams } from "../../ticket-mode/ticket-process/machine.ts";
@@ -20,11 +20,11 @@ const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
 /** The modules that change a service with a spawn of their own, each of which asks the refusal. */
 const ROUTED = [
-  "src/crash-recover.ts",
-  "src/host-kernel.ts",
+  "src/crash-recover-program.ts",
+  "src/host-kernel-program.ts",
   "src/host-units/host-drift-findings-and-notes/systemd-unit-state.ts",
   "src/install/service/command-runs.ts",
-  "src/monitoring/install.ts",
+  "src/monitoring/install-program.ts",
   "src/monitoring/refresh.ts",
   "src/shadow-window/window-end.ts",
   "src/ticket-mode/ticket-process/machine.ts",
@@ -35,8 +35,8 @@ const ROUTED = [
 const EXEMPT: Readonly<Record<string, string>> = {
   "src/messaging/host-readers.ts": "reads: `--user show`",
   "src/messaging/replies/reply-cli-program.ts": "reads: `assertReadOnlySystemctl` refuses the rest",
-  "src/messaging/watch/watch-list.ts": "reads: `assertReadOnlySystemctl` refuses the rest",
-  "src/monitoring/load.ts": "reads: `show`",
+  "src/messaging/watch/watch-list-program.ts": "reads: `assertReadOnlySystemctl` refuses the rest",
+  "src/monitoring/load-program.ts": "reads: `show`",
   "src/ticket-mode/board-routes/host-route.ts": "reads: the state probes of `service-state.ts`, and `show` for `units-down`",
   "src/ticket-mode/host-memory/reading.ts": "reads: `show`",
   "src/ticket-mode/jobserver/budget-host.ts": "changes only the scopes it made itself",

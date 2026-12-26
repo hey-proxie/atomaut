@@ -5,7 +5,7 @@ import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { parse } from "yaml";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { fetchVector, install, optionsOf, writeStoreFiles } from "./install.ts";
+import { fetchVector, install, optionsOf, writeStoreFiles } from "./install-program.ts";
 import type { Place, Seams } from "./install.types.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
 import { authorizedKeysLine, socketBlock } from "./tunnel.ts";

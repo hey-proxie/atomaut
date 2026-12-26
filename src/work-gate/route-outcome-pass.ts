@@ -1,15 +1,15 @@
 import { closeSync, existsSync, openSync, readFileSync, readSync } from "node:fs";
 import { decisionLogPathFrom, decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { ESCALATION_USE } from "../routes/engineer-escalation.ts";
-import { windowReadings } from "../routes/engineer-route.ts";
+import { windowReadings } from "../routes/engineer-route-program.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { outsideTrunkOnHost } from "../outside/outside-trunk.ts";
 import { HOME_SETTINGS } from "../project/project-config.ts";
 import { recordClosedRow, ROUTE_OUTCOMES } from "../routes/route-outcome.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
-import { measuresOf, pullOutcome, readClosedRows } from "../trace/reports/haiku-tier-report.ts";
+import { measuresOf, pullOutcome, readClosedRows } from "../trace/reports/haiku-tier-report-program.ts";
 import type { ClosedRow } from "../trace/reports/haiku-tier-report.types.ts";
-import { defaultStore } from "../trace/otel-receiver.ts";
+import { defaultStore } from "../trace/otel-receiver-program.ts";
 import type { TraceEvent } from "../trace/store.ts";
 import type { ClosingPullRequest, ClosedRowsRead, DueContext, EscalationLogEntry, LineTaker, LineTakerOf, NodeErrorLike, OneRowContext, OwedPass, PullReading, RouteLogEntry, RouteOutcomeHostOptions, RouteOutcomeHostRun, RouteOutcomePassInput, RouteOutcomePassResult, RouteOutcomeSay, RoutedLine, StoreLineTakerOptions, TakeLinesOptions } from "./route-outcome-pass.types.ts";
 import { eventOfLine } from "../trace/store/store-reading.ts";

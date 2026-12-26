@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { withFieldAt } from "../fixtures/document-edits.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { assetName, checksumLine, refusePack, releasedTag, releasedTags, taggedCommitOf } from "../../../scripts/ui-asset.ts";
+import { assetName, checksumLine, refusePack, releasedTag, releasedTags, taggedCommitOf } from "../../../scripts/ui-asset-program.ts";
 import { builtUi } from "./ui-asset-build.test.support.ts";
 import { memoryHistory, releaseOnTopOf, tagsThatAreNoRelease, type History } from "./ui-asset-releases.test.support.ts";
 import type { Job, Step, StepPredicate, StepsEdit, Workflow, WorkflowEdit, WorkflowMutant } from "./ui-asset.types.ts";

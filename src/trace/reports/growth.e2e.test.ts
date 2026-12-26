@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { main } from "./growth.ts";
+import { main } from "./growth-program.ts";
 import { stamp, SHELL } from "./growth.test.support.ts";
 
 test("the command refuses a flag it does not know and names --by-command as one it does", async () => {

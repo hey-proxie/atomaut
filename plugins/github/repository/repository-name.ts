@@ -7,7 +7,7 @@
  */
 import type { AsyncGh } from "../index.types.ts";
 import type { CurrentName } from "../../../src/plugins/contracts/code-host.types.ts";
-import { rateLimitedUntilIn } from "../app-token.ts";
+import { rateLimitedUntilIn } from "../app-token-program.ts";
 import { GhFailure } from "../gh.ts";
 
 /** An `owner/name` as GitHub spells it: both halves are non-empty and hold only the characters GitHub allows. */

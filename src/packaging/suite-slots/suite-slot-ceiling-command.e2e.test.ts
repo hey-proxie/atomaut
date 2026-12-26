@@ -13,7 +13,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { OVERRUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
-import { MAX_HOLD_MS, runUnderSlot } from "../../suite-slots/suite-slots.ts";
+import { MAX_HOLD_MS, runUnderSlot } from "../../suite-slots/suite-slots-program.ts";
 import { environment, freed, freshIn, isGone, killAll, LOOP, overruns, pause, pidIn, procText, slotLock, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { isLockFree } from "../slot-ceiling/slot-lock.test.support.ts";
 

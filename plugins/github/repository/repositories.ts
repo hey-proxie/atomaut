@@ -11,7 +11,7 @@ import { repositoryCloneArguments } from "./repository-arguments.ts";
 import type { GhFactory, ListedRepository } from "./repositories.types.ts";
 import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { RepositoryListing } from "../../../src/plugins/contracts/code-host.types.ts";
-import { rateLimitedUntilIn } from "../app-token.ts";
+import { rateLimitedUntilIn } from "../app-token-program.ts";
 import { guardedExec } from "../checks/doctor-gh.ts";
 
 /** The most repositories one `gh repo list` returns. A list AT this length may be cut short, so it is no reading (`null`), as `openPullUrlsOf`'s is not. */

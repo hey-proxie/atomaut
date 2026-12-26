@@ -11,7 +11,7 @@ import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts"
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { titlesGitOf } from "./test-titles-cli.ts";
+import { titlesGitOf } from "./test-titles-cli-program.ts";
 import type { TitlesGit } from "./test-titles-cli.types.ts";
 import { memoryTitles } from "../packaging/titles-git-memory/titles-git-memory.test.support.ts";
 import type { Files } from "../packaging/titles-git-memory/titles-git-memory.test.support.types.ts";

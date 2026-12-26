@@ -1,4 +1,4 @@
-import type { RebootHost } from "../host-kernel.ts";
+import type { RebootHost } from "../host-kernel-program.ts";
 import type { TicketReads } from "../install/ticket-drain.types.ts";
 
 /** The fake clock: the time now, and a way to move it forward. */

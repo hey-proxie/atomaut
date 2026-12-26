@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { routeEngineer } from "../routes/engineer-route.ts";
+import { routeEngineer } from "../routes/engineer-route-program.ts";
 import { ABSENT_ROUTING, type RoutingDeclaration } from "../project/project-config.ts";
-import { confidenceReading } from "../decisions/provider-confidence.ts";
+import { confidenceReading } from "../decisions/provider-confidence-program.ts";
 import { CHOICE, JEV, ON, at, bodyOf, outcomeOf, rig, routeReply, rowOf } from "./engineer-route-fixture.ts";
 
 const DAY_MS = 86_400_000;

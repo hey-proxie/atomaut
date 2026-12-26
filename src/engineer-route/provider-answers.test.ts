@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { decide } from "../decisions/decision-provider.ts";
-import { routeEngineer, routeState, QUESTIONS, type Answers, type Route } from "../routes/engineer-route.ts";
+import { routeEngineer, routeState, QUESTIONS, type Answers, type Route } from "../routes/engineer-route-program.ts";
 import { HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "../worker-profile.ts";
 import { JEV, ON, bodyOf, choice, reply, rig, rowOf, violation, withoutProbabilities } from "./engineer-route-fixture.ts";
 import type { FellBackAnswer } from "./answer-distributions.types.ts";

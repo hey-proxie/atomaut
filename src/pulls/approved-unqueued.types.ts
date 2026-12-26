@@ -1,5 +1,5 @@
 import type { keyedCommentsOf } from "../ticket-port/approved-unqueued-reads.ts";
-import type { Reason } from "./approved-unqueued.ts";
+import type { Reason } from "./approved-unqueued-program.ts";
 import { isBrokenRed } from "./red-pr.ts";
 
 /** A function that runs one `gh` command: the arguments in, the output out, and a refusal thrown. */

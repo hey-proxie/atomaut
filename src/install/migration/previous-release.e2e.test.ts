@@ -22,7 +22,7 @@ import { KEYS as MONITORING_KEYS } from "../../ticket-mode/settings/monitoring-s
 import { knownTreeOf, knowsName } from "../../ticket-mode/settings/unknown-settings.ts";
 import type { KnownTree } from "../../ticket-mode/settings/unknown-settings.types.ts";
 import type { ServiceDependencies } from "../service.ts";
-import { main } from "../update-units.ts";
+import { main } from "../update-units-program.ts";
 import { FORMAT_VERSION, HOST_MIGRATIONS } from "./host-format.ts";
 import { AGENTS_HOST } from "./host-shapes.test.support.ts";
 import { releaseRuleFailures } from "./release-rule.ts";

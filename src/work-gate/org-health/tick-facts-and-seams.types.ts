@@ -29,7 +29,7 @@ export type OrgHealthIo = {
   readFleetBuildIncident?: () => import("../../org-health/fleet-build-readings.types.ts").FleetBuildIncident[] | null | undefined;
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the release-behind read gives null when it is refused (releaseBehindNow, work-gate/reads/read-memo-and-exit/release-behind-reads.ts:20), and undefined is a seam the caller does not name (the noRead default in tick-facts-and-seams.ts:62)
   readReleaseBehind?: () => import("../../trunk/release-behind-main.types.ts").RepositoryFact[] | null | undefined;
-  readClassRepeat?: () => import("../../failures/class-repeat.ts").ClassRepeatFact | undefined;
+  readClassRepeat?: () => import("../../failures/class-repeat-program.ts").ClassRepeatFact | undefined;
   teamAccess?: () => import("../../org-health/board-truth-and-access-readings.types.ts").TeamAccessFact | undefined;
   readBoardTruth?: (input: BoardTruthInput) => ReturnType<typeof boardTruthAudit> | undefined;
   /** agent-org#1135: the flags the code ships against the declarations; OMITTED is "does not ask", so only the live gate (`work-gate.ts`) reads the project's files */

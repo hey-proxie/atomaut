@@ -15,6 +15,7 @@ on:
     paths:
       - src/ticket-mode/request-threads/request-thread-load.test.ts
       - scripts/loop-load.ts
+      - scripts/loop-load-program.ts
       - src/ticket-mode/request-thread.ts
       - src/ticket-mode/board-thread.ts
       - src/ticket-mode/thread-messages.ts

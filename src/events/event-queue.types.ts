@@ -1,4 +1,4 @@
-import type { QueueLine } from "../event-receiver.ts";
+import type { QueueLine } from "../event-receiver-program.ts";
 
 /** Where a queue event points: a pull request or an issue by its number, or a commit or merge group by its sha. */
 export type Scope =

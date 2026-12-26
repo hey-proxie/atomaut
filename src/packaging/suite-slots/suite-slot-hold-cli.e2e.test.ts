@@ -12,8 +12,8 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { runLow } from "../../suite-slots/suite-slot-hold.ts";
-import { NICE_LEVEL, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots.ts";
+import { runLow } from "../../suite-slots/suite-slot-hold-program.ts";
+import { NICE_LEVEL, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import type { PollCondition } from "./suite-slot-hold-cli.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
@@ -114,6 +114,6 @@ describe("every acquire is recorded, and `report` reads it", () => {
       const code = `await import(${JSON.stringify(pathToFileURL(join(REPO, "src", script)).href)});`;
       return spawnSync(process.execPath, ["--input-type=module", "-e", code, "no-such-file"], { env: environment(directory) }).status;
     };
-    assert.deepEqual(["suite-slots/suite-slot-hold.ts", "suite-slots/suite-slots.ts"].map(imported), [0, 0], "an argv[1] that is no file starts no command line and throws nothing");
+    assert.deepEqual(["suite-slots/suite-slot-hold-program.ts", "suite-slots/suite-slots-program.ts"].map(imported), [0, 0], "an argv[1] that is no file starts no command line and throws nothing");
   });
 });

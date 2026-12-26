@@ -6,14 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { freshState, JEV_MODEL, JEV_URL } from "../../routes/triage-provider.ts";
-import { scoreSheet, MAX_IN_FLIGHT, parseArguments, parseThreshold, renderRun, thresholdFor } from "./triage-jev.ts";
+import { scoreSheet, MAX_IN_FLIGHT, parseArguments, parseThreshold, renderRun, thresholdFor } from "./triage-jev-program.ts";
 import type { JevHostTriage, Reading } from "./triage-jev.types.ts";
 import type { AnswerFunction, Call, FakeFetchOptions, FixtureRow, Reply, RigOptions, Say } from "./triage-jev.test.types.ts";
-import { loadLabels, scoreTriage, LABELS } from "./triage-sample.ts";
+import { loadLabels, scoreTriage, LABELS } from "./triage-sample-program.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { main } from "./triage-jev.ts";
-import { main as scoreMain } from "./triage-sample.ts";
+import { main } from "./triage-jev-program.ts";
+import { main as scoreMain } from "./triage-sample-program.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";
 const KEY_PATH = "/fake/typesafe/key";

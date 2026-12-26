@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DEFINITIONS, MIXED, NOT_DERIVABLE, PROMPT, SEVERAL_COMMANDS, START_OF_WINDOW, UNPARSED, commandName, commandOf, messagesOf, parseArguments, readGrowth, renderGrowth, requestsOf, sessionOfTranscript, summarise } from "./growth.ts";
+import { DEFINITIONS, MIXED, NOT_DERIVABLE, PROMPT, SEVERAL_COMMANDS, START_OF_WINDOW, UNPARSED, commandName, commandOf, messagesOf, parseArguments, readGrowth, renderGrowth, requestsOf, sessionOfTranscript, summarise } from "./growth-program.ts";
 import { T0, stamp, lines, order, results, COMMANDS, message, step, SHELL } from "./growth.test.support.ts";
 import type { Marker, Request } from "./growth.types.ts";
 

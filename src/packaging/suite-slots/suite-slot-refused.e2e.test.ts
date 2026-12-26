@@ -14,7 +14,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { lockFileOf, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
-import { NICE_LEVEL, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots.ts";
+import { NICE_LEVEL, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import type { Ending, RefusalReport, RstestRun, TwoLoads } from "./suite-slot-refused.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));

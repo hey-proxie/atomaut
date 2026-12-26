@@ -1,5 +1,5 @@
 /** The types of tier-and-route-of-rows.ts. */
-import type { routeEngineer, Routed } from "../../routes/engineer-route.ts";
+import type { routeEngineer, Routed } from "../../routes/engineer-route-program.ts";
 import type { RouteKey } from "./spawn-claimability-and-refusals.types.ts";
 
 /** A row as the tier and agent checks read it: its labels, its body, and its title when it has one. */

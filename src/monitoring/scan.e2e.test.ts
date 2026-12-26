@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { scanJournal, SecretScan } from "./scan.ts";
+import { scanJournal, SecretScan } from "./scan-program.ts";
 
 const LINE_SEPARATOR = "\u{2028}";
 

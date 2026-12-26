@@ -1,4 +1,4 @@
-import type { RouteRow } from "../routes/engineer-route.ts";
+import type { RouteRow } from "../routes/engineer-route-program.ts";
 import type { rig } from "./engineer-route-fixture.ts";
 
 /** A decision-log line as the route tests read it: the row's id, and its outcome text. */

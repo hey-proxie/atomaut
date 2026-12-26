@@ -8,7 +8,7 @@ import { host } from "./wrapper-host-fixture.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
-import { main } from "../gh-ledger.ts";
+import { main } from "../gh-ledger-program.ts";
 
 const ISSUE_CLOSERS = '{ repository(owner: "a11ign", name: "agent-org") { issue(number: 7) { closedByPullRequestsReferences(first: 20) { nodes { number state mergedAt } } } } }';
 

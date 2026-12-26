@@ -22,7 +22,7 @@ import { updateStatusPath, writeUpdateStatus } from "./update-safety.ts";
 import { clearDrain, drainPath, readDrain, writeDrain } from "./update-drain.ts";
 import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mirrorGit, pruneVersions, swapCurrent, uiBuildReleased, didSeedMirror } from "../tool-copy/tool-install.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import { migrateThroughCurrent } from "../update-units.ts";
+import { migrateThroughCurrent } from "../update-units-program.ts";
 import { isAlive, listenerRelease, restartsItself } from "../../messaging/watch/release-watch.ts";
 import { defaultLedgerPath } from "../../messaging/ledger/state.ts";
 import { findBun } from "../programs/bun.ts";

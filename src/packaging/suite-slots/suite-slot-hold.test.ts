@@ -11,9 +11,9 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { holdSuiteSlot, main, slotReport } from "../../suite-slots/suite-slot-hold.ts";
+import { holdSuiteSlot, main, slotReport } from "../../suite-slots/suite-slot-hold-program.ts";
 import { HOLDER_NAME, labelWithTicket, OVERRUNS_LOG, RUNS_LOG, runsOutsideSlot, WAITS_LOG } from "../../suite-slots/suite-slot-record.ts";
-import { describeSlot, SLOT_DIR_ENV, SLOT_ENV, SuiteSlotRefusal } from "../../suite-slots/suite-slots.ts";
+import { describeSlot, SLOT_DIR_ENV, SLOT_ENV, SuiteSlotRefusal } from "../../suite-slots/suite-slots-program.ts";
 import type { CaseBody, CliOutcome, FakeProcess, Restore, TextKeeper } from "./suite-slot-hold.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));

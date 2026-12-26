@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { secretPatterns, unitOf } from "./journal.ts";
-import { compiledPatterns, SecretScan } from "./scan.ts";
+import { compiledPatterns, SecretScan } from "./scan-program.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, ORDINARY_LINES } from "./secrets.test.support.ts";
 
 const patterns = compiledPatterns(secretPatterns());

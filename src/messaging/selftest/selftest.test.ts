@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { ACKNOWLEDGEMENT, FALLBACK_RECIPIENT, PASSED_SEAT_ABSENT, RECIPIENT } from "../converse.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
-import { measure } from "./measure.ts";
+import { measure } from "./measure-program.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { RETRY_AFTER_MS, TAKEN_WITHIN_MS, createRecorder, judge, judgeWaiting, main, readState, selftestDue, selftestPaths, sendSelftest, tickSelftest, isMessagingChange, worthAChild } from "./selftest.ts";
 import type { FakePortOptions, SeatLabel, TypedLine, WakeLoad } from "./selftest.types.ts";
