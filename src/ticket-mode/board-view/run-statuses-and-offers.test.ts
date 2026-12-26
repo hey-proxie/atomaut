@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
 import { queueLabel, batchChoice, batchNote, batchOverride, isDefaultBatch, workersLabel, runActions, runStatus, runsShown, statusCounts, waitsOn } from "./pull-status-and-notes.ts";
+import { isCompletedWithPartialOpen } from "./pull-settled.ts";
 import { GREEN_HEAD, run, blocker } from "./view-entries-fixture.ts";
 
 const phaseRun = (phase: string, fields: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "NBF-1" }, phase, ...fields });
@@ -147,4 +148,11 @@ test("HEY-206: a partial run with a pull request open offers Respond although it
   assert.deepEqual([offers({}), offers({ completedBy: "person" }), offers({ workspace: "w1", pane: "w1:p1" })], [true, true, true]);
   assert.deepEqual([offers({ trackerState: "canceled" }), offers({ trackerState: "duplicate" }), offers({ pullStates: { [url]: "merged" } }), offers({ partial: undefined }), offers({ outcome: { kind: "draft-pr", prs: [{ url }] } })],
     [false, false, false, false, false]);
+});
+
+test("HEY-206: only a finished run with a pull request open counts as a completed partial one still open", () => {
+  const url = "https://github.com/a11ign/agent-org/pull/145";
+  const fields = { outcome: { kind: "ready-pr", prs: [{ url }] }, partial: "step 2 of 3", pullStates: { [url]: "open" }, trackerState: "completed" };
+  assert.deepEqual([isCompletedWithPartialOpen(phaseRun("finished", fields)), isCompletedWithPartialOpen(phaseRun("running", fields)), isCompletedWithPartialOpen(phaseRun("finished", { ...fields, pullStates: { [url]: "merged" } }))],
+    [true, false, false]);
 });

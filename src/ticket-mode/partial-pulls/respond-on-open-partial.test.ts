@@ -16,6 +16,15 @@ const KEY = "NBF-1";
 const STEP_1 = "step 1 of 3: the board half";
 const AFTER_STEP_1: Partial<Entry> = { partial: "step 2 of 3: the lab half", steps: [{ step: 1, of: 3, prs: [STEP_1_PR] }] };
 
+/** Press Respond on the run with `fields`, end its pull request as `state`, and assert that the round starts no worker. */
+async function assertNotStarted(fields: Partial<Entry>, state: "merged" | "closed"): Promise<void> {
+  const made = finishedPartial(fields);
+  await made.pool.respond(KEY);
+  made.codeHost.seedPull("a11ign/agent-org", 145, { state });
+  await made.pool.tick();
+  assert.notEqual(made.store.get().entries[0]?.phase, "running", `${state}: no worker starts`);
+}
+
 /**
  * NBF-1's run, finished `ready-pr` and partial on the open pull request `PR` with changes requested, over a ticket completed by `by`.
  * @param fields the run's fields that replace the defaults, which are a run of step 1 of 3 with no recorded step
@@ -103,4 +112,37 @@ test("HEY-206: set_state leaves a run whose whole ticket merged as it was, so th
   assert.deepEqual([run(made).trackerState, run(made).completedBy], ["completed", "person"]);
   await made.pool.refreshTracker();
   assert.equal(made.tracker.ticketOf(KEY)?.status, "In Progress", "the person's move stands");
+});
+
+test("HEY-206: set_state forgets the state of a partial run whose pull request merged, and leaves a run that has not finished as it was", async () => {
+  const merged = finishedPartial({ completedBy: "person", pullStates: { [PR]: "merged" } }, "person");
+  await moveToInProgress(merged);
+  assert.deepEqual([run(merged).trackerState, run(merged).completedBy], [undefined, undefined]);
+  const queued = finishedPartial({ phase: "queued", completedBy: "person" }, "person");
+  await moveToInProgress(queued);
+  assert.deepEqual([run(queued).trackerState, run(queued).completedBy], ["completed", "person"]);
+});
+
+test("HEY-206: a round whose pull request merged or closed before it started is not started on a completed ticket", async () => {
+  for (const state of ["merged", "closed"] as const) {
+    for (const fields of [{}, AFTER_STEP_1]) await assertNotStarted(fields, state);
+  }
+});
+
+test("HEY-206: set_state on a partial run whose pull requests closed unmerged has the state read again", async () => {
+  const made = finishedPartial({ pullStates: { [PR]: "closed" } });
+  made.tracker.linkPull(KEY, PR, "closed");
+  await moveToInProgress(made);
+  await made.pool.refreshTracker();
+  assert.equal(run(made).trackerState, "started");
+});
+
+test("HEY-206: a refresh that was reading while set_state moved the ticket does not write the old state back", async () => {
+  const made = finishedPartial({ partial: undefined, trackerState: "started" });
+  const stateTypes = async (keys: readonly string[]) => {
+    await moveToInProgress(made);
+    return new Map(keys.map((key): [string, string] => [key, "completed"]));
+  };
+  await made.restart({ source: { ...made.tracker, stateTypes, changedSince: undefined }, codeHost: made.codeHost }).refreshTracker();
+  assert.equal(run(made).trackerState, undefined);
 });
